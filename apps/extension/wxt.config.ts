@@ -6,7 +6,7 @@ export default defineConfig({
     name: 'Stubstage',
     description: 'Decide what your API says next.',
     minimum_chrome_version: '116',
-    permissions: ['storage', 'scripting', 'sidePanel'],
+    permissions: ['storage', 'scripting', 'sidePanel', 'activeTab'],
     optional_host_permissions: ['http://*/*', 'https://*/*'],
     // Browser tests cannot answer Chrome's permission question, so the test build has one site allowed.
     ...(mode === 'e2e' ? { host_permissions: ['http://127.0.0.1/*'] } : {}),

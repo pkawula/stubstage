@@ -1,4 +1,5 @@
 import { syncScripts } from '../shared/register';
+import { onGranted, type SiteApi } from '../shared/site';
 import { store } from '../shared/store';
 import { DATA_KEY, LIVE_KEY } from '../shared/keys';
 import { changedIds, tabCounters } from '../shared/tab-counters';
@@ -33,7 +34,8 @@ export default defineBackground(() => {
     (globalThis as unknown as { stubstage: unknown }).stubstage = store();
     (globalThis as unknown as { stubstageRestart: unknown }).stubstageRestart = restart;
   }
-  browser.permissions.onAdded.addListener(() => void syncScripts());
+  // A grant: scripts first, then the tab that waited for it is reloaded once (the popup may be gone by now).
+  browser.permissions.onAdded.addListener((added) => void onGranted(browser as unknown as SiteApi, added));
   browser.permissions.onRemoved.addListener(() => void syncScripts());
 
   browser.runtime.onMessage.addListener((message: unknown, sender, sendResponse) => {
