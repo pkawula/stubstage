@@ -122,7 +122,7 @@ test('leaves fetch alone on a site without access', async ({ context, worker, si
   expect(await worker.evaluate(async () => (await chrome.permissions.getAll()).origins)).not.toContain('http://localhost/*');
 });
 
-// Known gap (AC-13): Chrome drops persisted registrations whenever an unpacked extension is loaded, and an
+// Known gap (AC-13, strict proof deferred to issue 44, an installed unlisted build): Chrome drops persisted registrations whenever an unpacked extension is loaded, and an
 // unpacked load is the only way to run the extension here. So this test cannot prove that the saved
 // registration alone serves the first page; it proves the whole restart path (saved or startup re-registration).
 test('mocks the first request on the first page after the browser restarts', async ({ site }, info) => {

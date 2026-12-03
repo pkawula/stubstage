@@ -24,7 +24,7 @@ Rules reach the page script a moment after it starts. Until then every `fetch` w
 - Frames without a normal web address (such as `about:blank`) are not covered.
 - The page can see and fake the page messages; protection against hostile pages is not built yet (issue 17).
 - Chrome 116 or newer (`sidePanel.open()`).
-- The browser test uses an unpacked extension. Chrome drops persisted registrations whenever an unpacked extension is loaded, so the test cannot prove that the saved registration alone serves the first page after a restart (AC-13). Check this by hand with a packed install.
+- The browser test uses an unpacked extension. Chrome drops persisted registrations whenever an unpacked extension is loaded, so the test cannot prove that the saved registration alone serves the first page after a restart (AC-13). That strict proof is deferred to issue 44 (an installed unlisted build).
 - The browser test build allows one site (`http://127.0.0.1/*`) because tests cannot answer Chrome's permission question. The real grant flow comes with issue 5.
 
 ## Measured result
