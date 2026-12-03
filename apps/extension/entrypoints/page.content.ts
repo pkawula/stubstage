@@ -18,7 +18,9 @@ export default defineContentScript({
         if (got) stage.restart(got.mock);
       },
     });
-    const stage = installStage(window, { tab: link.tab, onMissed: link.missed });
+    // Test build only: a switch set by a test before the page starts turns the log off, to measure what it costs.
+    const logOff = import.meta.env.MODE === 'e2e' && (window as unknown as { __ssLogOff?: boolean }).__ssLogOff === true;
+    const stage = installStage(window, { tab: link.tab, onMissed: link.missed, ...(logOff ? {} : { onLog: link.log }) });
     if (import.meta.env.MODE === 'e2e') performance.mark(`ss-secret:${link.secret}`); // test build only
   },
 });

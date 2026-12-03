@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { installStage, installXhr, type CueDef, type MockDef } from './index';
+import { installStage, installXhr, type CueDef, type LogNote, type LogPost, type MockDef } from './index';
 
 // Run B of issues 7-11: the XHR engine, against a small fake of the browser's XMLHttpRequest.
 const API = 'https://shop.test/api/items';
@@ -628,5 +628,107 @@ describe('AC-16 counters shared with fetch, and sync XHR with tab counters', () 
     x.open('GET', API, false);
     x.send();
     expect(x.status).toBe(209); // the delayed cue of "slow" was never used up
+  });
+});
+
+describe('request log (issue 15): one entry for each XHR', () => {
+  const logged = (mocks: MockDef[] | undefined) => {
+    const items: (LogPost | LogNote)[] = [];
+    const ctx = setup(mocks, { onLog: (i) => void items.push(i), now: () => 7 });
+    const entries = () => items.filter((i): i is LogPost => 'who' in i);
+    return { ...ctx, items, entries };
+  };
+  const send = async (X: typeof XMLHttpRequest, url = API, sync = false, method = 'GET') => {
+    const x = new X();
+    x.open(method, url, !sync);
+    if (sync) {
+      try {
+        x.send();
+      } catch {
+        // a failure cue throws
+      }
+      return x;
+    }
+    const end = done(x);
+    x.send();
+    await vi.advanceTimersByTimeAsync(10);
+    await end;
+    return x;
+  };
+  it('an async mocked XHR says xhr, mock, cue and status; no headers or bodies', async () => {
+    const { X, entries } = logged([cues(reply({ status: 201, json: { s: 1 } }), reply({ status: 202 }))]);
+    await send(X, `${API}?api_key=abc#f`, false, 'post');
+    await send(X);
+    expect(entries()).toEqual([
+      { n: 1, time: 7, method: 'POST', url: `${API}?api_key=***`, kind: 'xhr', who: 'mock', mockId: 'm', mockName: 'm', cue: 1, cueType: 'response', status: 201 },
+      { n: 2, time: 7, method: 'GET', url: API, kind: 'xhr', who: 'mock', mockId: 'm', mockName: 'm', cue: 2, cueType: 'response', status: 202 },
+    ]);
+  });
+  it('a request no mock fits, and one with no mocks at all, say real', async () => {
+    const one = logged([mock({ match: { url: { type: 'exact', value: 'https://shop.test/other' } } })]);
+    await send(one.X);
+    expect(one.entries()).toMatchObject([{ kind: 'xhr', who: 'real', url: API }]);
+    expect(one.entries()[0]).not.toHaveProperty('status');
+    const none = logged([]);
+    await send(none.X, API, false, 'delete');
+    expect(none.entries()).toMatchObject([{ kind: 'xhr', who: 'real', method: 'DELETE' }]);
+  });
+  it('a request before the mocks arrive and after 300 ms says missed, once', async () => {
+    const { X, entries, stage } = logged(undefined);
+    const x = new X();
+    x.open('GET', API);
+    const end = done(x);
+    x.send();
+    await vi.advanceTimersByTimeAsync(300);
+    await vi.advanceTimersByTimeAsync(10);
+    await end;
+    stage.setMocks([]);
+    expect(entries()).toMatchObject([{ who: 'missed', reason: 'The mocks had not arrived in time' }]);
+  });
+  it('a request the page aborts before a choice says aborted', async () => {
+    const { X, entries } = logged(undefined);
+    const x = new X();
+    x.open('GET', API);
+    x.send();
+    x.abort();
+    await vi.advanceTimersByTimeAsync(400);
+    expect(entries().map((e) => e.who)).toEqual(['aborted']);
+  });
+  it('a sync request says real before the mocks arrive (missed), mock after, and real when none fits', async () => {
+    const early = logged(undefined);
+    await send(early.X, API, true);
+    expect(early.entries()).toMatchObject([{ kind: 'xhr', who: 'missed', reason: 'A sync request cannot wait for the mocks' }]);
+    const { X, entries } = logged([cues(reply({ status: 203 }))]);
+    const hit = await send(X, API, true);
+    expect(hit.status).toBe(203);
+    await send(X, 'https://shop.test/none', true);
+    expect(entries().map((e) => [e.who, e.cue])).toEqual([['mock', 1], ['real', undefined]]);
+  });
+  it('a note comes later with the same number and never quotes the body', async () => {
+    const m = mock({ request: { body: { type: 'json-patch', ops: [{ op: 'replace', path: '/a', value: 1 }] } }, sequence: { pick: 'order', cues: [{ type: 'real' }] } });
+    const { X, items, entries } = logged([m]);
+    const x = new X();
+    x.open('POST', API);
+    const end = done(x);
+    x.send('not json: top-secret');
+    await vi.advanceTimersByTimeAsync(10);
+    await end;
+    expect(entries()).toHaveLength(1);
+    expect(items.filter((i) => 'note' in i)).toEqual([{ n: 1, note: 'Request body not changed' }]);
+  });
+  it('parallel requests have one entry each', async () => {
+    const { X, entries } = logged([cues(reply())]);
+    await Promise.all(Array.from({ length: 20 }, () => send(X)));
+    expect(entries().map((e) => e.n).sort((a, b) => a - b)).toEqual(Array.from({ length: 20 }, (_, i) => i + 1));
+  });
+  it('fetch and XHR of one stage share the numbering', async () => {
+    const items: (LogPost | LogNote)[] = [];
+    const real = vi.fn<typeof fetch>(async () => new Response('real'));
+    const page = { fetch: real as typeof fetch, XMLHttpRequest: Fake as unknown as typeof XMLHttpRequest };
+    const stage = installStage(page, { onLog: (i) => void items.push(i) });
+    stage.setMocks([cues(reply())]);
+    await page.fetch(API);
+    await send(page.XMLHttpRequest);
+    expect(items.map((i) => [i.n, 'kind' in i ? i.kind : '-'])).toEqual([[1, 'fetch'], [2, 'xhr']]);
   });
 });

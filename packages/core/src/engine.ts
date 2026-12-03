@@ -1,6 +1,7 @@
 import type { CueDef, MockDef } from './format';
 import { isActive, isSupported, matches, type RequestSample } from './match';
 import { pickCue, type Tally } from './mock';
+import { cut, maskUrl, MAX_NOTE, MAX_TEXT, safeNote, type LogKind, type LogNote, type LogPost, type Who } from './log';
 
 export const GATE_TIMEOUT_MS = 300;
 /** Longest wait one timer can take; longer delays are waited in pieces. */
@@ -23,7 +24,19 @@ export interface EngineOptions {
   tab?: (mockId: string, key: string) => Promise<Tally | undefined>;
   /** How long to wait for a tab counter before the request goes to the real server. */
   tabTimeoutMs?: number;
+  /**
+   * The request log: one entry for each request (see `Engine.track`), and later notes for it. Never waited for; an error
+   * in it is swallowed, so a request never fails or waits because of the log. Without it nothing is tracked.
+   */
+  onLog?: (item: LogPost | LogNote) => void;
 }
+
+/** What the log is told about one request. `done` once (when it is decided who answers); notes any time after. */
+export interface Track {
+  done(who: Who, info?: { mock?: MockDef; cue?: CueDef; reason?: string }): void;
+  note(text: string): void;
+}
+const NOT_TRACKED: Track = { done() {}, note() {} };
 
 export const TAB_TIMEOUT_MS = 1000;
 
@@ -53,7 +66,7 @@ export function sleep(ms: number, signal?: AbortSignal): Promise<void> {
 }
 
 /** What fetch and XHR share: the 300 ms gate, the mocks, the matcher and the cue counters. */
-export function createEngine({ timeoutMs = GATE_TIMEOUT_MS, onMissed, onNote, random = Math.random, now = Date.now, tab, tabTimeoutMs = TAB_TIMEOUT_MS }: EngineOptions = {}) {
+export function createEngine({ timeoutMs = GATE_TIMEOUT_MS, onMissed, onNote, onLog, random = Math.random, now = Date.now, tab, tabTimeoutMs = TAB_TIMEOUT_MS }: EngineOptions = {}) {
   /** Page counters per mock (one per `counterBy` value). A mock that changed or was removed starts again. */
   type Counter = { calls: number; first: number };
   type Entry = { sig: string; counters: Map<string, Counter> };
@@ -93,6 +106,14 @@ export function createEngine({ timeoutMs = GATE_TIMEOUT_MS, onMissed, onNote, ra
     counters.set(key, c);
   };
   const byTab = (mock: MockDef) => mock.sequence?.count === 'tab';
+  let seq = 0;
+  const post = (item: LogPost | LogNote) => {
+    try {
+      onLog?.(item);
+    } catch {
+      // the log never makes a request fail
+    }
+  };
 
   /** The tab counter's answer, or undefined when it did not come within the time (the request goes to the real server). */
   async function tabTally(mock: MockDef, key: string, signal?: AbortSignal): Promise<Tally | undefined> {
@@ -125,7 +146,61 @@ export function createEngine({ timeoutMs = GATE_TIMEOUT_MS, onMissed, onNote, ra
       return usable.some((m) => m.match.body !== undefined);
     },
     missed: (method: string, url: string) => onMissed?.(method, url),
-    note: (mockId: string, reason: string) => onNote?.(mockId, reason),
+    note: (mockId: string, reason: string, track?: Track) => {
+      onNote?.(mockId, reason);
+      track?.note(reason);
+    },
+    /** The request log is on. */
+    get logging() {
+      return onLog !== undefined;
+    },
+    /**
+     * Starts the log entry of one request. The address is masked here. Call `done` once, when it is decided who answers
+     * (a mock, the real server, nobody in time, or the page stopped it first); a second call does nothing.
+     */
+    track(method: string, url: string, kind: LogKind): Track {
+      if (!onLog) return NOT_TRACKED;
+      // Page code may have replaced the built-ins used here: whatever goes wrong, the request goes on as if not logged.
+      try {
+        const shown = maskUrl(url);
+        if (shown === '') return NOT_TRACKED;
+        const n = ++seq;
+        let finished = false;
+        return {
+          done(who, info = {}) {
+            if (finished) return;
+            finished = true;
+            try {
+              const entry: LogPost = { n, time: now(), method: String(method).toUpperCase().slice(0, 20), url: shown, kind, who };
+              const { mock, cue, reason } = info;
+              if (mock) {
+                entry.mockId = cut(mock.id, MAX_TEXT);
+                entry.mockName = cut(mock.name, MAX_TEXT);
+                const at = cue ? (mock.sequence?.cues.indexOf(cue) ?? -1) : -1;
+                if (at !== -1) entry.cue = at + 1;
+              }
+              if (cue) {
+                entry.cueType = cue.type;
+                if (cue.type === 'response') entry.status = cue.status;
+              }
+              if (reason) entry.reason = cut(reason, MAX_TEXT);
+              post(entry);
+            } catch {
+              // not logged
+            }
+          },
+          note(text) {
+            try {
+              post({ n, note: safeNote(text) || cut(text, MAX_NOTE) });
+            } catch {
+              // not logged
+            }
+          },
+        };
+      } catch {
+        return NOT_TRACKED;
+      }
+    },
 
     setMocks(next: readonly MockDef[]) {
       const kept = new Map<string, Entry>();

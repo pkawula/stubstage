@@ -54,6 +54,10 @@ Export writes a valid version 1 file without `$schema`: one mock (with its scene
 
 Import accepts a file of at most 10 MB with no `__proto__` key anywhere, then loads it as above (up to 50 errors, each with a path). Items are matched by `id`: new, same or different. New items are added (or skipped); same items are skipped; different items are replaced in place, added as a copy with a new id (the name gets " (copy)"), or skipped. A copied scene takes its mocks along; a mock whose scene is skipped and missing is added without a scene. The file's `enabled` values are kept. A file with nothing in it says "Nothing to import".
 
+## Mocks made from the request log
+
+The side panel's "Create mock" turns a logged request into a normal version 1 mock, so the file format does not change: `enabled: false`, `match.methods` with that method, `match.url` of type `exact` with the origin and path of the request (no query, so any query matches), and a sequence of one `response` cue with `status: 200` and `text: ''`. It is saved like any other mock and shown with the store's errors if it is refused. The log itself is not part of the format and is never saved to a file (see `docs/ARCHITECTURE.md`, "Request log").
+
 ## Versions
 
 A file with a newer version is refused with a message to update Stubstage. An older one runs registered migration steps in order, then is validated. v1 is the first version, so none exist yet.

@@ -15,6 +15,8 @@ function deps(live: unknown = encode([mk('t')] as never), extra: Partial<Message
     tick: async (tab, mock, key) => (calls.push(`tick ${tab} ${mock} ${key}`), { calls: 0, elapsed: 0 }),
     restart: async (tab, mock) => void calls.push(`restart ${tab} ${mock ?? '*'}`),
     missed: (tab) => void calls.push(`missed ${tab}`),
+    log: (tab, frame, origin, items) => void calls.push(`log ${tab} ${frame} ${origin} ${items.length}`),
+    clearLog: async (tab) => void calls.push(`clearLog ${tab}`),
     ...extra,
   };
   return { d, calls };
@@ -47,6 +49,38 @@ describe('worker messages (AC-13)', () => {
     // no tab: nothing
     expect(handleMessage({ type: 'missed' }, { id: ID, url: 'http://a.test/' }, d)).toBeUndefined();
     expect(handleMessage({ type: 'tick', mock: 't', key: 'k' }, { id: ID, url: 'http://a.test/' }, d)).toBeUndefined();
+  });
+  it('lets a content script send "log" in batches: tab, frame and origin come from the sender (AC-15)', () => {
+    const { d, calls } = deps();
+    const entries = [{ n: 1 }, { n: 2 }];
+    expect(handleMessage({ type: 'log', entries }, { ...script, frameId: 3, documentId: 'doc-a' }, d)).toBeUndefined();
+    expect(handleMessage({ type: 'log', entries }, { ...script, frameId: 3 }, d)).toBeUndefined();
+    // a tab, frame or origin written into the message is not allowed, and the sender's are used anyway
+    expect(handleMessage({ type: 'log', entries, tabId: 9 }, script, d)).toBeUndefined();
+    expect(handleMessage({ type: 'log', entries, origin: 'http://evil.test' }, script, d)).toBeUndefined();
+    expect(calls).toEqual(['log 7 doc-a http://a.test 2', 'log 7 3 http://a.test 2']);
+  });
+  it('ignores badly shaped, too many or too big log messages, and log from other senders (AC-15)', () => {
+    const { d, calls } = deps();
+    for (const m of [{ type: 'log' }, { type: 'log', entries: 'x' }, { type: 'log', entries: {} }, { type: 'log', entries: [], more: 1 }, { type: 'log', entries: new Array(2001).fill({ n: 1 }) }, { type: 'log', entries: ['x'.repeat(65536)] }])
+      expect(handleMessage(m, script, d), JSON.stringify(m).slice(0, 40)).toBeUndefined();
+    expect(handleMessage({ type: 'log', entries: [] }, { id: ID, url: 'http://a.test/' }, d)).toBeUndefined(); // no tab
+    expect(handleMessage({ type: 'log', entries: [] }, { ...script, id: 'other' }, d)).toBeUndefined();
+    expect(handleMessage({ type: 'log', entries: [] }, { ...script, url: undefined }, d)).toBeUndefined();
+    expect(handleMessage({ type: 'log', entries: [] }, { ...extPage, tab: { id: 1 } }, d)).toBeUndefined(); // an extension page does not write the log
+    expect(handleMessage({ type: 'log', entries: [] }, { ...script, url: 'not a url' }, d)).toBeUndefined();
+    expect(calls).toEqual([]);
+    // exactly 64 KB is the largest message
+    expect(handleMessage({ type: 'log', entries: ['x'.repeat(65536 - 29)] }, script, d)).toBeUndefined();
+    expect(calls).toEqual(['log 7 0 http://a.test 1']);
+  });
+  it('lets only an extension page clear the log (AC-12, AC-15)', async () => {
+    const { d, calls } = deps();
+    expect(handleMessage({ type: 'clearLog', tabId: 7 }, script, d)).toBeUndefined();
+    for (const m of [{ type: 'clearLog' }, { type: 'clearLog', tabId: '7' }, { type: 'clearLog', tabId: 7, x: 1 }]) expect(handleMessage(m, extPage, d)).toBeUndefined();
+    expect(calls).toEqual([]);
+    await handleMessage({ type: 'clearLog', tabId: 7 }, extPage, d);
+    expect(calls).toEqual(['clearLog 7']);
   });
   it('refuses "start again" from a content script and accepts it from an extension page (the restart guard)', async () => {
     const { d, calls } = deps();

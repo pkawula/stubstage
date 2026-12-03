@@ -1,12 +1,22 @@
-import { ACK, channel, decode, decodeMissed, decodeTick, encode, forOrigin, HELLO, isSecret, MISSED, SECRET } from '@stubstage/core';
+import { ACK, channel, decode, decodeLog, decodeMissed, decodeTick, encode, forOrigin, HELLO, isSecret, MISSED, SECRET } from '@stubstage/core';
 import { LIVE_KEY } from '../shared/keys';
 
 /** Carries mocks from extension storage to the page script, over a link only the two scripts know (docs/ARCHITECTURE.md). */
+/** A batch is sent when it reaches this size (one more entry of at most 4 KB still keeps it under 64 KB). */
+const LOG_BATCH = 48 * 1024;
+
 export default defineContentScript({
   registration: 'runtime',
   runAt: 'document_start',
   main() {
-    if (import.meta.env.MODE === 'e2e') performance.mark('ss-bridge-start'); // test build only: which script started first
+    if (import.meta.env.MODE === 'e2e') {
+      performance.mark('ss-bridge-start'); // test build only: which script started first
+      // Test build only: can this script read the request log? (It must not.)
+      browser.storage.session.get(null).then(
+        () => performance.mark('ss-session-readable'),
+        () => performance.mark('ss-session-closed'),
+      );
+    }
     // Only mocks that can apply to this frame's origin leave the bridge.
     let origin = 'null';
     try {
@@ -28,6 +38,25 @@ export default defineContentScript({
       reported = true;
       void browser.runtime.sendMessage({ type: 'missed' });
     };
+    // The request log: entries from the page script go to the worker in batches (at most 64 KB each, no more than one
+    // each 100 ms). Nothing here waits for the worker or can make a request fail.
+    let batch: Record<string, unknown>[] = [];
+    let size = 0;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const flush = () => {
+      clearTimeout(timer);
+      timer = undefined;
+      if (batch.length === 0) return;
+      const entries = batch;
+      batch = [];
+      size = 0;
+      try {
+        browser.runtime.sendMessage({ type: 'log', entries }).catch(() => {});
+      } catch {
+        // the extension was reloaded or the worker is gone: the entries are lost, the page is not affected
+      }
+    };
+    addEventListener('pagehide', flush);
     // The handshake: the first secret is taken, a later one is ignored. Then the link uses names that contain it.
     hear(SECRET, (secret) => {
       if (names || !isSecret(secret)) return;
@@ -45,6 +74,14 @@ export default defineContentScript({
         );
       });
       hear(names.missed, (d) => decodeMissed(d) && missed());
+      hear(names.log, (d) => {
+        const got = decodeLog(d);
+        if (!got) return;
+        batch.push(got.item);
+        size += got.bytes;
+        if (size >= LOG_BATCH) flush();
+        else timer ??= setTimeout(flush, 100);
+      });
       send();
     });
     // Without an agreed secret the page can still report a miss (own tab, once); with one, this name is ignored.

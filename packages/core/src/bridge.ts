@@ -1,5 +1,6 @@
 import type { MockDef } from './format';
 import type { Tally } from './mock';
+import { LOG_KEYS } from './log';
 
 /**
  * How the page script (MAIN world) and the bridge (ISOLATED world) talk. The page can see and fake DOM events, so:
@@ -21,26 +22,30 @@ export const LIMIT = 4096;
 const SECRET_FORMAT = /^[0-9a-f]{32}$/;
 export const isSecret = (value: unknown): value is string => typeof value === 'string' && SECRET_FORMAT.test(value);
 
-/** The event names of one page load. `mocks`, `restart` and `ticked` go to the page; `tick` and `missed` come from it. */
+/** The event names of one page load. `mocks`, `restart` and `ticked` go to the page; `tick`, `missed` and `log` come from it. */
 export const channel = (secret: string) => ({
   mocks: `stubstage:${secret}:mocks`,
   restart: `stubstage:${secret}:restart`,
   ticked: `stubstage:${secret}:ticked`,
   tick: `stubstage:${secret}:tick`,
   missed: `stubstage:${secret}:missed`,
+  log: `stubstage:${secret}:log`,
 });
 
-/** JSON text of a plain object with exactly the allowed keys (none of them `__proto__`), within `LIMIT` bytes. */
-function parse(detail: unknown, allowed: readonly string[]): Record<string, unknown> | undefined {
-  if (typeof detail !== 'string' || detail.length > LIMIT || new TextEncoder().encode(detail).length > LIMIT) return undefined;
+/** JSON text of a plain object with exactly the allowed keys (none of them `__proto__`), within `LIMIT` bytes. Says its size too. */
+function read(detail: unknown, allowed: readonly string[]): { value: Record<string, unknown>; bytes: number } | undefined {
+  if (typeof detail !== 'string' || detail.length > LIMIT) return undefined;
+  const bytes = new TextEncoder().encode(detail).length;
+  if (bytes > LIMIT) return undefined;
   try {
     const v: unknown = JSON.parse(detail);
     if (typeof v !== 'object' || v === null || Array.isArray(v)) return undefined;
-    return Object.keys(v).every((k) => allowed.includes(k)) ? (v as Record<string, unknown>) : undefined;
+    return Object.keys(v).every((k) => allowed.includes(k)) ? { value: v as Record<string, unknown>, bytes } : undefined;
   } catch {
     return undefined;
   }
 }
+const parse = (detail: unknown, allowed: readonly string[]) => read(detail, allowed)?.value;
 const own = (v: Record<string, unknown>, key: string) => (Object.hasOwn(v, key) ? v[key] : undefined);
 
 /** A checked TICK message: which counter (mock id and `counterBy` value) and the page's request number. */
@@ -50,6 +55,12 @@ export function decodeTick(detail: unknown): { id: number; mock: string; key: st
   const mock = v && own(v, 'mock');
   const key = v && own(v, 'key');
   return typeof id === 'number' && Number.isSafeInteger(id) && id >= 0 && typeof mock === 'string' && typeof key === 'string' ? { id, mock, key } : undefined;
+}
+
+/** A checked LOG message: one entry or note of the request log (shape only; the worker checks it fully). Its size is in bytes. */
+export function decodeLog(detail: unknown): { item: Record<string, unknown>; bytes: number } | undefined {
+  const got = read(detail, LOG_KEYS);
+  return got && { item: got.value, bytes: got.bytes };
 }
 
 /** A checked MISSED message: nothing but `{}`. */
@@ -127,6 +138,15 @@ export function connectPage(doc: Document, on: { mocks(detail: unknown): void; r
         emit(names.tick, stringify({ id, mock, key }));
       }),
     missed: () => emit(agreed ? names.missed : MISSED, '{}'),
+    /** Reports a log entry or note to the bridge. Does nothing before a secret is agreed. Never throws and never waits. */
+    log: (item: object) => {
+      if (!agreed) return;
+      try {
+        emit(names.log, stringify(item));
+      } catch {
+        // the log never makes a request fail
+      }
+    },
   };
 }
 

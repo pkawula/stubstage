@@ -1,0 +1,457 @@
+import type { Page, Worker } from '@playwright/test';
+import { badge, expect, file, seed, stored } from './fixtures';
+import { cue, mock, open, reply, test } from './rig';
+
+// Issue 15 (run B): the request log, in a real browser (AC-9 to AC-17).
+
+interface Entry {
+  k: string;
+  time: number;
+  method: string;
+  url: string;
+  origin: string;
+  kind: 'fetch' | 'xhr';
+  who: 'mock' | 'real' | 'missed' | 'aborted';
+  mockId?: string;
+  mockName?: string;
+  cue?: number;
+  cueType?: string;
+  status?: number;
+  reason?: string;
+  notes?: string[];
+}
+interface Rec { seen: number; dropped: number; entries: Entry[] }
+
+const tabOf = (worker: Worker, url: string) => worker.evaluate(async (u) => (await chrome.tabs.query({})).find((t) => t.url?.startsWith(u))!.id!, url);
+const recordOf = (worker: Worker, tab: number): Promise<Rec> =>
+  worker.evaluate(async (k) => ((await chrome.storage.session.get(k))[k] as Rec | undefined) ?? { seen: 0, dropped: 0, entries: [] }, `stubstage:log:${tab}`);
+const waitSeen = async (worker: Worker, tab: number, seen: number): Promise<Rec> => {
+  await expect.poll(async () => (await recordOf(worker, tab)).seen, { timeout: 15_000 }).toBe(seen);
+  return recordOf(worker, tab);
+};
+const extensionId = (worker: Worker) => new URL(worker.url()).host;
+const messages = async (worker: Worker) => worker.evaluate(() => (globalThis as unknown as { stubstageMessages: string[] }).stubstageMessages);
+const marks = (page: Page) => page.evaluate(() => performance.getEntriesByType('mark').map((m) => m.name));
+
+/** One request of each kind against `base`: fetch, async XHR and sync XHR. */
+const send = (page: Page, base: string, path: string) =>
+  page.evaluate(
+    async ([b, p]) => {
+      const url = `${b}${p}`;
+      const out: number[] = [];
+      out.push((await fetch(url)).status);
+      out.push(
+        await new Promise<number>((resolve) => {
+          const x = new XMLHttpRequest();
+          x.open('GET', url);
+          x.onloadend = () => resolve(x.status);
+          x.send();
+        }),
+      );
+      const s = new XMLHttpRequest();
+      s.open('GET', url, false);
+      s.send();
+      out.push(s.status);
+      return out;
+    },
+    [base, path] as const,
+  );
+
+const echo = (id = 'm') => mock(id, '/api/echo', cue(reply({ status: 201, json: { via: 'mock' } })));
+
+test.describe('AC-9: one entry for each request', () => {
+  test('fetch, async XHR and sync XHR: mocked, real, and with no mocks at all', async ({ context, worker, rig }) => {
+    const page = await open(context, worker, rig, [echo()]);
+    const tab = await tabOf(worker, rig.url + '/');
+    expect(await send(page, rig.url, '/api/echo')).toEqual([201, 201, 201]);
+    expect(await send(page, rig.url, '/api/doc')).toEqual([200, 200, 200]);
+    const rec = await waitSeen(worker, tab, 6);
+    expect(rec.entries.map((e) => [e.kind, e.method, e.url.replace(rig.url, ''), e.who, e.mockId ?? null, e.cue ?? null, e.status ?? null])).toEqual([
+      ['fetch', 'GET', '/api/echo', 'mock', 'm', 1, 201],
+      ['xhr', 'GET', '/api/echo', 'mock', 'm', 1, 201],
+      ['xhr', 'GET', '/api/echo', 'mock', 'm', 1, 201],
+      ['fetch', 'GET', '/api/doc', 'real', null, null, null],
+      ['xhr', 'GET', '/api/doc', 'real', null, null, null],
+      ['xhr', 'GET', '/api/doc', 'real', null, null, null],
+    ]);
+    expect(rec.entries.every((e) => e.origin === rig.url)).toBe(true);
+    // No mocks at all: the engine does nothing to the request, and each request still has one entry.
+    await seed(worker, file([]));
+    const empty = await context.newPage();
+    await empty.goto(rig.url + '/empty');
+    const tab2 = await tabOf(worker, rig.url + '/empty');
+    expect(await send(empty, rig.url, '/api/doc')).toEqual([200, 200, 200]);
+    const none = await waitSeen(worker, tab2, 3);
+    expect(none.entries.map((e) => [e.kind, e.who])).toEqual([['fetch', 'real'], ['xhr', 'real'], ['xhr', 'real']]);
+  });
+
+  test('frames, also a frame of another allowed site, and parallel calls', async ({ context, worker, rig }) => {
+    const page = await open(context, worker, rig, [echo()], '/frame');
+    const tab = await tabOf(worker, rig.url + '/frame');
+    await page.evaluate(async (two) => {
+      const frame = document.createElement('iframe');
+      frame.src = `${two}/blank`;
+      document.body.append(frame);
+      await new Promise((r) => (frame.onload = r));
+    }, rig.two);
+    const frames = page.frames().filter((f) => f !== page.mainFrame());
+    expect(frames).toHaveLength(2);
+    for (const f of frames) await f.waitForLoadState();
+    const second = frames.find((f) => f.url().startsWith(rig.two))!;
+    expect(await second.evaluate(async (u) => (await fetch(u)).status, `${rig.url}/api/echo`)).toBe(201);
+    const first = frames.find((f) => f !== second)!;
+    expect(await first.evaluate(async (u) => (await fetch(u)).status, `${rig.url}/api/echo`)).toBe(201);
+    const many = await page.evaluate(async (u) => (await Promise.all(Array.from({ length: 40 }, (_, i) => fetch(`${u}/api/doc?i=${i}`)))).length, rig.url);
+    expect(many).toBe(40);
+    const rec = await waitSeen(worker, tab, 42);
+    expect(rec.entries.filter((e) => e.url.includes('/api/echo')).map((e) => e.origin).sort()).toEqual([rig.two, rig.url].sort());
+    expect(new Set(rec.entries.filter((e) => e.url.includes('/api/doc')).map((e) => e.url)).size).toBe(40);
+    expect(rec.entries.filter((e) => e.url.includes('/api/doc')).every((e) => e.who === 'real')).toBe(true);
+    expect(rec.dropped).toBe(0);
+  });
+
+  test('missed (the mocks came late), aborted before a choice, and a note that comes later', async ({ context, worker, rig }) => {
+    await seed(worker, file([echo(), mock('patch', '/api/patch', { ...cue({ type: 'real' }), request: { body: { type: 'json-patch', ops: [{ op: 'replace', path: '/a', value: 1 }] } } })]));
+    await worker.evaluate(() => chrome.storage.local.set({ testDelayMs: 1500 }));
+    const page = await context.newPage();
+    await page.goto(rig.url + '/late');
+    const tab = await tabOf(worker, rig.url + '/late');
+    const late = await page.evaluate(async (b) => {
+      const ctl = new AbortController();
+      const aborted = fetch(`${b}/api/echo`, { signal: ctl.signal }).then(() => 'done', (e: Error) => e.name);
+      ctl.abort();
+      const real = (await fetch(`${b}/api/echo`)).status; // waits 300 ms, then the real server answers
+      const s = new XMLHttpRequest();
+      s.open('GET', `${b}/api/echo`, false);
+      s.send();
+      return [await aborted, real, s.status];
+    }, rig.url);
+    expect(late).toEqual(['AbortError', 200, 200]);
+    const rec = await waitSeen(worker, tab, 3);
+    expect(rec.entries.map((e) => [e.kind, e.who, e.reason ?? null])).toEqual([
+      ['fetch', 'aborted', null],
+      ['fetch', 'missed', 'The mocks had not arrived in time'],
+      ['xhr', 'missed', 'A sync request cannot wait for the mocks'],
+    ]);
+    expect(await badge(worker, rig.url + '/late')).toBe('!');
+    // A note for the same entry: the body is not JSON, so the change is not made.
+    await worker.evaluate(() => chrome.storage.local.remove('testDelayMs'));
+    const ok = await context.newPage();
+    await ok.goto(rig.url + '/ok');
+    const tab2 = await tabOf(worker, rig.url + '/ok');
+    await ok.evaluate((b) => fetch(`${b}/api/patch`, { method: 'POST', body: 'not json: top-secret-body' }).then((r) => r.status), rig.url);
+    const noted = await waitSeen(worker, tab2, 1);
+    await expect.poll(async () => (await recordOf(worker, tab2)).entries[0]?.notes).toEqual(['Request body not changed']);
+    expect(noted.entries).toHaveLength(1);
+    expect(JSON.stringify(await recordOf(worker, tab2))).not.toContain('top-secret-body');
+  });
+});
+
+test('AC-10 and AC-11: only the allowed fields, no headers, bodies or secrets; addresses masked before they leave the page', async ({ context, worker, rig }) => {
+  const page = await open(context, worker, rig, [mock('m', '/api/echo', cue(reply({ status: 202, json: { token: 'body-secret-1' }, headers: { 'x-secret': 'header-secret-1' } })))]);
+  const tab = await tabOf(worker, rig.url + '/');
+  await page.evaluate(async (b) => {
+    await fetch(`${b}/api/echo?token=query-secret-1&Api_Key=query-secret-2&q=ok#frag-secret-1`, { method: 'POST', headers: { authorization: 'Bearer header-secret-2', cookie: 'a=b' }, body: 'body-secret-2' });
+    await fetch(`${b}/api/doc?session=query-secret-3&n=1`, { headers: { 'x-api-key': 'header-secret-3' } });
+    const x = new XMLHttpRequest();
+    x.open('GET', `${b.replace('//', '//user:pass-secret-1@')}/api/doc?sig=query-secret-4`);
+    x.send();
+    await new Promise((r) => (x.onloadend = r));
+  }, rig.url);
+  const rec = await waitSeen(worker, tab, 3);
+  expect(rec.entries.map((e) => e.url.replace(rig.url, ''))).toEqual(['/api/echo?token=***&Api_Key=***&q=ok', '/api/doc?session=***&n=1', '/api/doc?sig=***']);
+  const text = JSON.stringify(rec);
+  expect(text).not.toMatch(/secret-\d|Bearer|cookie|frag-secret|pass-secret/);
+  const allowed = new Set(['k', 'time', 'method', 'url', 'origin', 'kind', 'who', 'mockId', 'mockName', 'cue', 'cueType', 'status', 'reason', 'notes']);
+  for (const e of rec.entries) expect(Object.keys(e).every((k) => allowed.has(k)), JSON.stringify(e)).toBe(true);
+  expect(rec.entries[0]).toMatchObject({ who: 'mock', status: 202, method: 'POST' });
+  expect(rec.entries[1]).not.toHaveProperty('status'); // a real request has no status
+  // What the bridge sent to the worker was already masked.
+  expect((await messages(worker)).join('\n')).not.toMatch(/query-secret|frag-secret|pass-secret|header-secret|body-secret/);
+});
+
+test.describe('AC-12: where the log lives', () => {
+  test('only in session storage; survives a reload and a worker stop; goes on Clear and tab close; content scripts cannot read it', async ({ context, worker, rig }) => {
+    const page = await open(context, worker, rig, [echo()]);
+    const tab = await tabOf(worker, rig.url + '/');
+    await send(page, rig.url, '/api/echo');
+    await waitSeen(worker, tab, 3);
+    expect(await worker.evaluate(async () => Object.keys(await chrome.storage.local.get(null)).filter((k) => k.includes('log')))).toEqual([]);
+    expect(Object.keys(await worker.evaluate(async () => chrome.storage.session.get(null)))).toContain(`stubstage:log:${tab}`);
+    // a reload keeps it and goes on
+    await page.reload();
+    await send(page, rig.url, '/api/echo');
+    expect((await waitSeen(worker, tab, 6)).entries).toHaveLength(6);
+    // a worker stop keeps it, and the new worker goes on
+    const cdp = await context.newCDPSession(page);
+    await cdp.send('ServiceWorker.enable');
+    await cdp.send('ServiceWorker.stopAllWorkers');
+    expect((await send(page, rig.url, '/api/echo')).length).toBe(3);
+    await expect.poll(async () => (await recordOf(context.serviceWorkers().at(-1)!, tab)).seen, { timeout: 15_000 }).toBe(9);
+    const live = context.serviceWorkers().at(-1)!;
+    expect((await recordOf(live, tab)).entries).toHaveLength(9);
+    // the bridge is a content script: it cannot read session storage
+    const seen = await marks(page);
+    expect(seen).toContain('ss-session-closed');
+    expect(seen).not.toContain('ss-session-readable');
+    // Clear (from an extension page) empties it
+    const bed = await context.newPage();
+    await bed.goto(`chrome-extension://${extensionId(live)}/sidepanel.html?tab=${tab}`);
+    await bed.getByRole('button', { name: 'Clear' }).click();
+    await expect.poll(async () => (await recordOf(live, tab)).seen).toBe(0);
+    await expect(bed.getByText('No requests yet')).toBeVisible();
+    // new requests count again; closing the tab removes the log
+    await send(page, rig.url, '/api/echo');
+    await waitSeen(live, tab, 3);
+    await page.close();
+    await expect.poll(async () => Object.keys(await live.evaluate(async () => chrome.storage.session.get(null))).filter((k) => k.startsWith('stubstage:log:'))).toEqual([]);
+  });
+});
+
+test.describe('AC-13: limits', () => {
+  test('newest 1,000 entries of a tab, seen and dropped counted, and tab counters still work at the limit', async ({ context, worker, rig }) => {
+    const counted = mock('c', '/api/count', { sequence: { pick: 'order', count: 'tab', cues: [reply({ status: 201 }), reply({ status: 202 }), reply({ status: 203 })] } });
+    const page = await open(context, worker, rig, [echo(), counted]);
+    const tab = await tabOf(worker, rig.url + '/');
+    await page.evaluate(async (b) => {
+      for (let i = 0; i < 1200; i += 100) await Promise.all(Array.from({ length: 100 }, (_, j) => fetch(`${b}/api/echo?i=${i + j}`)));
+    }, rig.url);
+    const rec = await waitSeen(worker, tab, 1200);
+    expect([rec.entries.length, rec.dropped]).toEqual([1000, 200]);
+    const statuses = await page.evaluate(async (b) => [(await fetch(`${b}/api/count`)).status, (await fetch(`${b}/api/count`)).status, (await fetch(`${b}/api/count`)).status], rig.url);
+    expect(statuses).toEqual([201, 202, 203]);
+    const after = await waitSeen(worker, tab, 1203);
+    expect(after.entries).toHaveLength(1000);
+    expect(after.entries.at(-1)).toMatchObject({ mockId: 'c', cue: 3, status: 203 });
+  });
+});
+
+/** Runs `count` requests (mocked answers or real ones) in batches of 100 and returns the ms they took. */
+const burst = async (page: Page, url: string, count: number) => {
+  await page.bringToFront(); // a hidden tab runs slower: both pages must be in front when measured
+  return page.evaluate(
+    async ([u, n]) => {
+      const started = performance.now();
+      for (let i = 0; i < (n as number); i += 100) await Promise.all(Array.from({ length: 100 }, () => fetch(u as string).then((r) => r.arrayBuffer())));
+      return performance.now() - started;
+    },
+    [url, count] as const,
+  );
+};
+const median = (xs: number[]) => [...xs].sort((a, b) => a - b)[Math.floor(xs.length / 2)]!;
+
+test.describe('AC-14: 10,000 requests', () => {
+  test.setTimeout(600_000);
+  for (const kind of ['real', 'mocked'] as const) {
+    test(`${kind} requests: each counted once, time added by the log within its limit over 5 runs, no log task over 50 ms, at most 200 rows`, async ({ context, worker, rig }) => {
+      await seed(worker, file([mock('m', '/api/echo', cue(reply({ status: 200, text: 'ok' })))]));
+      const off = await context.newPage();
+      await off.addInitScript(() => void ((window as unknown as { __ssLogOff: boolean }).__ssLogOff = true));
+      await off.goto(rig.url + '/off');
+      const on = await context.newPage();
+      await on.goto(rig.url + '/on');
+      const tab = await tabOf(worker, rig.url + '/on');
+      const url = kind === 'mocked' ? `${rig.url}/api/echo` : `${rig.url}/plain`;
+      await burst(on, url, 500); // warm up both
+      await burst(off, url, 500);
+      let seen = 500;
+      await waitSeen(worker, tab, seen);
+      const ons: number[] = [];
+      const offs: number[] = [];
+      for (let run = 0; run < 5; run++) {
+        // alternate, so a slow moment of the machine hits both
+        const first = run % 2 === 0 ? on : off;
+        const second = run % 2 === 0 ? off : on;
+        const a = await burst(first, url, 10_000);
+        const b = await burst(second, url, 10_000);
+        (first === on ? ons : offs).push(a);
+        (second === on ? ons : offs).push(b);
+        seen += 10_000;
+        const rec = await waitSeen(worker, tab, seen);
+        // each request is counted once, in the log or as dropped
+        expect(rec.entries.length + rec.dropped).toBe(rec.seen);
+        expect(rec.entries.length).toBe(1000);
+      }
+      const ratio = median(ons) / median(offs);
+      const stats = await worker.evaluate(() => (globalThis as unknown as { stubstageLogStats: { tasks: number; maxMs: number } }).stubstageLogStats);
+      console.log(`AC-14 ${kind}: median on ${median(ons).toFixed(0)} ms, off ${median(offs).toFixed(0)} ms, ratio ${ratio.toFixed(3)}; log tasks ${stats.tasks}, longest ${stats.maxMs.toFixed(1)} ms; runs on ${ons.map((x) => x.toFixed(0))} off ${offs.map((x) => x.toFixed(0))}`);
+      // Amendment 1: an answer made inside the page takes about 7 µs, so a ratio says little; the cost per request is limited instead.
+      if (kind === 'real') expect(ratio).toBeLessThanOrEqual(1.1);
+      else expect((median(ons) - median(offs)) / 10_000).toBeLessThanOrEqual(0.01);
+      expect(stats.maxMs).toBeLessThan(50);
+      // the panel draws at most 200 rows of the 1,000 entries
+      const bed = await context.newPage();
+      await bed.goto(`chrome-extension://${extensionId(worker)}/sidepanel.html?tab=${tab}`);
+      await expect(bed.getByRole('list', { name: 'Requests' }).getByRole('listitem').first()).toBeVisible();
+      expect(await bed.getByRole('list', { name: 'Requests' }).getByRole('listitem').count()).toBe(200);
+      await expect(bed.getByRole('status')).toContainText(`${seen} requests seen, ${seen - 1000} dropped`);
+    });
+  }
+});
+
+/** Dispatches an event on the page's document, as a hostile page would. */
+const forge = (page: Page, name: string, detail: string) => page.evaluate(([n, d]) => document.dispatchEvent(new CustomEvent(n!, { detail: d })), [name, detail] as const);
+const secretOf = async (page: Page) => (await marks(page)).find((n) => n.startsWith('ss-secret:'))!.slice('ss-secret:'.length);
+
+test.describe('AC-15: forged messages and a failing worker', () => {
+  test('forged or badly shaped entries are ignored; tab, frame and origin come from the sender', async ({ context, worker, rig }) => {
+    const page = await open(context, worker, rig, [echo()], '/forged');
+    const tab = await tabOf(worker, rig.url + '/forged');
+    const secret = await secretOf(page);
+    const good = { n: 900, time: 1, method: 'GET', url: 'https://good.test/x', kind: 'fetch', who: 'real' };
+    const before = JSON.stringify(await recordOf(worker, tab));
+    // wrong or old names: the bridge does not listen
+    await forge(page, 'stubstage:log', JSON.stringify(good));
+    await forge(page, `stubstage:${'0'.repeat(32)}:log`, JSON.stringify(good));
+    // right name, bad shape: headers, bodies, extra keys, a tab id, an origin, __proto__, not JSON, too big, wrong types
+    const bad = [
+      { ...good, headers: { a: 'b' } }, { ...good, body: 'x' }, { ...good, tabId: 99 }, { ...good, origin: 'http://evil.test' }, { ...good, frameId: 5 }, { ...good, who: 'nobody' }, { ...good, url: 5 }, { ...good, url: `https://a.test/${'x'.repeat(2100)}` },
+      { ...good, n: -1 }, { ...good, status: 99 }, { ...good, kind: 'beacon' },
+    ];
+    for (const b of bad) await forge(page, `stubstage:${secret}:log`, JSON.stringify(b));
+    await forge(page, `stubstage:${secret}:log`, '{"n":1,"__proto__":{"x":1}}');
+    await forge(page, `stubstage:${secret}:log`, 'not json');
+    await forge(page, `stubstage:${secret}:log`, JSON.stringify(Array.from({ length: 3 }, () => good)));
+    await forge(page, `stubstage:${secret}:log`, JSON.stringify({ ...good, url: 'x'.repeat(5000) }));
+    await page.waitForTimeout(600);
+    expect(JSON.stringify(await recordOf(worker, tab))).toBe(before);
+    // Even a well-formed entry from the page (it knows the secret) lands in its own tab, with the frame's origin from the sender.
+    await forge(page, `stubstage:${secret}:log`, JSON.stringify(good));
+    const rec = await waitSeen(worker, tab, 1);
+    expect(rec.entries[0]).toMatchObject({ url: 'https://good.test/x', origin: rig.url });
+    const others = await worker.evaluate(async (t) => Object.keys(await chrome.storage.session.get(null)).filter((k) => k.startsWith('stubstage:log:') && k !== `stubstage:log:${t}`), tab);
+    expect(others).toEqual([]);
+  });
+
+  for (const fault of ['throw', 'hang'] as const) {
+    test(`a worker that ${fault === 'throw' ? 'fails' : 'never answers'} on the log changes no request, and tab counters still work`, async ({ context, worker, rig }) => {
+      const counted = mock('c', '/api/count', { sequence: { pick: 'order', count: 'tab', cues: [reply({ status: 201 }), reply({ status: 202 }), reply({ status: 203 })] } });
+      await worker.evaluate((f) => void ((globalThis as unknown as { stubstageLogFault: string }).stubstageLogFault = f), fault);
+      const page = await open(context, worker, rig, [echo(), counted]);
+      const started = Date.now();
+      const out = await page.evaluate(async (b) => {
+        const r = [(await fetch(`${b}/api/echo`)).status, (await fetch(`${b}/api/doc`)).status, (await fetch(`${b}/api/count`)).status, (await fetch(`${b}/api/count`)).status];
+        const x = new XMLHttpRequest();
+        x.open('GET', `${b}/api/echo`, false);
+        x.send();
+        return [...r, x.status];
+      }, rig.url);
+      expect(out).toEqual([201, 200, 201, 202, 201]);
+      expect(Date.now() - started).toBeLessThan(3000);
+      await page.waitForTimeout(400);
+      const tab = await tabOf(worker, rig.url + '/');
+      expect((await recordOf(worker, tab)).seen).toBe(0); // the log got nothing, and nothing else suffered
+      expect(await badge(worker, rig.url + '/')).toBe('');
+      await worker.evaluate(() => void delete (globalThis as unknown as { stubstageLogFault?: string }).stubstageLogFault);
+    });
+  }
+});
+
+/** Shows entries in the panel's page, as a tab. */
+const panel = async (context: import('@playwright/test').BrowserContext, worker: Worker, tab: number) => {
+  const bed = await context.newPage();
+  await bed.goto(`chrome-extension://${extensionId(worker)}/sidepanel.html?tab=${tab}`);
+  return bed;
+};
+const rows = (bed: Page) => bed.getByRole('list', { name: 'Requests' }).getByRole('listitem');
+
+test.describe('AC-16 and AC-17: the side panel', () => {
+  test('lists live, newest first; filters by text, method and who; details; missed warning with a count; empty states; keyboard', async ({ context, worker, rig }) => {
+    const page = await open(context, worker, rig, [echo()], '/panel');
+    const tab = await tabOf(worker, rig.url + '/panel');
+    const bed = await panel(context, worker, tab);
+    await expect(bed.getByText('No requests yet')).toBeVisible();
+    // live: a request shows within 1 second
+    await page.evaluate((b) => fetch(`${b}/api/echo?first=1`), rig.url);
+    await expect(rows(bed)).toHaveCount(1, { timeout: 1000 });
+    await page.evaluate(async (b) => {
+      await fetch(`${b}/api/doc?second=1`, { method: 'POST', body: 'x' }).catch(() => {});
+      await fetch(`${b}/api/echo?third=1`);
+    }, rig.url);
+    await expect(rows(bed)).toHaveCount(3, { timeout: 1000 });
+    await expect(rows(bed).nth(0)).toContainText('third=1');
+    await expect(rows(bed).nth(2)).toContainText('first=1');
+    await expect(bed.getByRole('status')).toContainText('3 requests seen, 0 dropped');
+    // filters
+    await bed.getByLabel('Filter').fill('SECOND');
+    await expect(rows(bed)).toHaveCount(1);
+    await expect(rows(bed).first()).toContainText('POST');
+    await bed.getByLabel('Filter').fill('no such request');
+    await expect(rows(bed)).toHaveCount(0);
+    await expect(bed.getByText('No requests fit the filter')).toBeVisible();
+    await bed.getByLabel('Filter').fill('');
+    await bed.getByLabel('Method').selectOption('POST');
+    await expect(rows(bed)).toHaveCount(1);
+    await bed.getByLabel('Method').selectOption('');
+    await bed.getByLabel('Answered by').selectOption('mock');
+    await expect(rows(bed)).toHaveCount(2);
+    await bed.getByLabel('Answered by').selectOption('');
+    // details by click
+    await rows(bed).nth(0).getByRole('button').click();
+    const details = bed.getByRole('region', { name: 'Details' });
+    await expect(details).toContainText('Mocked status');
+    await expect(details).toContainText('201');
+    await expect(details).toContainText('Cue');
+    await expect(details).not.toContainText(/headers|body/i);
+    // keyboard only: Tab to a row button and open it with Enter, Space closes it
+    await rows(bed).nth(2).getByRole('button').focus();
+    await bed.keyboard.press('Enter');
+    await expect(details).toContainText('first=1');
+    await bed.keyboard.press('Space');
+    await expect(details).toHaveCount(0);
+    // keyboard reaches the filter, the selects, Clear and the rows in order
+    await bed.getByLabel('Filter').focus();
+    await bed.keyboard.type('echo');
+    await expect(rows(bed)).toHaveCount(2);
+    await bed.keyboard.press('Tab');
+    expect(await bed.evaluate(() => document.activeElement?.tagName)).toBe('SELECT');
+    await bed.keyboard.press('Tab');
+    expect(await bed.evaluate(() => document.activeElement?.tagName)).toBe('SELECT');
+    await bed.keyboard.press('Tab');
+    expect(await bed.evaluate(() => document.activeElement?.textContent)).toBe('Clear');
+    await bed.keyboard.press('Tab');
+    expect(await bed.evaluate(() => document.activeElement?.tagName)).toBe('BUTTON');
+  });
+
+  test('a missed request has a warning with the reason, and a count', async ({ context, worker, rig }) => {
+    await seed(worker, file([echo()]));
+    await worker.evaluate(() => chrome.storage.local.set({ testDelayMs: 1500 }));
+    const page = await context.newPage();
+    await page.goto(rig.url + '/missed');
+    const tab = await tabOf(worker, rig.url + '/missed');
+    await page.evaluate((b) => fetch(`${b}/api/echo`).then((r) => r.status), rig.url);
+    await waitSeen(worker, tab, 1);
+    const bed = await panel(context, worker, tab);
+    await expect(rows(bed).first()).toContainText('Not mocked: The mocks had not arrived in time');
+    await expect(bed.getByRole('status')).toContainText('1 missed');
+    await bed.getByLabel('Answered by').selectOption('missed');
+    await expect(rows(bed)).toHaveCount(1);
+  });
+
+  test('Create mock saves one switched-off mock with that method, exact host and path and an empty 200 text answer; errors are shown; help says what is kept', async ({ context, worker, rig }) => {
+    const page = await open(context, worker, rig, [], '/create');
+    const tab = await tabOf(worker, rig.url + '/create');
+    await page.evaluate((b) => fetch(`${b}/api/doc?token=secret-1&x=2`, { method: 'PUT', body: 'x' }).catch(() => {}), rig.url);
+    await waitSeen(worker, tab, 1);
+    const bed = await panel(context, worker, tab);
+    await rows(bed).first().getByRole('button').click();
+    await bed.getByRole('button', { name: 'Create mock' }).click();
+    await expect(bed.getByRole('status').filter({ hasText: 'created, switched off' })).toBeVisible();
+    const data = (await stored(worker)) as { mocks: { enabled: boolean; match: unknown; sequence: unknown }[] };
+    expect(data.mocks).toHaveLength(1);
+    expect(data.mocks[0]).toMatchObject({
+      enabled: false,
+      match: { methods: ['PUT'], url: { type: 'exact', value: `${rig.url}/api/doc` } },
+      sequence: { pick: 'order', cues: [{ type: 'response', status: 200, text: '' }] },
+    });
+    // Its errors are shown: stored data that is newer than this version is never written over.
+    await worker.evaluate(() => chrome.storage.local.set({ 'stubstage:data': { version: 99, mocks: [], scenes: [] } }));
+    await bed.getByRole('button', { name: 'Create mock' }).click();
+    await expect(bed.getByRole('alert')).toBeVisible();
+    // help
+    await bed.getByText('Help', { exact: true }).click();
+    await expect(bed.getByText('Mocked requests do not show in DevTools Network')).toBeVisible();
+    await expect(bed.getByText(/never keeps headers, bodies or response data/)).toBeVisible();
+    await expect(bed.getByText(/Secrets in the path, or under other names, are not hidden/)).toBeVisible();
+  });
+});

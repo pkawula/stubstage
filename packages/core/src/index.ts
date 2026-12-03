@@ -8,3 +8,4 @@ export * from './patch';
 export * from './stage';
 export * from './xhr';
 export * from './answer';
+export * from './log';

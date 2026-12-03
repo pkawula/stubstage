@@ -84,6 +84,35 @@ test.describe('AC-9: the secret is agreed before any page script runs', () => {
     for (const s of [a, b, c]) expect(seen).not.toContain(s);
   });
 
+  test('the public "missed" fallback: a page that never agreed a secret still shows ! once, and the fallback is ignored once a secret is agreed', async ({ context, worker, rig }) => {
+    // The bridge starts first and the page script's secret never reaches it (a page that swallows the handshake event), so the
+    // page script cannot know it was heard: it falls back to the public name, which the bridge accepts while it has no secret.
+    await register(worker, ['bridge', 'page']);
+    await seed(worker, file([tabMock('m', '/api/echo')]));
+    const held = await context.newPage();
+    await held.addInitScript(() => {
+      const dispatch = EventTarget.prototype.dispatchEvent;
+      EventTarget.prototype.dispatchEvent = function (this: EventTarget, e: Event) {
+        return e.type === 'stubstage:secret' ? true : dispatch.call(this, e);
+      };
+    });
+    await held.goto(rig.url + '/held');
+    expect(await secretOf(held)).toMatch(/^[0-9a-f]{32}$/); // the page script made one, but the bridge never heard it
+    expect((await echo(held, rig.url + '/api/echo')).via).toBe('real'); // no mocks arrived: the 300 ms rule, real server
+    await expect.poll(() => badge(worker, rig.url + '/held')).toBe('!');
+    for (let i = 0; i < 20; i++) await status(held, rig.url + '/api/echo');
+    const tab = await tabIdOf(worker, rig.url + '/held');
+    expect((await messages(worker)).filter(([m, t]) => m.type === 'missed' && t === tab)).toHaveLength(1); // once for the load
+    // With a secret agreed, the same public name is ignored: no badge.
+    const agreed = await context.newPage();
+    await agreed.goto(rig.url + '/agreed');
+    expect((await echo(agreed, rig.url + '/api/echo')).via).toBe('mock');
+    expect(await badge(worker, rig.url + '/agreed')).toBe('');
+    await agreed.evaluate(() => document.dispatchEvent(new CustomEvent('stubstage:missed', { detail: '{}' })));
+    await agreed.waitForTimeout(400);
+    expect(await badge(worker, rig.url + '/agreed')).toBe('');
+  });
+
   test('when no secret was agreed the 300 ms rule applies', async ({ context, worker, site }) => {
     // The bridge is not registered, so the page script cannot agree on a secret and never gets mocks.
     await worker.evaluate(async () => {
@@ -208,6 +237,8 @@ test.describe('AC-10: forged messages change nothing', () => {
         return parse(text, r);
       } as typeof JSON.parse;
     });
+    // The request log (its own session key and its own messages) has taken the request made above: wait for it, so it is part of "before".
+    await expect.poll(async () => (await sessionDump(worker)).includes('stubstage:log:')).toBe(true);
     const before = { data: JSON.stringify(await stored(worker)), local: await localDump(worker), session: await sessionDump(worker), msgs: (await messages(worker)).length, badge: await badge(worker, rig.url + '/') };
     const wrong = '0'.repeat(32);
     const second = 'f'.repeat(32);
@@ -251,11 +282,32 @@ test.describe('AC-14: a call number only for a mock that may have one', () => {
     expect(await status(page, rig.url + '/api/on')).toBe(201);
     expect(await status(page, rig.url + '/api/on')).toBe(202);
     expect(await status(page, rig.url + '/api/page')).toBe(201);
-    // Ask for numbers by hand for mocks that may not have them: the worker refuses (no counter is stored).
+    // Ask for numbers by hand, through the real link (the test build exposes the secret): the bridge filtered these mocks out of
+    // the page's copy, so ordinary requests never reach the worker. A forged tick does, and the worker must refuse each one.
     const key = `stubstage:tab:${await tabIdOf(worker, rig.url + '/')}`;
     const stored = async () => JSON.parse(await sessionDump(worker))[key] as Record<string, unknown>;
     expect(Object.keys(await stored())).toHaveLength(1); // only the allowed one
-    // The page copy is where the worker looks: put the refused mocks into the page's reach by asking through the real link.
+    const secret = await secretOf(page);
+    const asked = await page.evaluate(
+      ([s, ids]) =>
+        Promise.all(
+          [...(ids as readonly string[])].map(
+            (mock, i) =>
+              new Promise<string>((resolve) => {
+                document.addEventListener(`stubstage:${s}:ticked`, (e) => void ((e as CustomEvent).detail.includes(`"id":${900 + i}`) && resolve((e as CustomEvent).detail as string)));
+                document.dispatchEvent(new CustomEvent(`stubstage:${s}:tick`, { detail: JSON.stringify({ id: 900 + i, mock, key: '' }) }));
+              }),
+          ),
+        ),
+      [secret, ['off', 'other', 'page', 'nobody']] as const,
+    );
+    // The page got an answer without a call number each time (so the 1 s rule never had to apply).
+    expect(asked.map((a) => JSON.parse(a))).toEqual([{ id: 900 }, { id: 901 }, { id: 902 }, { id: 903 }]);
+    // The forged ticks did reach the worker ...
+    const sent = (await messages(worker)).filter((m) => m[0].type === 'tick' && ['off', 'other', 'page', 'nobody'].includes((m[0] as unknown as { mock: string }).mock));
+    expect(sent).toHaveLength(4);
+    // ... and no counter was stored for any of them.
+    expect(Object.keys(await stored())).toHaveLength(1);
     const refused = await page.evaluate(async (base) => {
       // These requests match no active mock (off / other site / not tab) or a mock without a tab counter: none may take a number.
       return (await Promise.all(['/api/off', '/api/other'].map((p) => fetch(base + p).then((r) => r.status)))).join();
@@ -277,7 +329,7 @@ test.describe('AC-14: a call number only for a mock that may have one', () => {
     }, rig.url);
     expect(out).toMatchObject({ all: 1, first: 201, again: 202, extra: 200 }); // 200: refused, so the real server answered
     const dump = JSON.parse(await sessionDump(worker)) as Record<string, Record<string, unknown>>;
-    const rec = Object.values(dump)[0]!;
+    const rec = Object.entries(dump).find(([k]) => k.startsWith('stubstage:tab:'))![1]; // the counters (the request log has its own key)
     expect(Object.keys(rec)).toHaveLength(1000);
     expect(Math.max(...Object.keys(rec).map((k) => k.length))).toBeLessThan(40);
     await expect.poll(() => badge(worker, rig.url + '/')).toBe('!');

@@ -10,13 +10,23 @@ export interface MessageDeps {
   tick(tabId: number, mock: string, key: string): Promise<{ calls: number; elapsed: number } | undefined>;
   restart(tabId: number, mock?: string): Promise<void>;
   missed(tabId: number): void;
+  /** Entries and notes of the request log from one frame of a tab. `frame` tells documents apart, `origin` is the frame's. Never waited for. */
+  log(tabId: number, frame: string, origin: string, items: unknown[]): void;
+  /** The panel's Clear button: the log of one tab. */
+  clearLog(tabId: number): Promise<void>;
 }
 
 export interface Sender {
   id?: string;
   url?: string;
   tab?: { id?: number };
+  frameId?: number;
+  documentId?: string;
 }
+
+/** Most items and bytes of one `log` message (the bridge keeps its batches under both). */
+export const LOG_ITEMS = 2000;
+export const LOG_BYTES = 64 * 1024;
 
 /** Longest wait for the page copy (a hung read must not hold a tab counter call for ever). */
 export const READ_MS = 400;
@@ -27,7 +37,7 @@ const own = (m: object, k: string): unknown => (Object.hasOwn(m, k) ? (m as Reco
 /**
  * Answers one worker message. Returns a promise when there is an answer for the sender, undefined when the message is ignored.
  * Tab and frame always come from the sender, never from the message. A content script (its sender address is the web page)
- * may send only `missed` and `tick`; `restart` only comes from this extension's own pages.
+ * may send only `missed`, `tick` and `log`; `restart` and `clearLog` only come from this extension's own pages.
  */
 export function handleMessage(message: unknown, sender: Sender, deps: MessageDeps): Promise<unknown> | undefined {
   if (sender.id !== deps.id || typeof message !== 'object' || message === null || Array.isArray(message)) return undefined;
@@ -45,6 +55,25 @@ export function handleMessage(message: unknown, sender: Sender, deps: MessageDep
     const key = own(message, 'key');
     if (!keysOf(message, ['type', 'mock', 'key']) || tabId === undefined || fromPage || typeof mock !== 'string' || typeof key !== 'string' || typeof sender.url !== 'string') return undefined;
     return tick(tabId, sender.url, mock, key, deps);
+  }
+  if (type === 'log') {
+    const entries = own(message, 'entries');
+    if (!keysOf(message, ['type', 'entries']) || tabId === undefined || fromPage || !Array.isArray(entries) || entries.length > LOG_ITEMS || typeof sender.url !== 'string') return undefined;
+    // Tab, frame and the frame's origin come from the sender, never from the message.
+    let origin: string;
+    try {
+      origin = new URL(sender.url).origin;
+      if (JSON.stringify(message).length > LOG_BYTES) return undefined;
+    } catch {
+      return undefined;
+    }
+    deps.log(tabId, sender.documentId ?? String(sender.frameId ?? 0), origin, entries);
+    return undefined;
+  }
+  if (type === 'clearLog') {
+    const tab = own(message, 'tabId');
+    if (!fromPage || !keysOf(message, ['type', 'tabId']) || typeof tab !== 'number' || !Number.isSafeInteger(tab)) return undefined;
+    return deps.clearLog(tab);
   }
   if (type === 'restart') {
     const tab = own(message, 'tabId');

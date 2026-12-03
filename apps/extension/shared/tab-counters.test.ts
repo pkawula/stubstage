@@ -108,4 +108,21 @@ describe('tab counters', () => {
     await new Promise((r) => setTimeout(r, 20));
     expect((data.get('stubstage:tab:1') as Record<string, [number, number]>)[JSON.stringify(['m', hash('')])]![0]).toBe(1);
   });
+  it('a hung write that lands late does not roll a count back (nit 4)', async () => {
+    const { data, area } = memory();
+    let sets = 0;
+    let release!: () => void;
+    const slow: Area = {
+      ...area,
+      set: (items) => (sets++ === 0 ? new Promise<void>((done) => void (release = () => void area.set(items).then(done))) : area.set(items)),
+    };
+    const c = tabCounters(slow, Date.now, 30);
+    await expect(c.tick(1, 'm', '')).rejects.toThrow('did not answer');
+    expect([(await c.tick(1, 'm', '')).calls, (await c.tick(1, 'm', '')).calls, (await c.tick(1, 'm', '')).calls]).toEqual([0, 1, 2]);
+    release();
+    await new Promise((r) => setTimeout(r, 20));
+    expect((data.get('stubstage:tab:1') as Record<string, [number, number]>)[JSON.stringify(['m', hash('')])]![0]).toBe(3);
+    // and the next call goes on from there
+    expect((await c.tick(1, 'm', '')).calls).toBe(3);
+  });
 });

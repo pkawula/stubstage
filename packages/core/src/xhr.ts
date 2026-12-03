@@ -1,5 +1,5 @@
 import type { CueDef, MockDef } from './format';
-import { createEngine, until, WAIT, type Engine, type EngineOptions } from './engine';
+import { createEngine, until, WAIT, type Engine, type EngineOptions, type Track } from './engine';
 import { cueParts } from './answer';
 import type { RequestSample } from './match';
 import { patchJson, replacement, type BodyChangeDef } from './patch';
@@ -117,6 +117,7 @@ export function patchXhr(target: Target, engine: Engine): void {
     #upDone = true;
     #upBody = false;
     #size = 0;
+    #track: Track | undefined;
 
     constructor() {
       super();
@@ -179,10 +180,16 @@ export function patchXhr(target: Target, engine: Engine): void {
 
     override send(body?: Body): void {
       if (this.#ours) throw invalid("send");
-      if ((engine.open && engine.empty) || this.#nativeSent || (getNative(this, 'readyState') as number) !== 1) return super.send(body);
+      if (this.#nativeSent || (getNative(this, 'readyState') as number) !== 1) return super.send(body);
       const sample = this.#sample();
+      if (engine.open && engine.empty) {
+        if (sample && engine.logging) engine.track(sample.method, sample.url, 'xhr').done('real');
+        return super.send(body);
+      }
       if (!sample) return super.send(body);
-      if (this.#sync) return this.#sendSync(body, sample);
+      const track = engine.track(sample.method, sample.url, 'xhr');
+      this.#track = track;
+      if (this.#sync) return this.#sendSync(body, sample, track);
       const snap = snapshot(this.#method === 'GET' || this.#method === 'HEAD' ? null : body);
       const ctl = new AbortController();
       this.#ctl = ctl;
@@ -197,7 +204,7 @@ export function patchXhr(target: Target, engine: Engine): void {
       if (this.timeout > 0) this.#timer = setTimeout(() => this.#fail('timeout', ctl), this.timeout);
       this.dispatchEvent(progress('loadstart'));
       if (!this.#upDone) this.upload.dispatchEvent(progress('loadstart', 0, snap.size));
-      void this.#run(snap, sample, ctl);
+      void this.#run(snap, sample, ctl, track);
     }
 
     override abort(): void {
@@ -218,21 +225,32 @@ export function patchXhr(target: Target, engine: Engine): void {
     }
 
     // --- the async request ---
-    async #run(snap: Snap, sample: RequestSample, ctl: AbortController): Promise<void> {
+    async #run(snap: Snap, sample: RequestSample, ctl: AbortController, track: Track): Promise<void> {
       const { signal } = ctl;
       try {
         await until(engine.ready, signal);
-        if (engine.empty) return this.#handOff(snap.body, ctl);
+        if (engine.empty) {
+          track.done('real');
+          return this.#handOff(snap.body, ctl);
+        }
         if (engine.missing) {
           engine.missed(sample.method, sample.url);
+          track.done('missed', { reason: 'The mocks had not arrived in time' });
           return this.#handOff(snap.body, ctl);
         }
         const mock = await engine.find(sample, snap.text, signal);
-        if (!mock) return this.#handOff(snap.body, ctl);
-        if (signal.aborted) return; // no cue is used
+        if (!mock) {
+          track.done('real');
+          return this.#handOff(snap.body, ctl);
+        }
+        if (signal.aborted) return track.done('aborted'); // no cue is used
         const cue = await engine.next(mock, sample, signal);
-        if (!cue) return this.#handOff(snap.body, ctl); // the tab counter did not answer
-        if (signal.aborted) return;
+        if (!cue) {
+          track.done('missed', { mock, reason: 'The tab counter did not answer in time' });
+          return this.#handOff(snap.body, ctl); // the tab counter did not answer
+        }
+        if (signal.aborted) return track.done('aborted');
+        track.done(cue.type === 'real' || cue.type === 'stream' ? 'real' : 'mock', { mock, cue });
         if (cue.type === 'real' || cue.type === 'stream') {
           await engine.wait(cue, signal);
           return await this.#real(mock, snap, sample, ctl);
@@ -245,6 +263,7 @@ export function patchXhr(target: Target, engine: Engine): void {
         if (cue.kind === 'cut-body') return await this.#cut(cue, mock, snap, sample, ctl);
         this.#fail('error', ctl);
       } catch {
+        track.done('aborted'); // does nothing when a choice was already logged
         this.#fail('error', ctl); // does nothing when the request was stopped on purpose
       }
     }
@@ -291,7 +310,7 @@ export function patchXhr(target: Target, engine: Engine): void {
       const change = mock.request?.body;
       if (!change) return snap.body;
       if (this.#method === 'GET' || this.#method === 'HEAD') {
-        engine.note(mock.id, `Request body not changed: ${this.#method} has no body`);
+        engine.note(mock.id, `Request body not changed: ${this.#method} has no body`, this.#track);
         return snap.body;
       }
       const original = replacement(change) ? undefined : snap.body == null ? undefined : await until(snap.text(), signal);
@@ -310,7 +329,7 @@ export function patchXhr(target: Target, engine: Engine): void {
       try {
         return patchJson(change, original ?? '');
       } catch (e) {
-        engine.note(mock.id, `Request body not changed: ${(e as Error).message}`);
+        engine.note(mock.id, `Request body not changed: ${(e as Error).message}`, this.#track);
         return unchanged;
       }
     }
@@ -352,7 +371,7 @@ export function patchXhr(target: Target, engine: Engine): void {
           out.headers.delete('content-length');
           out.headers.delete('content-encoding');
         } catch (e) {
-          engine.note(mock.id, `Response body not changed: ${(e as Error).message}`);
+          engine.note(mock.id, `Response body not changed: ${(e as Error).message}`, this.#track);
         }
       }
       return out;
@@ -426,21 +445,26 @@ export function patchXhr(target: Target, engine: Engine): void {
     }
 
     // --- the sync request ---
-    #sendSync(body: Body, sample: RequestSample): void {
+    #sendSync(body: Body, sample: RequestSample, track: Track): void {
       if (!engine.open || engine.missing) {
         engine.missed(sample.method, sample.url);
+        track.done('missed', { reason: 'A sync request cannot wait for the mocks' });
         return super.send(body);
       }
       const snap = snapshot(this.#method === 'GET' || this.#method === 'HEAD' ? null : body);
       const hit = engine.findNow(sample, snap.now);
-      if (!hit) return super.send(body);
+      if (!hit) {
+        track.done('real');
+        return super.send(body);
+      }
       const { mock, cue } = hit;
+      track.done(cue.type === 'real' || cue.type === 'stream' ? 'real' : 'mock', { mock, cue });
       if (cue.type === 'real' || cue.type === 'stream') {
         const change = mock.request?.body;
         let send: Body = snap.body;
-        if (change && (this.#method === 'GET' || this.#method === 'HEAD')) engine.note(mock.id, `Request body not changed: ${this.#method} has no body`);
+        if (change && (this.#method === 'GET' || this.#method === 'HEAD')) engine.note(mock.id, `Request body not changed: ${this.#method} has no body`, track);
         else if (change) {
-          if (!replacement(change) && snap.now === WAIT) engine.note(mock.id, 'Request body not changed: the body cannot be read in a sync request');
+          if (!replacement(change) && snap.now === WAIT) engine.note(mock.id, 'Request body not changed: the body cannot be read in a sync request', track);
           else send = this.#applyBody(mock, change, snap.now === WAIT ? undefined : snap.now, snap.body);
         }
         if (!mock.response) {

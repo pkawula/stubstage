@@ -1,5 +1,5 @@
 import type { CueDef, MockDef } from './format';
-import { createEngine, until, type Engine, type EngineOptions } from './engine';
+import { createEngine, until, type Engine, type EngineOptions, type Track } from './engine';
 import type { RequestSample } from './match';
 import { cueParts, NO_BODY } from './answer';
 import { patchJson, replacement, type BodyChangeDef } from './patch';
@@ -25,6 +25,7 @@ interface Call {
   typed: boolean;
   /** Text of the body as sent at the time of the call. Undefined when there is none or it cannot be read. */
   body: () => Promise<string | undefined>;
+  track: Track;
 }
 
 /**
@@ -43,7 +44,7 @@ function snapshot(input: RequestInfo | URL, init?: RequestInit): Call['body'] {
   return () => (copy ? copy.text().catch(() => undefined) : Promise.resolve(undefined));
 }
 
-function describe(input: RequestInfo | URL, init: RequestInit | undefined, pageUrl: string | undefined, withBody: boolean, copy?: Request): Call | undefined {
+function describe(input: RequestInfo | URL, init: RequestInit | undefined, pageUrl: string | undefined, withBody: boolean, engine: Engine, copy?: Request): Call | undefined {
   const req = input instanceof Request ? input : undefined;
   let url: string;
   let headers: Headers | undefined;
@@ -62,6 +63,7 @@ function describe(input: RequestInfo | URL, init: RequestInit | undefined, pageU
     signal: init?.signal !== undefined ? (init.signal ?? undefined) : req?.signal,
     typed: type != null && !(headers === req?.headers && type === AUTO_TYPE && req?.body),
     body: withBody ? snapshot(input, init) : () => Promise.resolve(undefined),
+    track: engine.track(sample.method, url, 'fetch'),
   };
 }
 
@@ -136,7 +138,7 @@ export function patchFetch(target: { fetch: typeof fetch; location?: { href: str
     const req = new Request(...call.send);
     const unchanged: [Request, undefined] = [req, undefined];
     if (req.method === 'GET' || req.method === 'HEAD') {
-      engine.note(mock.id, `Request body not changed: ${req.method} has no body`);
+      engine.note(mock.id, `Request body not changed: ${req.method} has no body`, call.track);
       return unchanged;
     }
     let body: string | Uint8Array<ArrayBuffer>;
@@ -148,7 +150,7 @@ export function patchFetch(target: { fetch: typeof fetch; location?: { href: str
       try {
         body = patchJson(change, original);
       } catch (e) {
-        engine.note(mock.id, `Request body not changed: ${(e as Error).message}`);
+        engine.note(mock.id, `Request body not changed: ${(e as Error).message}`, call.track);
         return unchanged;
       }
     }
@@ -158,18 +160,18 @@ export function patchFetch(target: { fetch: typeof fetch; location?: { href: str
   }
 
   /** Applies `response` changes to a real response. Opaque responses stay as they are. */
-  async function changedResponse(res: Response, mock: MockDef): Promise<Response> {
+  async function changedResponse(res: Response, mock: MockDef, track: Track): Promise<Response> {
     const change = mock.response;
     if (!change || res.type === 'opaque' || res.type === 'opaqueredirect') return res;
     const status = change.status ?? res.status;
     const headers = new Headers(res.headers);
     let body: BodyInit | null = res.body;
-    if (change.body) body = await changedBody(res, mock.id, change.body, headers);
+    if (change.body) body = await changedBody(res, mock.id, change.body, headers, track);
     if (NO_BODY.has(status)) body = null;
     return like(new Response(body, { status, statusText: status === res.status ? res.statusText : '', headers }), res.url, res.redirected);
   }
 
-  async function changedBody(res: Response, id: string, change: BodyChangeDef, headers: Headers): Promise<BodyInit | null> {
+  async function changedBody(res: Response, id: string, change: BodyChangeDef, headers: Headers, track: Track): Promise<BodyInit | null> {
     const rep = replacement(change);
     const original = rep ? undefined : await res.arrayBuffer();
     if (rep) void res.body?.cancel().catch(() => {});
@@ -177,7 +179,7 @@ export function patchFetch(target: { fetch: typeof fetch; location?: { href: str
     try {
       body = rep ? rep.body : patchJson(change, new TextDecoder().decode(original));
     } catch (e) {
-      engine.note(id, `Response body not changed: ${(e as Error).message}`);
+      engine.note(id, `Response body not changed: ${(e as Error).message}`, track);
       return original as ArrayBuffer;
     }
     headers.delete('content-length');
@@ -187,7 +189,7 @@ export function patchFetch(target: { fetch: typeof fetch; location?: { href: str
 
   async function real(call: Call, mock: MockDef): Promise<Response> {
     const [input, init] = await changedRequest(call, mock);
-    return changedResponse(await pass(input, init), mock);
+    return changedResponse(await pass(input, init), mock, call.track);
   }
 
   async function play(call: Call, mock: MockDef, cue: CueDef): Promise<Response> {
@@ -209,46 +211,87 @@ export function patchFetch(target: { fetch: typeof fetch; location?: { href: str
   }
 
   async function handle(call: Call): Promise<Response> {
-    const { signal, sample } = call;
-    if (engine.missing) {
-      engine.missed(sample.method, sample.url);
-      return passCall(call);
+    const { signal, sample, track } = call;
+    try {
+      if (engine.missing) {
+        engine.missed(sample.method, sample.url);
+        track.done('missed', { reason: 'The mocks had not arrived in time' });
+        return passCall(call);
+      }
+      const mock = await engine.find(sample, call.body, signal);
+      if (!mock) {
+        track.done('real');
+        return passCall(call);
+      }
+      if (signal?.aborted) throw signal.reason; // no cue is used
+      const cue = await engine.next(mock, sample, signal);
+      if (!cue) {
+        track.done('missed', { mock, reason: 'The tab counter did not answer in time' });
+        return passCall(call); // the tab counter did not answer
+      }
+      track.done(cue.type === 'real' || cue.type === 'stream' ? 'real' : 'mock', { mock, cue });
+      await engine.wait(cue, signal);
+      if (signal?.aborted) throw signal.reason;
+      return play(call, mock, cue);
+    } catch (e) {
+      track.done('aborted'); // does nothing when a choice was already logged
+      throw e;
     }
-    const mock = await engine.find(sample, call.body, signal);
-    if (!mock) return passCall(call);
-    if (signal?.aborted) throw signal.reason; // no cue is used
-    const cue = await engine.next(mock, sample, signal);
-    if (!cue) return passCall(call); // the tab counter did not answer
-    await engine.wait(cue, signal);
-    if (signal?.aborted) throw signal.reason;
-    return play(call, mock, cue);
+  }
+
+  /** The log entry of a request nothing is done to (no mocks): method and address are read once, the request is not touched. */
+  function untouched(input: RequestInfo | URL, init: RequestInit | undefined, who: 'real' | 'aborted' = 'real'): void {
+    if (!engine.logging) return;
+    try {
+      const req = input instanceof Request ? input : undefined;
+      const url = req ? req.url : new URL(String(input), typeof document === 'undefined' ? undefined : document.baseURI).href;
+      engine.track(init?.method ?? req?.method ?? 'GET', url, 'fetch').done(who);
+    } catch {
+      // not logged; the real fetch reports the problem
+    }
   }
 
   target.fetch = function fetch(input: RequestInfo | URL, init?: RequestInit): Promise<Response> {
     if (engine.open) {
       // Nothing to match: do not touch the request at all.
-      if (engine.empty) return pass(input, init);
-      const call = describe(input, init, target.location?.href, engine.needsBody);
+      if (engine.empty) {
+        untouched(input, init);
+        return pass(input, init);
+      }
+      const call = describe(input, init, target.location?.href, engine.needsBody, engine);
       return call ? handle(call) : pass(input, init);
     }
     const signal = init?.signal ?? (input instanceof Request ? input.signal : undefined);
-    if (signal?.aborted) return Promise.reject(signal.reason);
     // Copy the request now, so changes the page makes while we wait have no effect.
-    let request: Request;
-    try {
-      request = new Request(input, init);
-    } catch (error) {
-      return Promise.reject(error);
+    let request: Request | undefined;
+    let failure: unknown;
+    if (!signal?.aborted) {
+      try {
+        request = new Request(input, init);
+      } catch (error) {
+        failure = error;
+      }
     }
-    const call = describe(input, init, target.location?.href, true, request);
+    const call = request ? describe(input, init, target.location?.href, true, engine, request) : undefined;
+    if (signal?.aborted) {
+      untouched(input, init, 'aborted');
+      return Promise.reject(signal.reason);
+    }
+    if (!request) return Promise.reject(failure);
     return new Promise<Response>((resolve, reject) => {
-      const onAbort = () => reject(signal?.reason);
+      const onAbort = () => {
+        call?.track.done('aborted');
+        reject(signal?.reason);
+      };
       signal?.addEventListener('abort', onAbort, { once: true });
       void engine.ready.then(() => {
         signal?.removeEventListener('abort', onAbort);
         // An aborted request is already rejected and must not use up a cue.
         if (signal?.aborted) return;
-        resolve(engine.empty || !call ? pass(request) : handle(call));
+        if (engine.empty || !call) {
+          call?.track.done('real');
+          resolve(pass(request));
+        } else resolve(handle(call));
       });
     });
   };

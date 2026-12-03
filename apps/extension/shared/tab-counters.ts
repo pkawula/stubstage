@@ -72,6 +72,10 @@ export function tabCounters(area: Area, now: () => number = Date.now, stepMs: nu
     return done;
   };
   const key = (tabId: number) => PREFIX + tabId;
+  // The last record of each tab that a step really wrote (its `set` finished while the step was still alive). Steps still
+  // read the storage, but a step that was given up and whose `set` lands late puts this record back, so a late write can
+  // never roll a count back.
+  const latest = new Map<number, Record_>();
   const read = async (tabId: number): Promise<Record_> => ((await area.get(key(tabId)))[key(tabId)] as Record_ | undefined) ?? {};
 
   return {
@@ -85,18 +89,33 @@ export function tabCounters(area: Area, now: () => number = Date.now, stepMs: nu
         const [calls, first] = Object.hasOwn(rec, k) ? rec[k]! : [0, now()];
         rec[k] = [calls + 1, first];
         await area.set({ [key(tabId)]: rec });
+        if (!alive()) {
+          // Given up while the write was on its way: it landed after the steps that came later. Put their state back.
+          const newer = latest.get(tabId);
+          if (newer) await area.set({ [key(tabId)]: newer });
+          throw new Error('given up');
+        }
+        latest.set(tabId, rec);
         return { calls, elapsed: now() - first };
       }),
     /** One mock of a tab, or all of them, start again. */
     restart: (tabId: number, mockId?: string) =>
       once(async () => {
-        if (mockId === undefined) return area.remove(key(tabId));
+        if (mockId === undefined) {
+          latest.delete(tabId);
+          return area.remove(key(tabId));
+        }
         const rec = await read(tabId);
         forget(rec, mockId);
         await area.set({ [key(tabId)]: rec });
+        latest.set(tabId, rec);
       }),
     /** The tab closed. */
-    close: (tabId: number) => once(() => area.remove(key(tabId))),
+    close: (tabId: number) =>
+      once(() => {
+        latest.delete(tabId);
+        return area.remove(key(tabId));
+      }),
     /** These mocks changed or were removed: their counters start again in every tab. */
     drop: (ids: string[]) =>
       once(async () => {
@@ -106,7 +125,10 @@ export function tabCounters(area: Area, now: () => number = Date.now, stepMs: nu
           if (!k.startsWith(PREFIX)) continue;
           const r = rec as Record_;
           const touched = ids.map((id) => forget(r, id)).some(Boolean);
-          if (touched) await area.set({ [k]: r });
+          if (touched) {
+            await area.set({ [k]: r });
+            latest.set(Number(k.slice(PREFIX.length)), r);
+          }
         }
       }),
   };
