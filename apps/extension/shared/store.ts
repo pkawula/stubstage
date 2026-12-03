@@ -1,6 +1,6 @@
 import { activeMocks, encode } from '@stubstage/core';
 import { DATA_KEY, LIVE_KEY } from './keys';
-import { FORMAT_VERSION, loadMockFile, type LoadError, type MockDef, type MockFile, type SceneDef } from '@stubstage/core/format';
+import { FORMAT_VERSION, loadMockFile, planImport, type Choices, type ImportPlan, type LoadError, type MockDef, type MockFile, type SceneDef } from '@stubstage/core/format';
 
 export { DATA_KEY, LIVE_KEY };
 
@@ -143,6 +143,17 @@ export function createStore(api: StoreApi) {
     /** Mocks and scenes as saved. Empty storage is an empty file. */
     read: readRaw,
     syncLive,
+
+    /**
+     * One locked save of data and page copy. `base` is the data the preview was made from: if what is saved differs, nothing is saved.
+     * Broken or newer data is refused with the usual error.
+     */
+    importFile: (base: MockFile, incoming: MockFile, choices: Choices) =>
+      change<Pick<ImportPlan, 'counts' | 'notes'>>((file) => {
+        if (!deepEqual(file, base)) return conflict();
+        const plan = planImport(file, incoming, choices, newId);
+        return ok(plan.file, { counts: plan.counts, notes: plan.notes });
+      }),
 
     createMock: (mock: MockDef, index?: number) =>
       change((file) => {

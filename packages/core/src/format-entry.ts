@@ -2,3 +2,4 @@
 export * from './format';
 export * from './load';
 export * from './regex';
+export * from './share';

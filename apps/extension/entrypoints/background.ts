@@ -4,6 +4,7 @@ import { onGranted, type SiteApi } from '../shared/site';
 import { store } from '../shared/store';
 import { DATA_KEY, LIVE_KEY } from '../shared/keys';
 import { changedIds, tabCounters } from '../shared/tab-counters';
+import { syncWithRetry } from '../shared/sync-retry';
 
 export default defineBackground(() => {
   const counters = tabCounters(browser.storage.session);
@@ -13,7 +14,8 @@ export default defineBackground(() => {
     await browser.tabs.sendMessage(tabId, { type: 'restart', ...(mockId === undefined ? {} : { mock: mockId }) }).catch(() => {});
   };
   // The page copy of the mocks must match the data after install, update, startup, and data saved before the copy existed.
-  const syncLive = () => void store().syncLive();
+  // A failed read, set or remove is tried again after 1, 5 and 30 seconds, and at the next data change or worker start.
+  const syncLive = syncWithRetry(() => store().syncLive());
   browser.runtime.onInstalled.addListener(() => {
     void syncScripts();
     syncLive();

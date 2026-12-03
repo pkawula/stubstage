@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import '../../shared/theme.css';
+import { Share } from './Share';
 import { listGrants, RELOAD_NOTE, removeSite, watchGrants, type Grant, type SiteApi } from '../../shared/site';
 
 const api = browser as unknown as SiteApi;
@@ -39,6 +40,7 @@ function Settings() {
       </ul>
       {error && <p role="alert">{error}</p>}
       {removed && <p role="status">{RELOAD_NOTE}</p>}
+      <Share />
     </main>
   );
 }

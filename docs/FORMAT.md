@@ -48,6 +48,12 @@ Not supported yet, so the mock is skipped (the test API says "not supported yet"
 
 Mocked responses do not imitate `type`, CORS checks or cookies (`Set-Cookie` has no effect). Browsers may slow timers in hidden tabs, so delays can run longer there.
 
+## Files: export and import
+
+Export writes a valid version 1 file without `$schema`: one mock (with its scene), one scene (with its mocks) or everything, keeping order and on/off state. Equal data gives equal bytes: UTF-8, 2-space indent, LF, one final newline; fields in the order of the Valibot schema, JSON bodies and header, query names sorted by key, arrays in their order. Header values and bodies are written as they are, so check for secrets before sharing.
+
+Import accepts a file of at most 10 MB with no `__proto__` key anywhere, then loads it as above (up to 50 errors, each with a path). Items are matched by `id`: new, same or different. New items are added (or skipped); same items are skipped; different items are replaced in place, added as a copy with a new id (the name gets " (copy)"), or skipped. A copied scene takes its mocks along; a mock whose scene is skipped and missing is added without a scene. The file's `enabled` values are kept. A file with nothing in it says "Nothing to import".
+
 ## Versions
 
 A file with a newer version is refused with a message to update Stubstage. An older one runs registered migration steps in order, then is validated. v1 is the first version, so none exist yet.

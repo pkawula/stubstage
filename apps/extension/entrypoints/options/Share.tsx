@@ -1,0 +1,157 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  choicesFor,
+  EXPORT_WARNING,
+  exportText,
+  parseImport,
+  planImport,
+  previewImport,
+  tooBig,
+  TOO_BIG_MESSAGE,
+  type Choice,
+  type Choices,
+  type MockFile,
+  type Selection,
+} from '@stubstage/core/format';
+import { store } from '../../shared/store';
+
+const slug = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40) || 'item';
+
+interface Download {
+  label: string;
+  name: string;
+  href: string;
+}
+
+/** Plain links to blob addresses: no `downloads` permission. Revoked when the data changes. */
+function useDownloads(file: MockFile | undefined): Download[] {
+  const links = useMemo(() => {
+    const made: Download[] = [];
+    if (!file) return made;
+    const add = (label: string, name: string, selection: Selection) => {
+      const text = exportText(file, selection);
+      if (text !== undefined) made.push({ label, name, href: URL.createObjectURL(new Blob([text], { type: 'application/json' })) });
+    };
+    add('Export all', 'stubstage-all.json', { kind: 'all' });
+    for (const s of file.scenes) add(`Export scene ${s.name}`, `stubstage-scene-${slug(s.name)}.json`, { kind: 'scene', id: s.id });
+    for (const m of file.mocks) add(`Export mock ${m.name}`, `stubstage-mock-${slug(m.name)}.json`, { kind: 'mock', id: m.id });
+    return made;
+  }, [file]);
+  useEffect(() => () => links.forEach((d) => URL.revokeObjectURL(d.href)), [links]);
+  return links;
+}
+
+interface Opened {
+  incoming: MockFile;
+  base: MockFile;
+}
+
+/** Export and import of mock files. Plain controls until issue #13 gives them a final place. */
+export function Share() {
+  const [file, setFile] = useState<MockFile>();
+  const [problems, setProblems] = useState<{ path: string; message: string }[]>([]);
+  const [opened, setOpened] = useState<Opened>();
+  const [choices, setChoices] = useState<Choices>({});
+  const [done, setDone] = useState<string>();
+  const input = useRef<HTMLInputElement>(null);
+  const links = useDownloads(file);
+
+  const load = useCallback(() => void store().read().then((r) => setFile(r.ok ? r.value : undefined)), []);
+  useEffect(() => {
+    load();
+    const onChange = (_: unknown, area: string) => area === 'local' && load();
+    browser.storage.onChanged.addListener(onChange);
+    return () => browser.storage.onChanged.removeListener(onChange);
+  }, [load]);
+
+  const reset = () => {
+    setOpened(undefined);
+    setChoices({});
+    setProblems([]);
+    if (input.current) input.current.value = '';
+  };
+
+  const open = async (picked: File | undefined) => {
+    setDone(undefined);
+    setOpened(undefined);
+    setChoices({});
+    if (!picked) return setProblems([]);
+    if (tooBig(picked.size)) return setProblems([{ path: '(file)', message: TOO_BIG_MESSAGE }]);
+    const parsed = parseImport(await picked.text());
+    if (!parsed.ok) return setProblems(parsed.errors);
+    const current = await store().read();
+    if (!current.ok) return setProblems([{ path: '(saved data)', message: current.error.message }]);
+    setProblems([]);
+    setOpened({ incoming: parsed.file, base: current.value });
+  };
+
+  const preview = useMemo(() => (opened ? previewImport(opened.base, opened.incoming) : undefined), [opened]);
+  const plan = useMemo(() => (opened ? planImport(opened.base, opened.incoming, choices) : undefined), [opened, choices]);
+
+  const confirm = async () => {
+    if (!opened) return;
+    const r = await store().importFile(opened.base, opened.incoming, choices);
+    if (!r.ok) return setProblems([{ path: '(import)', message: r.error.message }]);
+    const c = r.value.counts;
+    setDone(`Imported: ${c.added} added, ${c.replaced} replaced, ${c.copied} copied, ${c.skipped} skipped.`);
+    reset();
+    load();
+  };
+
+  const row = (item: NonNullable<typeof preview>['mocks'][number]) => {
+    const options = choicesFor(item.status);
+    const chosen: Choice = choices[item.key] && options.includes(choices[item.key]!) ? choices[item.key]! : options[0]!;
+    return (
+      <li key={item.key}>
+        <strong>{item.name}</strong> ({item.kind}, {item.enabled ? 'on' : 'off'}, {item.status}){' '}
+        <select aria-label={`Choice for ${item.kind} ${item.name}`} value={chosen} disabled={options.length === 1} onChange={(e) => setChoices({ ...choices, [item.key]: e.target.value as Choice })}>
+          {options.map((o) => (
+            <option key={o} value={o}>
+              {o === 'copy' ? 'add as copy' : o}
+            </option>
+          ))}
+        </select>
+        {item.networkChanges.map((c) => (
+          <div key={c}>{c}</div>
+        ))}
+        {plan?.notes[item.key] && <div role="note">{plan.notes[item.key]}</div>}
+      </li>
+    );
+  };
+
+  return (
+    <section aria-labelledby="share-title">
+      <h2 id="share-title">Share mocks</h2>
+      <p>{EXPORT_WARNING}</p>
+      <ul>
+        {links.map((d) => (
+          <li key={d.href}>
+            <a href={d.href} download={d.name}>
+              {d.label}
+            </a>
+          </li>
+        ))}
+      </ul>
+      <label>
+        Import a mock file <input ref={input} type="file" accept=".json,application/json" onChange={(e) => void open(e.target.files?.[0])} />
+      </label>
+      {problems.length > 0 && (
+        <ul role="alert">
+          {problems.slice(0, 50).map((p, i) => (
+            <li key={i}>
+              {p.path}: {p.message}
+            </li>
+          ))}
+        </ul>
+      )}
+      {preview && (
+        <div>
+          <h3>Preview</h3>
+          <ul>{[...preview.scenes, ...preview.mocks].map(row)}</ul>
+          <button onClick={() => void confirm()}>Confirm import</button> <button onClick={reset}>Cancel</button>
+        </div>
+      )}
+      {done && <p role="status">{done}</p>}
+    </section>
+  );
+}
