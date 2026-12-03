@@ -992,6 +992,27 @@
                             "bytes": {
                               "type": "integer",
                               "minimum": 0
+                            },
+                            "status": {
+                              "type": "integer",
+                              "minimum": 200,
+                              "maximum": 599
+                            },
+                            "headers": {
+                              "type": "object",
+                              "propertyNames": {
+                                "type": "string"
+                              },
+                              "additionalProperties": {
+                                "type": "string"
+                              }
+                            },
+                            "json": {},
+                            "text": {
+                              "type": "string"
+                            },
+                            "base64": {
+                              "type": "string"
                             }
                           },
                           "required": [

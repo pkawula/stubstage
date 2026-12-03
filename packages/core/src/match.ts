@@ -162,7 +162,7 @@ function jsonContains(have: unknown, want: unknown): boolean {
 }
 
 /** Arrays inside must be equal, so nested values compare exactly. */
-function jsonEqual(a: unknown, b: unknown): boolean {
+export function jsonEqual(a: unknown, b: unknown): boolean {
   if (Array.isArray(a) || Array.isArray(b)) {
     return Array.isArray(a) && Array.isArray(b) && a.length === b.length && a.every((x, i) => jsonEqual(x, b[i]));
   }
@@ -246,30 +246,34 @@ export function matches(match: MatchDef, sample: RequestSample): boolean {
   return checkMatch(match, sample).every((c) => c.pass);
 }
 
-// --- what can play today (issue 4); the rest arrives with issues 7 and 9-12 and 18-20 ---
-const PLAIN_CUE_KEYS = new Set(['type', 'status', 'headers', 'json', 'text', 'base64']);
+// --- what can play today (header changes, redirects and URL changes: issue 12; streams: issues 18-20; sequences: issue 9) ---
+/** What the mock asks for that is not built yet, in the order of `LATER`, then five per cue. Undefined or false = fine. */
+const later = ({ request: r, response, sequence: s }: MockDef): unknown[] => [
+  r?.headers,
+  r?.redirect,
+  r?.replaceUrl,
+  r?.query,
+  response?.headers,
+  s && s.pick !== 'order' && s.pick,
+  s && s.after !== 'last' && s.after,
+  s && s.count !== 'page' && s.count,
+  s?.counterBy,
+  ...(s?.cues.flatMap((c) => [c.type === 'stream', c.repeat, c.weight, c.calls, c.time]) ?? []),
+];
+
+/** True when nothing in the mock needs behavior that is not built yet. */
+export const isSupported = (mock: MockDef): boolean => later(mock).every((v) => v === undefined || v === false);
+
+const LATER = ['request.headers', 'request.redirect', 'request.replaceUrl', 'request.query', 'response.headers', 'sequence.pick', 'sequence.after', 'sequence.count', 'sequence.counterBy'];
+const LATER_CUE = ['type "stream"', '.repeat', '.weight', '.calls', '.time'];
 
 /** Reasons a mock needs behavior that is not built yet. Empty = it can play now. */
 export function unsupportedReasons(mock: MockDef): string[] {
-  const out: string[] = [];
-  if (mock.request) out.push('request changes: not supported yet');
-  if (mock.response) out.push('response changes: not supported yet');
-  const s = mock.sequence;
-  if (s) {
-    if (s.pick !== 'order') out.push(`sequence.pick "${s.pick}": not supported yet`);
-    if (s.after !== undefined && s.after !== 'last') out.push(`sequence.after "${s.after}": not supported yet`);
-    if (s.count !== undefined && s.count !== 'page') out.push(`sequence.count "${s.count}": not supported yet`);
-    if (s.counterBy !== undefined) out.push('sequence.counterBy: not supported yet');
-    s.cues.forEach((cue, i) => {
-      if (cue.type !== 'response') out.push(`sequence.cues[${i}] type "${cue.type}": not supported yet`);
-      else {
-        for (const k of Object.keys(cue)) {
-          if (!PLAIN_CUE_KEYS.has(k)) out.push(`sequence.cues[${i}].${k}: not supported yet`);
-        }
-      }
-    });
-  }
-  return out;
+  return later(mock).flatMap((v, i) => {
+    if (v === undefined || v === false) return [];
+    const at = i - LATER.length;
+    return [`${at < 0 ? LATER[i] : `sequence.cues[${Math.floor(at / 5)}]${at % 5 ? '' : ' '}${LATER_CUE[at % 5]}`}: not supported yet`];
+  });
 }
 
 /** A mock is active when it is on and its scene (if any) is on. */

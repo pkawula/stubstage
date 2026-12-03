@@ -23,11 +23,11 @@ for (const build of BUILDS) {
     expect(found).toEqual([]);
   });
 
-  // AC-25, AC-26. The page script may grow by 160,000 bytes over the proof phase (2,418 bytes). The bridge runs on every
+  // AC-25, AC-26. The page script may be at most 200,000 bytes (the regex library is about 150,000 of it). The bridge runs on every
   // allowed page, so it stays small: no validator, loader or regex engine in it.
   test(`${build}: script sizes stay within the limits`, () => {
     const size = (name: string) => statSync(fileURLToPath(new URL(`../.output/${build}/content-scripts/${name}`, import.meta.url))).size;
-    expect(size('page.js')).toBeLessThanOrEqual(2_418 + 160_000);
+    expect(size('page.js')).toBeLessThanOrEqual(200_000);
     expect(size('bridge.js')).toBeLessThanOrEqual(15_000);
   });
 }

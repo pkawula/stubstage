@@ -7,12 +7,16 @@ Stubstage answers a page's `fetch` calls with mocks. The hard part: the very fir
 1. **Page script** (`apps/extension/entrypoints/page.content.ts`, `MAIN` world, `document_start`). Replaces `window.fetch` before any page script runs. Holds the mock logic from `packages/core` (`installFetch`). It sees only the page, not extension APIs.
 2. **Bridge** (`bridge.content.ts`, `ISOLATED` world, `document_start`). Reads one key, `stubstage:live`: a checked, ready-to-send copy (JSON text) of the active mocks (on, and in a scene that is on). It guards only its shape and sends it to the page script as a DOM event, again on every change of that key (new value from the change event, so no change is skipped). It never reads the full data and never loads the validator or regex engine, so it stays under 15,000 bytes and never waits for the worker. A missing or unusable copy means nothing is sent and the 300 ms rule applies. Reports a miss back to the background. Only active mocks cross; no secrets (`packages/core/src/bridge.ts`).
 3. **Background** (`background.ts`, service worker). Makes the page copy match the data on install, update, startup and whenever the data key changes (a fresh install gets an empty copy, data saved before the copy existed gets one, broken data has its copy removed). Keeps the script registration in line with the allowed sites, and shows the `!` on a tab's toolbar icon when a request was missed.
-4. **Rules** (`packages/core`). Pure TypeScript with no extension APIs: the mock file format and loader (`format.ts`, `load.ts`), matching on a linear-time regex engine (`match.ts`), cue order (`pick: order`, `after: last`), the fetch replacement, and message checking. The page script imports only the matcher and types, never the validator.
+4. **Rules** (`packages/core`). Pure TypeScript with no extension APIs: the mock file format and loader (`format.ts`, `load.ts`), matching on a linear-time regex engine (`match.ts`), cue order (`pick: order`, `after: last`), the shared engine (the 300 ms gate, the matcher, cue counters, delays; `engine.ts`), the fetch replacement (`fetch.ts`), request and response body changes (RFC 6902 JSON Patch and RFC 7396 merge patch, written in house and safe against `__proto__`; `patch.ts`), and message checking. The page script imports only the matcher and types, never the validator.
 5. **Store** (`apps/extension/shared/store.ts`). Saves the mock file under one `chrome.storage.local` key (`stubstage:data`) and, in the same `set()` call, the page copy under `stubstage:live`, so the two never disagree. Every change reads, edits, validates and writes under a Web Lock shared by all extension pages and the worker, so saves never interleave. An edit names the copy it started from; if the saved item differs it is refused as "changed elsewhere". A full storage gives a `storage-full` error and leaves the old data. Broken or newer data is returned as an error and never written over; the page then gets no mocks (300 ms rule and `!`). A fresh install stores nothing: there are no built-in mocks.
 
 ## Live changes
 
-The page script keeps a cue position per mock. When new mocks arrive, a mock that is unchanged keeps its position; an edited mock, or one that was removed and added again, starts at cue 1. Answered requests are not touched. On a live page only plain response cues with `pick: order`, `after: last` and `count: page` play; a mock that needs anything else, or has a body condition (fetch bodies are not read yet), is skipped and the next one is tried.
+The page script keeps a cue position per mock. When new mocks arrive, a mock that is unchanged keeps its position; an edited mock, or one that was removed and added again, starts at cue 1. Answered requests are not touched. On a live page a mock plays when every option it uses is supported (see `docs/FORMAT.md`, "How a mock plays"); one that needs something not built yet is skipped and the next one is tried.
+
+## How fetch plays a mock
+
+The request is described at the time of the call (method, address, headers, signal, and the body when some mock has a body condition; buffers and `URLSearchParams` are copied then, so later changes by the page do not matter). The first mock whose other conditions hold is chosen, and a body is read (from a copy, once) only then. The cue's delay runs, then the cue: a response (built from the cue, its body read through a stream that fails when the page aborts), a fault, or the real server. `request` changes build a changed copy of the request (method, credentials, headers other than the content type, and abort are kept); `response` changes rebuild the real response (`url`, `redirected` and other headers are kept). A request that matches nothing is passed on with the page's own arguments, untouched: a `ReadableStream` body is never read.
 
 ## Why scripts are registered ahead
 
@@ -24,7 +28,8 @@ Rules reach the page script a moment after it starts. Until then every `fetch` w
 
 ## Known limits
 
-- Only `fetch`. Not XMLHttpRequest, streams, workers, WebSocket or the HTML page itself.
+- Only `fetch`. Not XMLHttpRequest (next), streams, workers, WebSocket or the HTML page itself.
+- Mocked responses do not imitate `type`, CORS checks or cookies (`Set-Cookie` has no effect). Browsers may slow timers in hidden tabs, so delays can run longer there.
 - Pages open before access was granted are not covered until reloaded.
 - Frames without a normal web address (such as `about:blank`) are not covered.
 - The page can see and fake the page messages; protection against hostile pages is not built yet (issue 17).
@@ -34,7 +39,7 @@ Rules reach the page script a moment after it starts. Until then every `fetch` w
 
 ## Test build
 
-Size limits (tests in `e2e/no-eval.spec.ts`, run by `pnpm test:e2e`, which builds both modes): `page.js` at most 162,418 bytes (160,000 over the proof phase), `bridge.js` at most 15,000 bytes; the no-eval scan covers the production and the test build.
+Size limits (tests in `e2e/no-eval.spec.ts`, run by `pnpm test:e2e`, which builds both modes): `page.js` at most 200,000 bytes (about 150,000 of it is the regex library), `bridge.js` at most 15,000 bytes; the no-eval scan covers the production and the test build.
 
 The test build (`--mode e2e`) adds a `testbed.html` page that exposes the store, so browser tests can act as two panels, and storage fault switches in the bridge. Other builds contain neither. Every browser test seeds its own mocks into storage.
 

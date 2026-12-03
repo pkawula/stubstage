@@ -27,7 +27,7 @@ describe('mocks', () => {
     expect(selectMock(SAMPLE_MOCKS, [], sample('GET', URL_ + '/x'))).toBeUndefined();
   });
   it('stays on the last cue', () => {
-    expect([0, 1, 2, 9].map((n) => cueForCall(SAMPLE_MOCKS[0]!, n)?.status)).toEqual([200, 503, 503, 503]);
+    expect([0, 1, 2, 9].map((n) => (cueForCall(SAMPLE_MOCKS[0]!, n) as { status: number }).status)).toEqual([200, 503, 503, 503]);
   });
   it('keeps only active mocks', () => {
     const file = {
@@ -195,10 +195,10 @@ describe('installFetch', () => {
       expect(await (await page.fetch(URL_)).text()).toBe('');
     });
 
-    it('skips mocks with body conditions or behavior not built yet, and tries the next', async () => {
+    it('skips mocks with behavior not built yet, and tries the next', async () => {
       const { page, stage, real } = setup();
       const skipped = [
-        mock({ id: 'body', match: { body: { contains: 'x' } } }),
+        mock({ id: 'stream', sequence: { pick: 'order', cues: [{ type: 'stream', kind: 'fetch', format: 'sse', steps: [], end: 'close' }] } }),
         mock({ id: 'later', sequence: { pick: 'random', cues: [{ type: 'response', status: 500 }] } }),
       ];
       stage.setMocks([...skipped, mock({ id: 'next', match: {} })]);

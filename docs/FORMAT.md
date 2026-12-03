@@ -16,7 +16,9 @@ The committed JSON Schema is `packages/core/schema/mock-file.v1.schema.json`, ge
 - **Cue**: optional `repeat`, `weight`, `calls` {from,to}, `time` {from,to} (ms), `delay` (ms, or {min,max}), and `type`:
   - `response`: `status` 200-599, `headers`, one of `json`, `text`, `base64`.
   - `stream`: `kind` (`fetch | eventsource | websocket`), `steps` (`send`, `wait`, `close`, `error`, `reconnect`, `receive`), `end` (`close | error | never`); `fetch` also needs `format` (`sse | ndjson | plain`), may have `status`, `headers`; websocket may have `real: true`.
-  - `fault`: `kind` `network-error | timeout | block | cut-body` (`cut-body` needs `bytes`).
+  - `fault`: `kind` `network-error | timeout | block | cut-body` (`cut-body` needs `bytes`; it may also have `status`, `headers` and one of `json`, `text`, `base64` as its own body; `status` or `headers` without a body are refused on load, with the path).
+    - `network-error` and `block` look the same to the page (`TypeError: Failed to fetch`); only the name differs for the log. `timeout` never answers until the page aborts.
+    - `cut-body` with a body: the page gets `status` (200 by default), `headers` and the first `bytes` bytes of that body, without calling the server. Without a body: the real response is cut after `bytes` bytes. Then reading fails with a `TypeError` (also when `bytes` is at least the body length, after the whole body).
   - `real`: send to the real server.
 - **request**: `body` change, `headers` ops, `redirect`, `replaceUrl` {find, with}, `query` {set, remove}.
 - **response**: `status`, `body` change, `headers` ops.
@@ -24,6 +26,17 @@ The committed JSON Schema is `packages/core/schema/mock-file.v1.schema.json`, ge
 - **Header op**: `{op: add|set|remove, name, value}` (no value for `remove`).
 
 Regex (any `regex` field) runs on a linear-time engine: max 1,000 characters, no lookaround, no backreferences.
+
+## How a mock plays (fetch)
+
+1. The first active mock whose conditions hold and whose options are all supported is used. A body condition is read only when the mock's other conditions hold; `FormData`, `ReadableStream` and unreadable bodies do not match.
+2. Its sequence picks a cue. A mock without a sequence goes to the real server.
+3. The cue's `delay` runs first (any length; a random delay is evenly spread between `min` and `max`), then the cue plays.
+4. `request` changes apply only when the request goes to the real server, `response` changes only to a real response. A body change that cannot be made (not JSON, bad path, failed `test`; JSON Patch is all or nothing) leaves that body as it is and reports a note (mock id and reason). GET and HEAD requests are sent unchanged with a note. A JSON `replace` sets `content-type: application/json` unless the page set one; patches keep the page's. Outdated `content-length` and `content-encoding` are dropped from a changed response body. Opaque responses and real failures are unchanged.
+
+Not supported yet, so the mock is skipped (the test API says "not supported yet"): `response.headers`, `request.headers`, `request.redirect`, `request.replaceUrl`, `request.query` (issue 12), `stream` cues (issues 18-20), and, until the sequence work (issue 9) lands, `pick` other than `order`, `after` other than `last`, `count: tab`, `counterBy`, and a cue's `repeat`, `weight`, `calls`, `time`.
+
+Mocked responses do not imitate `type`, CORS checks or cookies (`Set-Cookie` has no effect). Browsers may slow timers in hidden tabs, so delays can run longer there.
 
 ## Versions
 

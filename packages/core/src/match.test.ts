@@ -372,16 +372,28 @@ describe('AC-23 not built yet is skipped', () => {
       seq({ ...ok, cues: [{ ...cue, weight: 1 }] }),
       seq({ ...ok, cues: [{ ...cue, calls: { from: 1 } }] }),
       seq({ ...ok, cues: [{ ...cue, time: { to: 5 } }] }),
-      seq({ ...ok, cues: [{ ...cue, delay: 5 }] }),
       seq({ ...ok, cues: [{ type: 'stream', kind: 'fetch', format: 'sse', steps: [], end: 'close' }] }),
-      seq({ ...ok, cues: [{ type: 'fault', kind: 'timeout' }] }),
-      seq({ ...ok, cues: [{ type: 'real' }] }),
       { ...base, request: { redirect: 'https://x.test' } },
-      { ...base, response: { status: 201 } },
+      { ...base, request: { headers: [{ op: 'remove', name: 'a' }] } },
+      { ...base, request: { replaceUrl: { find: 'a', with: 'b' } } },
+      { ...base, request: { query: { remove: ['a'] } } },
+      { ...base, response: { headers: [{ op: 'remove', name: 'a' }] } },
       { ...seq(ok), request: { redirect: 'https://x.test' } },
-      { ...seq(ok), response: { status: 201 } },
+      { ...seq(ok), response: { headers: [{ op: 'set', name: 'a', value: 'b' }] } },
     ];
     cases.forEach((m, i) => expect(unsupportedReasons(m as MockDef).join(), `case ${i}`).toMatch(/not supported yet/));
+  });
+  it('delays, faults, real cues and request/response body changes work now (issue 7)', () => {
+    const cue = { type: 'response', status: 200 };
+    const cases: object[] = [
+      seq({ ...ok, cues: [{ ...cue, delay: 5 }, { ...cue, delay: { min: 1, max: 2 } }] }),
+      seq({ ...ok, cues: [{ type: 'fault', kind: 'timeout' }, { type: 'fault', kind: 'block' }, { type: 'fault', kind: 'network-error', delay: 1 }] }),
+      seq({ ...ok, cues: [{ type: 'fault', kind: 'cut-body', bytes: 3, status: 200, text: 'abc' }, { type: 'real' }] }),
+      { ...base, request: { body: { type: 'replace', text: 'x' } } },
+      { ...base, response: { status: 201, body: { type: 'merge-patch', patch: {} } } },
+      { ...seq(ok), request: { body: { type: 'json-patch', ops: [] } }, response: { status: 201 } },
+    ];
+    cases.forEach((m, i) => expect(unsupportedReasons(m as MockDef), `case ${i}`).toEqual([]));
   });
   it('the live picker skips it and tries the next mock', () => {
     const rnd: MockDef = { ...seq({ ...ok, pick: 'random' }), id: 'rnd' };

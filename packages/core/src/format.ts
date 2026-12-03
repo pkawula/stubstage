@@ -170,7 +170,29 @@ const FaultCue = v.variant('kind', [
   v.strictObject({ ...cueCommon, type: v.literal('fault'), kind: v.literal('network-error') }),
   v.strictObject({ ...cueCommon, type: v.literal('fault'), kind: v.literal('timeout') }),
   v.strictObject({ ...cueCommon, type: v.literal('fault'), kind: v.literal('block') }),
-  v.strictObject({ ...cueCommon, type: v.literal('fault'), kind: v.literal('cut-body'), bytes: v.pipe(v.number(), v.integer(), v.minValue(0)) }),
+  // With a body (json, text or base64), the page gets the first `bytes` of it without the server. Without one, the real response is cut.
+  v.pipe(
+    v.strictObject({
+      ...cueCommon,
+      type: v.literal('fault'),
+      kind: v.literal('cut-body'),
+      bytes: v.pipe(v.number(), v.integer(), v.minValue(0)),
+      status: v.optional(Status),
+      headers: v.optional(Headers),
+      json: v.optional(JsonValue),
+      text: v.optional(v.string()),
+      base64: v.optional(v.string()),
+    }),
+    v.check((c) => [c.json, c.text, c.base64].filter((x) => x !== undefined).length <= 1, 'Use only one of json, text, base64'),
+    v.forward(
+      v.check((c) => c.status === undefined || [c.json, c.text, c.base64].some((x) => x !== undefined), 'status needs a body (json, text or base64)'),
+      ['status'],
+    ),
+    v.forward(
+      v.check((c) => c.headers === undefined || [c.json, c.text, c.base64].some((x) => x !== undefined), 'headers need a body (json, text or base64)'),
+      ['headers'],
+    ),
+  ),
 ]);
 
 const RealCue = v.strictObject({ ...cueCommon, type: v.literal('real') });
