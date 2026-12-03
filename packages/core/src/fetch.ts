@@ -217,7 +217,8 @@ export function patchFetch(target: { fetch: typeof fetch; location?: { href: str
     const mock = await engine.find(sample, call.body, signal);
     if (!mock) return passCall(call);
     if (signal?.aborted) throw signal.reason; // no cue is used
-    const cue = engine.next(mock);
+    const cue = await engine.next(mock, sample, signal);
+    if (!cue) return passCall(call); // the tab counter did not answer
     await engine.wait(cue, signal);
     if (signal?.aborted) throw signal.reason;
     return play(call, mock, cue);

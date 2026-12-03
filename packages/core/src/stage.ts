@@ -6,9 +6,9 @@ import { patchXhr } from './xhr';
 export function installStage(
   target: { fetch: typeof fetch; XMLHttpRequest?: typeof XMLHttpRequest; location?: { href: string } },
   options: EngineOptions = {},
-): { setMocks(mocks: readonly import('./format').MockDef[]): void } {
+): { setMocks(mocks: readonly import('./format').MockDef[]): void; restart(mockId?: string): void } {
   const engine = createEngine(options);
   patchFetch(target, engine);
   patchXhr(target, engine);
-  return { setMocks: (mocks) => engine.setMocks(mocks) };
+  return { setMocks: (mocks) => engine.setMocks(mocks), restart: (mockId) => engine.restart(mockId) };
 }

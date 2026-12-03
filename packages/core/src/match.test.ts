@@ -256,7 +256,7 @@ describe('AC-21 test API', () => {
     { id: 'full', name: 'Full', enabled: true, match: FULL, sequence: resp },
     { id: 'off', name: 'Off mock', enabled: false, match: {}, sequence: resp },
     { id: 'scened', name: 'In off scene', enabled: true, sceneId: 'off', match: {}, sequence: resp },
-    { id: 'rnd', name: 'Random', enabled: true, match: {}, sequence: { pick: 'random', cues: [{ type: 'response', status: 200 }] } },
+    { id: 'rnd', name: 'Random', enabled: true, match: {}, sequence: { pick: 'order', cues: [{ type: 'stream', kind: 'fetch', format: 'sse', steps: [], end: 'close' }] } },
     { id: 'skipme', name: 'Skip', enabled: true, match: { url: u('contains', '/zzz') }, sequence: resp },
   ];
   const file = { mocks, scenes };
@@ -359,19 +359,7 @@ describe('AC-23 not built yet is skipped', () => {
     expect(unsupportedReasons(seq({ ...ok, after: 'last', count: 'page' }))).toEqual([]);
   });
   it('everything else is not supported yet', () => {
-    const cue = { type: 'response', status: 200 };
     const cases: object[] = [
-      seq({ ...ok, pick: 'random' }),
-      seq({ ...ok, pick: 'call' }),
-      seq({ ...ok, pick: 'time' }),
-      seq({ ...ok, after: 'loop' }),
-      seq({ ...ok, after: 'real' }),
-      seq({ ...ok, count: 'tab' }),
-      seq({ ...ok, counterBy: 'path' }),
-      seq({ ...ok, cues: [{ ...cue, repeat: 2 }] }),
-      seq({ ...ok, cues: [{ ...cue, weight: 1 }] }),
-      seq({ ...ok, cues: [{ ...cue, calls: { from: 1 } }] }),
-      seq({ ...ok, cues: [{ ...cue, time: { to: 5 } }] }),
       seq({ ...ok, cues: [{ type: 'stream', kind: 'fetch', format: 'sse', steps: [], end: 'close' }] }),
       { ...base, request: { redirect: 'https://x.test' } },
       { ...base, request: { headers: [{ op: 'remove', name: 'a' }] } },
@@ -386,6 +374,9 @@ describe('AC-23 not built yet is skipped', () => {
   it('delays, faults, real cues and request/response body changes work now (issue 7)', () => {
     const cue = { type: 'response', status: 200 };
     const cases: object[] = [
+      seq({ pick: 'random', after: 'loop', count: 'tab', counterBy: 'path', cues: [{ ...cue, repeat: 2, weight: 1, calls: { from: 1 }, time: { to: 5 } }] }),
+      seq({ ...ok, pick: 'call', after: 'real', counterBy: 'id' }),
+      seq({ ...ok, pick: 'time' }),
       seq({ ...ok, cues: [{ ...cue, delay: 5 }, { ...cue, delay: { min: 1, max: 2 } }] }),
       seq({ ...ok, cues: [{ type: 'fault', kind: 'timeout' }, { type: 'fault', kind: 'block' }, { type: 'fault', kind: 'network-error', delay: 1 }] }),
       seq({ ...ok, cues: [{ type: 'fault', kind: 'cut-body', bytes: 3, status: 200, text: 'abc' }, { type: 'real' }] }),
@@ -396,7 +387,7 @@ describe('AC-23 not built yet is skipped', () => {
     cases.forEach((m, i) => expect(unsupportedReasons(m as MockDef), `case ${i}`).toEqual([]));
   });
   it('the live picker skips it and tries the next mock', () => {
-    const rnd: MockDef = { ...seq({ ...ok, pick: 'random' }), id: 'rnd' };
+    const rnd: MockDef = { ...seq({ ...ok, cues: [{ type: 'stream', kind: 'fetch', format: 'sse', steps: [], end: 'close' }] }), id: 'rnd' };
     const next: MockDef = { ...seq(ok), id: 'next' };
     expect(selectMock([rnd, next], [], sample())?.id).toBe('next');
     expect(selectMock([rnd], [], sample())).toBeUndefined();

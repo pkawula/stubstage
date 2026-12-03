@@ -34,7 +34,17 @@ Regex (any `regex` field) runs on a linear-time engine: max 1,000 characters, no
 3. The cue's `delay` runs first (any length; a random delay is evenly spread between `min` and `max`), then the cue plays.
 4. `request` changes apply only when the request goes to the real server, `response` changes only to a real response. A body change that cannot be made (not JSON, bad path, failed `test`; JSON Patch is all or nothing) leaves that body as it is and reports a note (mock id and reason). GET and HEAD requests are sent unchanged with a note. A JSON `replace` sets `content-type: application/json` unless the page set one; patches keep the page's. Outdated `content-length` and `content-encoding` are dropped from a changed response body. Opaque responses and real failures are unchanged.
 
-Not supported yet, so the mock is skipped (the test API says "not supported yet"): `response.headers`, `request.headers`, `request.redirect`, `request.replaceUrl`, `request.query` (issue 12), `stream` cues (issues 18-20), and, until the sequence work (issue 9) lands, `pick` other than `order`, `after` other than `last`, `count: tab`, `counterBy`, and a cue's `repeat`, `weight`, `calls`, `time`.
+Not supported yet, so the mock is skipped (the test API says "not supported yet"): `response.headers`, `request.headers`, `request.redirect`, `request.replaceUrl`, `request.query` (issue 12) and `stream` cues (issues 18-20). Everything else in the format plays.
+
+### Sequences
+
+- **`order`** (default): each cue plays `repeat` times (1 by default), then `after` applies: `last` (default) stays on the last cue, `loop` starts again, `real` goes to the real server.
+- **`random`**: each cue is drawn by `weight` (1 by default). Weight 0 never plays; if all are 0 the request goes to the real server.
+- **`call`** and **`time`**: the first cue whose `calls` range (call number, counted from 1) or `time` range (ms since this counter's first call) fits plays; both ends are included and a cue without the range always fits. If none fits, the request goes to the real server. `repeat` and `after` are ignored outside `order`.
+- **`counterBy`**: with `path`, each path has its own counter; with another name, each value of that query key does (a missing key is the empty value). Fetch and XHR of a page share the counters. Calls made at the same time each get their own cue.
+- **`count`**: `page` (default) counts per page and frame, and restarts on reload. `tab` is kept per browser tab: it survives a reload and a service worker stop, is shared by the tab's frames, differs between tabs and goes when the tab closes. If the tab counter does not answer within 1 s, the request goes to the real server and the `!` shows.
+- An edited, removed or switched-off mock starts again (page and tab counters); an unchanged one does not. The extension can also start one mock, or all, of a tab again without a reload (the Start again button comes with issue 13).
+- A sync XHR cannot wait: it skips a mock whose next cue has a delay or is a `timeout` fault, or that uses `count: tab`, and tries the next one (no `!`).
 
 Mocked responses do not imitate `type`, CORS checks or cookies (`Set-Cookie` has no effect). Browsers may slow timers in hidden tabs, so delays can run longer there.
 

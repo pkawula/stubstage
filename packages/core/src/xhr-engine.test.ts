@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { installXhr, type CueDef, type MockDef } from './index';
+import { installStage, installXhr, type CueDef, type MockDef } from './index';
 
 // Run B of issues 7-11: the XHR engine, against a small fake of the browser's XMLHttpRequest.
 const API = 'https://shop.test/api/items';
@@ -584,5 +584,49 @@ describe('AC-6 and AC-25, AC-26 changes (XHR)', () => {
     const m = mock({ match: { url: { type: 'exact', value: API }, body: { equals: 'old' } }, request: { body: { type: 'replace', text: 'new' } }, sequence: { pick: 'order', cues: [{ type: 'real' }] } });
     const { X } = setup([m]);
     expect((await send(X, 'POST', 'old')).body).toBe('new');
+  });
+});
+
+describe('AC-16 counters shared with fetch, and sync XHR with tab counters', () => {
+  const seqMock = (over: object = {}) => mock({ sequence: { pick: 'order', cues: [reply({ status: 201 }), reply({ status: 202 }), reply({ status: 203 })], ...over } });
+  it('fetch and XHR count on the same counter', async () => {
+    Fake.all = [];
+    const page = { fetch: vi.fn<typeof fetch>(async () => new Response('real')) as typeof fetch, XMLHttpRequest: Fake as unknown as typeof XMLHttpRequest };
+    installStage(page, {}).setMocks([seqMock()]);
+    const x = new page.XMLHttpRequest();
+    x.open('GET', API, false);
+    x.send();
+    expect(x.status).toBe(201);
+    expect((await page.fetch(API)).status).toBe(202);
+    const y = new page.XMLHttpRequest();
+    y.open('GET', API, false);
+    y.send();
+    expect(y.status).toBe(203);
+  });
+  it('async XHR uses the tab counter, and sync XHR skips the mock (no ! and no call number used)', async () => {
+    const tab = vi.fn(async () => ({ calls: 1, elapsed: 0 }));
+    const { X, onMissed, sentToServer } = setup([seqMock({ count: 'tab' })], { tab });
+    const sx = new X();
+    sx.open('GET', API, false);
+    sx.send();
+    expect([sx.responseText, tab.mock.calls.length, onMissed.mock.calls.length, sentToServer().length]).toEqual(['real', 0, 0, 1]);
+    const ax = new X();
+    ax.open('GET', API);
+    const end = done(ax);
+    ax.send();
+    await vi.advanceTimersByTimeAsync(0);
+    await end;
+    expect([ax.status, tab.mock.calls.length]).toEqual([202, 1]);
+  });
+  it('a sync XHR takes the cue the sequence would play next, not a delayed one it skips', () => {
+    const slow = mock({ id: 'slow', sequence: { pick: 'order', cues: [reply({ delay: 5 }), reply({ status: 201 })] } });
+    const { X } = setup([slow, mock({ id: 'b', sequence: { pick: 'order', cues: [reply({ status: 209 })] } })]);
+    const x = new X();
+    x.open('GET', API, false);
+    x.send();
+    expect(x.status).toBe(209);
+    x.open('GET', API, false);
+    x.send();
+    expect(x.status).toBe(209); // the delayed cue of "slow" was never used up
   });
 });

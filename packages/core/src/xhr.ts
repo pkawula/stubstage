@@ -230,7 +230,9 @@ export function patchXhr(target: Target, engine: Engine): void {
         const mock = await engine.find(sample, snap.text, signal);
         if (!mock) return this.#handOff(snap.body, ctl);
         if (signal.aborted) return; // no cue is used
-        const cue = engine.next(mock);
+        const cue = await engine.next(mock, sample, signal);
+        if (!cue) return this.#handOff(snap.body, ctl); // the tab counter did not answer
+        if (signal.aborted) return;
         if (cue.type === 'real' || cue.type === 'stream') {
           await engine.wait(cue, signal);
           return await this.#real(mock, snap, sample, ctl);
@@ -430,9 +432,9 @@ export function patchXhr(target: Target, engine: Engine): void {
         return super.send(body);
       }
       const snap = snapshot(this.#method === 'GET' || this.#method === 'HEAD' ? null : body);
-      const mock = engine.findNow(sample, snap.now);
-      if (!mock) return super.send(body);
-      const cue = engine.next(mock);
+      const hit = engine.findNow(sample, snap.now);
+      if (!hit) return super.send(body);
+      const { mock, cue } = hit;
       if (cue.type === 'real' || cue.type === 'stream') {
         const change = mock.request?.body;
         let send: Body = snap.body;

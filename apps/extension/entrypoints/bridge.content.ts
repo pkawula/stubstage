@@ -1,4 +1,4 @@
-import { decode, HELLO, MISSED, MOCKS } from '@stubstage/core';
+import { decode, decodeTick, HELLO, MISSED, MOCKS, RESTART, TICK, TICKED } from '@stubstage/core';
 import { LIVE_KEY } from '../shared/keys';
 
 /** Carries mocks from extension storage to the page script. */
@@ -12,6 +12,22 @@ export default defineContentScript({
     };
     document.addEventListener(HELLO, send);
     document.addEventListener(MISSED, () => void browser.runtime.sendMessage({ type: 'missed' }));
+    // Tab counters live in the background (session storage is closed to this script): ask there, one call at a time.
+    document.addEventListener(TICK, (event) => {
+      const tick = decodeTick((event as CustomEvent).detail);
+      if (!tick) return;
+      const answer = (extra: object) => document.dispatchEvent(new CustomEvent(TICKED, { detail: JSON.stringify({ id: tick.id, ...extra }) }));
+      browser.runtime.sendMessage({ type: 'tick', mock: tick.mock, key: tick.key }).then(
+        (r: { calls?: number; elapsed?: number } | undefined) => answer({ calls: r?.calls, elapsed: r?.elapsed }),
+        () => answer({}),
+      );
+    });
+    // The extension asks this tab's frames to start their page counters again.
+    browser.runtime.onMessage.addListener((message: unknown) => {
+      const m = message as { type?: string; mock?: unknown } | null;
+      if (m?.type !== 'restart' || (m.mock !== undefined && typeof m.mock !== 'string')) return;
+      document.dispatchEvent(new CustomEvent(RESTART, { detail: JSON.stringify(m.mock === undefined ? {} : { mock: m.mock }) }));
+    });
     // Changes arrive in order with their new value, so none is skipped (a removed and re-added mock restarts its cues).
     let changed = false;
     browser.storage.onChanged.addListener((changes, area) => {

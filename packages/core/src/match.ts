@@ -246,33 +246,28 @@ export function matches(match: MatchDef, sample: RequestSample): boolean {
   return checkMatch(match, sample).every((c) => c.pass);
 }
 
-// --- what can play today (header changes, redirects and URL changes: issue 12; streams: issues 18-20; sequences: issue 9) ---
-/** What the mock asks for that is not built yet, in the order of `LATER`, then five per cue. Undefined or false = fine. */
+// --- what can play today (header changes, redirects and URL changes: issue 12; streams: issues 18-20) ---
+/** What the mock asks for that is not built yet, in the order of `LATER`, then one per cue. Undefined or false = fine. */
 const later = ({ request: r, response, sequence: s }: MockDef): unknown[] => [
   r?.headers,
   r?.redirect,
   r?.replaceUrl,
   r?.query,
   response?.headers,
-  s && s.pick !== 'order' && s.pick,
-  s && s.after !== 'last' && s.after,
-  s && s.count !== 'page' && s.count,
-  s?.counterBy,
-  ...(s?.cues.flatMap((c) => [c.type === 'stream', c.repeat, c.weight, c.calls, c.time]) ?? []),
+  ...(s?.cues.map((c) => c.type === 'stream') ?? []),
 ];
 
 /** True when nothing in the mock needs behavior that is not built yet. */
 export const isSupported = (mock: MockDef): boolean => later(mock).every((v) => v === undefined || v === false);
 
-const LATER = ['request.headers', 'request.redirect', 'request.replaceUrl', 'request.query', 'response.headers', 'sequence.pick', 'sequence.after', 'sequence.count', 'sequence.counterBy'];
-const LATER_CUE = ['type "stream"', '.repeat', '.weight', '.calls', '.time'];
+const LATER = ['request.headers', 'request.redirect', 'request.replaceUrl', 'request.query', 'response.headers'];
 
 /** Reasons a mock needs behavior that is not built yet. Empty = it can play now. */
 export function unsupportedReasons(mock: MockDef): string[] {
   return later(mock).flatMap((v, i) => {
     if (v === undefined || v === false) return [];
     const at = i - LATER.length;
-    return [`${at < 0 ? LATER[i] : `sequence.cues[${Math.floor(at / 5)}]${at % 5 ? '' : ' '}${LATER_CUE[at % 5]}`}: not supported yet`];
+    return [`${at < 0 ? LATER[i] : `sequence.cues[${at}] type "stream"`}: not supported yet`];
   });
 }
 

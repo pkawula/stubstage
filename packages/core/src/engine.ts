@@ -1,6 +1,6 @@
 import type { CueDef, MockDef } from './format';
 import { isActive, isSupported, matches, type RequestSample } from './match';
-import { cueForCall } from './mock';
+import { pickCue, type Tally } from './mock';
 
 export const GATE_TIMEOUT_MS = 300;
 /** Longest wait one timer can take; longer delays are waited in pieces. */
@@ -14,7 +14,18 @@ export interface EngineOptions {
   onNote?: (mockId: string, reason: string) => void;
   /** Random numbers in [0, 1). Tests replace it. */
   random?: () => number;
+  /** The clock in ms. Tests replace it. */
+  now?: () => number;
+  /**
+   * Hands out the next call number of a tab counter (`count: tab`): the calls made before this one and the ms since
+   * the first. One call at a time, kept outside the page. Undefined or a rejection: the counter cannot be read.
+   */
+  tab?: (mockId: string, key: string) => Promise<Tally | undefined>;
+  /** How long to wait for a tab counter before the request goes to the real server. */
+  tabTimeoutMs?: number;
 }
+
+export const TAB_TIMEOUT_MS = 1000;
 
 /** A body that can only be read later (a Blob): a sync XHR cannot match on it. */
 export const WAIT = Symbol('wait');
@@ -42,9 +53,11 @@ export function sleep(ms: number, signal?: AbortSignal): Promise<void> {
 }
 
 /** What fetch and XHR share: the 300 ms gate, the mocks, the matcher and the cue counters. */
-export function createEngine({ timeoutMs = GATE_TIMEOUT_MS, onMissed, onNote, random = Math.random }: EngineOptions = {}) {
-  /** Cue position per mock. A mock that changed or was removed starts again at cue 1. */
-  let state = new Map<string, { sig: string; calls: number }>();
+export function createEngine({ timeoutMs = GATE_TIMEOUT_MS, onMissed, onNote, random = Math.random, now = Date.now, tab, tabTimeoutMs = TAB_TIMEOUT_MS }: EngineOptions = {}) {
+  /** Page counters per mock (one per `counterBy` value). A mock that changed or was removed starts again. */
+  type Counter = { calls: number; first: number };
+  type Entry = { sig: string; counters: Map<string, Counter> };
+  let state = new Map<string, Entry>();
   let mocks: readonly MockDef[] | undefined;
   let usable: MockDef[] = [];
   let open = false;
@@ -56,8 +69,42 @@ export function createEngine({ timeoutMs = GATE_TIMEOUT_MS, onMissed, onNote, ra
     };
   });
   const timer = setTimeout(release, timeoutMs);
+  /** Which counter of the mock this request uses: one for all, one per path, or one per value of a query key. */
+  const keyOf = (mock: MockDef, sample: RequestSample): string => {
+    const by = mock.sequence?.counterBy;
+    if (!by) return '';
+    try {
+      const u = new URL(sample.url);
+      return by === 'path' ? u.pathname : (u.searchParams.get(by) ?? '');
+    } catch {
+      return '';
+    }
+  };
   /** The cue the next call would play, without counting it. */
-  const peek = (mock: MockDef): CueDef => cueForCall(mock, state.get(mock.id)?.calls ?? 0) ?? { type: 'real' };
+  const peek = (mock: MockDef, key: string): CueDef => {
+    const c = state.get(mock.id)?.counters.get(key);
+    return pickCue(mock, c ? { calls: c.calls, elapsed: now() - c.first } : { calls: 0, elapsed: 0 }, random);
+  };
+  const count = (mock: MockDef, key: string) => {
+    const counters = state.get(mock.id)?.counters;
+    if (!counters) return;
+    const c = counters.get(key) ?? { calls: 0, first: now() };
+    c.calls++;
+    counters.set(key, c);
+  };
+  const byTab = (mock: MockDef) => mock.sequence?.count === 'tab';
+
+  /** The tab counter's answer, or undefined when it did not come within the time (the request goes to the real server). */
+  async function tabTally(mock: MockDef, key: string, signal?: AbortSignal): Promise<Tally | undefined> {
+    if (!tab) return undefined;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const limit = new Promise<undefined>((resolve) => void (timer = setTimeout(() => resolve(undefined), tabTimeoutMs)));
+    try {
+      return await until(Promise.race([tab(mock.id, key).catch(() => undefined), limit]), signal);
+    } finally {
+      clearTimeout(timer);
+    }
+  }
 
   return {
     /** Resolves when the mocks arrived or the 300 ms passed. */
@@ -81,11 +128,11 @@ export function createEngine({ timeoutMs = GATE_TIMEOUT_MS, onMissed, onNote, ra
     note: (mockId: string, reason: string) => onNote?.(mockId, reason),
 
     setMocks(next: readonly MockDef[]) {
-      const kept = new Map<string, { sig: string; calls: number }>();
+      const kept = new Map<string, Entry>();
       for (const m of next) {
         const sig = JSON.stringify(m);
         const old = state.get(m.id);
-        kept.set(m.id, { sig, calls: old?.sig === sig ? old.calls : 0 });
+        kept.set(m.id, { sig, counters: old?.sig === sig ? old.counters : new Map() });
       }
       state = kept;
       mocks = next;
@@ -110,28 +157,47 @@ export function createEngine({ timeoutMs = GATE_TIMEOUT_MS, onMissed, onNote, ra
     },
 
     /**
-     * Like `find`, but never waits (a sync XHR cannot). A mock that would have to wait is skipped, and the next one tried:
-     * one whose next cue has a delay or never answers, or whose body condition needs a body that cannot be read now.
+     * Like `find`, but never waits (a sync XHR cannot), and it counts the call of the mock it returns. A mock that would
+     * have to wait is skipped, and the next one tried (nothing counted): one whose next cue has a delay or never answers,
+     * one with a tab counter, or one whose body condition needs a body that cannot be read now.
      * `body` is the text of the body, undefined when none or unreadable, or WAIT when it can only be read later (a Blob).
      */
-    findNow(sample: RequestSample, body: string | undefined | typeof WAIT): MockDef | undefined {
+    findNow(sample: RequestSample, body: string | undefined | typeof WAIT): { mock: MockDef; cue: CueDef } | undefined {
       for (const m of usable) {
         const { body: wanted, ...rest } = m.match;
         if (!matches(rest, sample)) continue;
         if (wanted && (body === WAIT || !matches({ body: wanted }, { ...sample, body }))) continue;
-        const cue = peek(m);
+        if (byTab(m)) continue;
+        const key = keyOf(m, sample);
+        const cue = peek(m, key);
         if (cue.delay !== undefined || (cue.type === 'fault' && cue.kind === 'timeout')) continue;
-        return m;
+        count(m, key);
+        return { mock: m, cue };
       }
       return undefined;
     },
 
-    /** The cue this call plays (a mock without a sequence goes to the real server), and counts the call. */
-    next(mock: MockDef): CueDef {
-      const cue = peek(mock);
-      const entry = state.get(mock.id);
-      if (entry) entry.calls++;
-      return cue;
+    /**
+     * The cue this call plays, and counts the call. A mock without a sequence goes to the real server. A tab counter is
+     * read from outside the page: when it does not answer in time the request goes to the real server (undefined), with a miss.
+     */
+    next(mock: MockDef, sample: RequestSample, signal?: AbortSignal): CueDef | undefined | Promise<CueDef | undefined> {
+      const key = keyOf(mock, sample);
+      if (!byTab(mock)) {
+        const cue = peek(mock, key);
+        count(mock, key);
+        return cue;
+      }
+      return tabTally(mock, key, signal).then((tally) => {
+        if (tally) return pickCue(mock, tally, random);
+        onMissed?.(sample.method, sample.url);
+        return undefined;
+      });
+    },
+
+    /** Starts the page counters of one mock, or of all, again. Answers already given are not touched. */
+    restart(mockId?: string) {
+      for (const [id, entry] of state) if (mockId === undefined || id === mockId) entry.counters.clear();
     },
 
     /** The cue's delay, if it has one. Applies to every cue type. */

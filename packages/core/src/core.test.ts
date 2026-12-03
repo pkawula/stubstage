@@ -199,7 +199,7 @@ describe('installFetch', () => {
       const { page, stage, real } = setup();
       const skipped = [
         mock({ id: 'stream', sequence: { pick: 'order', cues: [{ type: 'stream', kind: 'fetch', format: 'sse', steps: [], end: 'close' }] } }),
-        mock({ id: 'later', sequence: { pick: 'random', cues: [{ type: 'response', status: 500 }] } }),
+        mock({ id: 'later', request: { redirect: 'https://x.test' } }),
       ];
       stage.setMocks([...skipped, mock({ id: 'next', match: {} })]);
       expect((await page.fetch(URL_, { method: 'POST', body: 'x' })).status).toBe(200);
