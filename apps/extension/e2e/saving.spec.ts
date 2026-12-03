@@ -192,3 +192,14 @@ test('AC-19: page URL is the address of the frame that makes the request', async
   // The top page has another address, so the same request is not mocked there.
   expect(await result(page)).toBe('real');
 });
+
+test('data written without a page copy gets one from the worker and then works', async ({ context, worker, site }) => {
+  await worker.evaluate(async (data) => {
+    await chrome.storage.local.remove('stubstage:live');
+    await chrome.storage.local.set({ 'stubstage:data': data });
+  }, file([proofMock()]));
+  await expect.poll(() => worker.evaluate(async () => 'stubstage:live' in (await chrome.storage.local.get()))).toBe(true);
+  const page = await context.newPage();
+  await page.goto(site.url);
+  expect(await result(page)).toEqual([[200, 1], [503, 2]]);
+});

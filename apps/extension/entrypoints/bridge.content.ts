@@ -1,6 +1,5 @@
-import { HELLO, MISSED, MOCKS } from '@stubstage/core';
-import { pagePayload } from '../shared/live';
-import { DATA_KEY } from '../shared/store';
+import { decode, HELLO, MISSED, MOCKS } from '@stubstage/core';
+import { LIVE_KEY } from '../shared/keys';
 
 /** Carries mocks from extension storage to the page script. */
 export default defineContentScript({
@@ -16,12 +15,11 @@ export default defineContentScript({
     // Changes arrive in order with their new value, so none is skipped (a removed and re-added mock restarts its cues).
     let changed = false;
     browser.storage.onChanged.addListener((changes, area) => {
-      const change = changes[DATA_KEY];
+      const change = changes[LIVE_KEY];
       if (area !== 'local' || !change) return;
       changed = true;
-      const payload = pagePayload(change.newValue);
-      // Stored data went bad after the page loaded: the page gets no mocks.
-      detail = payload.ok ? payload.detail : '[]';
+      // The copy was removed or is not usable (stored data went bad after the page loaded): the page gets no mocks.
+      detail = ready(change.newValue) ?? '[]';
       send();
     });
     // If storage cannot be read or is broken, nothing is sent and the page script lets requests through after 300 ms.
@@ -47,8 +45,11 @@ async function load(): Promise<string> {
     if (testFault === 'garbage') return '{"not":"mocks"}';
     if (testDelayMs > 0) await new Promise((resolve) => setTimeout(resolve, testDelayMs));
   }
-  const stored = (await browser.storage.local.get(DATA_KEY))[DATA_KEY];
-  const payload = pagePayload(stored);
-  if (!payload.ok) throw new Error(payload.error.message);
-  return payload.detail;
+  // Only the checked copy made when saving is read here, so the validator stays out of this script.
+  const value = ready((await browser.storage.local.get(LIVE_KEY))[LIVE_KEY]);
+  if (value === undefined) throw new Error('no usable mocks in storage');
+  return value;
 }
+
+/** The copy as text when it has the right shape (the page script checks it again). */
+const ready = (value: unknown): string | undefined => (typeof value === 'string' && decode(value) ? value : undefined);

@@ -8,7 +8,7 @@
     "build": "wxt build",
     "zip": "wxt zip",
     "typecheck": "wxt prepare && tsc --noEmit",
-    "test:e2e": "wxt build --mode e2e && playwright test"
+    "test:e2e": "wxt build && wxt build --mode e2e && playwright test"
   },
   "dependencies": {
     "@stubstage/core": "workspace:*",

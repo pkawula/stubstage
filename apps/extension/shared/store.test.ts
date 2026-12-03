@@ -3,8 +3,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import type { MockDef, SceneDef } from '@stubstage/core/format';
-import { pagePayload } from './live';
-import { createStore, DATA_KEY, STORAGE_FULL_MESSAGE, type StoreApi } from './store';
+import { createStore, DATA_KEY, LIVE_KEY, STORAGE_FULL_MESSAGE, type StoreApi } from './store';
 
 const mock = (id: string, over: Partial<MockDef> = {}): MockDef => ({
   id,
@@ -23,7 +22,8 @@ function fake(initial?: unknown) {
   let n = 0;
   const api: StoreApi = {
     storage: {
-      get: async (key) => (data.has(key) ? { [key]: structuredClone(data.get(key)) } : {}),
+      get: async (key) => Object.fromEntries([key].flat().filter((k) => data.has(k)).map((k) => [k, structuredClone(data.get(k))])),
+      remove: async (key) => void data.delete(key),
       set: async (items) => {
         if (state.failWith) throw state.failWith;
         state.writes++;
@@ -132,11 +132,7 @@ describe('what the page gets (AC-8)', () => {
     await must(store.createMock(mock('on')));
     await must(store.createMock(mock('off', { enabled: false })));
     await must(store.createMock(mock('scened', { sceneId: 's' })));
-    const sent = () => {
-      const p = pagePayload(data.get(DATA_KEY));
-      if (!p.ok) throw new Error('bad');
-      return p.detail;
-    };
+    const sent = () => data.get(LIVE_KEY) as string;
     expect((JSON.parse(sent()) as MockDef[]).map((m) => m.id)).toEqual(['on', 'scened']);
     await must(store.updateScene(scene('s'), scene('s', false)));
     expect((JSON.parse(sent()) as MockDef[]).map((m) => m.id)).toEqual(['on']);
@@ -145,6 +141,50 @@ describe('what the page gets (AC-8)', () => {
     await must(store.updateMock(mock('off', { enabled: false }), mock('off')));
     await must(store.updateScene(scene('s', false), scene('s')));
     expect((JSON.parse(sent()) as MockDef[]).map((m) => m.id)).toEqual(['on', 'off', 'scened']);
+  });
+});
+
+describe('page copy (AC-25)', () => {
+  it('is written in the same call as the data, with only the active mocks', async () => {
+    const { store, state, data } = fake();
+    await must(store.createScene(scene('s', false)));
+    expect(state.writes).toBe(1);
+    await must(store.createMock(mock('a')));
+    await must(store.createMock(mock('b', { sceneId: 's' })));
+    expect(state.writes).toBe(3);
+    expect((JSON.parse(data.get(LIVE_KEY) as string) as MockDef[]).map((m) => m.id)).toEqual(['a']);
+  });
+
+  it('is untouched when a save fails', async () => {
+    const { store, state, data } = fake();
+    await must(store.createMock(mock('a')));
+    const before = data.get(LIVE_KEY);
+    state.failWith = new Error('QUOTA_BYTES quota exceeded');
+    await store.createMock(mock('b'));
+    expect(data.get(LIVE_KEY)).toBe(before);
+  });
+
+  it('is made by syncLive for fresh installs and for data saved before the copy existed', async () => {
+    const fresh = fake();
+    await must(fresh.store.syncLive());
+    expect(fresh.data.get(LIVE_KEY)).toBe('[]');
+    const old = fake({ version: 1, mocks: [mock('a'), mock('b', { enabled: false })], scenes: [] });
+    expect(old.data.has(LIVE_KEY)).toBe(false);
+    await must(old.store.syncLive());
+    expect((JSON.parse(old.data.get(LIVE_KEY) as string) as MockDef[]).map((m) => m.id)).toEqual(['a']);
+    const writes = old.state.writes;
+    await must(old.store.syncLive());
+    expect(old.state.writes).toBe(writes); // already right: nothing written
+  });
+
+  it('is removed by syncLive when the stored data is broken or newer, and the data is left alone', async () => {
+    for (const bad of [{ version: 1, mocks: [{ id: 'x' }], scenes: [] }, { version: 2, mocks: [], scenes: [] }]) {
+      const { store, data } = fake(bad);
+      data.set(LIVE_KEY, '[]');
+      expect((await store.syncLive()).ok).toBe(false);
+      expect(data.has(LIVE_KEY)).toBe(false);
+      expect(data.get(DATA_KEY)).toEqual(bad);
+    }
   });
 });
 
@@ -166,7 +206,7 @@ describe('write failures (AC-12)', () => {
   });
 
   it('returns an error when storage cannot be read', async () => {
-    const store = createStore({ storage: { get: async () => Promise.reject(new Error('nope')), set: async () => {} } });
+    const store = createStore({ storage: { get: async () => Promise.reject(new Error('nope')), set: async () => {}, remove: async () => {} } });
     expect(await store.read()).toMatchObject({ ok: false, error: { type: 'read-failed' } });
   });
 });
@@ -184,7 +224,8 @@ describe('broken or newer data (AC-13)', () => {
       expect(await store.deleteScene('s')).toMatchObject({ ok: false, error: { type } });
       expect(state.writes).toBe(0);
       expect(data.get(DATA_KEY)).toEqual(stored);
-      expect(pagePayload(data.get(DATA_KEY)).ok).toBe(false);
+      await store.syncLive();
+      expect(data.has(LIVE_KEY)).toBe(false);
     });
   }
 

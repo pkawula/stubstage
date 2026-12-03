@@ -84,7 +84,9 @@ test('mocks the first request on the first page after the browser restarts', asy
 
 // AC-14: nothing is stored on a fresh install, so no request is mocked.
 test('a fresh install has no mocks and lets requests through without a warning', async ({ context, worker, site }) => {
-  expect(await worker.evaluate(() => chrome.storage.local.get())).toEqual({});
+  await expect.poll(() => worker.evaluate(async () => 'stubstage:live' in (await chrome.storage.local.get()))).toBe(true);
+  // No data; the only thing stored is the empty page copy.
+  expect(await worker.evaluate(() => chrome.storage.local.get())).toEqual({ 'stubstage:live': '[]' });
   const page = await context.newPage();
   await page.goto(site.url);
   expect(await result(page)).toEqual([[200, 'real'], [200, 'real']]);

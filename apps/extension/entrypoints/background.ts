@@ -1,8 +1,24 @@
 import { syncScripts } from '../shared/register';
+import { store } from '../shared/store';
+import { DATA_KEY } from '../shared/keys';
 
 export default defineBackground(() => {
-  browser.runtime.onInstalled.addListener(() => void syncScripts());
-  browser.runtime.onStartup.addListener(() => void syncScripts());
+  // The page copy of the mocks must match the data after install, update, startup, and data saved before the copy existed.
+  const syncLive = () => void store().syncLive();
+  browser.runtime.onInstalled.addListener(() => {
+    void syncScripts();
+    syncLive();
+  });
+  browser.runtime.onStartup.addListener(() => {
+    void syncScripts();
+    syncLive();
+  });
+  // Data written by anything other than the store (an import later, a fault) gets its copy too.
+  browser.storage.onChanged.addListener((changes, area) => {
+    if (area === 'local' && changes[DATA_KEY]) syncLive();
+  });
+  syncLive();
+  if (import.meta.env.MODE === 'e2e') (globalThis as unknown as { stubstage: unknown }).stubstage = store();
   browser.permissions.onAdded.addListener(() => void syncScripts());
   browser.permissions.onRemoved.addListener(() => void syncScripts());
 

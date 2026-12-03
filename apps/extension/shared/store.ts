@@ -1,7 +1,8 @@
+import { activeMocks, encode } from '@stubstage/core';
+import { DATA_KEY, LIVE_KEY } from './keys';
 import { FORMAT_VERSION, loadMockFile, type LoadError, type MockDef, type MockFile, type SceneDef } from '@stubstage/core/format';
 
-/** Where the mock file lives. A new key: the proof-phase `mocks` key is ignored (nothing was released). */
-export const DATA_KEY = 'stubstage:data';
+export { DATA_KEY, LIVE_KEY };
 
 export const STORAGE_FULL_MESSAGE = 'Storage is full. Delete some mocks and try again.';
 export const CHANGED_ELSEWHERE_MESSAGE = 'This item changed elsewhere. Reload it and try again.';
@@ -23,8 +24,9 @@ export type StoreResult<T> = { ok: true; value: T } | { ok: false; error: StoreE
 /** The parts of the browser API used here, so tests can pass a fake. */
 export interface StoreApi {
   storage: {
-    get(key: string): Promise<Record<string, unknown>>;
+    get(key: string | string[]): Promise<Record<string, unknown>>;
     set(items: Record<string, unknown>): Promise<void>;
+    remove(key: string): Promise<void>;
   };
   /** Runs `fn` with all other saves (any extension page or the worker) held back. Defaults to Web Locks, shared by the whole extension. */
   lock?: <T>(fn: () => Promise<T>) => Promise<T>;
@@ -99,12 +101,37 @@ export function createStore(api: StoreApi) {
         return fail({ type: 'invalid', message: `The change is not valid: ${checked.errors[0]?.path ?? ''} ${checked.errors[0]?.message ?? ''}`.trim(), errors: checked.errors });
       }
       try {
-        await api.storage.set({ [DATA_KEY]: checked.file });
+        // The page copy goes in the same call, so the two can never disagree.
+        await api.storage.set({ [DATA_KEY]: checked.file, [LIVE_KEY]: encode(activeMocks(checked.file)) });
       } catch (e) {
         const message = messageOf(e);
         return fail(/quota/i.test(message) ? { type: 'storage-full', message: STORAGE_FULL_MESSAGE } : { type: 'write-failed', message: `Could not save: ${message}` });
       }
       return { ok: true, value: edited.value.value };
+    });
+  }
+
+  /** Makes the page copy match the data: for installs, startups and data saved before the copy existed. Broken data leaves no copy. */
+  function syncLive(): Promise<StoreResult<void>> {
+    return lock(async (): Promise<StoreResult<void>> => {
+      let raw: Record<string, unknown>;
+      try {
+        raw = await api.storage.get([DATA_KEY, LIVE_KEY]);
+      } catch (e) {
+        return fail({ type: 'read-failed', message: `Could not read storage: ${messageOf(e)}` });
+      }
+      const parsed = parseStored(raw[DATA_KEY]);
+      try {
+        if (!parsed.ok) {
+          if (LIVE_KEY in raw) await api.storage.remove(LIVE_KEY);
+          return parsed;
+        }
+        const live = encode(activeMocks(parsed.value));
+        if (raw[LIVE_KEY] !== live) await api.storage.set({ [LIVE_KEY]: live });
+        return { ok: true, value: undefined };
+      } catch (e) {
+        return fail({ type: 'write-failed', message: `Could not save: ${messageOf(e)}` });
+      }
     });
   }
 
@@ -115,6 +142,7 @@ export function createStore(api: StoreApi) {
   return {
     /** Mocks and scenes as saved. Empty storage is an empty file. */
     read: readRaw,
+    syncLive,
 
     createMock: (mock: MockDef, index?: number) =>
       change((file) => {
@@ -194,4 +222,10 @@ export type Store = ReturnType<typeof createStore>;
 
 /** The store on the real browser storage. */
 export const store = (): Store =>
-  createStore({ storage: { get: (key) => browser.storage.local.get(key), set: (items) => browser.storage.local.set(items) } });
+  createStore({
+    storage: {
+      get: (key) => browser.storage.local.get(key),
+      set: (items) => browser.storage.local.set(items),
+      remove: (key) => browser.storage.local.remove(key),
+    },
+  });

@@ -1,4 +1,4 @@
-import { readdirSync, readFileSync, statSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { expect, test } from '@playwright/test';
@@ -11,10 +11,23 @@ const scripts = (dir: string): string[] =>
     return statSync(p).isDirectory() ? scripts(p) : name.endsWith('.js') ? [p] : [];
   });
 
-test('built extension has no eval or new Function', () => {
-  const dir = fileURLToPath(new URL('../.output/chrome-mv3-e2e', import.meta.url));
-  const files = scripts(dir);
-  expect(files.some((f) => f.endsWith('page.js'))).toBe(true);
-  const found = files.flatMap((f) => findEval(readFileSync(f, 'utf8')).map((x) => `${f}: ${x.kind} ${x.context}`));
-  expect(found).toEqual([]);
-});
+const BUILDS = ['chrome-mv3', 'chrome-mv3-e2e'];
+
+for (const build of BUILDS) {
+  test(`${build}: no eval or new Function`, () => {
+    const dir = fileURLToPath(new URL(`../.output/${build}`, import.meta.url));
+    expect(existsSync(dir), `${dir} is missing: run pnpm build and pnpm test:e2e`).toBe(true);
+    const files = scripts(dir);
+    expect(files.some((f) => f.endsWith('page.js'))).toBe(true);
+    const found = files.flatMap((f) => findEval(readFileSync(f, 'utf8')).map((x) => `${f}: ${x.kind} ${x.context}`));
+    expect(found).toEqual([]);
+  });
+
+  // AC-25, AC-26. The page script may grow by 160,000 bytes over the proof phase (2,418 bytes). The bridge runs on every
+  // allowed page, so it stays small: no validator, loader or regex engine in it.
+  test(`${build}: script sizes stay within the limits`, () => {
+    const size = (name: string) => statSync(fileURLToPath(new URL(`../.output/${build}/content-scripts/${name}`, import.meta.url))).size;
+    expect(size('page.js')).toBeLessThanOrEqual(2_418 + 160_000);
+    expect(size('bridge.js')).toBeLessThanOrEqual(15_000);
+  });
+}

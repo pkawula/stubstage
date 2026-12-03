@@ -41,6 +41,8 @@ export const test = base.extend<{ context: BrowserContext; worker: Worker; site:
   worker: async ({ context }, provide) => {
     const worker = context.serviceWorkers()[0] ?? (await context.waitForEvent('serviceworker'));
     await expect.poll(() => registered(worker)).toBe(2);
+    // The worker has made the page copy (empty on a fresh install).
+    await expect.poll(() => worker.evaluate(async () => 'stubstage:live' in (await chrome.storage.local.get()))).toBe(true);
     await provide(worker);
   },
   site: async ({}, provide) => {
@@ -90,8 +92,12 @@ export const proofMock = (over: Partial<MockData> = {}): MockData => ({
 });
 export const file = (mocks: MockData[], scenes: unknown[] = []) => ({ version: 1, mocks, scenes });
 
+/** Writes data as another tool would, then has the worker make the page copy (like a startup does). */
 export const seed = (worker: Worker, data: unknown) =>
-  worker.evaluate(([key, value]) => chrome.storage.local.set({ [key as string]: value }), [DATA_KEY, data]);
+  worker.evaluate(async ([key, value]) => {
+    await chrome.storage.local.set({ [key as string]: value });
+    await (globalThis as unknown as { stubstage: { syncLive(): Promise<unknown> } }).stubstage.syncLive();
+  }, [DATA_KEY, data]);
 export const stored = (worker: Worker) => worker.evaluate(async (key) => (await chrome.storage.local.get(key))[key], DATA_KEY);
 
 export const result = (page: Page) => page.evaluate(() => (window as unknown as { result: Promise<unknown> }).result);
