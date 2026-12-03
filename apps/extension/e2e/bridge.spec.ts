@@ -107,10 +107,10 @@ test.describe('AC-9: the secret is agreed before any page script runs', () => {
     const agreed = await context.newPage();
     await agreed.goto(rig.url + '/agreed');
     expect((await echo(agreed, rig.url + '/api/echo')).via).toBe('mock');
-    expect(await badge(worker, rig.url + '/agreed')).toBe('');
+    expect(await badge(worker, rig.url + '/agreed')).not.toBe('!');
     await agreed.evaluate(() => document.dispatchEvent(new CustomEvent('stubstage:missed', { detail: '{}' })));
     await agreed.waitForTimeout(400);
-    expect(await badge(worker, rig.url + '/agreed')).toBe('');
+    expect(await badge(worker, rig.url + '/agreed')).toBe('1'); // the count of the one request a mock answered, not `!`
   });
 
   test('when no secret was agreed the 300 ms rule applies', async ({ context, worker, site }) => {

@@ -1,4 +1,6 @@
 import { decode, forOrigin } from '@stubstage/core';
+import { siteOf } from './site';
+import type { From } from './tab-stats';
 
 /** What the worker needs to answer messages; tests pass fakes. */
 export interface MessageDeps {
@@ -7,9 +9,14 @@ export interface MessageDeps {
   base: string;
   /** The checked page copy of the active mocks (JSON text), or undefined. */
   readLive(): Promise<unknown>;
+  /** The saved off list (a missing, broken or unreadable one is an empty list). Never rejects. */
+  readOff(): Promise<string[]>;
   tick(tabId: number, mock: string, key: string): Promise<{ calls: number; elapsed: number } | undefined>;
   restart(tabId: number, mock?: string): Promise<void>;
-  missed(tabId: number): void;
+  /** A frame said a request was missed. `from` says which frame and document (they decide if it is this page load). */
+  missed(tabId: number, from: From): void;
+  /** The checked entries of one frame, for the counts of the popup and the badge (never limited by the log). An empty list says a page load started (top frame). */
+  answered(tabId: number, from: From, items: unknown[]): void;
   /** Entries and notes of the request log from one frame of a tab. `frame` tells documents apart, `origin` is the frame's. Never waited for. */
   log(tabId: number, frame: string, origin: string, items: unknown[]): void;
   /** The panel's Clear button: the log of one tab. */
@@ -22,7 +29,16 @@ export interface Sender {
   tab?: { id?: number };
   frameId?: number;
   documentId?: string;
+  parentDocumentId?: string;
 }
+
+/** Which frame and document a message came from, taken from the sender only. */
+const fromSender = (sender: Sender): From => ({
+  frame: sender.frameId ?? 0,
+  ...(sender.documentId ? { doc: sender.documentId } : {}),
+  ...(sender.parentDocumentId ? { parent: sender.parentDocumentId } : {}),
+  ...(siteOf(sender.url) ? { site: siteOf(sender.url)!.pattern } : {}),
+});
 
 /** Most items and bytes of one `log` message (the bridge keeps its batches under both). */
 export const LOG_ITEMS = 2000;
@@ -47,7 +63,7 @@ export function handleMessage(message: unknown, sender: Sender, deps: MessageDep
 
   if (type === 'missed') {
     if (!keysOf(message, ['type']) || tabId === undefined || fromPage) return undefined;
-    deps.missed(tabId);
+    deps.missed(tabId, fromSender(sender));
     return undefined;
   }
   if (type === 'tick') {
@@ -67,6 +83,7 @@ export function handleMessage(message: unknown, sender: Sender, deps: MessageDep
     } catch {
       return undefined;
     }
+    deps.answered(tabId, fromSender(sender), entries);
     deps.log(tabId, sender.documentId ?? String(sender.frameId ?? 0), origin, entries);
     return undefined;
   }
@@ -94,8 +111,12 @@ async function tick(tabId: number, url: string, mockId: string, key: string, dep
   }
   let timer: ReturnType<typeof setTimeout> | undefined;
   const limit = new Promise<undefined>((resolve) => void (timer = setTimeout(() => resolve(undefined), READ_MS)));
-  const live = await Promise.race([deps.readLive().catch(() => undefined), limit]);
+  const read = await Promise.race([Promise.all([deps.readLive().catch(() => undefined), deps.readOff().catch(() => [] as string[])]), limit]);
   clearTimeout(timer);
+  const [live, off] = read ?? [undefined, []];
+  // A site that is off gets no call numbers (its frames follow their own site).
+  const site = siteOf(url);
+  if (!site || off.includes(site.pattern)) return undefined;
   const mocks = typeof live === 'string' ? decode(live) : undefined;
   const mock = mocks?.find((m) => m.id === mockId);
   if (!mock || !mock.enabled || mock.sequence?.count !== 'tab' || forOrigin([mock], origin).length === 0) return undefined;

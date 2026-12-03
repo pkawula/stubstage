@@ -33,10 +33,12 @@ export interface EngineOptions {
 
 /** What the log is told about one request. `done` once (when it is decided who answers); notes any time after. */
 export interface Track {
+  /** The cue the next call of the mock plays (from 1; 0 is the real server), when certain. Goes into the entry made by `done`. */
+  next(cue: number | undefined): void;
   done(who: Who, info?: { mock?: MockDef; cue?: CueDef; reason?: string }): void;
   note(text: string): void;
 }
-const NOT_TRACKED: Track = { done() {}, note() {} };
+const NOT_TRACKED: Track = { next() {}, done() {}, note() {} };
 
 export const TAB_TIMEOUT_MS = 1000;
 
@@ -105,6 +107,12 @@ export function createEngine({ timeoutMs = GATE_TIMEOUT_MS, onMissed, onNote, on
     c.calls++;
     counters.set(key, c);
   };
+  /** The cue the call after `calls` made so far plays: from 1, 0 for the real server; unknown (undefined) for `random` and `time`. */
+  const upcoming = (mock: MockDef, calls: number): number | undefined => {
+    const seq = mock.sequence;
+    if (!seq || seq.cues.length === 0 || seq.pick === 'random' || seq.pick === 'time') return undefined;
+    return seq.cues.indexOf(pickCue(mock, { calls, elapsed: 0 }, random)) + 1;
+  };
   const byTab = (mock: MockDef) => mock.sequence?.count === 'tab';
   let seq = 0;
   const post = (item: LogPost | LogNote) => {
@@ -166,7 +174,11 @@ export function createEngine({ timeoutMs = GATE_TIMEOUT_MS, onMissed, onNote, on
         if (shown === '') return NOT_TRACKED;
         const n = ++seq;
         let finished = false;
+        let upcoming: number | undefined;
         return {
+          next(cue) {
+            upcoming = cue;
+          },
           done(who, info = {}) {
             if (finished) return;
             finished = true;
@@ -184,6 +196,7 @@ export function createEngine({ timeoutMs = GATE_TIMEOUT_MS, onMissed, onNote, on
                 if (cue.type === 'response') entry.status = cue.status;
               }
               if (reason) entry.reason = cut(reason, MAX_TEXT);
+              if (upcoming !== undefined && mock) entry.next = upcoming;
               post(entry);
             } catch {
               // not logged
@@ -237,7 +250,7 @@ export function createEngine({ timeoutMs = GATE_TIMEOUT_MS, onMissed, onNote, on
      * one with a tab counter, or one whose body condition needs a body that cannot be read now.
      * `body` is the text of the body, undefined when none or unreadable, or WAIT when it can only be read later (a Blob).
      */
-    findNow(sample: RequestSample, body: string | undefined | typeof WAIT): { mock: MockDef; cue: CueDef } | undefined {
+    findNow(sample: RequestSample, body: string | undefined | typeof WAIT, track?: Track): { mock: MockDef; cue: CueDef } | undefined {
       for (const m of usable) {
         const { body: wanted, ...rest } = m.match;
         if (!matches(rest, sample)) continue;
@@ -247,6 +260,7 @@ export function createEngine({ timeoutMs = GATE_TIMEOUT_MS, onMissed, onNote, on
         const cue = peek(m, key);
         if (cue.delay !== undefined || (cue.type === 'fault' && cue.kind === 'timeout')) continue;
         count(m, key);
+        track?.next(upcoming(m, state.get(m.id)?.counters.get(key)?.calls ?? 0));
         return { mock: m, cue };
       }
       return undefined;
@@ -256,15 +270,19 @@ export function createEngine({ timeoutMs = GATE_TIMEOUT_MS, onMissed, onNote, on
      * The cue this call plays, and counts the call. A mock without a sequence goes to the real server. A tab counter is
      * read from outside the page: when it does not answer in time the request goes to the real server (undefined), with a miss.
      */
-    next(mock: MockDef, sample: RequestSample, signal?: AbortSignal): CueDef | undefined | Promise<CueDef | undefined> {
+    next(mock: MockDef, sample: RequestSample, signal?: AbortSignal, track?: Track): CueDef | undefined | Promise<CueDef | undefined> {
       const key = keyOf(mock, sample);
       if (!byTab(mock)) {
         const cue = peek(mock, key);
         count(mock, key);
+        track?.next(upcoming(mock, state.get(mock.id)?.counters.get(key)?.calls ?? 0));
         return cue;
       }
       return tabTally(mock, key, signal).then((tally) => {
-        if (tally) return pickCue(mock, tally, random);
+        if (tally) {
+          track?.next(upcoming(mock, tally.calls + 1));
+          return pickCue(mock, tally, random);
+        }
         onMissed?.(sample.method, sample.url);
         return undefined;
       });

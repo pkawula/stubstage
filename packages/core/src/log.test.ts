@@ -55,7 +55,7 @@ describe('AC-10 and AC-15 checking an item from the page', () => {
   const entry = (over: object = {}) => ({ n: 1, time: 5, method: 'GET', url: 'https://a.test/x', kind: 'fetch', who: 'real', ...over });
   it('accepts an entry and a note, and returns only the allowed fields', () => {
     expect(checkLogItem(entry())).toEqual({ entry: entry() });
-    const full = entry({ who: 'mock', mockId: 'm', mockName: 'M', cue: 2, cueType: 'response', status: 503 });
+    const full = entry({ who: 'mock', mockId: 'm', mockName: 'M', cue: 2, cueType: 'response', status: 503, next: 0 });
     expect(checkLogItem(full)).toEqual({ entry: full });
     expect(checkLogItem(entry({ who: 'missed', reason: 'late' }))).toEqual({ entry: entry({ who: 'missed', reason: 'late' }) });
     expect(checkLogItem({ n: 3, note: 'Request body not changed' })).toEqual({ note: { n: 3, note: 'Request body not changed' } });
@@ -66,7 +66,7 @@ describe('AC-10 and AC-15 checking an item from the page', () => {
       entry({ headers: { a: 'b' } }), entry({ body: 'x' }), entry({ response: {} }), entry({ origin: 'http://x.test' }), entry({ tabId: 1 }), entry({ notes: ['x'] }),
       entry({ n: -1 }), entry({ n: 1.5 }), entry({ n: '1' }), entry({ time: 'now' }), entry({ time: Infinity }), entry({ method: 'GE T' }), entry({ method: '' }), entry({ method: 'X'.repeat(21) }),
       entry({ url: 5 }), entry({ url: 'x'.repeat(2001) }), entry({ kind: 'beacon' }), entry({ who: 'nobody' }), entry({ who: 'mock' }), entry({ who: 'missed' }),
-      entry({ mockId: '' }), entry({ mockId: 'x'.repeat(201) }), entry({ mockName: 5 }), entry({ cue: 0 }), entry({ cueType: 'x' }), entry({ status: 99 }), entry({ status: 600 }), entry({ reason: '' }),
+      entry({ mockId: '' }), entry({ mockId: 'x'.repeat(201) }), entry({ mockName: 5 }), entry({ cue: 0 }), entry({ cueType: 'x' }), entry({ status: 99 }), entry({ status: 600 }), entry({ reason: '' }), entry({ next: -1 }), entry({ next: 1.5 }), entry({ next: '1' }),
       { n: 1, note: '' }, { n: 1, note: 'x'.repeat(201) }, { n: 1, note: 5 }, { n: 1, note: 'a', url: 'x' },
     ];
     for (const b of bad) expect(checkLogItem(b), JSON.stringify(b)?.slice(0, 80)).toBeUndefined();
@@ -103,14 +103,54 @@ function setup(mocks: MockDef[] | undefined, options: Parameters<typeof installS
   return { page, real, stage, items, entries, notes };
 }
 
+describe('gh-13-14 AC-4 the next cue in the entry', () => {
+  const nexts = (entries: LogPost[]) => entries.map((e) => e.next);
+  it('order: the cue the next call plays, with repeat, loop, last and real', async () => {
+    const a = setup([mk('a', [r(200, { repeat: 2 }), r(201)], { sequence: { pick: 'order', after: 'loop', cues: [r(200, { repeat: 2 }), r(201)] } })]);
+    for (let i = 0; i < 4; i++) await a.page.fetch(API);
+    expect(nexts(a.entries())).toEqual([1, 2, 1, 1]);
+    const b = setup([mk('a', [r(200), r(201)], { sequence: { pick: 'order', after: 'real', cues: [r(200), r(201)] } })]);
+    for (let i = 0; i < 3; i++) await b.page.fetch(API);
+    expect(nexts(b.entries())).toEqual([2, 0, 0]);
+    const c = setup([mk('a', [r(200), r(201)])]);
+    for (let i = 0; i < 3; i++) await c.page.fetch(API);
+    expect(nexts(c.entries())).toEqual([2, 2, 2]);
+  });
+  it('call: the cue whose range fits the next call, or the real server', async () => {
+    const { page, entries } = setup([mk('a', [], { sequence: { pick: 'call', cues: [r(200, { calls: { from: 1, to: 1 } }), r(201, { calls: { from: 2, to: 2 } })] } })]);
+    for (let i = 0; i < 3; i++) await page.fetch(API);
+    expect(nexts(entries())).toEqual([2, 0, 0]);
+  });
+  it('random and time give no next, and neither does a mock without cues', async () => {
+    const rnd = setup([mk('a', [r(200), r(201)], { sequence: { pick: 'random', cues: [r(200), r(201)] } })]);
+    await rnd.page.fetch(API);
+    const time = setup([mk('a', [], { sequence: { pick: 'time', cues: [r(200, { time: { from: 0 } })] } })]);
+    await time.page.fetch(API);
+    const plain = setup([{ id: 'p', name: 'P', enabled: true, match: { url: { type: 'contains', value: '/api/' } }, response: { status: 200 } } as MockDef]);
+    await plain.page.fetch(API);
+    for (const s of [rnd, time, plain]) expect(s.entries()[0]).not.toHaveProperty('next');
+  });
+  it('a real or missed request without a mock has no next', async () => {
+    const { page, entries } = setup([mk('a', [r(200)])]);
+    await page.fetch('https://shop.test/other');
+    expect(entries()[0]).not.toHaveProperty('next');
+  });
+  it('tab counter: the next is the tally plus one, from the number handed out', async () => {
+    const tab = vi.fn(async () => ({ calls: 1, elapsed: 0 }));
+    const { page, entries } = setup([mk('a', [r(200), r(201), r(202)], { sequence: { pick: 'order', count: 'tab', cues: [r(200), r(201), r(202)] } })], { tab });
+    await page.fetch(API);
+    expect(entries()[0]).toMatchObject({ cue: 2, next: 3 });
+  });
+});
+
 describe('AC-9 and AC-10 one entry for each fetch', () => {
   it('a mocked call says mock, cue number and type, status; nothing else', async () => {
     const { page, entries, real } = setup([mk('a', [r(200, { json: { secret: 1 }, headers: { 'x-s': '1' } }), r(503)])]);
     await page.fetch(`${API}?token=abc&q=1#frag`, { method: 'post', headers: { authorization: 'Bearer x' }, body: 'body-secret' });
     await page.fetch(API);
     expect(entries()).toEqual([
-      { n: 1, time: 42, method: 'POST', url: `${API}?token=***&q=1`, kind: 'fetch', who: 'mock', mockId: 'a', mockName: 'Mock a', cue: 1, cueType: 'response', status: 200 },
-      { n: 2, time: 42, method: 'GET', url: API, kind: 'fetch', who: 'mock', mockId: 'a', mockName: 'Mock a', cue: 2, cueType: 'response', status: 503 },
+      { n: 1, time: 42, method: 'POST', url: `${API}?token=***&q=1`, kind: 'fetch', who: 'mock', mockId: 'a', mockName: 'Mock a', cue: 1, cueType: 'response', status: 200, next: 2 },
+      { n: 2, time: 42, method: 'GET', url: API, kind: 'fetch', who: 'mock', mockId: 'a', mockName: 'Mock a', cue: 2, cueType: 'response', status: 503, next: 2 },
     ]);
     expect(JSON.stringify(entries())).not.toMatch(/Bearer|body-secret|x-s|"secret"/);
     expect(real).not.toHaveBeenCalled();

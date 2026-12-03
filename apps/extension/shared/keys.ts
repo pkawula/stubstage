@@ -7,3 +7,10 @@ export const DATA_KEY = 'stubstage:data';
  * Missing means: the stored data is broken, or no copy has been made yet.
  */
 export const LIVE_KEY = 'stubstage:live';
+
+/**
+ * The sites switched off (gh-13-14): a JSON array of site patterns (`http://host/*`), nothing else. Only what is off is
+ * stored, never a list of allowed sites. The bridge reads it in the same read as `stubstage:live`. Missing, broken or
+ * unreadable counts as empty (every allowed site is on).
+ */
+export const OFF_KEY = 'stubstage:off';

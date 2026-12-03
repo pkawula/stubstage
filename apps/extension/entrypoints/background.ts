@@ -1,8 +1,10 @@
 import { syncScripts } from '../shared/register';
 import { handleMessage } from '../shared/messages';
-import { onGranted, type SiteApi } from '../shared/site';
+import { dropPending, onGranted, siteOf, type SiteApi } from '../shared/site';
 import { store } from '../shared/store';
-import { DATA_KEY, LIVE_KEY } from '../shared/keys';
+import { DATA_KEY, LIVE_KEY, OFF_KEY } from '../shared/keys';
+import { parseOff, readOff } from '../shared/off';
+import { badgeFor, tabStats, type Stats } from '../shared/tab-stats';
 import { changedIds, tabCounters } from '../shared/tab-counters';
 import { syncWithRetry } from '../shared/sync-retry';
 import { requestLog } from '../shared/request-log';
@@ -14,9 +16,29 @@ export default defineBackground(() => {
   const log = requestLog(browser.storage.session, {
     measure: import.meta.env.MODE === 'e2e' ? (ms) => void (logStats.tasks++, (logStats.maxMs = Math.max(logStats.maxMs, ms))) : undefined,
   });
+  // The count and the next cue of each tab (popup and toolbar badge), kept in session storage.
+  const BADGE = '#35102C';
+  const MISS = '#CF1F40';
+  /** Paints the badge and hover text of one tab: `!` for a miss, else the count; nothing when the site is off. */
+  const paint = async (tabId: number, s: Stats, site: string | undefined = s.site) => {
+    const off = site !== undefined && (await readOff(browser.storage.local)).includes(site);
+    const { text, title } = badgeFor(s, off, site?.replace(/^https?:\/\//, '').replace(/\/\*$/, ''));
+    await Promise.all([
+      browser.action.setBadgeBackgroundColor({ tabId, color: text === '!' ? MISS : BADGE }),
+      browser.action.setBadgeText({ tabId, text }),
+      browser.action.setTitle({ tabId, title }),
+    ]).catch(() => {}); // the tab may be gone
+  };
+  const stats = tabStats(browser.storage.session, { changed: (tabId, s) => void paint(tabId, s) });
+  /** Every open tab gets its badge again (the off list changed). */
+  const repaintAll = async () => {
+    const tabs = await browser.tabs.query({}).catch(() => []);
+    for (const tab of tabs) if (tab.id !== undefined) void stats.read(tab.id).then((s) => paint(tab.id!, s, siteOf(tab.url)?.pattern ?? s.site));
+  };
   /** Start again: one mock's counters, or all, in every frame of this tab and in the tab counters. Nothing already answered changes. */
   const restart = async (tabId: number, mockId?: string) => {
     await counters.restart(tabId, mockId);
+    void stats.restart(tabId, mockId);
     await browser.tabs.sendMessage(tabId, { type: 'restart', ...(mockId === undefined ? {} : { mock: mockId }) }).catch(() => {});
   };
   // The page copy of the mocks must match the data after install, update, startup, and data saved before the copy existed.
@@ -33,13 +55,33 @@ export default defineBackground(() => {
   // Data written by anything other than the store (an import later, a fault) gets its copy too.
   browser.storage.onChanged.addListener((changes, area) => {
     if (area === 'local' && changes[DATA_KEY]) syncLive();
+    // A site switched off: its pages lose the line about the next cue and the badge goes. The count stays.
+    if (area === 'local' && changes[OFF_KEY]) {
+      const before = parseOff(changes[OFF_KEY].oldValue);
+      void stats.forSites(parseOff(changes[OFF_KEY].newValue).filter((p) => !before.includes(p))).then(repaintAll);
+    }
     // An edited, removed or switched-off mock starts its tab counters again.
     const live = area === 'local' ? changes[LIVE_KEY] : undefined;
-    if (live) void counters.drop(changedIds(live.oldValue, live.newValue));
+    if (live) {
+      const ids = changedIds(live.oldValue, live.newValue);
+      void counters.drop(ids);
+      void stats.forMocks(ids);
+    }
   });
   browser.tabs.onRemoved.addListener((tabId) => {
     void counters.close(tabId);
     void log.close(tabId);
+    void stats.close(tabId);
+  });
+  // The question for a site was probably left (a refusal with the popup closed gives no other sign): forget the waiting tab.
+  browser.tabs.onActivated.addListener(({ tabId }) => void dropPending(browser as unknown as SiteApi, (p) => p.tabId !== tabId));
+  browser.tabs.onUpdated.addListener((tabId, change, tab) => {
+    if (change.url !== undefined) void dropPending(browser as unknown as SiteApi, (p) => p.tabId === tabId);
+    // A page of a site that is off shows no badge, and the hover text says so.
+    if (change.status === 'loading' || change.url !== undefined) {
+      const site = siteOf(tab.url)?.pattern;
+      if (site) void readOff(browser.storage.local).then((off) => (off.includes(site) ? stats.read(tabId).then((s) => paint(tabId, s, site)) : undefined));
+    }
   });
   syncLive();
   if (import.meta.env.MODE === 'e2e') {
@@ -65,16 +107,14 @@ export default defineBackground(() => {
       id: browser.runtime.id,
       base: browser.runtime.getURL('/'),
       readLive: async () => (await browser.storage.local.get(LIVE_KEY))[LIVE_KEY],
+      readOff: () => readOff(browser.storage.local),
       tick: counters.tick,
       restart,
       log: (tabId, frame, origin, items) => void log.add(tabId, frame, origin, items),
       clearLog: (tabId) => log.clear(tabId),
+      answered: (tabId, from, items) => void stats.add(tabId, from, items),
       // Chrome clears a tab's badge when the tab loads another page.
-      missed: (tabId) => {
-        void browser.action.setBadgeBackgroundColor({ tabId, color: '#CF1F40' });
-        void browser.action.setBadgeText({ tabId, text: '!' });
-        void browser.action.setTitle({ tabId, title: 'Stubstage: a request was not mocked because the mocks loaded too late' });
-      },
+      missed: (tabId, from) => void stats.flag(tabId, from),
     });
     if (!answer) return;
     answer.then(sendResponse, () => sendResponse(undefined));

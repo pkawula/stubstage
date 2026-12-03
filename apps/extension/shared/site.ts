@@ -1,4 +1,7 @@
+import { decode, forOrigin } from '@stubstage/core';
+import { setSiteOff, type LocalArea } from './off';
 import { syncScripts, type RegisterApi } from './register';
+import type { Latest } from './tab-stats';
 
 /** One allowed site: scheme + exact host, every port (`http://localhost/*` covers `localhost:3000`). */
 export interface Site { pattern: string; host: string }
@@ -19,7 +22,10 @@ export interface SiteApi extends RegisterApi {
     contains(p: { origins: string[] }): Promise<boolean>;
   };
   tabs: { get(id: number): Promise<{ url?: string }>; reload(id: number): Promise<unknown> };
-  storage: { session: { get(key: string): Promise<Record<string, unknown>>; set(items: Record<string, unknown>): Promise<void>; remove(key: string): Promise<void> } };
+  storage: {
+    session: { get(key: string): Promise<Record<string, unknown>>; set(items: Record<string, unknown>): Promise<void>; remove(key: string): Promise<void> };
+    local: LocalArea;
+  };
 }
 export interface GrantEvents {
   onAdded: { addListener(cb: () => void): void; removeListener(cb: () => void): void };
@@ -37,6 +43,8 @@ export function siteOf(url: string | undefined): Site | undefined {
   }
   if (u.protocol !== 'http:' && u.protocol !== 'https:') return undefined;
   const host = u.hostname;
+  // Chrome keeps extensions out of the Chrome Web Store.
+  if (host === 'chromewebstore.google.com' || (host === 'chrome.google.com' && u.pathname.startsWith('/webstore'))) return undefined;
   // Chrome refuses IPv6 hosts in match patterns.
   if (!host || host.includes(':') || host.startsWith('[')) return undefined;
   return { pattern: `${u.protocol}//${host}/*`, host };
@@ -44,30 +52,35 @@ export function siteOf(url: string | undefined): Site | undefined {
 
 export type PopupState =
   | { kind: 'unsupported' }
-  | { kind: 'allow'; site: Site }
-  | { kind: 'allowed'; site: Site }
-  | { kind: 'wider'; site: Site };
+  | { kind: 'allow'; site: Site; off: boolean }
+  | { kind: 'allowed'; site: Site; off: boolean }
+  | { kind: 'wider'; site: Site; off: boolean };
 
-/** What the popup shows for a tab. Chrome's grants are the only list: nothing is stored. */
-export async function popupState(api: SiteApi, tab: { id?: number; url?: string }): Promise<PopupState> {
+/** What the popup shows for a tab. Chrome's grants are the only list of allowed sites: nothing of it is stored. `off` is the saved off list. */
+export async function popupState(api: SiteApi, tab: { id?: number; url?: string }, off: readonly string[] = []): Promise<PopupState> {
   const site = tab.id === undefined ? undefined : siteOf(tab.url);
   if (!site) return { kind: 'unsupported' };
-  if (!(await api.permissions.contains({ origins: [site.pattern] }))) return { kind: 'allow', site };
+  const isOff = off.includes(site.pattern);
+  if (!(await api.permissions.contains({ origins: [site.pattern] }))) return { kind: 'allow', site, off: isOff };
   const { origins = [] } = await api.permissions.getAll();
-  return origins.includes(site.pattern) ? { kind: 'allowed', site } : { kind: 'wider', site };
+  return origins.includes(site.pattern) ? { kind: 'allowed', site, off: isOff } : { kind: 'wider', site, off: isOff };
 }
 
 export type RequestResult = 'granted' | 'refused' | 'failed';
 
 /**
- * The Allow click. Nothing is awaited before `permissions.request`: Chrome wants it straight from the click.
- * The waiting tab is saved in the same breath, so the worker can reload it if the popup closes.
+ * The Turn on and reload click. Nothing is awaited before `permissions.request`: Chrome wants it straight from the click.
+ * The waiting tab is saved in the same breath, so the worker can reload it if the popup closes. If that write failed
+ * and the grant came, the popup does the worker's part itself (switch the site on, register, reload).
  */
 export function requestSite(api: SiteApi, tab: { id: number; url?: string }): Promise<RequestResult> {
   const site = siteOf(tab.url);
   if (!site) return Promise.resolve('failed');
   const pending: Pending = { tabId: tab.id, pattern: site.pattern, at: Date.now() };
-  const saved = Promise.resolve(api.storage.session.set({ [PENDING_KEY]: pending })).catch(() => {});
+  const saved = Promise.resolve(api.storage.session.set({ [PENDING_KEY]: pending })).then(
+    () => true,
+    () => false,
+  );
   let asked: Promise<boolean>;
   try {
     asked = api.permissions.request({ origins: [site.pattern] });
@@ -76,7 +89,10 @@ export function requestSite(api: SiteApi, tab: { id: number; url?: string }): Pr
   }
   return asked.then(
     async (ok): Promise<RequestResult> => {
-      if (ok) return 'granted';
+      if (ok) {
+        if (!(await saved)) await finish(api, tab.id, site.pattern);
+        return 'granted';
+      }
       await saved;
       await api.storage.session.remove(PENDING_KEY).catch(() => {});
       return 'refused';
@@ -87,6 +103,22 @@ export function requestSite(api: SiteApi, tab: { id: number; url?: string }): Pr
       return 'failed';
     },
   );
+}
+
+/** What follows a grant: the site is on, the scripts are registered, then the tab is reloaded (only if it is still on that site). */
+async function finish(api: SiteApi, tabId: number, pattern: string): Promise<void> {
+  await setSiteOff(api.storage.local, pattern, false);
+  // The worker registers too when it hears of the grant; if the two collide, one more try sees the other's result.
+  for (let attempt = 0; ; attempt++) {
+    try {
+      await syncScripts(api);
+      break;
+    } catch {
+      if (attempt >= 1) return;
+    }
+  }
+  const tab = await api.tabs.get(tabId).catch(() => undefined);
+  if (siteOf(tab?.url)?.pattern === pattern) await api.tabs.reload(tabId).catch(() => {});
 }
 
 let grantQueue: Promise<void> = Promise.resolve();
@@ -110,8 +142,24 @@ async function granted(api: SiteApi, added: Origins): Promise<void> {
     return;
   }
   if (!mine) return;
+  // Accepting the question for a site that was off turns it on too.
+  await setSiteOff(api.storage.local, mine.pattern, false);
   const tab = await api.tabs.get(mine.tabId).catch(() => undefined);
   if (siteOf(tab?.url)?.pattern === mine.pattern) await api.tabs.reload(mine.tabId).catch(() => {});
+}
+
+/**
+ * Forgets the waiting tab when the question was probably left: the user went to another tab or the tab went to another
+ * page (a refusal with the popup closed gives no other sign). A later grant, from settings for example, then reloads nothing.
+ */
+export function dropPending(api: SiteApi, when: (pending: { tabId: number; pattern: string }) => boolean): Promise<void> {
+  grantQueue = grantQueue
+    .catch(() => {})
+    .then(async () => {
+      const raw = ((await api.storage.session.get(PENDING_KEY).catch(() => ({}))) as Record<string, unknown>)[PENDING_KEY] as Pending | undefined;
+      if (raw && when(raw)) await api.storage.session.remove(PENDING_KEY).catch(() => {});
+    });
+  return grantQueue;
 }
 
 export type RemoveResult = { ok: true } | { ok: false; error: string };
@@ -155,22 +203,87 @@ export function watchGrants(events: GrantEvents, cb: () => void): () => void {
 }
 
 export const RELOAD_NOTE = 'Reload open pages to stop mocking';
+/** The text under "Use Stubstage on <host>?" (from the design). */
+export const PERMISSION_TEXT = 'It will be able to read and answer this site\u2019s requests. Other sites stay off. The page reloads once.';
 
+/** How many of the active mocks would be sent to this page (gh-5-17 AC-16): the mocks of the page copy that fit the page's origin. */
+export function mocksOn(live: unknown, pageUrl: string | undefined): number {
+  const mocks = typeof live === 'string' ? decode(live) : undefined;
+  if (!mocks || !pageUrl) return 0;
+  try {
+    return forOrigin(mocks, new URL(pageUrl).origin).length;
+  } catch {
+    return 0;
+  }
+}
+
+/** The line about the next cue, or nothing. */
+export const cueLine = (latest: Latest | undefined): string | undefined => (latest ? `${latest.name} ${latest.next === 0 ? 'goes to the real server next' : `plays cue ${latest.next} next`}` : undefined);
+
+export type ButtonKind = 'allow' | 'off' | 'on' | 'remove';
 export interface PopupView {
-  text: string;
+  heading: string;
+  /** The line under the heading (counts, the permission question, a note). */
+  text?: string;
   host?: string;
-  button?: { kind: 'allow' | 'remove'; text: string; label: string };
+  /** The line about the next cue. */
+  cue?: string;
+  /** The main action of the state. */
+  button?: { kind: ButtonKind; text: string; label: string };
+  /** A quieter action next to it. */
+  remove?: { kind: 'remove'; text: string; label: string };
   settings?: string;
   error?: string;
   note?: string;
 }
+/** What the popup knows about the tab besides the state. */
+export interface PopupInfo { mocksOn: number; answered: number; latest?: Latest }
+export type Outcome = 'refused' | 'failed' | 'removed' | { removeError: string } | { error: string };
 
 /** The popup as plain data, so it can be tested without a DOM. `outcome` is what happened after the last click. */
-export function popupView(state: PopupState, outcome?: 'refused' | 'failed' | 'removed' | { removeError: string }): PopupView {
-  if (state.kind === 'unsupported') return { text: 'Stubstage cannot run on this page' };
+export function popupView(state: PopupState, outcome?: Outcome, info: PopupInfo = { mocksOn: 0, answered: 0 }): PopupView {
+  if (state.kind === 'unsupported') return { heading: 'Stubstage cannot run on this page' };
   const { host } = state.site;
-  const error = outcome === 'refused' || outcome === 'failed' ? 'Access was not given' : typeof outcome === 'object' ? outcome.removeError : undefined;
-  if (state.kind === 'allow') return { text: outcome === 'removed' ? 'Access removed' : 'Stubstage is off for this site', host, ...(outcome === 'removed' ? { note: RELOAD_NOTE } : {}), button: { kind: 'allow', text: 'Allow this site', label: `Allow this site: ${host}` }, ...(error ? { error } : {}) };
-  if (state.kind === 'wider') return { text: 'Allowed by a wider grant', host, settings: 'Manage access in settings' };
-  return { text: 'Allowed', host, button: { kind: 'remove', text: 'Remove', label: `Remove ${host}` }, ...(error ? { error } : {}) };
+  const error = outcome === 'refused' || outcome === 'failed' ? 'Access was not given' : typeof outcome === 'object' ? ('removeError' in outcome ? outcome.removeError : outcome.error) : undefined;
+  if (state.kind === 'allow') {
+    return {
+      heading: outcome === 'removed' ? 'Access removed' : `Use Stubstage on ${host}?`,
+      host,
+      ...(outcome === 'removed' ? { note: RELOAD_NOTE } : { text: PERMISSION_TEXT }),
+      button: { kind: 'allow', text: 'Turn on and reload', label: `Turn on and reload: ${host}` },
+      ...(error ? { error } : {}),
+    };
+  }
+  const own = state.kind === 'allowed' ? { remove: { kind: 'remove' as const, text: 'Remove access', label: `Remove access: ${host}` } } : { settings: 'Manage access in settings' };
+  if (state.off) return { heading: `Off for ${host}`, host, text: 'Mocks are paused for this site.', button: { kind: 'on', text: 'Turn on', label: `Turn on: ${host}` }, ...own, ...(error ? { error } : {}) };
+  const mocks = info.mocksOn === 0 ? 'No mocks on' : `${info.mocksOn} ${info.mocksOn === 1 ? 'mock' : 'mocks'} on`;
+  const cue = cueLine(info.latest);
+  return {
+    heading: `Mocking ${host}`,
+    host,
+    text: `${mocks}. ${info.answered} ${info.answered === 1 ? 'request' : 'requests'} answered since the page loaded.`,
+    ...(cue ? { cue } : {}),
+    button: { kind: 'off', text: 'Turn off', label: `Turn off: ${host}` },
+    ...own,
+    ...(error ? { error } : {}),
+  };
+}
+
+/** The part of the browser API "Open panel" uses. */
+export interface PanelApi { sidePanel: { open(options: { windowId: number }): Promise<unknown> } }
+
+/**
+ * Open panel. `sidePanel.open` is called synchronously, straight from the click: nothing is awaited before it (Chrome
+ * wants a user gesture), so the window id is read when the popup opens. A failure comes back as an error to show.
+ */
+export function openPanel(api: PanelApi, windowId: number | undefined): Promise<{ ok: true } | { ok: false; error: string }> {
+  const fail = { ok: false as const, error: 'The panel did not open' };
+  if (windowId === undefined) return Promise.resolve(fail);
+  let opened: Promise<unknown>;
+  try {
+    opened = Promise.resolve(api.sidePanel.open({ windowId }));
+  } catch (e) {
+    opened = Promise.reject(e);
+  }
+  return opened.then(() => ({ ok: true as const }), () => fail);
 }

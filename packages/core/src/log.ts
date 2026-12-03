@@ -25,6 +25,11 @@ export interface LogPost {
   status?: number;
   /** Why a request was missed. */
   reason?: string;
+  /**
+   * The cue the next call of this mock plays, known only where certain (`order` and `call`): from 1, or 0 for the real
+   * server. Missing for `random`, `time` and mocks without cues. Counted when this request was decided.
+   */
+  next?: number;
 }
 /** A note that came later for the request with number `n`. */
 export interface LogNote {
@@ -96,7 +101,7 @@ export function safeNote(reason: string): string {
 export const cut = (text: string, max: number): string => (text.length > max ? text.slice(0, max) : text);
 
 /** Every key a page message about the log may have. */
-export const LOG_KEYS = ['n', 'time', 'method', 'url', 'kind', 'who', 'mockId', 'mockName', 'cue', 'cueType', 'status', 'reason', 'note'] as const;
+export const LOG_KEYS = ['n', 'time', 'method', 'url', 'kind', 'who', 'mockId', 'mockName', 'cue', 'cueType', 'status', 'reason', 'next', 'note'] as const;
 
 const WHO = ['mock', 'real', 'missed', 'aborted'];
 const CUE_TYPES = ['response', 'fault', 'real', 'stream'];
@@ -135,6 +140,11 @@ export function checkLogItem(value: unknown): LogItem | undefined {
   const cueType = get('cueType');
   const status = get('status');
   const reason = get('reason');
+  const next = get('next');
+  if (next !== undefined) {
+    if (!int(next, 0, 100_000)) return undefined;
+    entry.next = next;
+  }
   if (mockId !== undefined) {
     if (!text(mockId, 200, 1)) return undefined;
     entry.mockId = mockId;

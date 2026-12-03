@@ -162,7 +162,7 @@ test('AC-10 and AC-11: only the allowed fields, no headers, bodies or secrets; a
   expect(rec.entries.map((e) => e.url.replace(rig.url, ''))).toEqual(['/api/echo?token=***&Api_Key=***&q=ok', '/api/doc?session=***&n=1', '/api/doc?sig=***']);
   const text = JSON.stringify(rec);
   expect(text).not.toMatch(/secret-\d|Bearer|cookie|frag-secret|pass-secret/);
-  const allowed = new Set(['k', 'time', 'method', 'url', 'origin', 'kind', 'who', 'mockId', 'mockName', 'cue', 'cueType', 'status', 'reason', 'notes']);
+  const allowed = new Set(['k', 'time', 'method', 'url', 'origin', 'kind', 'who', 'mockId', 'mockName', 'cue', 'cueType', 'status', 'reason', 'next', 'notes']);
   for (const e of rec.entries) expect(Object.keys(e).every((k) => allowed.has(k)), JSON.stringify(e)).toBe(true);
   expect(rec.entries[0]).toMatchObject({ who: 'mock', status: 202, method: 'POST' });
   expect(rec.entries[1]).not.toHaveProperty('status'); // a real request has no status

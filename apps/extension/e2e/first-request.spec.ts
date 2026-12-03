@@ -5,14 +5,17 @@ test('mocks the first request in every one of 101 loads (the first, then 100 rel
   const page = await context.newPage();
   await page.goto(site.url);
   const results = [await result(page)];
+  // Two requests were answered by mocks in each load: the badge says 2 (never `!`), and a reload starts the count again.
+  await expect.poll(() => badge(worker, site.url)).toBe('2');
   const badges = [await badge(worker, site.url)];
   for (let i = 0; i < 100; i++) {
     await page.reload();
     results.push(await result(page));
+    await expect.poll(() => badge(worker, site.url)).toBe('2');
     badges.push(await badge(worker, site.url));
   }
   expect(results).toEqual(Array(101).fill([[200, 1], [503, 2]]));
-  expect(badges).toEqual(Array(101).fill(''));
+  expect(badges).toEqual(Array(101).fill('2'));
   expect(site.apiHits).toBe(0);
 });
 
@@ -32,7 +35,7 @@ test('lets requests through and shows a warning when mocks are late', async ({ c
   await worker.evaluate(() => chrome.storage.local.set({ testDelayMs: 0 }));
   await page.reload();
   expect(await result(page)).toEqual([[200, 1], [503, 2]]);
-  await expect.poll(() => badge(worker, site.url)).toBe('');
+  await expect.poll(() => badge(worker, site.url)).toBe('2'); // the `!` is gone: a reload starts the count again
 });
 
 for (const fault of ['unreadable', 'garbage'] as const) {

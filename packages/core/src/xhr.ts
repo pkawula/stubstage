@@ -244,7 +244,7 @@ export function patchXhr(target: Target, engine: Engine): void {
           return this.#handOff(snap.body, ctl);
         }
         if (signal.aborted) return track.done('aborted'); // no cue is used
-        const cue = await engine.next(mock, sample, signal);
+        const cue = await engine.next(mock, sample, signal, track);
         if (!cue) {
           track.done('missed', { mock, reason: 'The tab counter did not answer in time' });
           return this.#handOff(snap.body, ctl); // the tab counter did not answer
@@ -452,7 +452,7 @@ export function patchXhr(target: Target, engine: Engine): void {
         return super.send(body);
       }
       const snap = snapshot(this.#method === 'GET' || this.#method === 'HEAD' ? null : body);
-      const hit = engine.findNow(sample, snap.now);
+      const hit = engine.findNow(sample, snap.now, track);
       if (!hit) {
         track.done('real');
         return super.send(body);

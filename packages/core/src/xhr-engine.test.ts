@@ -660,8 +660,8 @@ describe('request log (issue 15): one entry for each XHR', () => {
     await send(X, `${API}?api_key=abc#f`, false, 'post');
     await send(X);
     expect(entries()).toEqual([
-      { n: 1, time: 7, method: 'POST', url: `${API}?api_key=***`, kind: 'xhr', who: 'mock', mockId: 'm', mockName: 'm', cue: 1, cueType: 'response', status: 201 },
-      { n: 2, time: 7, method: 'GET', url: API, kind: 'xhr', who: 'mock', mockId: 'm', mockName: 'm', cue: 2, cueType: 'response', status: 202 },
+      { n: 1, time: 7, method: 'POST', url: `${API}?api_key=***`, kind: 'xhr', who: 'mock', mockId: 'm', mockName: 'm', cue: 1, cueType: 'response', status: 201, next: 2 },
+      { n: 2, time: 7, method: 'GET', url: API, kind: 'xhr', who: 'mock', mockId: 'm', mockName: 'm', cue: 2, cueType: 'response', status: 202, next: 2 },
     ]);
   });
   it('a request no mock fits, and one with no mocks at all, say real', async () => {

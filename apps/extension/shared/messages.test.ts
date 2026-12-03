@@ -12,9 +12,11 @@ function deps(live: unknown = encode([mk('t')] as never), extra: Partial<Message
     id: ID,
     base: BASE,
     readLive: async () => live,
+    readOff: async () => [],
+    answered: (tab, from, items) => void calls.push(`answered ${tab} ${from.frame} ${from.doc ?? '-'} ${from.parent ?? '-'} ${from.site ?? '-'} ${items.length}`),
     tick: async (tab, mock, key) => (calls.push(`tick ${tab} ${mock} ${key}`), { calls: 0, elapsed: 0 }),
     restart: async (tab, mock) => void calls.push(`restart ${tab} ${mock ?? '*'}`),
-    missed: (tab) => void calls.push(`missed ${tab}`),
+    missed: (tab, from) => void calls.push(`missed ${tab} ${from.frame}`),
     log: (tab, frame, origin, items) => void calls.push(`log ${tab} ${frame} ${origin} ${items.length}`),
     clearLog: async (tab) => void calls.push(`clearLog ${tab}`),
     ...extra,
@@ -43,9 +45,9 @@ describe('worker messages (AC-13)', () => {
   it('lets a content script send only missed and tick; the tab comes from the sender', async () => {
     const { d, calls } = deps();
     expect(handleMessage({ type: 'missed' }, script, d)).toBeUndefined();
-    expect(calls).toEqual(['missed 7']);
+    expect(calls).toEqual(['missed 7 0']);
     await expect(handleMessage({ type: 'tick', mock: 't', key: 'k' }, script, d)).resolves.toEqual({ calls: 0, elapsed: 0 });
-    expect(calls).toEqual(['missed 7', 'tick 7 t k']);
+    expect(calls).toEqual(['missed 7 0', 'tick 7 t k']);
     // no tab: nothing
     expect(handleMessage({ type: 'missed' }, { id: ID, url: 'http://a.test/' }, d)).toBeUndefined();
     expect(handleMessage({ type: 'tick', mock: 't', key: 'k' }, { id: ID, url: 'http://a.test/' }, d)).toBeUndefined();
@@ -58,7 +60,7 @@ describe('worker messages (AC-13)', () => {
     // a tab, frame or origin written into the message is not allowed, and the sender's are used anyway
     expect(handleMessage({ type: 'log', entries, tabId: 9 }, script, d)).toBeUndefined();
     expect(handleMessage({ type: 'log', entries, origin: 'http://evil.test' }, script, d)).toBeUndefined();
-    expect(calls).toEqual(['log 7 doc-a http://a.test 2', 'log 7 3 http://a.test 2']);
+    expect(calls.filter((c) => c.startsWith('log'))).toEqual(['log 7 doc-a http://a.test 2', 'log 7 3 http://a.test 2']);
   });
   it('ignores badly shaped, too many or too big log messages, and log from other senders (AC-15)', () => {
     const { d, calls } = deps();
@@ -72,7 +74,7 @@ describe('worker messages (AC-13)', () => {
     expect(calls).toEqual([]);
     // exactly 64 KB is the largest message
     expect(handleMessage({ type: 'log', entries: ['x'.repeat(65536 - 29)] }, script, d)).toBeUndefined();
-    expect(calls).toEqual(['log 7 0 http://a.test 1']);
+    expect(calls).toEqual(['answered 7 0 - - http://a.test/* 1', 'log 7 0 http://a.test 1']);
   });
   it('lets only an extension page clear the log (AC-12, AC-15)', async () => {
     const { d, calls } = deps();
@@ -128,5 +130,36 @@ describe('taking a call number (AC-14)', () => {
     const bad = deps(undefined, { readLive: () => Promise.reject(new Error('no')) });
     await expect(handleMessage({ type: 'tick', mock: 't', key: 'k' }, script, bad.d)).resolves.toBeUndefined();
     expect([...hang.calls, ...bad.calls]).toEqual([]);
+  });
+});
+
+describe('gh-13-14 messages', () => {
+  it('AC-3: a tab call number is refused for a site that is off, and each frame follows its own site', async () => {
+    const off = deps(encode([mk('t')] as never), { readOff: async () => ['http://a.test/*'] });
+    await expect(handleMessage({ type: 'tick', mock: 't', key: 'k' }, script, off.d)).resolves.toBeUndefined();
+    expect(off.calls).toEqual([]);
+    // a frame of another site, in the same tab, still gets numbers; so does the same host on another port
+    await expect(handleMessage({ type: 'tick', mock: 't', key: 'k' }, { ...script, url: 'http://b.test/x', frameId: 2 }, off.d)).resolves.toEqual({ calls: 0, elapsed: 0 });
+    await expect(handleMessage({ type: 'tick', mock: 't', key: 'k' }, { ...script, url: 'http://a.test:8080/x' }, off.d)).resolves.toBeUndefined();
+    await expect(handleMessage({ type: 'tick', mock: 't', key: 'k' }, { ...script, url: 'https://a.test/x' }, off.d)).resolves.toEqual({ calls: 0, elapsed: 0 });
+  });
+  it('AC-3: an unreadable off list counts as empty', async () => {
+    const { d } = deps(encode([mk('t')] as never), { readOff: () => Promise.reject(new Error('x')) });
+    await expect(handleMessage({ type: 'tick', mock: 't', key: 'k' }, script, d)).resolves.toEqual({ calls: 0, elapsed: 0 });
+  });
+  it('AC-8: the counts get the frame, document, parent document and site from the sender only', () => {
+    const { d, calls } = deps();
+    handleMessage({ type: 'log', entries: [] }, { ...script, frameId: 2, documentId: 'd2', parentDocumentId: 'd1' }, d);
+    handleMessage({ type: 'missed' }, { ...script, frameId: 0, documentId: 'd1' }, d);
+    expect(calls).toContain('answered 7 2 d2 d1 http://a.test/* 0');
+    expect(calls).toContain('missed 7 0');
+    // forged: a document or tab in the message is not allowed
+    expect(handleMessage({ type: 'log', entries: [], documentId: 'x' }, script, d)).toBeUndefined();
+    expect(handleMessage({ type: 'missed', documentId: 'x' }, script, d)).toBeUndefined();
+  });
+  it('AC-8: an extension page cannot send counts', () => {
+    const { d, calls } = deps();
+    handleMessage({ type: 'log', entries: [{ n: 1 }] }, { ...extPage, tab: { id: 1 } }, d);
+    expect(calls).toEqual([]);
   });
 });

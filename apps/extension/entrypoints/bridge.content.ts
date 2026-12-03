@@ -1,5 +1,5 @@
 import { ACK, channel, decode, decodeLog, decodeMissed, decodeTick, encode, forOrigin, HELLO, isSecret, MISSED, SECRET } from '@stubstage/core';
-import { LIVE_KEY } from '../shared/keys';
+import { LIVE_KEY, OFF_KEY } from '../shared/keys';
 
 /** Carries mocks from extension storage to the page script, over a link only the two scripts know (docs/ARCHITECTURE.md). */
 /** A batch is sent when it reaches this size (one more entry of at most 4 KB still keeps it under 64 KB). */
@@ -24,12 +24,18 @@ export default defineContentScript({
     } catch {
       /* no filtering */
     }
+    // This frame's site (scheme and exact host, every port), as in the off list.
+    const site = `${location.protocol}//${location.hostname}/*`;
     let names: ReturnType<typeof channel> | undefined;
+    // The mocks as text, and whether this site is switched off (then the page gets an empty list, never the off list).
+    let live: string | undefined;
+    let off = false;
     let detail: string | undefined;
     let reported = false;
     const emit = (name: string, text?: string) => void document.dispatchEvent(new CustomEvent(name, { detail: text }));
     const hear = (name: string, fn: (detail: unknown) => void) => document.addEventListener(name, (e) => fn((e as CustomEvent).detail));
     const send = () => {
+      detail = off ? '[]' : live;
       if (names && detail !== undefined) emit(names.mocks, detail);
     };
     // At most one miss goes to the background for each page load; the page cannot make more.
@@ -96,24 +102,42 @@ export default defineContentScript({
       emit(names.restart, JSON.stringify(m.mock === undefined ? {} : { mock: m.mock }));
     });
     // Changes arrive in order with their new value, so none is skipped (a removed and re-added mock restarts its cues).
-    let changed = false;
+    // Switching the site off sends an empty list; switching it on sends the mocks again, so their page counters start again.
+    let changedLive = false;
+    let changedOff = false;
     browser.storage.onChanged.addListener((changes, area) => {
+      if (area !== 'local') return;
       const change = changes[LIVE_KEY];
-      if (area !== 'local' || !change) return;
-      changed = true;
-      // The copy was removed or is not usable (stored data went bad after the page loaded): the page gets no mocks.
-      detail = ready(change.newValue) ?? '[]';
+      const offChange = changes[OFF_KEY];
+      if (!change && !offChange) return;
+      if (change) {
+        changedLive = true;
+        // The copy was removed or is not usable (stored data went bad after the page loaded): the page gets no mocks.
+        live = ready(change.newValue) ?? '[]';
+      }
+      if (offChange) {
+        changedOff = true;
+        off = isOff(offChange.newValue);
+      }
       send();
     });
     // If storage cannot be read or is broken, nothing is sent and the page script lets requests through after 300 ms.
     load().then(
-      (value) => {
-        if (changed) return; // a newer value already arrived
-        detail = value;
+      (got) => {
+        // A newer value already arrived: it wins.
+        if (!changedLive) live = got.live;
+        if (!changedOff) off = got.off;
         send();
       },
       () => {},
     );
+    // The top frame says a page load started (an empty log batch), so the count of the tab starts again at once.
+    if (window === window.top) browser.runtime.sendMessage({ type: 'log', entries: [] }).catch(() => {});
+
+    /** Is this site in the off list? A missing or broken list is empty. Only a boolean leaves here. */
+    function isOff(value: unknown): boolean {
+      return Array.isArray(value) && value.includes(site);
+    }
 
     /** The checked copy as text, cut down to the mocks that can apply here. */
     function ready(value: unknown): string | undefined {
@@ -121,7 +145,7 @@ export default defineContentScript({
       return mocks && encode(forOrigin(mocks, origin));
     }
 
-    async function load(): Promise<string> {
+    async function load(): Promise<{ live: string | undefined; off: boolean }> {
       if (import.meta.env.MODE === 'e2e') {
         // Test build only: make storage fail, send bad data, or hold the mocks back.
         const { testFault, testDelayMs = 0 } = await browser.storage.local.get<{
@@ -129,13 +153,16 @@ export default defineContentScript({
           testDelayMs?: number;
         }>(['testFault', 'testDelayMs']);
         if (testFault === 'unreadable') throw new Error('storage unreadable');
-        if (testFault === 'garbage') return '{"not":"mocks"}';
+        if (testFault === 'garbage') return { live: '{"not":"mocks"}', off: false };
         if (testDelayMs > 0) await new Promise((resolve) => setTimeout(resolve, testDelayMs));
       }
-      // Only the checked copy made when saving is read here, so the validator stays out of this script.
-      const value = ready((await browser.storage.local.get(LIVE_KEY))[LIVE_KEY]);
-      if (value === undefined) throw new Error('no usable mocks in storage');
-      return value;
+      // Only the checked copy made when saving and the off list are read here (one read), so the validator stays out of this script.
+      const got = await browser.storage.local.get([LIVE_KEY, OFF_KEY]);
+      const value = ready(got[LIVE_KEY]);
+      const off = isOff(got[OFF_KEY]);
+      // A site that is off needs no copy: its page gets the empty list.
+      if (value === undefined && !off) throw new Error('no usable mocks in storage');
+      return { live: value, off };
     }
   },
 });

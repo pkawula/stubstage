@@ -224,7 +224,7 @@ export function patchFetch(target: { fetch: typeof fetch; location?: { href: str
         return passCall(call);
       }
       if (signal?.aborted) throw signal.reason; // no cue is used
-      const cue = await engine.next(mock, sample, signal);
+      const cue = await engine.next(mock, sample, signal, track);
       if (!cue) {
         track.done('missed', { mock, reason: 'The tab counter did not answer in time' });
         return passCall(call); // the tab counter did not answer
