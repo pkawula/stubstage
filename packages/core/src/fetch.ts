@@ -1,4 +1,6 @@
-import { cueForCall, findMock, type Mock } from './mock';
+import type { MockDef } from './format';
+import { selectMock, type RequestSample } from './match';
+import { cueForCall, type ResponseCue } from './mock';
 
 export const GATE_TIMEOUT_MS = 300;
 
@@ -6,7 +8,7 @@ export const GATE_TIMEOUT_MS = 300;
 const NO_BODY = new Set([204, 205, 304]);
 
 export interface FetchInterceptor {
-  setMocks(mocks: Mock[]): void;
+  setMocks(mocks: readonly MockDef[]): void;
 }
 
 interface Options {
@@ -15,14 +17,50 @@ interface Options {
   onMissed?: (method: string, url: string) => void;
 }
 
+function headersOf(input: RequestInfo | URL, init?: RequestInit): Record<string, string> {
+  try {
+    const headers = init?.headers !== undefined ? new Headers(init.headers) : input instanceof Request ? input.headers : new Headers();
+    return Object.fromEntries(headers.entries());
+  } catch {
+    return {};
+  }
+}
+
+function bytesOf(base64: string): Uint8Array<ArrayBuffer> {
+  try {
+    const raw = atob(base64);
+    return Uint8Array.from(raw, (c) => c.charCodeAt(0));
+  } catch {
+    return new Uint8Array();
+  }
+}
+
+/** A plain response cue: status, headers and one body (json, text or base64). */
+function buildResponse(cue: ResponseCue): Response {
+  let body: string | Uint8Array<ArrayBuffer> | null = null;
+  let type: string | undefined;
+  if (!NO_BODY.has(cue.status)) {
+    if (cue.json !== undefined) {
+      body = JSON.stringify(cue.json);
+      type = 'application/json';
+    } else if (cue.text !== undefined) {
+      body = cue.text;
+    } else if (cue.base64 !== undefined) {
+      body = bytesOf(cue.base64);
+    }
+  }
+  return new Response(body, { status: cue.status, headers: { ...(type ? { 'content-type': type } : {}), ...cue.headers } });
+}
+
 /** Replaces `target.fetch`. Must run before any page script. */
 export function installFetch(
   target: { fetch: typeof fetch; location?: { href: string } },
   { timeoutMs = GATE_TIMEOUT_MS, onMissed }: Options = {},
 ): FetchInterceptor {
   const realFetch = target.fetch;
-  const calls = new Map<string, number>();
-  let mocks: Mock[] | undefined;
+  /** Cue position per mock. A mock that changed or was removed starts again at cue 1. */
+  let state = new Map<string, { sig: string; calls: number }>();
+  let mocks: readonly MockDef[] | undefined;
   let gateOpen = false;
   let openGate!: () => void;
   const gate = new Promise<void>((resolve) => {
@@ -57,22 +95,23 @@ export function installFetch(
       onMissed?.(method, url);
       return pass(input, init);
     }
-    const mock = findMock(mocks, method, url, target.location?.href);
+    const sample: RequestSample = { method, url, headers: headersOf(input, init) };
+    const pageUrl = target.location?.href;
+    if (pageUrl !== undefined) sample.pageUrl = pageUrl;
+    // Body conditions are not read on live pages yet (issue 7), so such mocks do not match here.
+    const mock = selectMock(mocks, [], sample);
     if (!mock) return pass(input, init);
 
     const signal = init?.signal ?? (input instanceof Request ? input.signal : undefined);
     if (signal?.aborted) return Promise.reject(signal.reason);
 
-    const call = calls.get(mock.id) ?? 0;
+    const entry = state.get(mock.id);
+    const call = entry?.calls ?? 0;
     const cue = cueForCall(mock, call);
-    if (!cue) return pass(input, init);
-    calls.set(mock.id, call + 1);
+    if (!cue || !entry) return pass(input, init);
+    entry.calls = call + 1;
 
-    const body = NO_BODY.has(cue.status) || cue.body === undefined ? null : JSON.stringify(cue.body);
-    const response = new Response(body, {
-      status: cue.status,
-      headers: { ...(body === null ? {} : { 'content-type': 'application/json' }), ...cue.headers },
-    });
+    const response = buildResponse(cue);
     Object.defineProperty(response, 'url', { value: url });
     return Promise.resolve(response);
   }
@@ -101,6 +140,13 @@ export function installFetch(
 
   return {
     setMocks(next) {
+      const kept = new Map<string, { sig: string; calls: number }>();
+      for (const m of next) {
+        const sig = JSON.stringify(m);
+        const old = state.get(m.id);
+        kept.set(m.id, { sig, calls: old?.sig === sig ? old.calls : 0 });
+      }
+      state = kept;
       mocks = next;
       clearTimeout(timer);
       openGate();

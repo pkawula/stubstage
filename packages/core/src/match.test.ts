@@ -158,7 +158,13 @@ describe('AC-19 page url', () => {
     const frame = { fetch: real as typeof fetch, location: { href: 'https://app.test/one#x' } };
     const stage = installFetch(frame);
     stage.setMocks([
-      { id: 'p', match: { method: 'GET', path: '/api/x', pageUrl: u('exact', 'https://app.test/two') }, cues: [{ status: 200 }] },
+      {
+        id: 'p',
+        name: 'p',
+        enabled: true,
+        match: { methods: ['GET'], url: u('exact', '/api/x'), pageUrl: u('exact', 'https://app.test/two') },
+        sequence: { pick: 'order', cues: [{ type: 'response', status: 200 }] },
+      },
     ]);
     expect(await (await frame.fetch('https://a.test/api/x')).text()).toBe('real');
     frame.location.href = 'https://app.test/two'; // navigated (pushState) before the next request

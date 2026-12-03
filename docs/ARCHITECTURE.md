@@ -5,9 +5,14 @@ Stubstage answers a page's `fetch` calls with mocks. The hard part: the very fir
 ## The four parts
 
 1. **Page script** (`apps/extension/entrypoints/page.content.ts`, `MAIN` world, `document_start`). Replaces `window.fetch` before any page script runs. Holds the mock logic from `packages/core` (`installFetch`). It sees only the page, not extension APIs.
-2. **Bridge** (`bridge.content.ts`, `ISOLATED` world, `document_start`). Reads the rules from `chrome.storage` and sends them to the page script as a DOM event. Reports a miss back to the background. Only rules cross; no secrets (`packages/core/src/bridge.ts`).
-3. **Background** (`background.ts`, service worker). Writes the proof rule on install, keeps the script registration in line with the allowed sites, and shows the `!` on a tab's toolbar icon when a request was missed.
-4. **Rules** (`packages/core`). Pure TypeScript with no extension APIs: matching, cue order (step 1, step 2, stay on the last), the fetch replacement, and message checking.
+2. **Bridge** (`bridge.content.ts`, `ISOLATED` world, `document_start`). Reads the saved mock file from `chrome.storage`, checks it with the loader, and sends only the active mocks (on, and in a scene that is on) to the page script as a DOM event. It sends again on every storage change, using the new value from the change event, so no change is skipped. Reports a miss back to the background. Only active mocks cross; no secrets (`packages/core/src/bridge.ts`).
+3. **Background** (`background.ts`, service worker). Keeps the script registration in line with the allowed sites, and shows the `!` on a tab's toolbar icon when a request was missed.
+4. **Rules** (`packages/core`). Pure TypeScript with no extension APIs: the mock file format and loader (`format.ts`, `load.ts`), matching on a linear-time regex engine (`match.ts`), cue order (`pick: order`, `after: last`), the fetch replacement, and message checking. The page script imports only the matcher and types, never the validator.
+5. **Store** (`apps/extension/shared/store.ts`). Saves the mock file under one `chrome.storage.local` key (`stubstage:data`). Every change reads, edits, validates and writes under a Web Lock shared by all extension pages and the worker, so saves never interleave. An edit names the copy it started from; if the saved item differs it is refused as "changed elsewhere". A full storage gives a `storage-full` error and leaves the old data. Broken or newer data is returned as an error and never written over; the page then gets no mocks (300 ms rule and `!`). A fresh install stores nothing: there are no built-in mocks.
+
+## Live changes
+
+The page script keeps a cue position per mock. When new mocks arrive, a mock that is unchanged keeps its position; an edited mock, or one that was removed and added again, starts at cue 1. Answered requests are not touched. On a live page only plain response cues with `pick: order`, `after: last` and `count: page` play; a mock that needs anything else, or has a body condition (fetch bodies are not read yet), is skipped and the next one is tried.
 
 ## Why scripts are registered ahead
 
@@ -26,6 +31,10 @@ Rules reach the page script a moment after it starts. Until then every `fetch` w
 - Chrome 116 or newer (`sidePanel.open()`).
 - The browser test uses an unpacked extension. Chrome drops persisted registrations whenever an unpacked extension is loaded, so the test cannot prove that the saved registration alone serves the first page after a restart (AC-13). That strict proof is deferred to issue 44 (an installed unlisted build).
 - The browser test build allows one site (`http://127.0.0.1/*`) because tests cannot answer Chrome's permission question. The real grant flow comes with issue 5.
+
+## Test build
+
+The test build (`--mode e2e`) adds a `testbed.html` page that exposes the store, so browser tests can act as two panels, and storage fault switches in the bridge. Other builds contain neither. Every browser test seeds its own mocks into storage.
 
 ## Measured result
 

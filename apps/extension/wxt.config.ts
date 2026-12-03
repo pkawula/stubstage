@@ -11,5 +11,13 @@ export default defineConfig({
     // Browser tests cannot answer Chrome's permission question, so the test build has one site allowed.
     ...(mode === 'e2e' ? { host_permissions: ['http://127.0.0.1/*'] } : {}),
   }),
+  hooks: {
+    // The test bed page exists only in the test build.
+    'entrypoints:resolved': (wxt, entrypoints) => {
+      if (wxt.config.mode === 'e2e') return;
+      const at = entrypoints.findIndex((e) => e.name === 'testbed');
+      if (at !== -1) entrypoints.splice(at, 1);
+    },
+  },
   outDirTemplate: '{{browser}}-mv{{manifestVersion}}{{modeSuffix}}',
 });

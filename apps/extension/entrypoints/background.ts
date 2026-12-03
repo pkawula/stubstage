@@ -1,12 +1,7 @@
-import { PROOF_MOCKS } from '@stubstage/core';
 import { syncScripts } from '../shared/register';
-import { writeMocks } from '../shared/store';
 
 export default defineBackground(() => {
-  browser.runtime.onInstalled.addListener(() => {
-    void writeMocks(PROOF_MOCKS);
-    void syncScripts();
-  });
+  browser.runtime.onInstalled.addListener(() => void syncScripts());
   browser.runtime.onStartup.addListener(() => void syncScripts());
   browser.permissions.onAdded.addListener(() => void syncScripts());
   browser.permissions.onRemoved.addListener(() => void syncScripts());

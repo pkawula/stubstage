@@ -279,6 +279,11 @@ export function isActive(mock: MockDef, scenes: readonly SceneDef[]): boolean {
   return scene?.enabled !== false;
 }
 
+/** The mocks that may reach a page: on, and in a scene that is on. Order is kept. */
+export function activeMocks(file: { mocks: readonly MockDef[]; scenes: readonly SceneDef[] }): MockDef[] {
+  return file.mocks.filter((m) => isActive(m, file.scenes));
+}
+
 /** The mock that answers a request: first active, playable one whose conditions hold. */
 export function selectMock(mocks: readonly MockDef[], scenes: readonly SceneDef[], sample: RequestSample): MockDef | undefined {
   return mocks.find((m) => isActive(m, scenes) && unsupportedReasons(m).length === 0 && matches(m.match, sample));
