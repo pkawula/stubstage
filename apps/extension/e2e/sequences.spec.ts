@@ -98,16 +98,26 @@ test('AC-17: an edited, removed or switched-off mock starts again, an unchanged 
   }
 });
 
-test('AC-17: a tab counter that does not answer in 1 s sends the request to the real server and shows !', async ({ context, worker, rig }) => {
-  const page = await open(context, worker, rig, [mock('m', '/api/echo', seq({ count: 'tab' }, ...ids(2)))]);
+test('AC-17: a tab counter that does not answer sends the request to the real server within 1 s and shows !, and later calls still work', async ({ context, worker, rig }) => {
+  const page = await open(context, worker, rig, [mock('m', '/api/echo', seq({ count: 'tab' }, ...ids(4)))]);
   expect(await get(page, api(rig))).toBe(201);
   await worker.evaluate(() => {
-    chrome.storage.session.get = (() => new Promise(() => {})) as never;
+    const area = chrome.storage.session as unknown as { get: unknown; kept?: unknown };
+    area.kept = area.get;
+    area.get = (() => new Promise(() => {})) as never;
   });
   const t0 = Date.now();
   const status = await page.evaluate(async (u) => (await fetch(u)).status, api(rig));
-  expect([status, Date.now() - t0 >= 1000, rig.hits.length]).toEqual([200, true, 1]);
+  // The worker gives up a hung read after 400 ms (so it cannot block later calls); the page's own limit is 1 s.
+  expect([status, Date.now() - t0 >= 300, Date.now() - t0 < 1000, rig.hits.length]).toEqual([200, true, true, 1]);
   await expect.poll(async () => worker.evaluate(async (u) => chrome.action.getBadgeText({ tabId: (await chrome.tabs.query({})).find((t) => t.url === u)!.id! }), rig.url + '/')).toBe('!');
+  // The hung read does not block the calls after it, and the call that gave up took no number.
+  await worker.evaluate(() => {
+    const area = chrome.storage.session as unknown as { get: unknown; kept: unknown };
+    area.get = area.kept;
+  });
+  expect(await get(page, api(rig))).toBe(202);
+  expect(await get(page, api(rig))).toBe(203);
 });
 
 test('AC-18: restart starts one mock or all of one tab again in all frames, without reload', async ({ context, worker, rig }) => {

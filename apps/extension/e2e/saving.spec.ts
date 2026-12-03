@@ -13,14 +13,25 @@ const run = (bed: Page, method: string, ...args: unknown[]) =>
   bed.evaluate(([m, a]) => (globalThis as unknown as { stubstage: Api }).stubstage[m as string]!(...(a as unknown[])), [method, args] as const);
 
 // What the bridge has sent to this page: asking again makes it send the current mocks.
-const received = (page: Page) =>
-  page.evaluate(
-    () =>
-      new Promise<string>((resolve) => {
-        document.addEventListener('stubstage:mocks', (e) => resolve((e as CustomEvent<string>).detail), { once: true });
-        document.dispatchEvent(new CustomEvent('stubstage:hello'));
-      }),
-  );
+/** What the page script is sent: the page records its `JSON.parse` input while the data is saved again (a fresh delivery). */
+const received = async (page: Page, worker: Worker) => {
+  await page.evaluate(() => {
+    const w = window as unknown as { got: string[] };
+    w.got = [];
+    const parse = JSON.parse;
+    JSON.parse = function (text: string, r?: never) {
+      w.got.push(String(text));
+      return parse(text, r);
+    } as typeof JSON.parse;
+  });
+  await worker.evaluate(async () => {
+    const key = 'stubstage:live';
+    const live = (await chrome.storage.local.get(key))[key] as string;
+    await chrome.storage.local.set({ [key]: live + ' ' }); // same mocks again: the bridge sends them again
+  });
+  await expect.poll(() => page.evaluate(() => (window as unknown as { got: string[] }).got.length)).toBeGreaterThan(0);
+  return page.evaluate(() => (window as unknown as { got: string[] }).got.join('\n'));
+};
 
 const A = cueMock('a', '/api/a', 201, 202, 203);
 const B = cueMock('b', '/api/b', 301, 302, 303);
@@ -34,7 +45,7 @@ test('AC-8: a mock that is off, or in a scene that is off, is not used and its d
   expect(await call(page, '/api/off')).toBe(200); // real server
   expect(await call(page, '/api/scened')).toBe(200);
   expect(await call(page, '/api/a')).toBe(201);
-  const sent = await received(page);
+  const sent = await received(page, worker);
   expect(sent).toContain('"a"');
   expect(sent).not.toContain('418');
   expect(sent).not.toContain('419');

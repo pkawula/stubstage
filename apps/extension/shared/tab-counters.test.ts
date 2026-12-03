@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { changedIds, tabCounters, type Area } from './tab-counters';
+import { changedIds, hash, tabCounters, type Area } from './tab-counters';
 
 const memory = () => {
   const data = new Map<string, unknown>();
@@ -72,5 +72,40 @@ describe('tab counters', () => {
     expect(changedIds(copy(a, b), copy(a, b))).toEqual([]);
     expect(changedIds(undefined, copy(a))).toEqual([]);
     expect(changedIds(copy(a), undefined)).toEqual(['a']);
+  });
+  it('stores a short fixed-size hash of the counter value, however long the value is', async () => {
+    const { data, area } = memory();
+    const c = tabCounters(area);
+    await c.tick(1, 'm', 'x'.repeat(100_000));
+    await c.tick(1, 'm', 'y');
+    const names = Object.keys(data.get('stubstage:tab:1') as object);
+    expect(names).toHaveLength(2);
+    for (const n of names) expect(n.length).toBeLessThan(40);
+    expect(JSON.stringify([...data])).not.toContain('xxxxxxxx');
+  });
+  it('keeps at most 1,000 counters for a tab: new ones are refused, existing ones keep working', async () => {
+    const { area } = memory();
+    const c = tabCounters(area);
+    for (let i = 0; i < 1000; i++) await c.tick(1, 'm', `k${i}`);
+    await expect(c.tick(1, 'm', 'one-more')).rejects.toThrow('too many');
+    expect((await c.tick(1, 'm', 'k5')).calls).toBe(1);
+    expect((await c.tick(2, 'm', 'one-more')).calls).toBe(0); // another tab has its own room
+  });
+  it('gives up a hung storage read, so later calls are not blocked, and the late one writes nothing', async () => {
+    const { data, area } = memory();
+    let reads = 0;
+    let wake!: () => void;
+    const slow: Area = {
+      ...area,
+      get: (k) => (reads++ === 0 ? new Promise((r) => (wake = () => void area.get(k).then(r))) : area.get(k)),
+    };
+    const c = tabCounters(slow, Date.now, 30);
+    const first = c.tick(1, 'm', '');
+    const second = c.tick(1, 'm', '');
+    await expect(first).rejects.toThrow('did not answer');
+    expect((await second).calls).toBe(0);
+    wake();
+    await new Promise((r) => setTimeout(r, 20));
+    expect((data.get('stubstage:tab:1') as Record<string, [number, number]>)[JSON.stringify(['m', hash('')])]![0]).toBe(1);
   });
 });

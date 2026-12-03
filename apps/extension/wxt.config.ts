@@ -8,8 +8,8 @@ export default defineConfig({
     minimum_chrome_version: '116',
     permissions: ['storage', 'scripting', 'sidePanel', 'activeTab'],
     optional_host_permissions: ['http://*/*', 'https://*/*'],
-    // Browser tests cannot answer Chrome's permission question, so the test build has one site allowed.
-    ...(mode === 'e2e' ? { host_permissions: ['http://127.0.0.1/*'] } : {}),
+    // Browser tests cannot answer Chrome's permission question, so the test build has two sites allowed (127.0.0.1 and two.localhost; localhost stays not allowed).
+    ...(mode === 'e2e' ? { host_permissions: ['http://127.0.0.1/*', 'http://two.localhost/*'] } : {}),
   }),
   hooks: {
     // The test bed page exists only in the test build.

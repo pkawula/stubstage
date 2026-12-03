@@ -1,4 +1,4 @@
-import { decode, decodeRestart, HELLO, installStage, MISSED, MOCKS, RESTART, tabOverEvents } from '@stubstage/core';
+import { connectPage, decode, decodeRestart, installStage } from '@stubstage/core';
 
 /** Runs in the page's own world, before any page script. */
 export default defineContentScript({
@@ -6,20 +6,19 @@ export default defineContentScript({
   world: 'MAIN',
   runAt: 'document_start',
   main() {
-    const stage = installStage(window, {
-      tab: tabOverEvents(document),
-      onMissed: (method, url) =>
-        document.dispatchEvent(new CustomEvent(MISSED, { detail: JSON.stringify({ method, url }) })),
+    if (import.meta.env.MODE === 'e2e') performance.mark('ss-page-start'); // test build only: which script started first
+    // Agrees on a secret with the bridge and keeps private copies of what it needs from the page's built-ins.
+    const link = connectPage(document, {
+      mocks: (detail) => {
+        const mocks = decode(detail);
+        if (mocks) stage.setMocks(mocks);
+      },
+      restart: (detail) => {
+        const got = decodeRestart(detail);
+        if (got) stage.restart(got.mock);
+      },
     });
-    document.addEventListener(MOCKS, (event) => {
-      const mocks = decode((event as CustomEvent).detail);
-      if (mocks) stage.setMocks(mocks);
-    });
-    document.addEventListener(RESTART, (event) => {
-      const got = decodeRestart((event as CustomEvent).detail);
-      if (got) stage.restart(got.mock);
-    });
-    // Covers the case where the bridge started first.
-    document.dispatchEvent(new CustomEvent(HELLO));
+    const stage = installStage(window, { tab: link.tab, onMissed: link.missed });
+    if (import.meta.env.MODE === 'e2e') performance.mark(`ss-secret:${link.secret}`); // test build only
   },
 });

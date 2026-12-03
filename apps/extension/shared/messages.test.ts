@@ -1,0 +1,98 @@
+import { describe, expect, it } from 'vitest';
+import { encode } from '@stubstage/core';
+import { handleMessage, type MessageDeps, type Sender } from './messages';
+
+const ID = 'ext';
+const BASE = 'chrome-extension://ext/';
+const mk = (id: string, over: object = {}) => ({ id, enabled: true, match: {}, sequence: { pick: 'order', count: 'tab', cues: [{ type: 'response', status: 200 }] }, ...over });
+
+function deps(live: unknown = encode([mk('t')] as never), extra: Partial<MessageDeps> = {}) {
+  const calls: string[] = [];
+  const d: MessageDeps = {
+    id: ID,
+    base: BASE,
+    readLive: async () => live,
+    tick: async (tab, mock, key) => (calls.push(`tick ${tab} ${mock} ${key}`), { calls: 0, elapsed: 0 }),
+    restart: async (tab, mock) => void calls.push(`restart ${tab} ${mock ?? '*'}`),
+    missed: (tab) => void calls.push(`missed ${tab}`),
+    ...extra,
+  };
+  return { d, calls };
+}
+const script: Sender = { id: ID, url: 'http://a.test/page', tab: { id: 7 } };
+const extPage: Sender = { id: ID, url: BASE + 'popup.html' };
+
+describe('worker messages (AC-13)', () => {
+  it('ignores a sender that is not this extension', async () => {
+    const { d, calls } = deps();
+    for (const sender of [{ ...script, id: 'other' }, { ...script, id: undefined }, { ...extPage, id: 'other' }] as Sender[]) {
+      for (const m of [{ type: 'missed' }, { type: 'tick', mock: 't', key: '' }, { type: 'restart', tabId: 7 }]) expect(handleMessage(m, sender, d)).toBeUndefined();
+    }
+    expect(calls).toEqual([]);
+  });
+  it('ignores unknown types and wrong shapes', async () => {
+    const { d, calls } = deps();
+    for (const m of [undefined, null, 'missed', 5, [], {}, { type: 'x' }, { type: 5 }, { type: 'store' }, { type: 'save', file: {} }, { type: 'missed', extra: 1 }, { type: 'tick', mock: 't' }, { type: 'tick', mock: 1, key: '' }, { type: 'tick', mock: 't', key: '', extra: 1 }, { type: 'tick', mock: 't', key: '', tabId: 9 }])
+      expect(handleMessage(m, script, d), JSON.stringify(m)).toBeUndefined();
+    for (const m of [{ type: 'restart' }, { type: 'restart', tabId: '7' }, { type: 'restart', tabId: 1.5 }, { type: 'restart', tabId: 7, mock: 1 }, { type: 'restart', tabId: 7, x: 1 }])
+      expect(handleMessage(m, extPage, d), JSON.stringify(m)).toBeUndefined();
+    expect(calls).toEqual([]);
+  });
+  it('lets a content script send only missed and tick; the tab comes from the sender', async () => {
+    const { d, calls } = deps();
+    expect(handleMessage({ type: 'missed' }, script, d)).toBeUndefined();
+    expect(calls).toEqual(['missed 7']);
+    await expect(handleMessage({ type: 'tick', mock: 't', key: 'k' }, script, d)).resolves.toEqual({ calls: 0, elapsed: 0 });
+    expect(calls).toEqual(['missed 7', 'tick 7 t k']);
+    // no tab: nothing
+    expect(handleMessage({ type: 'missed' }, { id: ID, url: 'http://a.test/' }, d)).toBeUndefined();
+    expect(handleMessage({ type: 'tick', mock: 't', key: 'k' }, { id: ID, url: 'http://a.test/' }, d)).toBeUndefined();
+  });
+  it('refuses "start again" from a content script and accepts it from an extension page (the restart guard)', async () => {
+    const { d, calls } = deps();
+    expect(handleMessage({ type: 'restart', tabId: 7 }, script, d)).toBeUndefined();
+    expect(handleMessage({ type: 'restart', tabId: 7, mock: 't' }, { ...script, url: 'http://a.test/' + BASE }, d)).toBeUndefined();
+    expect(handleMessage({ type: 'restart', tabId: 7 }, { id: ID, tab: { id: 7 } }, d)).toBeUndefined(); // no address
+    expect(calls).toEqual([]);
+    await handleMessage({ type: 'restart', tabId: 7, mock: 't' }, extPage, d);
+    await handleMessage({ type: 'restart', tabId: 8 }, extPage, d);
+    expect(calls).toEqual(['restart 7 t', 'restart 8 *']);
+    // an extension page is not a content script: it may not report or take call numbers
+    expect(handleMessage({ type: 'missed' }, { ...extPage, tab: { id: 3 } }, d)).toBeUndefined();
+    expect(handleMessage({ type: 'tick', mock: 't', key: '' }, { ...extPage, tab: { id: 3 } }, d)).toBeUndefined();
+  });
+});
+
+describe('taking a call number (AC-14)', () => {
+  const ask = (live: unknown, sender: Sender = script, mock = 't') => {
+    const { d, calls } = deps(live);
+    return { calls, result: handleMessage({ type: 'tick', mock, key: 'k' }, sender, d)! };
+  };
+  it('refuses a mock that is not there (off or in a scene that is off), has no count: tab, or is unknown', async () => {
+    for (const live of [encode([] as never), encode([mk('t', { enabled: false })] as never), encode([mk('t', { sequence: { pick: 'order', cues: [{ type: 'response', status: 200 }] } })] as never), encode([mk('t', { sequence: { pick: 'order', count: 'page', cues: [{ type: 'response', status: 200 }] } })] as never), encode([mk('t', { sequence: undefined })] as never), null, 'garbage', 5]) {
+      const { calls, result } = ask(live);
+      await expect(result).resolves.toBeUndefined();
+      expect(calls).toEqual([]);
+    }
+    const { calls, result } = ask(encode([mk('t')] as never), script, 'other');
+    await expect(result).resolves.toBeUndefined();
+    expect(calls).toEqual([]);
+  });
+  it('refuses a mock that would not be sent to the sender site', async () => {
+    const other = encode([mk('t', { match: { pageUrl: { type: 'exact', value: 'http://b.test/' } } })] as never);
+    const { calls, result } = ask(other);
+    await expect(result).resolves.toBeUndefined();
+    expect(calls).toEqual([]);
+    const same = ask(encode([mk('t', { match: { pageUrl: { type: 'wildcard', value: 'http://a.test/*' } } })] as never));
+    await expect(same.result).resolves.toEqual({ calls: 0, elapsed: 0 });
+    // a sender address that is not a URL
+    await expect(ask(encode([mk('t')] as never), { ...script, url: 'nonsense' }).result).resolves.toBeUndefined();
+  });
+  it('does not wait for ever when the page copy cannot be read', async () => {
+    const hang = deps(undefined, { readLive: () => new Promise(() => {}) });
+    await expect(handleMessage({ type: 'tick', mock: 't', key: 'k' }, script, hang.d)).resolves.toBeUndefined();
+    const bad = deps(undefined, { readLive: () => Promise.reject(new Error('no')) });
+    await expect(handleMessage({ type: 'tick', mock: 't', key: 'k' }, script, bad.d)).resolves.toBeUndefined();
+    expect([...hang.calls, ...bad.calls]).toEqual([]);
+  });
+});

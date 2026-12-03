@@ -12,13 +12,13 @@ const lib = (pkg: string, file: string) => fileURLToPath(new URL(`../node_module
 const LIBS: Record<string, string> = { '/lib/axios.js': lib('axios', 'dist/axios.js'), '/lib/jquery.js': lib('jquery', 'dist/jquery.js') };
 
 export interface Hit { method: string; path: string; headers: Record<string, string | string[] | undefined>; body: string; at: number }
-export interface Rig { url: string; other: string; hits: Hit[] }
+export interface Rig { url: string; other: string; two: string; hits: Hit[] }
 
 export const DOC = '{"a":1,"b":{"c":2}}';
 
 export const test = base.extend<{ rig: Rig }>({
   rig: async ({}, provide) => {
-    const rig: Rig = { url: '', other: '', hits: [] };
+    const rig: Rig = { url: '', other: '', two: '', hits: [] };
     const server: Server = createServer((req, res) => {
       void (async () => {
         const chunks: Buffer[] = [];
@@ -64,6 +64,7 @@ window.result = ${sync ? "(x.send(), JSON.parse(x.responseText))" : "new Promise
     const { port } = server.address() as AddressInfo;
     rig.url = `http://127.0.0.1:${port}`; // allowed in the test build
     rig.other = `http://localhost:${port}`; // not allowed: the extension does nothing there
+    rig.two = `http://two.localhost:${port}`; // a second allowed site in the test build
     await provide(rig);
     server.close();
   },

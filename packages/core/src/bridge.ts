@@ -2,68 +2,153 @@ import type { MockDef } from './format';
 import type { Tally } from './mock';
 
 /**
- * Events between the page script (MAIN world) and the bridge (ISOLATED world).
- * The page can see and fake these, so nothing secret may cross. Hardening: issue #17.
+ * How the page script (MAIN world) and the bridge (ISOLATED world) talk. The page can see and fake DOM events, so:
+ * - Both scripts start before any page script. They agree on a random secret in a handshake (public event names,
+ *   before the page can listen). After it, every message uses an event name that contains the secret. A page that
+ *   does not know the secret cannot send to the bridge, cannot listen, and cannot fake the page script's input.
+ * - The page script keeps its own copies of the DOM and JSON functions it needs, so page code that replaces them
+ *   later never sees the secret (it is only ever inside event names given to those copies).
+ * - The messages toward the extension are small, strictly shaped JSON text (`LIMIT` bytes).
  */
 export const HELLO = 'stubstage:hello';
-export const MOCKS = 'stubstage:mocks';
+export const SECRET = 'stubstage:secret';
+export const ACK = 'stubstage:ack';
+/** Only used when no secret was agreed (the bridge accepts it then, once). Otherwise a missed request uses the secret name. */
 export const MISSED = 'stubstage:missed';
-/** The page asks for the next call number of a tab counter; the bridge answers with TICKED. */
-export const TICK = 'stubstage:tick';
-export const TICKED = 'stubstage:ticked';
-/** The bridge tells the page to start its counters again (one mock, or all). */
-export const RESTART = 'stubstage:restart';
+/** Longest message from the page toward the extension, in bytes. */
+export const LIMIT = 4096;
 
-const parse = (detail: unknown): Record<string, unknown> | undefined => {
+const SECRET_FORMAT = /^[0-9a-f]{32}$/;
+export const isSecret = (value: unknown): value is string => typeof value === 'string' && SECRET_FORMAT.test(value);
+
+/** The event names of one page load. `mocks`, `restart` and `ticked` go to the page; `tick` and `missed` come from it. */
+export const channel = (secret: string) => ({
+  mocks: `stubstage:${secret}:mocks`,
+  restart: `stubstage:${secret}:restart`,
+  ticked: `stubstage:${secret}:ticked`,
+  tick: `stubstage:${secret}:tick`,
+  missed: `stubstage:${secret}:missed`,
+});
+
+/** JSON text of a plain object with exactly the allowed keys (none of them `__proto__`), within `LIMIT` bytes. */
+function parse(detail: unknown, allowed: readonly string[]): Record<string, unknown> | undefined {
+  if (typeof detail !== 'string' || detail.length > LIMIT || new TextEncoder().encode(detail).length > LIMIT) return undefined;
   try {
-    const v: unknown = typeof detail === 'string' ? JSON.parse(detail) : undefined;
-    return typeof v === 'object' && v !== null && !Array.isArray(v) ? (v as Record<string, unknown>) : undefined;
+    const v: unknown = JSON.parse(detail);
+    if (typeof v !== 'object' || v === null || Array.isArray(v)) return undefined;
+    return Object.keys(v).every((k) => allowed.includes(k)) ? (v as Record<string, unknown>) : undefined;
   } catch {
     return undefined;
   }
-};
+}
+const own = (v: Record<string, unknown>, key: string) => (Object.hasOwn(v, key) ? v[key] : undefined);
 
 /** A checked TICK message: which counter (mock id and `counterBy` value) and the page's request number. */
 export function decodeTick(detail: unknown): { id: number; mock: string; key: string } | undefined {
-  const v = parse(detail);
-  return v && typeof v.id === 'number' && typeof v.mock === 'string' && typeof v.key === 'string' ? { id: v.id, mock: v.mock, key: v.key } : undefined;
+  const v = parse(detail, ['id', 'mock', 'key']);
+  const id = v && own(v, 'id');
+  const mock = v && own(v, 'mock');
+  const key = v && own(v, 'key');
+  return typeof id === 'number' && Number.isSafeInteger(id) && id >= 0 && typeof mock === 'string' && typeof key === 'string' ? { id, mock, key } : undefined;
 }
+
+/** A checked MISSED message: nothing but `{}`. */
+export const decodeMissed = (detail: unknown): boolean => parse(detail, []) !== undefined;
 
 /** A checked RESTART message: the mock id, or undefined for all. Anything else is refused (null). */
 export function decodeRestart(detail: unknown): { mock?: string } | null {
-  const v = parse(detail);
-  if (!v || (v.mock !== undefined && typeof v.mock !== 'string')) return null;
-  return v.mock === undefined ? {} : { mock: v.mock };
+  const v = parse(detail, ['mock']);
+  const mock = v && own(v, 'mock');
+  if (!v || (mock !== undefined && typeof mock !== 'string')) return null;
+  return mock === undefined ? {} : { mock };
 }
 
 const num = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v) && v >= 0;
 
 /** A checked answer to a tab counter call. Missing numbers mean the counter could not be read. */
 export function decodeTicked(detail: unknown): { id: number; tally?: Tally } | undefined {
-  const v = parse(detail);
-  if (!v || typeof v.id !== 'number') return undefined;
-  return num(v.calls) && num(v.elapsed) ? { id: v.id, tally: { calls: v.calls, elapsed: v.elapsed } } : { id: v.id };
+  const v = parse(detail, ['id', 'calls', 'elapsed']);
+  const id = v && own(v, 'id');
+  if (!v || typeof id !== 'number') return undefined;
+  const calls = own(v, 'calls');
+  const elapsed = own(v, 'elapsed');
+  return num(calls) && num(elapsed) ? { id, tally: { calls, elapsed } } : { id };
 }
 
-/** Page side of the tab counters: asks the bridge (and through it the background) and waits for the answer. */
-export function tabOverEvents(doc: EventTarget): (mockId: string, key: string) => Promise<Tally | undefined> {
+/**
+ * Page side of the link. Takes its own copies of the functions it needs before any page script runs (this must be
+ * called at `document_start`). The secret is only ever passed as an event name to those copies.
+ */
+export function connectPage(doc: Document, on: { mocks(detail: unknown): void; restart(detail: unknown): void }) {
+  const apply = Reflect.apply;
+  const Event_ = CustomEvent;
+  const dispatch = EventTarget.prototype.dispatchEvent;
+  const listen = EventTarget.prototype.addEventListener;
+  const detailOf = Object.getOwnPropertyDescriptor(CustomEvent.prototype, 'detail')!.get!;
+  const stringify = JSON.stringify;
+  const emit = (name: string, detail?: string) => void apply(dispatch, doc, [new Event_(name, { __proto__: null, detail } as CustomEventInit)]);
+  const hear = (name: string, fn: (detail: unknown) => void) => void apply(listen, doc, [name, (e: Event) => fn(apply(detailOf, e, []))]);
+
+  const bytes = crypto.getRandomValues(new Uint8Array(16));
+  let secret = '';
+  for (let i = 0; i < 16; i++) secret += (bytes[i]! + 256).toString(16).slice(1);
+  const names = channel(secret);
+  /** The bridge has the secret (it answered, or we answered its hello). Later hellos and acks are ignored. */
+  let agreed = false;
+  hear(ACK, () => void (agreed = true));
+  hear(HELLO, () => {
+    if (agreed) return;
+    agreed = true;
+    emit(SECRET, secret);
+  });
+  hear(names.mocks, on.mocks);
+  hear(names.restart, on.restart);
+
   let next = 0;
   const waiting = new Map<number, (t: Tally | undefined) => void>();
-  doc.addEventListener(TICKED, (event) => {
-    const got = decodeTicked((event as CustomEvent).detail);
+  hear(names.ticked, (detail) => {
+    const got = decodeTicked(detail);
     const done = got && waiting.get(got.id);
     if (got && done) {
       waiting.delete(got.id);
       done(got.tally);
     }
   });
-  return (mock, key) =>
-    new Promise((resolve) => {
-      const id = ++next;
-      waiting.set(id, resolve);
-      doc.dispatchEvent(new CustomEvent(TICK, { detail: JSON.stringify({ id, mock, key }) }));
-    });
+  // Bridge first: it is already listening. Page first: it answers our hello.
+  emit(SECRET, secret);
+
+  return {
+    secret,
+    /** Asks for the next call number of a tab counter. */
+    tab: (mock: string, key: string) =>
+      new Promise<Tally | undefined>((resolve) => {
+        const id = ++next;
+        waiting.set(id, resolve);
+        emit(names.tick, stringify({ id, mock, key }));
+      }),
+    missed: () => emit(agreed ? names.missed : MISSED, '{}'),
+  };
 }
+
+/** Whether a mock's page URL condition can hold for a frame of this origin. When unsure: true. Mirrors `urlMatches` in match.ts. */
+function reaches(pattern: { type: string; value: string } | undefined, origin: string): boolean {
+  if (!pattern || origin === 'null' || !['exact', 'wildcard', 'param'].includes(pattern.type)) return true;
+  const hash = pattern.value.indexOf('#');
+  const value = hash === -1 ? pattern.value : pattern.value.slice(0, hash);
+  if (value.startsWith('/')) return true;
+  const at = value.indexOf('/', value.indexOf('//') + 2);
+  const named = at === -1 ? value : value.slice(0, at);
+  if (pattern.type === 'param') return named.toLowerCase() === origin;
+  if (pattern.type === 'wildcard') return named.includes('*') || named === origin;
+  try {
+    return new URL(value).origin === origin;
+  } catch {
+    return true;
+  }
+}
+
+/** The mocks that can apply to a frame of this origin (a page URL condition naming another origin leaves a mock out). Order is kept. */
+export const forOrigin = (mocks: readonly MockDef[], origin: string): MockDef[] => mocks.filter((m) => reaches(m.match.pageUrl, origin));
 
 export const encode = (mocks: readonly MockDef[]): string => JSON.stringify(mocks);
 
