@@ -5,3 +5,6 @@ export * from './match';
 export type { MatchDef, MockDef, SceneDef, SequenceDef, CueDef } from './format';
 export * from './engine';
 export * from './patch';
+export * from './stage';
+export * from './xhr';
+export * from './answer';

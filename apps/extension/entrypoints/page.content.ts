@@ -1,4 +1,4 @@
-import { decode, HELLO, installFetch, MISSED, MOCKS } from '@stubstage/core';
+import { decode, HELLO, installStage, MISSED, MOCKS } from '@stubstage/core';
 
 /** Runs in the page's own world, before any page script. */
 export default defineContentScript({
@@ -6,7 +6,7 @@ export default defineContentScript({
   world: 'MAIN',
   runAt: 'document_start',
   main() {
-    const stage = installFetch(window, {
+    const stage = installStage(window, {
       onMissed: (method, url) =>
         document.dispatchEvent(new CustomEvent(MISSED, { detail: JSON.stringify({ method, url }) })),
     });

@@ -1,65 +1,8 @@
-import { createServer, type Server } from 'node:http';
-import type { AddressInfo } from 'node:net';
-import { gzipSync } from 'node:zlib';
-import { testMock, type MockDef } from '@stubstage/core';
-import { expect, file, seed, test as base, type MockData, type Page } from './fixtures';
+import { testMock } from '@stubstage/core';
+import { expect, file, seed, type Page } from './fixtures';
+import { cue, mock, open, reply, test, type Hit } from './rig';
 
 // Run A of issues 7-11 in a real browser: the fetch engine (AC-1 to 6 and 19 to 26, fetch half).
-
-interface Hit { method: string; path: string; headers: Record<string, string | string[] | undefined>; body: string; at: number }
-interface Rig { url: string; other: string; hits: Hit[] }
-
-const DOC = '{"a":1,"b":{"c":2}}';
-
-const test = base.extend<{ rig: Rig }>({
-  rig: async ({}, provide) => {
-    const rig: Rig = { url: '', other: '', hits: [] };
-    const server: Server = createServer((req, res) => {
-      void (async () => {
-        const chunks: Buffer[] = [];
-        for await (const chunk of req) chunks.push(chunk as Buffer);
-        const body = Buffer.concat(chunks).toString('utf8');
-        const path = (req.url ?? '').split('?')[0]!;
-        if (path.startsWith('/api/')) rig.hits.push({ method: req.method!, path, headers: req.headers, body, at: Date.now() });
-        if (path === '/api/echo') {
-          res.setHeader('content-type', 'application/json').end(JSON.stringify({ via: 'real', method: req.method, body, type: req.headers['content-type'] ?? null, a: req.headers['x-a'] ?? null }));
-        } else if (path === '/api/doc') {
-          const zipped = gzipSync(DOC);
-          res.writeHead(200, { 'content-type': 'application/json', 'content-encoding': 'gzip', 'content-length': zipped.length, 'x-keep': '1', 'access-control-allow-origin': '*' }).end(zipped);
-        } else if (path === '/api/big') {
-          res.setHeader('content-type', 'text/plain').end('0123456789');
-        } else if (path === '/frame') {
-          res.setHeader('content-type', 'text/html').end('<!doctype html><iframe src="/blank"></iframe>');
-        } else {
-          res.setHeader('content-type', 'text/html').end('<!doctype html><p>page');
-        }
-      })();
-    });
-    await new Promise<void>((done) => server.listen(0, done));
-    const { port } = server.address() as AddressInfo;
-    rig.url = `http://127.0.0.1:${port}`; // allowed in the test build
-    rig.other = `http://localhost:${port}`; // not allowed: the extension does nothing there
-    await provide(rig);
-    server.close();
-  },
-});
-
-const mock = (id: string, path: string, over: Partial<MockDef> | Record<string, unknown> = {}): MockData => ({
-  id,
-  name: id,
-  enabled: true,
-  match: { url: { type: 'contains', value: path } },
-  ...over,
-});
-const cue = (...cues: object[]): Record<string, unknown> => ({ sequence: { pick: 'order', cues } });
-const reply = (over: object = {}) => ({ type: 'response', status: 200, ...over });
-
-async function open(context: import('@playwright/test').BrowserContext, worker: import('@playwright/test').Worker, rig: Rig, mocks: MockData[], path = '/'): Promise<Page> {
-  await seed(worker, file(mocks));
-  const page = await context.newPage();
-  await page.goto(rig.url + path);
-  return page;
-}
 
 test('AC-1: json, text and base64 cues give status, headers, exact bytes and a normal Response', async ({ context, worker, rig }) => {
   const page = await open(context, worker, rig, [

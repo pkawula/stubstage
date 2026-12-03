@@ -16,6 +16,9 @@ export interface EngineOptions {
   random?: () => number;
 }
 
+/** A body that can only be read later (a Blob): a sync XHR cannot match on it. */
+export const WAIT = Symbol('wait');
+
 /** Rejects with the signal's reason when it aborts first. */
 export function until<T>(work: Promise<T>, signal?: AbortSignal): Promise<T> {
   if (!signal) return work;
@@ -53,6 +56,8 @@ export function createEngine({ timeoutMs = GATE_TIMEOUT_MS, onMissed, onNote, ra
     };
   });
   const timer = setTimeout(release, timeoutMs);
+  /** The cue the next call would play, without counting it. */
+  const peek = (mock: MockDef): CueDef => cueForCall(mock, state.get(mock.id)?.calls ?? 0) ?? { type: 'real' };
 
   return {
     /** Resolves when the mocks arrived or the 300 ms passed. */
@@ -104,12 +109,29 @@ export function createEngine({ timeoutMs = GATE_TIMEOUT_MS, onMissed, onNote, ra
       return undefined;
     },
 
+    /**
+     * Like `find`, but never waits (a sync XHR cannot). A mock that would have to wait is skipped, and the next one tried:
+     * one whose next cue has a delay or never answers, or whose body condition needs a body that cannot be read now.
+     * `body` is the text of the body, undefined when none or unreadable, or WAIT when it can only be read later (a Blob).
+     */
+    findNow(sample: RequestSample, body: string | undefined | typeof WAIT): MockDef | undefined {
+      for (const m of usable) {
+        const { body: wanted, ...rest } = m.match;
+        if (!matches(rest, sample)) continue;
+        if (wanted && (body === WAIT || !matches({ body: wanted }, { ...sample, body }))) continue;
+        const cue = peek(m);
+        if (cue.delay !== undefined || (cue.type === 'fault' && cue.kind === 'timeout')) continue;
+        return m;
+      }
+      return undefined;
+    },
+
     /** The cue this call plays (a mock without a sequence goes to the real server), and counts the call. */
     next(mock: MockDef): CueDef {
+      const cue = peek(mock);
       const entry = state.get(mock.id);
-      const call = entry?.calls ?? 0;
-      if (entry) entry.calls = call + 1;
-      return cueForCall(mock, call) ?? { type: 'real' };
+      if (entry) entry.calls++;
+      return cue;
     },
 
     /** The cue's delay, if it has one. Applies to every cue type. */

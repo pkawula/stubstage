@@ -1,12 +1,11 @@
 import type { CueDef, MockDef } from './format';
-import { createEngine, until, type EngineOptions } from './engine';
+import { createEngine, until, type Engine, type EngineOptions } from './engine';
 import type { RequestSample } from './match';
-import { bytesOf, patchJson, replacement, type BodyChangeDef } from './patch';
+import { cueParts, NO_BODY } from './answer';
+import { patchJson, replacement, type BodyChangeDef } from './patch';
 
 export { GATE_TIMEOUT_MS } from './engine';
 
-/** Statuses whose responses must not have a body. */
-const NO_BODY = new Set([204, 205, 304]);
 /** The type the browser adds to a string body; a Request made with one carries it without the page asking. */
 const AUTO_TYPE = 'text/plain;charset=UTF-8';
 
@@ -67,20 +66,9 @@ function describe(input: RequestInfo | URL, init: RequestInit | undefined, pageU
 }
 
 /** A plain response cue: status, headers and one body (json, text or base64). */
-function buildResponse(cue: { status: number; headers?: Record<string, string> | undefined; json?: unknown; text?: string | undefined; base64?: string | undefined }): Response {
-  let body: string | Uint8Array<ArrayBuffer> | null = null;
-  let type: string | undefined;
-  if (!NO_BODY.has(cue.status)) {
-    if (cue.json !== undefined) {
-      body = JSON.stringify(cue.json);
-      type = 'application/json';
-    } else if (cue.text !== undefined) {
-      body = cue.text;
-    } else if (cue.base64 !== undefined) {
-      body = bytesOf(cue.base64);
-    }
-  }
-  return new Response(body, { status: cue.status, headers: { ...(type ? { 'content-type': type } : {}), ...cue.headers } });
+function buildResponse(cue: Parameters<typeof cueParts>[0]): Response {
+  const { status, headers, bytes } = cueParts(cue);
+  return new Response(bytes, { status, headers });
 }
 
 /** Gives `res` the address and redirect flag of the request it stands in for. */
@@ -130,8 +118,14 @@ function reshape(res: Response, signal: AbortSignal | undefined, cut?: number): 
 
 /** Replaces `target.fetch`. Must run before any page script. */
 export function installFetch(target: { fetch: typeof fetch; location?: { href: string } }, options: Options = {}): FetchInterceptor {
-  const realFetch = target.fetch;
   const engine = createEngine(options);
+  patchFetch(target, engine);
+  return { setMocks: (mocks) => engine.setMocks(mocks) };
+}
+
+/** Replaces `target.fetch` with one that plays the mocks of a shared engine. */
+export function patchFetch(target: { fetch: typeof fetch; location?: { href: string } }, engine: Engine): void {
+  const realFetch = target.fetch;
   const pass = (input: RequestInfo | URL, init?: RequestInit) => realFetch.call(target, input, init);
   const passCall = (call: Call) => pass(...call.send);
 
@@ -257,6 +251,4 @@ export function installFetch(target: { fetch: typeof fetch; location?: { href: s
       });
     });
   };
-
-  return { setMocks: (mocks) => engine.setMocks(mocks) };
 }
