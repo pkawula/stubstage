@@ -17,7 +17,7 @@ interface Options {
 
 /** Replaces `target.fetch`. Must run before any page script. */
 export function installFetch(
-  target: { fetch: typeof fetch },
+  target: { fetch: typeof fetch; location?: { href: string } },
   { timeoutMs = GATE_TIMEOUT_MS, onMissed }: Options = {},
 ): FetchInterceptor {
   const realFetch = target.fetch;
@@ -57,7 +57,7 @@ export function installFetch(
       onMissed?.(method, url);
       return pass(input, init);
     }
-    const mock = findMock(mocks, method, url);
+    const mock = findMock(mocks, method, url, target.location?.href);
     if (!mock) return pass(input, init);
 
     const signal = init?.signal ?? (input instanceof Request ? input.signal : undefined);
