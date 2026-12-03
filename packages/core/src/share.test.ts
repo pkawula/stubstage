@@ -192,7 +192,7 @@ describe('AC-4: preview', () => {
     ]);
     const p = previewImport(saved(), incoming);
     expect(p.mocks[0]?.networkChanges).toEqual([
-      'request.headers: set Authorization',
+      'request.headers: set Authorization (security header: check)',
       'request.redirect: https://api.example.com/v2',
       'request.replaceUrl',
       'request.query: set q, remove old',

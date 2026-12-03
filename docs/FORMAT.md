@@ -34,7 +34,17 @@ Regex (any `regex` field) runs on a linear-time engine: max 1,000 characters, no
 3. The cue's `delay` runs first (any length; a random delay is evenly spread between `min` and `max`), then the cue plays.
 4. `request` changes apply only when the request goes to the real server, `response` changes only to a real response. A body change that cannot be made (not JSON, bad path, failed `test`; JSON Patch is all or nothing) leaves that body as it is and reports a note (mock id and reason). GET and HEAD requests are sent unchanged with a note. A JSON `replace` sets `content-type: application/json` unless the page set one; patches keep the page's. Outdated `content-length` and `content-encoding` are dropped from a changed response body. Opaque responses and real failures are unchanged.
 
-Not supported yet, so the mock is skipped (the test API says "not supported yet"): `response.headers`, `request.headers`, `request.redirect`, `request.replaceUrl`, `request.query` (issue 12) and `stream` cues (issues 18-20). Everything else in the format plays.
+Not supported yet, so the mock is skipped (the test API says "not supported yet"): `stream` cues (issues 18-20). Everything else in the format plays.
+
+### Redirects and headers (network changes)
+
+`request.headers`, `request.redirect`, `request.replaceUrl`, `request.query` and `response.headers` are made by Chrome's own rules on real `fetch` and XHR requests from allowed sites that are on. A response cue sends nothing, so nothing applies.
+
+- **Address**: `redirect` goes to a full http(s) address (its own `query` changes are applied to it). `replaceUrl` changes the first place `find` is in the address. `query.remove` removes all values of a name; `query.set` removes them and adds one at the end. Names are compared as Chrome writes them, so `%61` is not `a`; Chrome also writes `?x` as `?x=`.
+- **Headers**: ops are done in order; `add` after `set` gives both, after `remove` it sets. All headers Chrome allows can be changed, also `Authorization`, `Cookie` and security headers (the import preview marks them).
+- **Conditions**: only `methods`, `url` and `pageUrl`. `pageUrl` may not need a port, path or query, because Chrome rules see only the host of a page: use `/*`, a wildcard that ends right after the host (`http://app.test*`, `*://app.test*`) or `contains` with a host. `http://app.test/*` is refused: the rule would also fit `http://app.test:8080/`. Methods outside GET, HEAD, POST, PUT, PATCH, DELETE, CONNECT cannot be picked.
+- **Skipped as a whole**, with a reason in the test API and panel: any other condition; a request `add` Chrome cannot do (it can for Accept, Cookie, Cache-Control and similar list headers, not for Authorization or custom ones); a header name or value that is not valid; a redirect that is not http(s) or fits its own `url`; `replaceUrl` with another address change, with a regex `url`, with `find` outside the fixed text of `url`, or with `with` containing `find`; header changes with `replaceUrl` when `url` names no host (exact, wildcard, param); header changes with `query` when `url` looks at the query (`contains`, `regex` or a `?`).
+- **Several mocks**: when two may fit the same request and change the address or the same header in the same direction, both show a clash and the earlier one wins (a later `add` to that header is left out everywhere, because Chrome would add both). Different headers combine.
 
 ### Sequences
 

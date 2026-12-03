@@ -1,6 +1,6 @@
-import { activeMocks, encode } from '@stubstage/core';
+import { encode } from '@stubstage/core';
 import { DATA_KEY, LIVE_KEY } from './keys';
-import { FORMAT_VERSION, loadMockFile, planImport, type Choices, type ImportPlan, type LoadError, type MockDef, type MockFile, type SceneDef } from '@stubstage/core/format';
+import { FORMAT_VERSION, loadMockFile, pageMocks, planImport, type Choices, type ImportPlan, type LoadError, type MockDef, type MockFile, type SceneDef } from '@stubstage/core/format';
 
 export { DATA_KEY, LIVE_KEY };
 
@@ -102,7 +102,7 @@ export function createStore(api: StoreApi) {
       }
       try {
         // The page copy goes in the same call, so the two can never disagree.
-        await api.storage.set({ [DATA_KEY]: checked.file, [LIVE_KEY]: encode(activeMocks(checked.file)) });
+        await api.storage.set({ [DATA_KEY]: checked.file, [LIVE_KEY]: encode(pageMocks(checked.file)) });
       } catch (e) {
         const message = messageOf(e);
         return fail(/quota/i.test(message) ? { type: 'storage-full', message: STORAGE_FULL_MESSAGE } : { type: 'write-failed', message: `Could not save: ${message}` });
@@ -126,7 +126,7 @@ export function createStore(api: StoreApi) {
           if (LIVE_KEY in raw) await api.storage.remove(LIVE_KEY);
           return parsed;
         }
-        const live = encode(activeMocks(parsed.value));
+        const live = encode(pageMocks(parsed.value));
         if (raw[LIVE_KEY] !== live) await api.storage.set({ [LIVE_KEY]: live });
         return { ok: true, value: undefined };
       } catch (e) {

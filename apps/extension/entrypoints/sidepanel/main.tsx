@@ -5,6 +5,7 @@ import type { Who } from '@stubstage/core';
 import { store } from '../../shared/store';
 import { emptyLog, readLog, logKey, type LogRecord, type Stored } from '../../shared/request-log';
 import { createFromEntry, details, EMPTY_TEXT, FILTERED_TEXT, HELP, NO_FILTER, summary, viewOf, warning, WHO_TEXT, type LogFilter } from '../../shared/log-view';
+import { Network } from './Network';
 import '../../shared/theme.css';
 
 /** The tab the log is for: the active tab. The test build can name one in the address (`?tab=`), because a test opens this page as a tab. */
@@ -125,6 +126,7 @@ function Log() {
           ))}
         </div>
       )}
+      <Network />
       <details>
         <summary>Help</summary>
         {HELP.map((h, i) => (

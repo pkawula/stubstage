@@ -1,5 +1,6 @@
 import { RE2JS } from 're2js';
 import type { MockDef, SceneDef } from './format';
+import { networkReasons } from './network';
 
 // Types only come from ./format, so the page script never bundles the validator.
 type MatchDef = NonNullable<MockDef['match']>;
@@ -246,30 +247,15 @@ export function matches(match: MatchDef, sample: RequestSample): boolean {
   return checkMatch(match, sample).every((c) => c.pass);
 }
 
-// --- what can play today (header changes, redirects and URL changes: issue 12; streams: issues 18-20) ---
-/** What the mock asks for that is not built yet, in the order of `LATER`, then one per cue. Undefined or false = fine. */
-const later = ({ request: r, response, sequence: s }: MockDef): unknown[] => [
-  r?.headers,
-  r?.redirect,
-  r?.replaceUrl,
-  r?.query,
-  response?.headers,
-  ...(s?.cues.map((c) => c.type === 'stream') ?? []),
-];
+// --- what can play today (streams: issues 18-20) ---
+/** True when the sequence needs nothing that is not built yet. Network changes are judged before a mock reaches a page (`pageMocks`). */
+export const isSupported = (mock: MockDef): boolean => !mock.sequence?.cues.some((c) => c.type === 'stream');
 
-/** True when nothing in the mock needs behavior that is not built yet. */
-export const isSupported = (mock: MockDef): boolean => later(mock).every((v) => v === undefined || v === false);
+/** Reasons a mock is skipped as a whole: behavior that is not built yet, or a network change Chrome rules cannot make. Empty = it can play. */
+export const unsupportedReasons = (mock: MockDef): string[] => [...streamReasons(mock), ...networkReasons(mock)];
 
-const LATER = ['request.headers', 'request.redirect', 'request.replaceUrl', 'request.query', 'response.headers'];
-
-/** Reasons a mock needs behavior that is not built yet. Empty = it can play now. */
-export function unsupportedReasons(mock: MockDef): string[] {
-  return later(mock).flatMap((v, i) => {
-    if (v === undefined || v === false) return [];
-    const at = i - LATER.length;
-    return [`${at < 0 ? LATER[i] : `sequence.cues[${at}] type "stream"`}: not supported yet`];
-  });
-}
+const streamReasons = (mock: MockDef): string[] =>
+  mock.sequence?.cues.flatMap((c, i) => (c.type === 'stream' ? [`sequence.cues[${i}] type "stream": not supported yet`] : [])) ?? [];
 
 /** A mock is active when it is on and its scene (if any) is on. */
 export function isActive(mock: MockDef, scenes: readonly SceneDef[]): boolean {
@@ -297,7 +283,7 @@ export interface TestResult {
   conditionsPass: boolean;
   mockOff: boolean;
   sceneOff: boolean;
-  /** Needs behavior not built yet; empty when it can play. */
+  /** Why the mock is skipped as a whole (not built yet, or a network change Chrome rules cannot make); empty when it can play. */
   unsupported: string[];
   /** An earlier active mock that would answer instead. */
   earlierWinner?: { id: string; name: string };
@@ -331,7 +317,7 @@ export function testMock(file: { mocks: readonly MockDef[]; scenes: readonly Sce
   if (!conditionsPass) result.reason = `Does not match: ${failed.join(', ')} failed`;
   else if (mockOff) result.reason = 'Matches, but the mock is off';
   else if (sceneOff) result.reason = 'Matches, but its scene is off';
-  else if (unsupported.length > 0) result.reason = `Matches, but not supported yet: ${unsupported.join('; ')}`;
+  else if (unsupported.length > 0) result.reason = `Matches, but ${isSupported(mock) ? 'the mock is skipped' : 'not supported yet'}: ${unsupported.join('; ')}`;
   else if (earlier) result.reason = `Matches, but an earlier mock wins: "${earlier.name}"`;
   else {
     result.matched = true;

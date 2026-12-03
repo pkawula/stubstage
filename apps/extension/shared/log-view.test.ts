@@ -100,6 +100,9 @@ describe('AC-17 Create mock', () => {
   it('the help says where mocked requests show and what the log keeps, where and how long', () => {
     const help = HELP.join('\n');
     expect(help).toContain('Mocked requests do not show in DevTools Network');
+    expect(help).toContain('Stubstage cannot always see whether Chrome applied a redirect or header change.');
+    // The chosen mock is named; that its rule ran is never claimed.
+    expect(summary({ who: 'real', method: 'GET', url: 'http://a.test/', mockId: 'm', mockName: 'M' } as never)).toBe('GET http://a.test/: Real server (mock "M" chosen)');
     expect(help).toMatch(/never keeps headers, bodies or response data/);
     expect(help).toMatch(/browser memory/);
     expect(help).toMatch(/Clear, when the tab closes or when the browser closes/);

@@ -6,10 +6,10 @@ import { expect, file, seed } from './fixtures';
 
 // Site access (issue 5): what the production build asks for, and that a site that is not allowed is left alone.
 
-plain('AC-1: the production manifest asks for exactly the four permissions and no all-sites access', () => {
+plain('AC-1: the production manifest asks for exactly the five permissions and no all-sites access', () => {
   const path = fileURLToPath(new URL('../.output/chrome-mv3/manifest.json', import.meta.url));
   const manifest = JSON.parse(readFileSync(path, 'utf8')) as Record<string, unknown>;
-  pw([...(manifest.permissions as string[])].sort()).toEqual(['activeTab', 'scripting', 'sidePanel', 'storage']);
+  pw([...(manifest.permissions as string[])].sort()).toEqual(['activeTab', 'declarativeNetRequestWithHostAccess', 'scripting', 'sidePanel', 'storage']);
   for (const key of ['host_permissions', 'content_scripts', 'externally_connectable', 'web_accessible_resources']) pw(manifest, key).not.toHaveProperty(key);
   pw(manifest.optional_host_permissions).toEqual(['http://*/*', 'https://*/*']);
 });

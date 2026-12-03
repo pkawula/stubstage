@@ -269,11 +269,6 @@ describe('AC-6 response changes', () => {
 
 describe('AC-7 not supported yet', () => {
   const unsupported: [string, Partial<MockDef>][] = [
-    ['response.headers', { response: { headers: [{ op: 'remove', name: 'a' }] } }],
-    ['request.headers', { request: { headers: [{ op: 'remove', name: 'a' }] } }],
-    ['request.redirect', { request: { redirect: 'https://x.test' } }],
-    ['request.replaceUrl', { request: { replaceUrl: { find: 'a', with: 'b' } } }],
-    ['request.query', { request: { query: { set: { a: '1' } } } }],
     ['stream cue', { sequence: { pick: 'order', cues: [{ type: 'stream', kind: 'fetch', format: 'sse', steps: [], end: 'close' }] } }],
   ];
   it.each(unsupported)('%s is skipped in a live request and the test API says so', async (_n, over) => {

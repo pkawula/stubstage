@@ -361,13 +361,6 @@ describe('AC-23 not built yet is skipped', () => {
   it('everything else is not supported yet', () => {
     const cases: object[] = [
       seq({ ...ok, cues: [{ type: 'stream', kind: 'fetch', format: 'sse', steps: [], end: 'close' }] }),
-      { ...base, request: { redirect: 'https://x.test' } },
-      { ...base, request: { headers: [{ op: 'remove', name: 'a' }] } },
-      { ...base, request: { replaceUrl: { find: 'a', with: 'b' } } },
-      { ...base, request: { query: { remove: ['a'] } } },
-      { ...base, response: { headers: [{ op: 'remove', name: 'a' }] } },
-      { ...seq(ok), request: { redirect: 'https://x.test' } },
-      { ...seq(ok), response: { headers: [{ op: 'set', name: 'a', value: 'b' }] } },
     ];
     cases.forEach((m, i) => expect(unsupportedReasons(m as MockDef).join(), `case ${i}`).toMatch(/not supported yet/));
   });

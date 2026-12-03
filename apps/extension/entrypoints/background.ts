@@ -7,6 +7,7 @@ import { parseOff, readOff } from '../shared/off';
 import { badgeFor, tabStats, type Stats } from '../shared/tab-stats';
 import { changedIds, tabCounters } from '../shared/tab-counters';
 import { syncWithRetry } from '../shared/sync-retry';
+import { netSync, type NetApi } from '../shared/net-sync';
 import { requestLog } from '../shared/request-log';
 
 export default defineBackground(() => {
@@ -44,17 +45,46 @@ export default defineBackground(() => {
   // The page copy of the mocks must match the data after install, update, startup, and data saved before the copy existed.
   // A failed read, set or remove is tried again after 1, 5 and 30 seconds, and at the next data change or worker start.
   const syncLive = syncWithRetry(() => store().syncLive());
+  // Chrome's own rules (redirects, headers) follow the saved mocks, the allowed sites and the off list, with the same retries.
+  // They stay in Chrome across restarts, so they work before this worker runs.
+  const dnr = browser.declarativeNetRequest;
+  const applyRules = netSync({
+    local: browser.storage.local,
+    session: browser.storage.session,
+    permissions: browser.permissions,
+    rules: {
+      getDynamicRules: () => dnr.getDynamicRules(),
+      isRegexSupported: (o) => dnr.isRegexSupported(o),
+      updateDynamicRules: async (change) => {
+        // Test build only: make the next updates fail.
+        const test = globalThis as unknown as { stubstageNetFaults?: number };
+        if (import.meta.env.MODE === 'e2e' && test.stubstageNetFaults) {
+          test.stubstageNetFaults--;
+          throw new Error('rules failed');
+        }
+        await dnr.updateDynamicRules(change as Parameters<typeof dnr.updateDynamicRules>[0]);
+      },
+    } as NetApi['rules'],
+  });
+  const syncRules = syncWithRetry(async () => {
+    // Test build only: leave the rules alone, to show that saved ones work without this worker.
+    if (import.meta.env.MODE === 'e2e' && (await browser.storage.local.get('testNoRules')).testNoRules) return { ok: true, value: undefined };
+    return applyRules();
+  });
   browser.runtime.onInstalled.addListener(() => {
     void syncScripts();
     syncLive();
+    syncRules();
   });
   browser.runtime.onStartup.addListener(() => {
     void syncScripts();
     syncLive();
+    syncRules();
   });
   // Data written by anything other than the store (an import later, a fault) gets its copy too.
   browser.storage.onChanged.addListener((changes, area) => {
     if (area === 'local' && changes[DATA_KEY]) syncLive();
+    if (area === 'local' && (changes[DATA_KEY] || changes[OFF_KEY])) syncRules();
     // A site switched off: its pages lose the line about the next cue and the badge goes. The count stays.
     if (area === 'local' && changes[OFF_KEY]) {
       const before = parseOff(changes[OFF_KEY].oldValue);
@@ -84,14 +114,21 @@ export default defineBackground(() => {
     }
   });
   syncLive();
+  syncRules();
   if (import.meta.env.MODE === 'e2e') {
     (globalThis as unknown as { stubstage: unknown }).stubstage = store();
     (globalThis as unknown as { stubstageRestart: unknown }).stubstageRestart = restart;
     (globalThis as unknown as { stubstageLogStats: unknown }).stubstageLogStats = logStats;
   }
   // A grant: scripts first, then the tab that waited for it is reloaded once (the popup may be gone by now).
-  browser.permissions.onAdded.addListener((added) => void onGranted(browser as unknown as SiteApi, added));
-  browser.permissions.onRemoved.addListener(() => void syncScripts());
+  browser.permissions.onAdded.addListener((added) => {
+    syncRules();
+    void onGranted(browser as unknown as SiteApi, added);
+  });
+  browser.permissions.onRemoved.addListener(() => {
+    syncRules();
+    void syncScripts();
+  });
 
   const messageLog: string[] = [];
   if (import.meta.env.MODE === 'e2e') (globalThis as unknown as { stubstageMessages: unknown }).stubstageMessages = messageLog;

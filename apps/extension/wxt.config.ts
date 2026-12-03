@@ -6,7 +6,7 @@ export default defineConfig({
     name: 'Stubstage',
     description: 'Decide what your API says next.',
     minimum_chrome_version: '116',
-    permissions: ['storage', 'scripting', 'sidePanel', 'activeTab'],
+    permissions: ['storage', 'scripting', 'sidePanel', 'activeTab', 'declarativeNetRequestWithHostAccess'],
     optional_host_permissions: ['http://*/*', 'https://*/*'],
     // Browser tests cannot answer Chrome's permission question, so the test build has two sites allowed (127.0.0.1 and two.localhost; localhost stays not allowed).
     ...(mode === 'e2e' ? { host_permissions: ['http://127.0.0.1/*', 'http://two.localhost/*'] } : {}),

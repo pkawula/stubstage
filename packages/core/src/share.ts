@@ -1,10 +1,13 @@
 import { FORMAT_VERSION, type MockDef, type MockFile, type SceneDef } from './format';
+import { isSensitiveHeader } from './network';
 import { loadMockFile, MAX_ERRORS, type LoadError } from './load';
 
 // Sharing mock files: a fixed way to write them (export), and a checked way to bring them in (import).
 // Pure TypeScript, no extension APIs. Never imported by the page script or the bridge.
 
 export const EXPORT_WARNING = 'This file contains header values and bodies. Check for secrets before sharing.';
+/** Follows the name of a header about sign-in, cookies or browser protection in the import preview. */
+export const SENSITIVE_MARK = ' (security header: check)';
 export const MAX_IMPORT_BYTES = 10 * 1024 * 1024;
 export const NOTHING_TO_IMPORT = 'Nothing to import';
 export const TOO_BIG_MESSAGE = 'The file is larger than 10 MB';
@@ -225,7 +228,7 @@ export const choicesFor = (status: ItemStatus): Choice[] => (status === 'new' ? 
 function networkChanges(m: MockDef): string[] {
   const out: string[] = [];
   const ops = (label: string, list: readonly { op: string; name: string }[] | undefined) => {
-    if (list && list.length > 0) out.push(`${label}: ${list.map((h) => `${h.op} ${h.name}`).join(', ')}`);
+    if (list && list.length > 0) out.push(`${label}: ${list.map((h) => `${h.op} ${h.name}${isSensitiveHeader(h.name) ? SENSITIVE_MARK : ''}`).join(', ')}`);
   };
   ops('request.headers', m.request?.headers);
   if (m.request?.redirect !== undefined) out.push(`request.redirect: ${m.request.redirect}`);

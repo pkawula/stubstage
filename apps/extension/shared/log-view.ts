@@ -21,6 +21,9 @@ export const FILTERED_TEXT = 'No requests fit the filter';
 /** Who answered, as the panel says it. */
 export const WHO_TEXT: Record<Who, string> = { mock: 'Mock', real: 'Real server', missed: 'Missed', aborted: 'Aborted' };
 
+/** Shown with network changes and in the log help (issue 12). */
+export const NETWORK_HELP = 'Stubstage cannot always see whether Chrome applied a redirect or header change.';
+
 /** Written for the help text of the panel (issue 15). */
 export const HELP: readonly string[] = [
   'Mocked requests do not show in DevTools Network: the page gets the answer without the network. This log is where you see them.',
@@ -28,6 +31,7 @@ export const HELP: readonly string[] = [
   'It lives only in the browser memory (session storage), for allowed sites. It survives a reload and goes on Clear, when the tab closes or when the browser closes. It is never saved to disk or sent anywhere.',
   'Query values are replaced by *** when the name contains token, key, secret, password, auth, code, session or sig. Secrets in the path, or under other names, are not hidden.',
   `Newest ${MAX_ENTRIES} entries of a tab are kept, and 5 MB in all tabs; the oldest go first. The panel draws at most ${MAX_ROWS} rows.`,
+  NETWORK_HELP,
 ];
 
 const text = (e: Stored) => `${e.method} ${e.url} ${e.mockName ?? ''} ${e.mockId ?? ''} ${e.reason ?? ''} ${e.origin} ${e.notes?.join(' ') ?? ''}`.toLowerCase();
@@ -77,7 +81,7 @@ export function viewOf(record: LogRecord, filter: LogFilter): LogView {
 
 /** One line for a row. */
 export function summary(e: Stored): string {
-  const who = e.who === 'mock' ? `Mock "${e.mockName ?? e.mockId}"${e.cue ? `, cue ${e.cue}` : ''}${e.status ? `, ${e.status}` : ''}` : e.who === 'real' && e.mockId ? `Real server (mock "${e.mockName ?? e.mockId}" changed it)` : WHO_TEXT[e.who];
+  const who = e.who === 'mock' ? `Mock "${e.mockName ?? e.mockId}"${e.cue ? `, cue ${e.cue}` : ''}${e.status ? `, ${e.status}` : ''}` : e.who === 'real' && e.mockId ? `Real server (mock "${e.mockName ?? e.mockId}" chosen)` : WHO_TEXT[e.who];
   return `${e.method} ${e.url}: ${who}`;
 }
 
