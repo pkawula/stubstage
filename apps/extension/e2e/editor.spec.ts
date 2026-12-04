@@ -531,6 +531,45 @@ test.describe('AC-21: changed or deleted elsewhere', () => {
     await expect.poll(async () => (await saved(worker)).mocks.map((x) => x.name)).toEqual(['mine again']);
   });
 
+  test('the banner never shows after the editor\'s own Save or Save as a new mock', async ({ context, worker, rig }) => {
+    await open(context, worker, rig, [m('a')]);
+    const p = await panelFor(context, worker, rig.url + '/');
+    // watch every change of the page for an alert that says elsewhere
+    await p.evaluate(() => {
+      const w = window as unknown as { seen: number };
+      w.seen = 0;
+      new MutationObserver(() => {
+        if ([...document.querySelectorAll('[role=alert]')].some((a) => /elsewhere/.test(a.textContent ?? ''))) w.seen++;
+      }).observe(document.body, { childList: true, subtree: true, characterData: true });
+    });
+    await newMock(p, 'Answer it');
+    await address(p, '/api/own');
+    await p.getByRole('button', { name: 'Save', exact: true }).click();
+    await expect(p.getByRole('status').filter({ hasText: /^Saved$/ })).toBeVisible();
+    await editor(p).getByLabel('Name', { exact: true }).fill('second');
+    await p.getByRole('button', { name: 'Save', exact: true }).click();
+    await expect.poll(async () => (await saved(worker)).mocks.map((x) => x.name)).toEqual(['a', 'second']);
+    await expect(p.getByText('Unsaved changes')).toHaveCount(0);
+    await p.waitForTimeout(300);
+    expect(await p.evaluate(() => (window as unknown as { seen: number }).seen)).toBe(0);
+    // a conflict, then Save as a new mock: the banner shows once for the conflict and not again
+    await worker.evaluate(async () => {
+      const s = (globalThis as unknown as { stubstage: { read(): Promise<{ value: { mocks: { id: string; name: string }[] } }>; updateMock(a: unknown, b: unknown): Promise<unknown> } }).stubstage;
+      const base = (await s.read()).value.mocks[1]!;
+      await s.updateMock(base, { ...base, name: 'theirs' });
+    });
+    await editor(p).getByLabel('Name', { exact: true }).fill('mine');
+    await expect(p.getByRole('alert').filter({ hasText: 'changed elsewhere' })).toBeVisible();
+    const before = await p.evaluate(() => (window as unknown as { seen: number }).seen);
+    await p.getByRole('button', { name: 'Save as a new mock' }).click();
+    await expect(p.getByRole('alert').filter({ hasText: 'elsewhere' })).toHaveCount(0);
+    await expect.poll(async () => (await saved(worker)).mocks.map((x) => x.name)).toEqual(['a', 'theirs', 'mine']);
+    await p.waitForTimeout(500);
+    const after = await p.evaluate(() => (window as unknown as { seen: number }).seen);
+    expect(after - before).toBeLessThanOrEqual(0);
+    expect(before).toBeGreaterThan(0); // the real conflict did show it
+  });
+
   test('a mock deleted elsewhere: no Load the saved one; Save as a new mock still works', async ({ context, worker, rig }) => {
     await open(context, worker, rig, [m('a'), m('b')]);
     const p = await panelFor(context, worker, rig.url + '/');

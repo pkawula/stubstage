@@ -81,10 +81,10 @@ export function useSite(target: Target): { state: HeaderState | undefined; refre
 export type Data = { status: 'loading' } | { status: 'ready'; file: MockFile } | { status: 'problem'; problem: Problem };
 
 /** The saved mocks. Changes made anywhere else show at once. */
-export function useData(): { data: Data; reload: () => void } {
+export function useData(): { data: Data; reload: () => Promise<void> } {
   const [data, setData] = useState<Data>({ status: 'loading' });
   const reload = useCallback(() => {
-    void store()
+    return store()
       .read()
       .then(
         (r) => setData(r.ok ? { status: 'ready', file: r.value } : { status: 'problem', problem: problemOf(r.error) }),
@@ -92,8 +92,8 @@ export function useData(): { data: Data; reload: () => void } {
       );
   }, []);
   useEffect(() => {
-    reload();
-    const onChange = (changes: Record<string, unknown>, area: string) => area === 'local' && DATA_KEY in changes && reload();
+    void reload();
+    const onChange = (changes: Record<string, unknown>, area: string) => area === 'local' && DATA_KEY in changes && void reload();
     browser.storage.onChanged.addListener(onChange);
     return () => browser.storage.onChanged.removeListener(onChange);
   }, [reload]);

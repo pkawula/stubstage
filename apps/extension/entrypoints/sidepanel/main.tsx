@@ -39,7 +39,8 @@ function Panel() {
       try {
         const r = await run();
         setFailure(r.ok ? undefined : problemOf(r.error).text);
-        reload();
+        // The list is read again before the editor moves its base, so it never sees its own save as a change made elsewhere.
+        await reload();
         return r.ok;
       } catch (e) {
         setFailure(`Could not save: ${e instanceof Error ? e.message : String(e)}`);
