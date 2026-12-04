@@ -238,7 +238,7 @@ export function patchXhr(target: Target, engine: Engine): void {
           track.done('missed', { reason: 'The mocks had not arrived in time' });
           return this.#handOff(snap.body, ctl);
         }
-        const mock = await engine.find(sample, snap.text, signal);
+        const mock = await engine.find(sample, snap.text, signal, track);
         if (!mock) {
           track.done('real');
           return this.#handOff(snap.body, ctl);

@@ -198,7 +198,7 @@ describe('installFetch', () => {
     it('skips mocks with behavior not built yet, and tries the next', async () => {
       const { page, stage, real } = setup();
       const skipped = [
-        mock({ id: 'stream', sequence: { pick: 'order', cues: [{ type: 'stream', kind: 'fetch', format: 'sse', steps: [], end: 'close' }] } }),
+        mock({ id: 'stream', sequence: { pick: 'order', cues: [{ type: 'stream', kind: 'websocket', steps: [], end: 'close' }] } }),
       ];
       stage.setMocks([...skipped, mock({ id: 'next', match: {} })]);
       expect((await page.fetch(URL_, { method: 'POST', body: 'x' })).status).toBe(200);

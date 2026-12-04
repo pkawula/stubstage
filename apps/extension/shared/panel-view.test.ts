@@ -108,3 +108,11 @@ describe('problemOf', () => {
     for (const type of ['read-failed', 'write-failed', 'storage-full', 'conflict'] as const) expect(problemOf({ type, message: 'plain' })).toEqual({ text: 'plain', locked: false });
   });
 });
+
+describe('gh-18 fetch stream cues', () => {
+  it('a mock with only kind fetch stream cues is not "Not supported yet", and keeps the Stream chip', () => {
+    const m = mock('a', { sequence: { pick: 'order', cues: [{ type: 'stream', kind: 'fetch', format: 'sse', steps: [], end: 'close' }] } });
+    expect(chipOf(m).text).toBe('Stream');
+    expect(listView(file([m]), '').groups[0]!.rows[0]!.unsupported).toBe(false);
+  });
+});

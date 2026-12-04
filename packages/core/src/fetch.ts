@@ -2,6 +2,7 @@ import type { CueDef, MockDef } from './format';
 import { createEngine, until, type Engine, type EngineOptions, type Track } from './engine';
 import type { RequestSample } from './match';
 import { cueParts, NO_BODY } from './answer';
+import { chunkOf, playSteps } from './stream';
 import { patchJson, replacement, type BodyChangeDef } from './patch';
 
 export { GATE_TIMEOUT_MS } from './engine';
@@ -118,6 +119,52 @@ function reshape(res: Response, signal: AbortSignal | undefined, cut?: number): 
   return like(new Response(out, { status: res.status, statusText: res.statusText, headers: res.headers }), res.url, res.redirected);
 }
 
+const STREAM_TYPE = { sse: 'text/event-stream', ndjson: 'application/x-ndjson', plain: 'text/plain; charset=utf-8' } as const;
+
+/** A `stream` cue as a response: head from the cue, body fed by the step timeline. It stops when the page aborts or cancels. */
+function streamResponse(cue: Extract<CueDef, { type: 'stream' }>, signal: AbortSignal | undefined): Response {
+  const status = cue.status ?? 200;
+  const headers = new Headers();
+  if (cue.format) headers.set('content-type', STREAM_TYPE[cue.format]);
+  for (const [k, v] of Object.entries(cue.headers ?? {})) headers.set(k, v);
+  if (NO_BODY.has(status)) return new Response(null, { status, headers });
+  const ctl = new AbortController();
+  let failed = false;
+  const body = new ReadableStream<Uint8Array>({
+    start(c) {
+      signal?.addEventListener(
+        'abort',
+        () => {
+          ctl.abort();
+          c.error(signal.reason);
+        },
+        { once: true },
+      );
+      void playSteps(
+        cue.steps,
+        cue.end,
+        {
+          send: (step) => c.enqueue(chunkOf(step, cue.format)),
+          // An error drops what is queued, so it waits until the page has read every chunk (see `pull`).
+          done: (how) => {
+            if (how === 'close') return c.close();
+            failed = true;
+            if (c.desiredSize === 1) c.error(new TypeError('network error'));
+          },
+        },
+        ctl.signal,
+      );
+    },
+    pull(c) {
+      if (failed) c.error(new TypeError('network error'));
+    },
+    cancel() {
+      ctl.abort();
+    },
+  });
+  return new Response(body, { status, headers });
+}
+
 /** Replaces `target.fetch`. Must run before any page script. */
 export function installFetch(target: { fetch: typeof fetch; location?: { href: string } }, options: Options = {}): FetchInterceptor {
   const engine = createEngine(options);
@@ -194,7 +241,8 @@ export function patchFetch(target: { fetch: typeof fetch; location?: { href: str
 
   async function play(call: Call, mock: MockDef, cue: CueDef): Promise<Response> {
     const { signal } = call;
-    if (cue.type === 'real' || cue.type === 'stream') return real(call, mock);
+    if (cue.type === 'real') return real(call, mock);
+    if (cue.type === 'stream') return like(streamResponse(cue, signal), call.sample.url);
     if (cue.type === 'response') return like(reshape(buildResponse(cue), signal), call.sample.url);
     switch (cue.kind) {
       case 'network-error':
@@ -229,7 +277,7 @@ export function patchFetch(target: { fetch: typeof fetch; location?: { href: str
         track.done('missed', { mock, reason: 'The tab counter did not answer in time' });
         return passCall(call); // the tab counter did not answer
       }
-      track.done(cue.type === 'real' || cue.type === 'stream' ? 'real' : 'mock', { mock, cue });
+      track.done(cue.type === 'real' ? 'real' : 'mock', { mock, cue });
       await engine.wait(cue, signal);
       if (signal?.aborted) throw signal.reason;
       return play(call, mock, cue);
