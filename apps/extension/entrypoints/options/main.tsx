@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import '../../shared/theme.css';
-import { Share } from './Share';
+import { Share } from '../../shared/Share';
 import { listGrants, RELOAD_NOTE, removeSite, watchGrants, type Grant, type SiteApi } from '../../shared/site';
 
 const api = browser as unknown as SiteApi;

@@ -1,22 +1,13 @@
 import { useCallback, useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import '../../shared/theme.css';
+import { Logo } from '../../shared/Logo';
 import { LIVE_KEY, OFF_KEY } from '../../shared/keys';
 import { readOff, setSiteOff } from '../../shared/off';
 import { mocksOn, openPanel, popupState, popupView, removeSite, requestSite, watchGrants, type Outcome, type PopupState, type SiteApi } from '../../shared/site';
 import { readStats, statsKey, type Stats } from '../../shared/tab-stats';
 
 const api = browser as unknown as SiteApi;
-const TICK = 'M27 16H69A7 7 0 0 1 76 23V28H53A7 7 0 0 0 53 42H69A7 7 0 0 1 76 49V73A7 7 0 0 1 69 80H27A7 7 0 0 1 20 73V68H43A7 7 0 0 0 43 54H27A7 7 0 0 1 20 47V23A7 7 0 0 1 27 16Z';
-
-/** The logo mark (brand/logo-mark.svg). */
-const Logo = () => (
-  <svg width="32" height="32" viewBox="0 0 96 96" role="img" aria-label="Stubstage logo" style={{ flex: 'none', display: 'block' }}>
-    <rect width="96" height="96" rx="20" fill="#E5304F" />
-    <path d={TICK} fill="#FFF1EC" />
-  </svg>
-);
-
 interface Data { state: PopupState; mocksOn: number; stats: Stats }
 
 /** The popup: what Stubstage does for this tab, and the one switch (the design, light and dark). */

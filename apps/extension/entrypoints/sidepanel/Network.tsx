@@ -7,7 +7,7 @@ import { parseOff } from '../../shared/off';
 import { watchGrants } from '../../shared/site';
 import { store } from '../../shared/store';
 
-/** Redirects and header changes: mocks without a rule, clashes and missing access. Plain controls until issue #13 restyles it. */
+/** Redirects and header changes: mocks without a rule, clashes and missing access. */
 export function Network() {
   const [view, setView] = useState<NetView>();
   const [refused, setRefused] = useState<string>();
@@ -36,26 +36,26 @@ export function Network() {
   };
   if (!view || (view.rows.length === 0 && view.error === undefined)) return null;
   return (
-    <section aria-labelledby="network-title">
+    <section aria-labelledby="network-title" className="stack">
       <h2 id="network-title">Redirects and headers</h2>
-      <p>{NETWORK_HELP}</p>
-      <p>{NETWORK_WARNING}</p>
-      {view.error !== undefined && <p role="alert">{view.error}</p>}
-      <ul>
+      <p className="muted">{NETWORK_HELP}</p>
+      <p className="notice">{NETWORK_WARNING}</p>
+      {view.error !== undefined && <p role="alert" className="notice bad">{view.error}</p>}
+      <ul className="plain">
         {view.rows.map((row) => (
-          <li key={row.id}>
+          <li key={row.id} className="mock">
             <strong>{row.name}</strong>
             {row.lines.map((l) => (
               <p key={l}>{l}</p>
             ))}
             {row.clashes.map((c) => (
-              <p key={c} role="note">
+              <p key={c} role="note" className="notice">
                 {c}
               </p>
             ))}
             {row.needs.map((n) => (
               <p key={n.pattern}>
-                {n.text} <button onClick={() => void allow(n.pattern)}>{n.label}</button>
+                {n.text} <button className="secondary" onClick={() => void allow(n.pattern)}>{n.label}</button>
                 {refused === n.pattern && <span role="alert"> Access was not given</span>}
               </p>
             ))}

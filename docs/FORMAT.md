@@ -66,7 +66,7 @@ Import accepts a file of at most 10 MB with no `__proto__` key anywhere, then lo
 
 ## Mocks made from the request log
 
-The side panel's "Create mock" turns a logged request into a normal version 1 mock, so the file format does not change: `enabled: false`, `match.methods` with that method, `match.url` of type `exact` with the origin and path of the request (no query, so any query matches), and a sequence of one `response` cue with `status: 200` and `text: ''`. It is saved like any other mock and shown with the store's errors if it is refused. The log itself (and the off list of sites, which only says which sites are paused) is not part of the format and is never saved to a file (see `docs/ARCHITECTURE.md`, "Request log").
+The side panel's "Create mock" turns a logged request into a normal version 1 mock, so the file format does not change: `enabled: false`, `match.methods` with that method, `match.url` of type `exact` with the origin and path of the request (no query, so any query matches), and a sequence of one `response` cue with `status: 200` and `text: ''`. It is saved like any other mock and shown with the store's errors if it is refused. The side panel's mock list, scenes and Import tab only read and write this format through the store; they add no field. The log itself (and the off list of sites, which only says which sites are paused) is not part of the format and is never saved to a file (see `docs/ARCHITECTURE.md`, "Request log").
 
 ## Versions
 

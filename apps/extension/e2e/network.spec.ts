@@ -212,7 +212,7 @@ test('AC-21: only fetch and XHR from allowed sites; a mock that cannot be used i
   const other = await openPage(context, net.other); // not allowed, asks an allowed host
   expect(await seen(other, `${net.a}/api/x`)).toBeUndefined();
   const panel = await panelOf(context, worker);
-  const row = (name: string) => panel.getByRole('listitem').filter({ has: panel.getByText(name, { exact: true }) });
+  const row = (name: string) => panel.getByRole('region', { name: 'Redirects and headers' }).getByRole('listitem').filter({ has: panel.getByText(name, { exact: true }) });
   await expect(row('skip')).toContainText('Skipped: match.body');
   await expect(row('port')).toContainText('Skipped: match.pageUrl');
   await expect(row('big')).toContainText('No rule: Chrome cannot use its address pattern');
@@ -364,5 +364,6 @@ test('AC-26: no network change value is in the page copy, the messages or what t
   expect(session).not.toContain('SECRET');
   const tab = await worker.evaluate(async (u) => (await chrome.tabs.query({})).find((t) => t.url === u)!.id, `${net.a}/`);
   const panel = await openPage(context, worker.url().replace(/[^/]*$/, `sidepanel.html?tab=${tab}`));
+  await panel.getByRole('tab', { name: 'Log' }).click();
   await expect(panel.getByText('Real server (mock "net" chosen)')).toBeVisible();
 });

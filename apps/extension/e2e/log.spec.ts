@@ -197,6 +197,7 @@ test.describe('AC-12: where the log lives', () => {
     // Clear (from an extension page) empties it
     const bed = await context.newPage();
     await bed.goto(`chrome-extension://${extensionId(live)}/sidepanel.html?tab=${tab}`);
+    await bed.getByRole('tab', { name: 'Log' }).click();
     await bed.getByRole('button', { name: 'Clear' }).click();
     await expect.poll(async () => (await recordOf(live, tab)).seen).toBe(0);
     await expect(bed.getByText('No requests yet')).toBeVisible();
@@ -282,6 +283,7 @@ test.describe('AC-14: 10,000 requests', () => {
       // the panel draws at most 200 rows of the 1,000 entries
       const bed = await context.newPage();
       await bed.goto(`chrome-extension://${extensionId(worker)}/sidepanel.html?tab=${tab}`);
+      await bed.getByRole('tab', { name: 'Log' }).click();
       await expect(bed.getByRole('list', { name: 'Requests' }).getByRole('listitem').first()).toBeVisible();
       expect(await bed.getByRole('list', { name: 'Requests' }).getByRole('listitem').count()).toBe(200);
       await expect(bed.getByRole('status')).toContainText(`${seen} requests seen, ${seen - 1000} dropped`);
@@ -351,6 +353,7 @@ test.describe('AC-15: forged messages and a failing worker', () => {
 const panel = async (context: import('@playwright/test').BrowserContext, worker: Worker, tab: number) => {
   const bed = await context.newPage();
   await bed.goto(`chrome-extension://${extensionId(worker)}/sidepanel.html?tab=${tab}`);
+  await bed.getByRole('tab', { name: 'Log' }).click();
   return bed;
 };
 const rows = (bed: Page) => bed.getByRole('list', { name: 'Requests' }).getByRole('listitem');

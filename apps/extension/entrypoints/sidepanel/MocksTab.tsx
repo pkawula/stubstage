@@ -1,0 +1,248 @@
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import type { MockFile, SceneDef } from '@stubstage/core/format';
+import { EMPTY_MOCKS, listView, NO_MATCH, NOT_SUPPORTED, PRIORITY_NOTE, SCENE_OFF, type Group, type Row } from '../../shared/panel-view';
+import { store, type StoreResult } from '../../shared/store';
+import { Confirm } from './Confirm';
+import { Network } from './Network';
+
+type Ask = { kind: 'mock'; id: string; name: string } | { kind: 'scene'; id: string; name: string };
+interface Props {
+  file: MockFile | undefined;
+  /** Every save control is off (broken or newer data). */
+  locked: boolean;
+  query: string;
+  setQuery(q: string): void;
+  onOpen(id: string): void;
+  onNew(): void;
+  /** Runs a save and shows what went wrong. */
+  save(run: () => Promise<StoreResult<unknown>>): Promise<boolean>;
+}
+
+const RowView = memo(function RowView({ row, locked, save, flip, onOpen, ask }: { row: Row; locked: boolean; save: Props['save']; flip(id: string): void; onOpen(id: string): void; ask(a: Ask): void }) {
+  return (
+    <li className="mock">
+      <div className="mock-top">
+        <input type="checkbox" aria-label={`Use ${row.name}`} checked={row.enabled} disabled={locked} onChange={() => flip(row.id)} />
+        <span className="grow">
+          <strong>{row.name}</strong>
+          <span className="mono">
+            {row.methods} {row.address}
+          </span>
+        </span>
+        <span className="muted pri">
+          <span className="sr-only">Priority </span>#{row.priority}
+        </span>
+        <span className={`chip ${row.chip.kind === 'n' ? '' : row.chip.kind}`}>{row.chip.text}</span>
+      </div>
+      {(row.unsupported || row.sceneOff) && (
+        <div className="flags">
+          {row.unsupported && <span className="chip bad">{NOT_SUPPORTED}</span>}
+          {row.sceneOff && <span className="chip bad">{SCENE_OFF}</span>}
+        </div>
+      )}
+      <div className="mock-actions">
+        <button className="secondary small" aria-label={`Open ${row.name}`} onClick={() => onOpen(row.id)}>
+          Open
+        </button>
+        <button className="secondary small" aria-label={`Copy ${row.name}`} disabled={locked} onClick={() => void save(() => store().copyMock(row.id))}>
+          Copy
+        </button>
+        <button className="secondary small" aria-label={`Delete ${row.name}`} disabled={locked} onClick={() => ask({ kind: 'mock', id: row.id, name: row.name })}>
+          Delete
+        </button>
+        <button className="secondary small" aria-label={`Move ${row.name} up`} disabled={locked || row.up === undefined} onClick={() => void save(() => store().moveMock(row.id, row.up!))}>
+          Up
+        </button>
+        <button className="secondary small" aria-label={`Move ${row.name} down`} disabled={locked || row.down === undefined} onClick={() => void save(() => store().moveMock(row.id, row.down!))}>
+          Down
+        </button>
+      </div>
+    </li>
+  );
+});
+
+function SceneHead({ group, locked, save, ask }: { group: Group; locked: boolean; save: Props['save']; ask(a: Ask): void }) {
+  const scene = group.scene as SceneDef;
+  const [editing, setEditing] = useState(false);
+  const [name, setName] = useState(scene.name);
+  const edit = () => {
+    setName(scene.name);
+    setEditing(true);
+  };
+  const rename = async () => {
+    const next = name.trim();
+    if (next === '') return;
+    if (await save(() => store().updateScene(scene, { ...scene, name: next }))) setEditing(false);
+  };
+  return (
+    <div className="ghead">
+      {editing ? (
+        <form
+          className="inline"
+          onSubmit={(e) => {
+            e.preventDefault();
+            void rename();
+          }}
+        >
+          <label>
+            Scene name
+            <input autoFocus value={name} onChange={(e) => setName(e.target.value)} />
+          </label>
+          <button type="submit">Save</button>
+          <button type="button" className="secondary" onClick={() => setEditing(false)}>
+            Cancel
+          </button>
+        </form>
+      ) : (
+        <>
+          <h3 id={`g-${group.key}`}>{scene.name}</h3>
+          <label className="check">
+            <input type="checkbox" checked={scene.enabled} disabled={locked} onChange={() => void save(() => store().updateScene(scene, { ...scene, enabled: !scene.enabled }))} />
+            Scene {scene.name} on
+          </label>
+          <div className="mock-actions">
+            <button className="secondary small" aria-label={`Rename scene ${scene.name}`} disabled={locked} onClick={edit}>
+              Rename
+            </button>
+            <button className="secondary small" aria-label={`Move scene ${scene.name} up`} disabled={locked || group.sceneUp === undefined} onClick={() => void save(() => store().moveScene(scene.id, group.sceneUp!))}>
+              Up
+            </button>
+            <button className="secondary small" aria-label={`Move scene ${scene.name} down`} disabled={locked || group.sceneDown === undefined} onClick={() => void save(() => store().moveScene(scene.id, group.sceneDown!))}>
+              Down
+            </button>
+            <button className="secondary small" aria-label={`Delete scene ${scene.name}`} disabled={locked} onClick={() => ask({ kind: 'scene', id: scene.id, name: scene.name })}>
+              Delete
+            </button>
+          </div>
+        </>
+      )}
+    </div>
+  );
+}
+
+/** The Mocks tab: search, scene groups with their mocks, and the network rules note. */
+export function MocksTab({ file, locked, query, setQuery, onOpen, onNew, save }: Props) {
+  const view = useMemo(() => (file ? listView(file, query) : undefined), [file, query]);
+  const [asking, setAsking] = useState<Ask>();
+  const [adding, setAdding] = useState(false);
+  const [sceneName, setSceneName] = useState('');
+  const find = useRef<HTMLInputElement>(null);
+  const latest = useRef(file);
+  useEffect(() => {
+    latest.current = file;
+  }, [file]);
+  // The saved copy is the base: if the mock changed elsewhere, nothing is overwritten.
+  const flip = useCallback(
+    (id: string) =>
+      void save(async () => {
+        const base = latest.current?.mocks.find((m) => m.id === id);
+        return base ? store().updateMock(base, { ...base, enabled: !base.enabled }) : ({ ok: false, error: { type: 'not-found', message: 'Mock does not exist' } } as const);
+      }),
+    [save],
+  );
+
+  const confirm = async () => {
+    const a = asking;
+    setAsking(undefined);
+    if (!a) return;
+    const ok = await save(() => (a.kind === 'mock' ? store().deleteMock(a.id) : store().deleteScene(a.id)));
+    // The row is gone: focus goes to the search box.
+    if (ok) find.current?.focus();
+  };
+  const addScene = async () => {
+    const name = sceneName.trim();
+    if (name === '') return;
+    if (await save(() => store().createScene({ id: crypto.randomUUID(), name, enabled: true }))) {
+      setAdding(false);
+      setSceneName('');
+    }
+  };
+
+  return (
+    <div className="stack">
+      <h2>Mocks</h2>
+      {!view ? (
+        <div className="row">
+          <button disabled onClick={onNew}>
+            New mock
+          </button>
+          <button className="secondary" disabled>
+            Add scene
+          </button>
+        </div>
+      ) : view.state === 'empty' ? (
+        <div className="empty">
+          <p>{EMPTY_MOCKS}</p>
+          <button disabled={locked} onClick={onNew}>
+            New mock
+          </button>
+        </div>
+      ) : (
+        <>
+            <label className="field">
+              Find a mock
+              <input id="find" ref={find} type="search" placeholder="Name, method or address" value={query} onChange={(e) => setQuery(e.target.value)} />
+            </label>
+            <p className="muted">{PRIORITY_NOTE}</p>
+            {view.state === 'nomatch' && (
+              <div className="empty">
+                <p>{NO_MATCH}</p>
+                <button className="secondary" onClick={() => setQuery('')}>
+                  Clear search
+                </button>
+              </div>
+            )}
+            {view.groups.map((g) => (
+              <section key={g.key} className="group" aria-labelledby={g.scene ? `g-${g.key}` : 'g-none'}>
+                {g.scene ? <SceneHead group={g} locked={locked} save={save} ask={setAsking} /> : <h3 id="g-none">{g.name}</h3>}
+                {g.rows.length === 0 && <p className="muted">{g.size === 0 ? 'No mocks in this scene' : 'No mocks here fit the search'}</p>}
+                <ul className="plain">
+                  {g.rows.map((r) => (
+                    <RowView key={r.id} row={r} locked={locked} save={save} flip={flip} onOpen={onOpen} ask={setAsking} />
+                  ))}
+                </ul>
+              </section>
+            ))}
+        </>
+      )}
+      {view && (
+        <div>
+          {adding ? (
+            <form
+              className="inline"
+              onSubmit={(e) => {
+                e.preventDefault();
+                void addScene();
+              }}
+            >
+              <label>
+                New scene name
+                <input autoFocus value={sceneName} onChange={(e) => setSceneName(e.target.value)} />
+              </label>
+              <button type="submit" disabled={locked}>
+                Add
+              </button>
+              <button type="button" className="secondary" onClick={() => setAdding(false)}>
+                Cancel
+              </button>
+            </form>
+          ) : (
+            <button className="secondary" disabled={locked} onClick={() => setAdding(true)}>
+              Add scene
+            </button>
+          )}
+        </div>
+      )}
+      {file && <Network />}
+      {asking && (
+        <Confirm
+          title={asking.kind === 'mock' ? `Delete ${asking.name}?` : `Delete scene ${asking.name}?`}
+          text={asking.kind === 'mock' ? 'The mock is removed for good.' : 'Its mocks stay, without a scene.'}
+          action="Delete"
+          onYes={() => void confirm()}
+          onNo={() => setAsking(undefined)}
+        />
+      )}
+    </div>
+  );
+}

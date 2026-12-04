@@ -13,7 +13,8 @@ import {
   type MockFile,
   type Selection,
 } from '@stubstage/core/format';
-import { store } from '../../shared/store';
+import { problemOf } from './panel-view';
+import { store } from './store';
 
 const slug = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40) || 'item';
 
@@ -46,9 +47,11 @@ interface Opened {
   base: MockFile;
 }
 
-/** Export and import of mock files. Plain controls until issue #13 gives them a final place. */
+/** Export and import of mock files (Stubstage files only), in the Import tab and on the settings page. */
 export function Share() {
   const [file, setFile] = useState<MockFile>();
+  /** Why the saved mocks cannot be used: nothing is imported then, and nothing is written. */
+  const [blocked, setBlocked] = useState<string>();
   const [problems, setProblems] = useState<{ path: string; message: string }[]>([]);
   const [opened, setOpened] = useState<Opened>();
   const [choices, setChoices] = useState<Choices>({});
@@ -56,7 +59,7 @@ export function Share() {
   const input = useRef<HTMLInputElement>(null);
   const links = useDownloads(file);
 
-  const load = useCallback(() => void store().read().then((r) => setFile(r.ok ? r.value : undefined)), []);
+  const load = useCallback(() => void store().read().then((r) => (setFile(r.ok ? r.value : undefined), setBlocked(r.ok ? undefined : problemOf(r.error).text))), []);
   useEffect(() => {
     load();
     const onChange = (_: unknown, area: string) => area === 'local' && load();
@@ -102,8 +105,8 @@ export function Share() {
     const options = choicesFor(item.status);
     const chosen: Choice = choices[item.key] && options.includes(choices[item.key]!) ? choices[item.key]! : options[0]!;
     return (
-      <li key={item.key}>
-        <strong>{item.name}</strong> ({item.kind}, {item.enabled ? 'on' : 'off'}, {item.status}){' '}
+      <li key={item.key} className="mock">
+        <strong>{item.name}</strong> <span className="muted">({item.kind}, {item.enabled ? 'on' : 'off'}, {item.status})</span>
         <select aria-label={`Choice for ${item.kind} ${item.name}`} value={chosen} disabled={options.length === 1} onChange={(e) => setChoices({ ...choices, [item.key]: e.target.value as Choice })}>
           {options.map((o) => (
             <option key={o} value={o}>
@@ -112,18 +115,29 @@ export function Share() {
           ))}
         </select>
         {item.networkChanges.map((c) => (
-          <div key={c}>{c}</div>
+          <div key={c} className="notice">
+            {c}
+          </div>
         ))}
-        {plan?.notes[item.key] && <div role="note">{plan.notes[item.key]}</div>}
+        {plan?.notes[item.key] && (
+          <div role="note" className="notice">
+            {plan.notes[item.key]}
+          </div>
+        )}
       </li>
     );
   };
 
   return (
-    <section aria-labelledby="share-title">
+    <section aria-labelledby="share-title" className="stack">
       <h2 id="share-title">Share mocks</h2>
-      <p>{EXPORT_WARNING}</p>
-      <ul>
+      {blocked && (
+        <p role="alert" className="notice bad">
+          {blocked}
+        </p>
+      )}
+      <p className="notice">{EXPORT_WARNING}</p>
+      <ul className="plain">
         {links.map((d) => (
           <li key={d.href}>
             <a href={d.href} download={d.name}>
@@ -132,11 +146,11 @@ export function Share() {
           </li>
         ))}
       </ul>
-      <label>
-        Import a mock file <input ref={input} type="file" accept=".json,application/json" onChange={(e) => void open(e.target.files?.[0])} />
+      <label className="field">
+        Import a mock file <input ref={input} type="file" accept=".json,application/json" disabled={blocked !== undefined} onChange={(e) => void open(e.target.files?.[0])} />
       </label>
       {problems.length > 0 && (
-        <ul role="alert">
+        <ul role="alert" className="notice bad">
           {problems.slice(0, 50).map((p, i) => (
             <li key={i}>
               {p.path}: {p.message}
@@ -145,13 +159,22 @@ export function Share() {
         </ul>
       )}
       {preview && (
-        <div>
+        <div className="stack">
           <h3>Preview</h3>
-          <ul>{[...preview.scenes, ...preview.mocks].map(row)}</ul>
-          <button onClick={() => void confirm()}>Confirm import</button> <button onClick={reset}>Cancel</button>
+          <ul className="plain">{[...preview.scenes, ...preview.mocks].map(row)}</ul>
+          <div className="row">
+            <button onClick={() => void confirm()}>Confirm import</button>
+            <button className="secondary" onClick={reset}>
+              Cancel
+            </button>
+          </div>
         </div>
       )}
-      {done && <p role="status">{done}</p>}
+      {done && (
+        <p role="status" className="notice ok">
+          {done}
+        </p>
+      )}
     </section>
   );
 }

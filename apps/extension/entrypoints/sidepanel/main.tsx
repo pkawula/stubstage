@@ -1,140 +1,133 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useRef, useState, type KeyboardEvent } from 'react';
 import { createRoot } from 'react-dom/client';
-import type { MockDef } from '@stubstage/core/format';
-import type { Who } from '@stubstage/core';
-import { store } from '../../shared/store';
-import { emptyLog, readLog, logKey, type LogRecord, type Stored } from '../../shared/request-log';
-import { createFromEntry, details, EMPTY_TEXT, FILTERED_TEXT, HELP, NO_FILTER, summary, viewOf, warning, WHO_TEXT, type LogFilter } from '../../shared/log-view';
-import { Network } from './Network';
+import { Share } from '../../shared/Share';
+import { problemOf } from '../../shared/panel-view';
+import type { StoreResult } from '../../shared/store';
+import { Header } from './Header';
+import { useData, useSite, useTarget } from './hooks';
+import { LogTab } from './LogTab';
+import { MocksTab } from './MocksTab';
 import '../../shared/theme.css';
 
-/** The tab the log is for: the active tab. The test build can name one in the address (`?tab=`), because a test opens this page as a tab. */
-async function currentTab(): Promise<number | undefined> {
-  if (import.meta.env.MODE === 'e2e') {
-    const named = new URLSearchParams(location.search).get('tab');
-    if (named !== null) return Number(named);
-  }
-  const [tab] = await browser.tabs.query({ active: true, currentWindow: true });
-  return tab?.id;
-}
+const TABS = ['Mocks', 'Log', 'Import'] as const;
+type TabName = (typeof TABS)[number];
 
-/** The request log of the current tab. Plain controls until issue #13 restyles it. */
-function Log() {
-  const [tabId, setTabId] = useState<number>();
-  const [record, setRecord] = useState<LogRecord>(emptyLog());
-  const [filter, setFilter] = useState<LogFilter>(NO_FILTER);
-  // What was opened or answered belongs to the tab it was for.
-  const [picked, setPicked] = useState<{ tab: number | undefined; k: string }>();
-  const [answer, setAnswer] = useState<{ tab: number | undefined; ok: boolean; lines: string[] }>();
-  const open = picked && picked.tab === tabId ? picked.k : undefined;
-  const result = answer && answer.tab === tabId ? answer : undefined;
+/** The side panel: the site of the active tab with its switch, then Mocks, Log and Import. */
+function Panel() {
+  const target = useTarget();
+  const site = useSite(target);
+  const { data, reload } = useData();
+  const [tab, setTab] = useState<TabName>('Mocks');
+  const [query, setQuery] = useState('');
+  const [open, setOpen] = useState<{ kind: 'mock'; id: string } | { kind: 'new' }>();
+  const [failure, setFailure] = useState<string>();
+  const [note, setNote] = useState<{ tab: number | undefined; text: string }>();
+  const tabs = useRef<HTMLDivElement>(null);
 
-  useEffect(() => {
-    const pick = () => void currentTab().then(setTabId);
-    pick();
-    browser.tabs.onActivated.addListener(pick);
-    return () => browser.tabs.onActivated.removeListener(pick);
-  }, []);
-  const load = useCallback(() => {
-    if (tabId === undefined) return;
-    void readLog(browser.storage.session, tabId).then(setRecord, () => setRecord(emptyLog()));
-  }, [tabId]);
-  useEffect(() => {
-    load();
-    if (tabId === undefined) return;
-    const onChange = (changes: Record<string, unknown>, area: string) => area === 'session' && logKey(tabId) in changes && load();
-    browser.storage.onChanged.addListener(onChange);
-    return () => browser.storage.onChanged.removeListener(onChange);
-  }, [load, tabId]);
+  const locked = data.status === 'problem' && data.problem.locked;
+  const file = data.status === 'ready' ? data.file : undefined;
 
-  const view = useMemo(() => viewOf(record, filter), [record, filter]);
-  const chosen = view.rows.find((e) => e.k === open);
+  /** Runs one save. A failure is shown in plain words; the saved data is never touched by a refused save. */
+  const save = useCallback(
+    async (run: () => Promise<StoreResult<unknown>>): Promise<boolean> => {
+      try {
+        const r = await run();
+        setFailure(r.ok ? undefined : problemOf(r.error).text);
+        reload();
+        return r.ok;
+      } catch (e) {
+        setFailure(`Could not save: ${e instanceof Error ? e.message : String(e)}`);
+        return false;
+      }
+    },
+    [reload],
+  );
+  const onOpen = useCallback((id: string) => setOpen({ kind: 'mock', id }), []);
+  const onNew = useCallback(() => setOpen({ kind: 'new' }), []);
 
-  const clear = () => {
-    if (tabId !== undefined) void browser.runtime.sendMessage({ type: 'clearLog', tabId });
+  const restart = async () => {
+    if (target.tabId === undefined) return;
+    try {
+      await browser.runtime.sendMessage({ type: 'restart', tabId: target.tabId });
+      setNote({ tab: target.tabId, text: 'Every mock starts from cue 1 again in this tab' });
+    } catch {
+      setNote({ tab: target.tabId, text: 'Could not restart the cues' });
+    }
   };
-  const create = async (entry: Stored) => {
-    const r = await createFromEntry((m: MockDef) => store().createMock(m), entry, crypto.randomUUID());
-    setAnswer(r.ok ? { tab: tabId, ok: true, lines: [r.message] } : { tab: tabId, ok: false, lines: r.errors });
+
+  const keys = (e: KeyboardEvent, i: number) => {
+    const to = e.key === 'ArrowRight' ? i + 1 : e.key === 'ArrowLeft' ? i - 1 : e.key === 'Home' ? 0 : e.key === 'End' ? TABS.length - 1 : undefined;
+    if (to === undefined) return;
+    e.preventDefault();
+    const next = (to + TABS.length) % TABS.length;
+    setTab(TABS[next]!);
+    tabs.current?.querySelectorAll<HTMLElement>('[role=tab]')[next]?.focus();
   };
+
+  const opened = open?.kind === 'mock' ? file?.mocks.find((m) => m.id === open.id) : undefined;
+  const footer = tab === 'Mocks' && !open && file && (file.mocks.length > 0 || file.scenes.length > 0);
 
   return (
-    <main>
-      <h1>Request log</h1>
-      <p role="status">
-        {view.seen} requests seen, {view.dropped} dropped
-        {view.missed > 0 && <strong>, {view.missed} missed</strong>}
-      </p>
-      <p>
-        <label>
-          Filter{' '}
-          <input type="search" value={filter.text} onChange={(e) => setFilter({ ...filter, text: e.target.value })} />
-        </label>{' '}
-        <label>
-          Method{' '}
-          <select value={filter.method} onChange={(e) => setFilter({ ...filter, method: e.target.value })}>
-            <option value="">All</option>
-            {view.methods.map((m) => (
-              <option key={m}>{m}</option>
-            ))}
-          </select>
-        </label>{' '}
-        <label>
-          Answered by{' '}
-          <select value={filter.who} onChange={(e) => setFilter({ ...filter, who: e.target.value as Who | '' })}>
-            <option value="">All</option>
-            {(Object.keys(WHO_TEXT) as Who[]).map((w) => (
-              <option key={w} value={w}>
-                {WHO_TEXT[w]}
-              </option>
-            ))}
-          </select>
-        </label>{' '}
-        <button onClick={clear}>Clear</button>
-      </p>
-      {view.state === 'empty' && <p>{EMPTY_TEXT}</p>}
-      {view.state === 'filtered' && <p>{FILTERED_TEXT}</p>}
-      {view.fit > view.rows.length && <p>Showing the newest {view.rows.length} of {view.fit}.</p>}
-      <ul aria-label="Requests" style={{ listStyle: 'none', padding: 0 }}>
-        {view.rows.map((e) => (
-          <li key={e.k} data-who={e.who}>
-            <button aria-expanded={open === e.k} onClick={() => setPicked(open === e.k ? undefined : { tab: tabId, k: e.k })} style={{ minHeight: 0, padding: '6px 10px', margin: '2px 0', textAlign: 'left' }}>
-              {summary(e)}
-            </button>
-            {warning(e) && <span role="note"> {warning(e)}</span>}
-          </li>
+    <div className="panel">
+      <Header target={target} state={site.state} refresh={site.refresh} />
+      <div role="tablist" aria-label="Panel" className="tabs" ref={tabs}>
+        {TABS.map((t, i) => (
+          <button key={t} role="tab" id={`tab-${t}`} aria-selected={tab === t} aria-controls="tabpanel" tabIndex={tab === t ? 0 : -1} onClick={() => setTab(t)} onKeyDown={(e) => keys(e, i)}>
+            {t}
+          </button>
         ))}
-      </ul>
-      {chosen && (
-        <section aria-label="Details">
-          <h2>Details</h2>
-          <dl>
-            {details(chosen).map(([label, value], i) => (
-              <div key={i}>
-                <dt>{label}</dt>
-                <dd>{value}</dd>
-              </div>
-            ))}
-          </dl>
-          <button onClick={() => void create(chosen)}>Create mock</button>
-        </section>
-      )}
-      {result && (
-        <div role={result.ok ? 'status' : 'alert'}>
-          {result.lines.map((l, i) => (
-            <p key={i}>{l}</p>
-          ))}
+      </div>
+      <div role="tabpanel" id="tabpanel" aria-labelledby={`tab-${tab}`} className="p-body">
+        {tab === 'Mocks' && (
+          <>
+            {data.status === 'loading' && (
+              <p role="status" className="muted">
+                Loading mocks…
+              </p>
+            )}
+            {data.status === 'problem' && (
+              <p role="alert" className="notice bad">
+                {data.problem.text}
+              </p>
+            )}
+            {failure && (
+              <p role="alert" className="notice bad">
+                {failure}
+              </p>
+            )}
+            {open ? (
+              <section className="stack" aria-label="Mock">
+                <h2>{open.kind === 'new' ? 'New mock' : (opened?.name ?? 'Mock')}</h2>
+                {open.kind === 'new' ? <p>The editor for new mocks is not built yet.</p> : opened ? <pre className="code">{JSON.stringify(opened, null, 2)}</pre> : <p>This mock no longer exists.</p>}
+                <button className="secondary" onClick={() => setOpen(undefined)}>
+                  Back to the list
+                </button>
+              </section>
+            ) : data.status === 'loading' ? null : (
+              <MocksTab file={file} locked={locked || !file} query={query} setQuery={setQuery} onOpen={onOpen} onNew={onNew} save={save} />
+            )}
+            {note && note.tab === target.tabId && (
+              <p role="status" className="notice ok">
+                {note.text}
+              </p>
+            )}
+          </>
+        )}
+        {tab === 'Log' && <LogTab tabId={target.tabId} />}
+        {tab === 'Import' && <Share />}
+      </div>
+      {footer && (
+        <div className="p-foot">
+          <button className="secondary" disabled={target.tabId === undefined} onClick={() => void restart()}>
+            Start all from cue 1
+          </button>
+          <button disabled={locked} onClick={onNew}>
+            New mock
+          </button>
         </div>
       )}
-      <Network />
-      <details>
-        <summary>Help</summary>
-        {HELP.map((h, i) => (
-          <p key={i}>{h}</p>
-        ))}
-      </details>
-    </main>
+    </div>
   );
 }
 
-createRoot(document.getElementById('root')!).render(<Log />);
+createRoot(document.getElementById('root')!).render(<Panel />);
