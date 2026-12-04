@@ -1,5 +1,6 @@
 import { planNetwork, type NetRule } from '@stubstage/core/format';
-import { DATA_KEY, OFF_KEY } from './keys';
+import { heldIds, parseConfirmed } from './confirmations';
+import { CONFIRM_KEY, DATA_KEY, OFF_KEY } from './keys';
 import { parseOff } from './off';
 import { parseStored, type StoreResult } from './store';
 
@@ -41,7 +42,8 @@ const messageOf = (e: unknown) => (e instanceof Error ? e.message : String(e));
 /**
  * Returns a function that makes Chrome's dynamic rules match the saved mocks, the allowed sites and the off list. Runs one at a
  * time, reads the newest data each time, and changes all rules in one call (Chrome takes all of it or nothing). A mock Chrome
- * cannot make a rule for is left out with a reason; the others keep theirs. Broken or newer data means no rules.
+ * cannot make a rule for is left out with a reason; the others keep theirs. Broken or newer data means no rules. A mock
+ * waiting for the confirm of its destination gets no rule.
  */
 export function netSync(api: NetApi, limits = LIMITS): () => Promise<StoreResult<void>> {
   let queue: Promise<unknown> = Promise.resolve();
@@ -66,14 +68,16 @@ export function netSync(api: NetApi, limits = LIMITS): () => Promise<StoreResult
     let result: StoreResult<void> = { ok: true, value: undefined };
     let error: string | undefined;
     try {
-      const raw = await api.local.get([DATA_KEY, OFF_KEY]);
+      const raw = await api.local.get([DATA_KEY, OFF_KEY, CONFIRM_KEY]);
       const file = parseStored(raw[DATA_KEY]);
+      // Mocks that may send requests to another site wait for a confirm (gh-55). Not in the report: the panel works it out itself.
+      const held = file.ok ? heldIds(file.value, parseConfirmed(raw[CONFIRM_KEY])) : new Set<string>();
       const access = { origins: (await api.permissions.getAll()).origins ?? [], off: parseOff(raw[OFF_KEY]) };
       const kept = (await api.session.get([MARK_KEY]))[MARK_KEY];
       const key = isMark(kept) ? kept : newMark();
       if (key !== kept) await api.session.set({ [MARK_KEY]: key });
       for (;;) {
-        const plan = file.ok ? planNetwork(file.value, access, new Set(Object.keys(refused)), key) : { mocks: [], shared: [] };
+        const plan = file.ok ? planNetwork(file.value, access, new Set([...Object.keys(refused), ...held]), key) : { mocks: [], shared: [] };
         const rules: NetRule[] = [];
         const ownerOf = new Map<number, string>();
         const bad: Record<string, string> = {};

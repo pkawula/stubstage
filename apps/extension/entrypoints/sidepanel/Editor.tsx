@@ -1,7 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
 import type { MockDef, MockFile } from '@stubstage/core/format';
 import { conflictOf, describe, isDirty, loaderErrors, parseText, pretty, saveErrors, type Draft, type FieldError, type J } from '../../shared/editor';
+import { warnView } from '../../shared/network-view';
 import { deepEqual, store, type StoreResult } from '../../shared/store';
+import { OffSiteWarning } from '../../shared/Warning';
 import { Form } from './Form';
 import { Leave } from './Leave';
 
@@ -18,10 +20,12 @@ interface Props {
   save(run: () => Promise<StoreResult<unknown>>): Promise<boolean>;
   /** The editor was left; `returnTo` is what had focus in the list ('new' or a mock id). */
   onLeave(returnTo: string): void;
+  /** Confirmed destinations (gh-55). */
+  confirmed: readonly string[];
 }
 
 /** The editor of one mock: the form or the JSON, with checks on save, a draft that survives, and care for changes made elsewhere. */
-export function Editor({ draft, setDraft, file, locked, tabId, played, save, onLeave }: Props) {
+export function Editor({ draft, setDraft, file, locked, tabId, played, save, onLeave, confirmed }: Props) {
   const scenes = file?.scenes ?? [];
   const [submitted, setSubmitted] = useState(false);
   const [bad, setBadState] = useState<Record<string, string>>({});
@@ -152,6 +156,29 @@ export function Editor({ draft, setDraft, file, locked, tabId, played, save, onL
     setDraft(undefined);
     onLeave(returnTo);
   };
+  // Where the mock sends requests, as typed now (gh-55). Saving stays allowed: the mock then waits for the confirm.
+  const warn = warnView(draft.mock as unknown as MockDef, confirmed);
+  // An unsaved draft is saved and confirmed in one write (Amendment A2); a clean saved mock is confirmed and switched on.
+  const unsaved = dirty || draft.isNew;
+  const confirmProblems = warn && unsaved ? (jsonProblem ? [jsonProblem] : saveErrors(draft.mock, scenes, draft.id).map((e) => `${describe(e.path)}: ${e.message}`)) : [];
+  const confirmTo = async (key: string) => {
+    const mock = { ...draft.mock, enabled: true } as unknown as MockDef;
+    const start = draft.start as unknown as MockDef;
+    let next: MockDef | undefined;
+    setSaving(mock as unknown as J);
+    const ok = await save(async () => {
+      const r = unsaved ? await store().saveAndConfirm(draft.isNew ? undefined : start, mock, key) : await store().confirm(draft.id, key);
+      if (r.ok) next = r.value;
+      return r;
+    });
+    setSaving(undefined);
+    const done = next as unknown as J | undefined;
+    if (ok && done) {
+      setSubmitted(false);
+      setNote(unsaved ? 'Saved' : undefined);
+      setDraft((old) => (old && old.id === draft.id ? { ...old, isNew: false, start: done, mock: done, ...(old.view === 'json' ? { text: pretty(done) } : {}) } : old));
+    }
+  };
   const lastPlayed = !dirty && !draft.isNew && played?.id === draft.id ? played.cue : undefined;
   const name = typeof draft.mock.name === 'string' && draft.mock.name !== '' ? draft.mock.name : draft.isNew ? 'New mock' : 'Mock';
 
@@ -210,10 +237,21 @@ export function Editor({ draft, setDraft, file, locked, tabId, played, save, onL
           </ul>
         </div>
       )}
+      {/* Announced when it comes, goes or names another site, also while typing in the form. */}
+      <div aria-live="polite">
+        {warn && (
+          <OffSiteWarning
+            id="editor-warn"
+            warn={warn}
+            onConfirm={locked || conflict !== 'none' ? undefined : () => void confirmTo(warn.key)}
+            {...(unsaved ? { button: warn.saveConfirm, problems: confirmProblems } : {})}
+          />
+        )}
+      </div>
       {json ? (
         <div className="field">
           <label htmlFor="json-box">Mock as JSON</label>
-          <textarea id="json-box" className="box tall" spellCheck={false} value={text} aria-invalid={jsonProblem ? true : undefined} aria-describedby={jsonProblem ? 'json-err' : undefined} onChange={(e) => typeJson(e.target.value)} />
+          <textarea id="json-box" className="box tall" spellCheck={false} value={text} aria-invalid={jsonProblem ? true : undefined} aria-describedby={[jsonProblem ? 'json-err' : '', warn ? 'editor-warn' : ''].join(' ').trim() || undefined} onChange={(e) => typeJson(e.target.value)} />
           {jsonProblem && (
             <p id="json-err" role="status" className="err">
               {jsonProblem}

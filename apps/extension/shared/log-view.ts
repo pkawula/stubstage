@@ -1,4 +1,5 @@
-import type { MockDef } from '@stubstage/core/format';
+import type { MockDef, MockFile } from '@stubstage/core/format';
+import { warnView, type WarnView } from './network-view';
 import type { Who } from '@stubstage/core';
 import type { StoreResult } from './store';
 import { MAX_ENTRIES, type LogRecord, type Stored } from './request-log';
@@ -87,6 +88,12 @@ export function summary(e: Stored): string {
 
 /** The warning of a missed request, with the reason. */
 export const warning = (e: Stored): string | undefined => (e.who === 'missed' ? `Not mocked: ${e.reason ?? 'unknown reason'}` : undefined);
+
+/** The warning of an entry whose mock may send requests to another site (gh-55), as that mock is saved now. Claims nothing about the request. */
+export function logWarning(e: Stored, file: MockFile | undefined): WarnView | undefined {
+  const m = e.mockId === undefined ? undefined : file?.mocks.find((x) => x.id === e.mockId);
+  return m ? warnView(m, []) : undefined;
+}
 
 /** The details of an entry, as label and value pairs. Nothing the log does not keep. */
 export function details(e: Stored): [string, string][] {

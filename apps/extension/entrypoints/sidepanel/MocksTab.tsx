@@ -1,8 +1,9 @@
-import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { memo, useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import type { MockFile, SceneDef } from '@stubstage/core/format';
 import { EMPTY_MOCKS, listView, NO_MATCH, NOT_SUPPORTED, PRIORITY_NOTE, SCENE_OFF, type Group, type Row } from '../../shared/panel-view';
 import type { StartKind } from '../../shared/editor';
 import { store, type StoreResult } from '../../shared/store';
+import { OffSiteWarning } from '../../shared/Warning';
 import { Confirm } from './Confirm';
 import { Network } from './Network';
 import { NewMenu } from './NewMenu';
@@ -21,13 +22,17 @@ interface Props {
   onRestored(): void;
   /** Runs a save and shows what went wrong. */
   save(run: () => Promise<StoreResult<unknown>>): Promise<boolean>;
+  /** Confirmed destinations (gh-55). */
+  confirmed: readonly string[];
 }
 
 const RowView = memo(function RowView({ row, locked, save, flip, onOpen, ask }: { row: Row; locked: boolean; save: Props['save']; flip(id: string): void; onOpen(id: string): void; ask(a: Ask): void }) {
+  const warnId = useId();
+  const warn = row.warn;
   return (
     <li className="mock">
       <div className="mock-top">
-        <input type="checkbox" aria-label={`Use ${row.name}`} checked={row.enabled} disabled={locked} onChange={() => flip(row.id)} />
+        <input type="checkbox" aria-label={`Use ${row.name}`} aria-describedby={warn ? warnId : undefined} checked={row.enabled} disabled={locked} onChange={() => flip(row.id)} />
         <span className="grow">
           <strong>{row.name}</strong>
           <span className="mono">
@@ -45,6 +50,7 @@ const RowView = memo(function RowView({ row, locked, save, flip, onOpen, ask }: 
           {row.sceneOff && <span className="chip bad">{SCENE_OFF}</span>}
         </div>
       )}
+      {warn && <OffSiteWarning id={warnId} warn={warn} short onConfirm={locked ? undefined : () => void save(() => store().confirm(row.id, warn.key))} />}
       <div className="mock-actions">
         <button className="secondary small" data-open={row.id} aria-label={`Open ${row.name}`} onClick={() => onOpen(row.id)}>
           Open
@@ -126,8 +132,8 @@ function SceneHead({ group, locked, save, ask }: { group: Group; locked: boolean
 }
 
 /** The Mocks tab: search, scene groups with their mocks, and the network rules note. */
-export function MocksTab({ file, locked, query, setQuery, onOpen, onNew, restore, onRestored, save }: Props) {
-  const view = useMemo(() => (file ? listView(file, query) : undefined), [file, query]);
+export function MocksTab({ file, locked, query, setQuery, onOpen, onNew, restore, onRestored, save, confirmed }: Props) {
+  const view = useMemo(() => (file ? listView(file, query, confirmed) : undefined), [file, query, confirmed]);
   const [asking, setAsking] = useState<Ask>();
   const [adding, setAdding] = useState(false);
   const [sceneName, setSceneName] = useState('');
@@ -241,7 +247,7 @@ export function MocksTab({ file, locked, query, setQuery, onOpen, onNew, restore
           )}
         </div>
       )}
-      {file && <Network />}
+      {file && <Network save={save} locked={locked} />}
       {asking && (
         <Confirm
           title={asking.kind === 'mock' ? `Delete ${asking.name}?` : `Delete scene ${asking.name}?`}

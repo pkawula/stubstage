@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { createRoot } from 'react-dom/client';
 import { Share } from '../../shared/Share';
+import { useConfirmed } from '../../shared/Warning';
 import { isDirty, startMock, type J, type StartKind } from '../../shared/editor';
 import { problemOf } from '../../shared/panel-view';
 import type { MockDef } from '@stubstage/core/format';
@@ -21,6 +22,7 @@ function Panel() {
   const target = useTarget();
   const site = useSite(target);
   const { data, reload } = useData();
+  const confirmed = useConfirmed();
   const [tab, setTab] = useState<TabName>('Mocks');
   const [query, setQuery] = useState('');
   const { draft, setDraft, kept } = useDraft();
@@ -150,13 +152,14 @@ function Panel() {
                 tabId={target.tabId}
                 played={played}
                 save={save}
+                confirmed={confirmed}
                 onLeave={(to) => {
                   setBack(to);
                   setQuery('');
                 }}
               />
             ) : data.status === 'loading' ? null : (
-              <MocksTab file={file} locked={locked || !file} query={query} setQuery={setQuery} onOpen={onOpen} onNew={onNew} restore={back} onRestored={onRestored} save={save} />
+              <MocksTab file={file} locked={locked || !file} query={query} setQuery={setQuery} onOpen={onOpen} onNew={onNew} restore={back} onRestored={onRestored} save={save} confirmed={confirmed} />
             )}
             {note && note.tab === target.tabId && (
               <p role="status" className="notice ok">
@@ -165,7 +168,7 @@ function Panel() {
             )}
           </>
         )}
-        {tab === 'Log' && <LogTab tabId={target.tabId} onCreated={onCreated} />}
+        {tab === 'Log' && <LogTab tabId={target.tabId} file={file} onCreated={onCreated} />}
         {tab === 'Import' && <Share />}
       </div>
       {footer && (
