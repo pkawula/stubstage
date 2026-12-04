@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { DATA_KEY, OFF_KEY } from '../../shared/keys';
 import { NETWORK_HELP } from '../../shared/log-view';
 import { NET_KEY } from '../../shared/net-sync';
-import { allowTarget, networkView, parseStatus, type NetView } from '../../shared/network-view';
+import { allowTarget, NETWORK_WARNING, networkView, parseStatus, type NetView } from '../../shared/network-view';
 import { parseOff } from '../../shared/off';
 import { watchGrants } from '../../shared/site';
 import { store } from '../../shared/store';
@@ -39,6 +39,7 @@ export function Network() {
     <section aria-labelledby="network-title">
       <h2 id="network-title">Redirects and headers</h2>
       <p>{NETWORK_HELP}</p>
+      <p>{NETWORK_WARNING}</p>
       {view.error !== undefined && <p role="alert">{view.error}</p>}
       <ul>
         {view.rows.map((row) => (

@@ -74,7 +74,7 @@ test('AC-18: redirect, text replacement and query changes reach the real server,
     mock('r', '/api/redirect', { request: { redirect: `${net.two}/api/target?keep=1` } }),
     mock('p', '/x', { request: { replaceUrl: { find: 'old', with: 'new' } } }, { url: { type: 'contains', value: '/old/' } }),
     mock('q', '/api/query', { request: { query: { set: { a: '9 &', n: '' }, remove: ['z'] } } }),
-  ], 5);
+  ], 6); // with the login rule, for the contains url
   const page = await openPage(context, net.a);
   const sent = async (path: string) => {
     net.hits.length = 0;
@@ -219,6 +219,54 @@ test('AC-21: only fetch and XHR from allowed sites; a mock that cannot be used i
   await expect(row('h')).toHaveText('h');
   await expect(panel.getByRole('heading', { name: 'Redirects and headers' })).toBeVisible();
   await expect(panel.getByText('Stubstage cannot always see whether Chrome applied a redirect or header change.').first()).toBeVisible();
+  await expect(panel.getByText('Redirects and header changes can also affect requests from workers, live event streams and server redirects. A login header may then reach another site you allowed.')).toBeVisible();
+});
+
+/** The GET the server got last, after one request from the page by fetch or XHR. */
+async function heard(page: Page, net: Net, how: 'fetch' | 'xhr', url: string) {
+  net.hits.length = 0;
+  await (how === 'fetch' ? viaFetch(page, url) : viaXhr(page, url));
+  return net.hits.filter((h) => h.method === 'GET').at(-1)!;
+}
+
+test('AC-21 (R-1): a regex url never acts on a fragment, the page\'s own or a marker; other mocks still do', async ({ context, worker, net }) => {
+  const head = (name: string, value = '1') => ({ request: { headers: [set(name, value)] } });
+  const regex = (value: string) => ({ url: { type: 'regex', value } });
+  await use(worker, [
+    mock('frag', '/', head('x-frag'), regex('frag')),
+    mock('tilde', '/', head('x-tilde'), regex('~')),
+    mock('red', '/api/r', { request: { redirect: `${net.two}/api/r2`, headers: [set('x-red', '1')] } }),
+    mock('plain', '/api/p', head('x-plain')),
+    mock('live', '/', head('x-live'), regex('/api/live$')),
+  ], 11);
+  const page = await openPage(context, net.a);
+  for (const how of ['fetch', 'xhr'] as const) {
+    expect((await heard(page, net, how, '/api/live')).headers['x-live'], how).toBe('1');
+    expect((await heard(page, net, how, '/api/frag')).headers['x-frag'], how).toBe('1');
+    expect((await heard(page, net, how, '/api/a#frag')).headers['x-frag'], how).toBeUndefined();
+    expect((await heard(page, net, how, '/api/a#~')).headers['x-tilde'], how).toBeUndefined();
+    const r = await heard(page, net, how, '/api/r');
+    expect([r.host + r.url, r.headers['x-red'], r.headers['x-tilde']], how).toEqual(['two.localhost/api/r2', '1', undefined]);
+    expect((await heard(page, net, how, '/api/p#f')).headers['x-plain'], how).toBe('1');
+    // The nit: the page asks for the marked address itself, without the worker's key.
+    expect((await heard(page, net, how, `${net.two}/api/r2#~r2`)).headers['x-red'], how).toBeUndefined();
+  }
+});
+
+test('AC-21 (R-2): login details in an address: no rule acts; fetch refuses such an address', async ({ context, worker, net }) => {
+  await use(worker, [
+    mock('w', '/', { request: { headers: [set('x-w', '1')] } }, { url: { type: 'wildcard', value: 'http://two*/api/*' } }),
+    mock('c', '/', { request: { headers: [set('x-c', '1')] } }, { url: { type: 'contains', value: 'pw@' } }),
+    mock('r', '/', { request: { headers: [set('x-r', '1')] } }, { url: { type: 'regex', value: '^http://two' } }),
+  ], 7);
+  const page = await openPage(context, net.a);
+  const login = net.a.replace('://', '://two.localhost:pw@') + '/api/login';
+  const x = await heard(page, net, 'xhr', login);
+  expect([x.host, x.headers['x-w'], x.headers['x-c'], x.headers['x-r']]).toEqual(['127.0.0.1', undefined, undefined, undefined]);
+  const plain = await heard(page, net, 'xhr', `${net.two}/api/login`);
+  expect([plain.headers['x-w'], plain.headers['x-r']]).toEqual(['1', '1']);
+  expect((await heard(page, net, 'fetch', `${net.two}/api/login`)).headers['x-w']).toBe('1');
+  expect(await page.evaluate((u) => fetch(u).then(() => 'sent', (e: Error) => e.name), login)).toBe('TypeError');
 });
 
 test('AC-23: a clash warns on both, the earlier mock wins, different headers combine, and the warning goes', async ({ context, worker, net }) => {
@@ -226,7 +274,7 @@ test('AC-23: a clash warns on both, the earlier mock wins, different headers com
   const b = mock('b', '/x', { request: { headers: [set('x-v', 'b'), set('x-b', 'b'), { op: 'add', name: 'accept', value: 'b/b' }] } }, { url: { type: 'contains', value: '/api/' } });
   const c = mock('c', '/x', { request: { redirect: `${net.a}/api/c` } }, { url: { type: 'exact', value: '/api/r' } });
   const d = mock('d', '/x', { request: { redirect: `${net.a}/api/d` } }, { url: { type: 'wildcard', value: '/api/r*' } });
-  await use(worker, [a, b, c, { ...d, match: { url: { type: 'wildcard', value: '/api/r?*' } } }], 5);
+  await use(worker, [a, b, c, { ...d, match: { url: { type: 'wildcard', value: '/api/r?*' } } }], 6); // with the login rule, for the contains url
   const page = await openPage(context, net.a);
   await viaFetch(page, '/api/x');
   const h = net.hits[0]!.headers;

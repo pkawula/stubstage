@@ -17,11 +17,15 @@ export const LIMITS = { rules: 5000, regex: 1000 };
 export const LIMIT_REASON = 'the limit of Chrome rules is reached';
 export const REGEX_REASON = 'Chrome cannot use its address pattern (too large or not supported)';
 export const REFUSED_REASON = 'Chrome refused the rule';
+/** The worker's own part of the markers, kept for the browser session (`storage.session`, closed to pages and content scripts). */
+export const MARK_KEY = 'stubstage:mark';
+const isMark = (x: unknown): x is string => typeof x === 'string' && /^\.[a-z0-9]{12}$/.test(x);
+const newMark = (): string => '.' + Array.from(crypto.getRandomValues(new Uint8Array(12)), (b) => (b % 36).toString(36)).join('');
 
 /** The parts of the browser API used here, so tests can pass a fake. */
 export interface NetApi {
   local: { get(keys: string[]): Promise<Record<string, unknown>> };
-  session: { set(items: Record<string, unknown>): Promise<void> };
+  session: { get(keys: string[]): Promise<Record<string, unknown>>; set(items: Record<string, unknown>): Promise<void> };
   permissions: { getAll(): Promise<{ origins?: string[] }> };
   rules: {
     getDynamicRules(): Promise<{ id: number }[]>;
@@ -65,20 +69,24 @@ export function netSync(api: NetApi, limits = LIMITS): () => Promise<StoreResult
       const raw = await api.local.get([DATA_KEY, OFF_KEY]);
       const file = parseStored(raw[DATA_KEY]);
       const access = { origins: (await api.permissions.getAll()).origins ?? [], off: parseOff(raw[OFF_KEY]) };
+      const kept = (await api.session.get([MARK_KEY]))[MARK_KEY];
+      const key = isMark(kept) ? kept : newMark();
+      if (key !== kept) await api.session.set({ [MARK_KEY]: key });
       for (;;) {
-        const plan = file.ok ? planNetwork(file.value, access, new Set(Object.keys(refused))) : { mocks: [] };
+        const plan = file.ok ? planNetwork(file.value, access, new Set(Object.keys(refused)), key) : { mocks: [], shared: [] };
         const rules: NetRule[] = [];
         const ownerOf = new Map<number, string>();
         const bad: Record<string, string> = {};
-        // Room for the rule that keeps address changes apart.
-        let regexes = plan.guard ? 1 : 0;
+        // Room for the rules of no single mock.
+        const shared = plan.shared.length;
+        let regexes = shared;
         for (const m of plan.mocks) {
           if (m.rules.length === 0) continue;
           let ok = true;
           for (const r of m.rules) ok &&= await regexOk(r);
           const uses = m.rules.filter((r) => r.condition.regexFilter !== undefined).length;
           if (!ok) bad[m.id] = REGEX_REASON;
-          else if (regexes + uses > limits.regex || rules.length + m.rules.length + (plan.guard ? 1 : 0) > limits.rules) bad[m.id] = LIMIT_REASON;
+          else if (regexes + uses > limits.regex || rules.length + m.rules.length + shared > limits.rules) bad[m.id] = LIMIT_REASON;
           else {
             regexes += uses;
             for (const r of m.rules) ownerOf.set(r.id, m.id);
@@ -90,7 +98,7 @@ export function netSync(api: NetApi, limits = LIMITS): () => Promise<StoreResult
           refused = { ...refused, ...bad };
           continue;
         }
-        if (plan.guard) rules.push(plan.guard);
+        rules.push(...plan.shared);
         const now = await api.rules.getDynamicRules();
         if (stable([...now].sort((a, b) => a.id - b.id)) === stable([...rules].sort((a, b) => a.id - b.id))) break;
         try {

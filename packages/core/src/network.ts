@@ -5,8 +5,14 @@ import { isActive, unsupportedReasons, urlMatches } from './match';
 // `declarativeNetRequest` rules. Pure TypeScript, no extension APIs. Never part of the page script or the bridge.
 //
 // A rule fits the same requests as its mock's conditions, or fewer. Chrome matches a rule again after each redirect, so every
-// address change adds a fragment (never sent to a server, not shown by `Response.url`): `#~q` after a query change, `#~r<n>`
-// after a redirect or text replacement, `#~p<n>` between the two steps of a text replacement.
+// address change adds a fragment (never sent to a server, not shown by `Response.url`): `#~q` after a query change, `#~r<n><key>`
+// after a redirect or text replacement, `#~p<n><key>` between the two steps of a text replacement. The key is the worker's
+// own, so a page cannot ask for a marked address itself.
+//
+// Chrome rules see what the mock does not: the fragment and login details (`user:pass@`). Two `allow` rules keep them out:
+// one above all rules for addresses with login details, and one for addresses with a fragment, placed above the rules of
+// `regex` urls (which cannot leave the fragment out). The rules of other mocks then come twice: a copy without fragment
+// below that `allow` rule, in mock order with the regex rules, and a copy for fragments only above it.
 
 type Pattern = NonNullable<MockDef['match']['url']>;
 type HeaderOp = NonNullable<NonNullable<MockDef['request']>['headers']>[number];
@@ -86,6 +92,11 @@ const HOST = '^https?://[^/?#]+';
 const END = '(?:#(?:[^~].*)?)?$';
 /** Same, or after a query change (which does not change what a condition without a query sees). */
 const END_Q = '(?:#(?:~q|[^~].*)?)?$';
+/** The same two, for addresses with a fragment only. */
+const FRAG = '#(?:[^~].*)?$';
+const FRAG_Q = '#(?:~q|[^~].*)?$';
+/** An address with login details. */
+const LOGIN = '^https?://[^/?#]*@';
 
 function canonical(value: string): URL | undefined {
   try {
@@ -125,13 +136,20 @@ function body(p: Pattern | undefined): string | undefined {
   return start + bare.split(/\*+/).map(quote).join(`${any}*`) + tail + query;
 }
 
-/** The address filter of a rule (undefined: any address). `null` when no address can fit. */
-export function filterOf(p: Pattern | undefined, end: 'address' | 'headers'): string | undefined | null {
-  if (p?.type === 'regex') return p.value === '' ? filterOf(undefined, end) : p.value;
-  if (!p && end === 'headers') return undefined;
+/** A `regex` url Chrome must use as it is (it then also sees the fragment). */
+const isRegex = (p: Pattern | undefined): boolean => p?.type === 'regex' && p.value !== '';
+
+/** The address filter of a rule (undefined: any address). `null` when no address can fit. `fragment`: only addresses with one. */
+export function filterOf(p: Pattern | undefined, end: 'address' | 'headers', fragment = false): string | undefined | null {
+  if (p?.type === 'regex') return p.value === '' ? filterOf(undefined, end, fragment) : fragment ? null : p.value;
+  const q = end === 'headers' && !usesQuery(p);
+  if (!p && end === 'headers') return fragment ? '#' : undefined;
   const b = body(p);
-  return b === undefined ? null : b + (end === 'headers' && !usesQuery(p) ? END_Q : END);
+  return b === undefined ? null : b + (fragment ? (q ? FRAG_Q : FRAG) : q ? END_Q : END);
 }
+
+/** The url can fit addresses with login details (a free part before the path, or no fixed start). */
+const seesLogin = (p: Pattern | undefined): boolean => p !== undefined && (p.type === 'contains' || isRegex(p) || (p.type === 'wildcard' && !noFragment(p.value).startsWith('/')));
 
 /** The literal text in a pattern, in pieces. */
 function fixedText(p: Pattern | undefined): string[] {
@@ -356,16 +374,20 @@ export interface NetPlan {
     hosts: string[];
     rules: NetRule[];
   }[];
-  /** Keeps address changes from following each other. Needed when any mock changes the address. */
-  guard?: NetRule;
+  /** Rules of no single mock, all `allow`: they keep address changes from following each other, and keep fragments and login
+   * details away from rules that would see them. */
+  shared: NetRule[];
 }
 
 export const ADD_LEFT_OUT = 'Its "add" to that header is left out, because Chrome would add both.';
 
-/** Turns the saved mocks into Chrome rules. Rule ids are 1, 2, 3 and so on. `without` are mocks Chrome refused. */
-export function planNetwork(file: { mocks: readonly MockDef[]; scenes: readonly SceneDef[] }, access: Access, without: ReadonlySet<string> = new Set()): NetPlan {
+/**
+ * Turns the saved mocks into Chrome rules. Rule ids are 1, 2, 3 and so on. `without` are mocks Chrome refused. `key` goes into
+ * the markers (letters and digits after a dot, or empty).
+ */
+export function planNetwork(file: { mocks: readonly MockDef[]; scenes: readonly SceneDef[] }, access: Access, without: ReadonlySet<string> = new Set(), key = ''): NetPlan {
   const wanted = file.mocks.filter((m) => isActive(m, file.scenes) && hasNetworkChange(m));
-  const out: NetPlan = { mocks: [] };
+  const out: NetPlan = { mocks: [], shared: [] };
   interface Live { m: MockDef; entry: NetPlan['mocks'][number]; n: ReturnType<typeof changes>; req: Map<string, NetHeader[]>; res: Map<string, NetHeader[]>; hosts: ReturnType<typeof hostsFor> }
   const live: Live[] = [];
   for (const m of wanted) {
@@ -407,6 +429,12 @@ export function planNetwork(file: { mocks: readonly MockDef[]; scenes: readonly 
   let id = 0;
   const total = live.length;
   let marked = false;
+  const used = live.filter((l) => l.hosts.hosts.length > 0);
+  const regexLive = used.some((l) => isRegex(l.m.match.url));
+  // Priorities, low to high: address rules; header rules without fragment; the fragment `allow` rule; the fragment copies
+  // of address rules; second steps; the marker `allow` rule; header rules that may see fragments; the login `allow` rule.
+  // Without a regex url the fragment parts are not needed, and each rule is made once (in the higher place).
+  const lift = regexLive ? 2 * total + 1 : 0;
   const base = (hosts: Live['hosts'], methods?: readonly string[]): Omit<NetRule['condition'], 'regexFilter'> => ({
     isUrlFilterCaseSensitive: true,
     resourceTypes: ['xmlhttprequest'],
@@ -419,27 +447,34 @@ export function planNetwork(file: { mocks: readonly MockDef[]; scenes: readonly 
     if (hosts.hosts.length === 0) return;
     const add = (priority: number, regexFilter: string | undefined, action: NetRule['action']) =>
       void entry.rules.push({ id: ++id, priority, condition: { ...base(hosts, m.match.methods), ...(regexFilter === undefined ? {} : { regexFilter }) }, action });
+    const p = m.match.url;
+    // A rule that can fit a page's own fragment. With a regex url live, it comes twice (see the top of this file).
+    const either = (low: number, high: number, end: 'address' | 'headers', action: NetRule['action'], filter = (fragment: boolean) => filterOf(p, end, fragment) ?? undefined) => {
+      if (!regexLive) return add(high, filter(false), action);
+      add(low, filter(false), action);
+      if (!isRegex(p)) add(high, filter(true), action);
+    };
     // Earlier mocks first. Second steps of a replacement go before any other address change; header rules stay above the guard.
     const address = total - i;
-    const second = total + 1;
-    const headers = total + 2 + (total - i);
-    const mark = `~r${i}`;
-    let headerFilter = filterOf(m.match.url, 'headers') ?? undefined;
+    const second = lift + total + 1;
+    const headers = lift + total + 2 + (total - i);
+    const mark = `~r${i}${key}`;
+    let headerFilter: string | undefined;
     if (n.redirect !== undefined) {
       const to = targetOf(n);
-      add(address, filterOf(m.match.url, 'address')!, { type: 'redirect', redirect: { url: `${to}#${mark}` } });
-      headerFilter = `^${quote(to)}#${mark}$`;
+      either(address, lift + address, 'address', { type: 'redirect', redirect: { url: `${to}#${mark}` } });
+      headerFilter = `^${quote(to)}#${quote(mark)}$`;
     } else if (n.replaceUrl) {
-      const step = `~p${i}`;
-      add(address, `^(${body(m.match.url)!.slice(1)})${END}`, { type: 'redirect', redirect: { regexSubstitution: `\\1#${step}` } });
-      add(second, `^([^#]*?)${quote(n.replaceUrl.find)}([^#]*)#${step}$`, { type: 'redirect', redirect: { regexSubstitution: `\\1${n.replaceUrl.with.replace(/\\/g, '\\\\')}\\2#${mark}` } });
+      const step = `~p${i}${key}`;
+      either(address, lift + address, 'address', { type: 'redirect', redirect: { regexSubstitution: `\\1#${step}` } }, (fragment) => `^(${body(p)!.slice(1)})${fragment ? FRAG : END}`);
+      add(second, `^([^#]*?)${quote(n.replaceUrl.find)}([^#]*)#${quote(step)}$`, { type: 'redirect', redirect: { regexSubstitution: `\\1${n.replaceUrl.with.replace(/\\/g, '\\\\')}\\2#${mark}` } });
       const origin = newOrigin(m);
-      if (origin) headerFilter = `^${quote(origin)}/[^#]*#${mark}$`;
+      if (origin) headerFilter = `^${quote(origin)}/[^#]*#${quote(mark)}$`;
     } else if (n.query) {
       const set = Object.entries(n.query.set ?? {}).sort(([a], [b]) => (a < b ? -1 : 1));
       // Removed first, then added at the end: Chrome alone would change only the first of several.
       const remove = [...new Set([...(n.query.remove ?? []), ...set.map(([k]) => k)])].sort();
-      add(address, filterOf(m.match.url, 'address') ?? undefined, {
+      either(address, lift + address, 'address', {
         type: 'redirect',
         redirect: {
           transform: {
@@ -453,21 +488,22 @@ export function planNetwork(file: { mocks: readonly MockDef[]; scenes: readonly 
     const requestHeaders = [...req.values()].flat();
     const responseHeaders = [...res.values()].flat();
     if (requestHeaders.length + responseHeaders.length > 0) {
-      add(headers, headerFilter, {
+      const action: NetRule['action'] = {
         type: 'modifyHeaders',
         ...(requestHeaders.length ? { requestHeaders } : {}),
         ...(responseHeaders.length ? { responseHeaders } : {}),
-      });
+      };
+      // A marker filter fits only marked addresses, which no regex rule may see: it needs no copy.
+      if (headerFilter !== undefined) add(headers, headerFilter, action);
+      else either(total + (total - i), headers, 'headers', action);
     }
   });
-  if (marked) {
-    out.guard = {
-      id: ++id,
-      priority: total + 2,
-      condition: { ...base({ hosts: [...new Set(live.flatMap((l) => l.hosts.hosts))].sort(), not: [] }), regexFilter: '#~(?:q|r[0-9]+)$' },
-      action: { type: 'allow' },
-    };
-    if (out.guard.condition.initiatorDomains.length === 0) delete out.guard;
+  const allHosts = [...new Set(used.flatMap((l) => l.hosts.hosts))].sort();
+  const allow = (priority: number, regexFilter: string) => void out.shared.push({ id: ++id, priority, condition: { ...base({ hosts: allHosts, not: [] }), regexFilter }, action: { type: 'allow' } });
+  if (allHosts.length > 0) {
+    if (marked) allow(lift + total + 2, `#~(?:q|r[0-9]+${quote(key)})$`);
+    if (regexLive) allow(2 * total + 1, '#');
+    if (used.some((l) => seesLogin(l.m.match.url))) allow(lift + 2 * total + 3, LOGIN);
   }
   return out;
 }

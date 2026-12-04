@@ -14,6 +14,9 @@ export interface NetView {
   error?: string;
   rows: NetRow[];
 }
+/** Shown above the list: Chrome rules cannot be kept to the page's own fetch and XHR (spec amendment C2). */
+export const NETWORK_WARNING =
+  'Redirects and header changes can also affect requests from workers, live event streams and server redirects. A login header may then reach another site you allowed.';
 export const NO_SITE = 'No rule: no allowed site fits this mock (its page URL, or the sites that are on).';
 const isRecord = (x: unknown): x is Record<string, unknown> => typeof x === 'object' && x !== null && !Array.isArray(x);
 

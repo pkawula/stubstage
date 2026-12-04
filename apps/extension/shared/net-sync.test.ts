@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import type { MockDef, NetRule } from '@stubstage/core/format';
 import { DATA_KEY, OFF_KEY } from './keys';
-import { LIMIT_REASON, LIMITS, NET_KEY, netSync, REFUSED_REASON, REGEX_REASON, type NetApi, type NetStatus } from './net-sync';
-import { allowTarget, networkView, NO_SITE, parseStatus } from './network-view';
+import { LIMIT_REASON, LIMITS, MARK_KEY, NET_KEY, netSync, REFUSED_REASON, REGEX_REASON, type NetApi, type NetStatus } from './net-sync';
+import { allowTarget, NETWORK_WARNING, networkView, NO_SITE, parseStatus } from './network-view';
 import { RETRY_DELAYS_MS, syncWithRetry, type Timers } from './sync-retry';
 
 const mk = (id: string, value = '/x', over: Partial<MockDef> = {}): MockDef => ({ id, name: id, enabled: true, match: { url: { type: 'exact', value } }, request: { headers: [{ op: 'set', name: `x-${id}`, value: 'SECRET' }] }, ...over });
@@ -16,7 +16,7 @@ function rig(data?: unknown, origins = ['http://a.test/*']) {
       if (state.failRead > 0) { state.failRead--; throw new Error('read failed'); }
       return structuredClone(local);
     } },
-    session: { set: async (items) => void Object.assign(state.session, items) },
+    session: { get: async (keys) => Object.fromEntries(keys.filter((k) => k in state.session).map((k) => [k, state.session[k]])), set: async (items) => void Object.assign(state.session, items) },
     permissions: { getAll: async () => ({ origins: state.origins }) },
     rules: {
       getDynamicRules: async () => structuredClone(state.rules),
@@ -91,6 +91,23 @@ describe('rules follow the saved data, the grants and the off list', () => {
     await Promise.all([first, second, r.sync()]);
     expect(r.state.most).toBe(1);
     expect(r.names()).toEqual(['x-c']);
+  });
+});
+
+describe('the nit: markers carry a key of the worker', () => {
+  it('made once per browser session, kept when the worker starts again, never in what the panel reads', async () => {
+    const r = rig(file(mk('a', '/a', { request: { redirect: 'http://b.test/', headers: [{ op: 'set', name: 'x-a', value: '1' }] } })));
+    await r.sync();
+    const key = r.state.session[MARK_KEY] as string;
+    expect(key).toMatch(/^\.[a-z0-9]{12}$/);
+    expect(r.state.rules[0]!.action).toEqual({ type: 'redirect', redirect: { url: `http://b.test/#~r0${key}` } });
+    await netSync(r.api)(); // the worker started again
+    expect([r.state.updates, r.state.session[MARK_KEY]]).toEqual([1, key]);
+    r.state.session[MARK_KEY] = 'broken';
+    await netSync(r.api)();
+    expect(r.state.session[MARK_KEY]).not.toBe(key);
+    expect(r.state.updates).toBe(2);
+    expect(JSON.stringify(r.status())).not.toContain(key.slice(1));
   });
 });
 
@@ -180,6 +197,9 @@ describe('AC-21, 22, 23 and 25: what the panel says', () => {
     expect(view(two, { refused: { b: 'x' } }).rows.map((r) => r.clashes)).toEqual([[], []]);
     expect(JSON.stringify(view([mk('a')]))).not.toContain('SECRET');
     expect(view([mk('a', '/a', { request: undefined, response: { status: 200 } })]).rows).toEqual([]);
+  });
+  it('C2: the warning about requests Chrome cannot tell apart', () => {
+    expect(NETWORK_WARNING).toBe('Redirects and header changes can also affect requests from workers, live event streams and server redirects. A login header may then reach another site you allowed.');
   });
   it('names the host it needs and why; the note stays until access is given', () => {
     const api = mk('a', 'https://api.test/x');

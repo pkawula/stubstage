@@ -270,7 +270,7 @@ describe('AC-24 and AC-25: sites and targets', () => {
     const hosts = (a: typeof access) => JSON.stringify(plan(m, a));
     expect(hosts({ origins: ['http://a.test/*', 'http://c.test/*'], off: [] })).toContain('c.test');
     expect(hosts({ origins: ['http://a.test/*'], off: [] })).not.toContain('c.test');
-    expect(plan(m, { origins: [], off: [] })).toEqual({ mocks: [expect.objectContaining({ rules: [] })] });
+    expect(plan(m, { origins: [], off: [] })).toEqual({ mocks: [expect.objectContaining({ rules: [] })], shared: [] });
   });
   it('targets are the hosts Chrome needs access to', () => {
     const t = (u: ReturnType<typeof url> | undefined, over?: Partial<MockDef>) => plan([mk('m', u ? { url: u } : {}, over)]).mocks[0]!.targets;
@@ -303,6 +303,109 @@ describe('AC-26: the page copy has no network change', () => {
       { id: 'n', name: 'N', enabled: true, match: n.match, response: { status: 201 } },
       { id: 'q', name: 'Q', enabled: true, match: q.match },
     ]);
+  });
+});
+
+/** What Chrome does with the rules for one request: the redirect that wins, or the header rules that run (highest first). */
+function chrome(p: ReturnType<typeof planNetwork>, address: string, initiator = 'a.test', method = 'get') {
+  const all = [...p.mocks.flatMap((m) => m.rules.map((r) => ({ r, owner: m.id }))), ...p.shared.map((r) => ({ r, owner: 'allow' }))];
+  const fits = all.filter(({ r: { condition: c } }) =>
+    c.initiatorDomains.includes(initiator) &&
+    (c.requestMethods ? c.requestMethods.includes(method) : !c.excludedRequestMethods?.includes(method)) &&
+    (c.regexFilter === undefined || RE2JS.compile(c.regexFilter).matcher(address).find()));
+  const priorities = all.map((x) => x.r.priority);
+  expect(new Set(priorities).size, 'no two rules share a priority').toBe(priorities.length);
+  const top = fits.filter((x) => x.r.action.type !== 'modifyHeaders').sort((a, b) => b.r.priority - a.r.priority)[0];
+  if (top?.r.action.type === 'redirect') return { redirect: top.owner, headers: [] as string[] };
+  const floor = top?.r.priority ?? 0;
+  return { redirect: undefined, headers: fits.filter((x) => x.r.action.type === 'modifyHeaders' && x.r.priority > floor).sort((a, b) => b.r.priority - a.r.priority).map((x) => x.owner) };
+}
+
+describe('AC-21 (R-1): a regex url never sees a fragment, its own or one of ours', () => {
+  const set = (v: string) => ({ headers: [{ op: 'set' as const, name: 'X-V', value: v }] });
+  const re = mk('re', { url: url('regex', '/api/') }, request(set('re')));
+  const tilde = mk('tilde', { url: url('regex', '~') }, request(set('tilde')));
+  const others = [
+    mk('red', { url: url('exact', '/r') }, request({ redirect: 'http://b.test/t', ...set('red') })),
+    mk('q', { url: url('exact', '/q') }, request({ query: { set: { n: '1' } }, ...set('q') })),
+    mk('rep', { url: url('wildcard', `${A}/old/*`) }, request({ replaceUrl: { find: 'old', with: 'new' }, ...set('rep') })),
+    mk('plain', { url: url('exact', '/api/x') }, request(set('plain'))),
+    mk('all', {}, request({ headers: [{ op: 'set', name: 'X-All', value: '1' }] })),
+  ];
+  const withRegex = plan([re, tilde, ...others]);
+  it('the regex rules act on an address without a fragment only, in mock order', () => {
+    expect(chrome(withRegex, `${A}/api/x`).headers).toEqual(['re', 'plain', 'all']);
+    expect(chrome(withRegex, `${A}/api/x#f`).headers).toEqual(['plain', 'all']);
+    expect(chrome(withRegex, `${A}/other#/api/x`).headers).toEqual(['all']);
+    expect(chrome(withRegex, `${A}/other#~`).headers).toEqual(['all']);
+    // Our own markers: another mock's redirect, query change and replacement.
+    expect(chrome(withRegex, 'http://b.test/t#~r2').headers).toEqual(['red', 'all']);
+    expect(chrome(withRegex, `${A}/q?n=1#~q`).headers).toEqual(['q', 'all']);
+    expect(chrome(withRegex, `${A}/new/x#~r4`).headers).toEqual(['rep', 'all']);
+  });
+  it('the other mocks work as they do without a regex url, also on fragments', () => {
+    // Same places (markers name them), but these two have no allowed site, so they make no rule.
+    const away = (m: MockDef) => ({ ...m, match: { pageUrl: url('wildcard', 'http://none.test*') } });
+    const without = plan([away(re), away(tilde), ...others]);
+    const addresses = [A, 'http://b.test'].flatMap((o) => ['/api/x', '/r', '/q', '/q?n=1', '/old/x', '/new/x', '/t', '/other'].flatMap((x) => ['', '#f', '#~q', '#~r0', '#~r2', '#~p4', '#~r4', '#/api/'].map((f) => o + x + f)));
+    for (const a of addresses) {
+      const one = chrome(without, a);
+      const two = chrome(withRegex, a);
+      expect({ ...two, headers: two.headers.filter((h) => h !== 're' && h !== 'tilde') }, a).toEqual(one);
+      if (a.includes('#')) expect(two.headers, a).not.toContain('re');
+      if (a.includes('#')) expect(two.headers, a).not.toContain('tilde');
+      if (!a.includes('#')) expect(two.headers.includes('re'), a).toBe(urlMatches(re.match.url!, a).pass && !two.redirect);
+    }
+  });
+  it('a regex redirect does not act on a fragment either; its own headers still follow it', () => {
+    const r = plan([mk('rr', { url: url('regex', '/from$') }, request({ redirect: 'http://b.test/to', ...set('rr') })), ...others]);
+    expect(chrome(r, `${A}/from`).redirect).toBe('rr');
+    expect(chrome(r, `${A}/from#f`).redirect).toBeUndefined();
+    expect(chrome(r, `${A}/x#/from`).redirect).toBeUndefined();
+    expect(chrome(r, 'http://b.test/to#~r0').headers).toEqual(['rr', 'all']);
+  });
+  it('without a regex url, each rule is made once and no fragment rule is added', () => {
+    expect(plan(others).shared.map((r) => r.condition.regexFilter)).toEqual(['#~(?:q|r[0-9]+)$', '^https?://[^/?#]*@']);
+    expect(withRegex.shared.map((r) => r.condition.regexFilter)).toEqual(['#~(?:q|r[0-9]+)$', '#', '^https?://[^/?#]*@']);
+  });
+});
+
+describe('AC-21 (R-2): login details in an address are never seen by a rule', () => {
+  const head = request({ headers: [{ op: 'set', name: 'Authorization', value: 'T' }] });
+  const mocks = [
+    mk('w', { url: url('wildcard', 'http://good*/x') }, head),
+    mk('c', { url: url('contains', 'good:p@') }, head),
+    mk('r', { url: url('regex', '^http://good') }, head),
+    mk('e', { url: url('exact', 'http://other.test/x') }, head),
+  ];
+  const p = plan(mocks);
+  it('no rule acts on an address with login details', () => {
+    for (const a of ['http://good:p@other.test/x', 'http://good@other.test/x', 'http://u:p@good.test/x', 'http://u@other.test/x', 'https://good.test:p@other.test/x']) {
+      expect(chrome(p, a), a).toEqual({ redirect: undefined, headers: [] });
+    }
+    // The mock itself never sees login details.
+    expect(urlMatches(mocks[0]!.match.url!, 'http://good:p@other.test/x').pass).toBe(false);
+    expect(urlMatches(mocks[1]!.match.url!, 'http://good:p@other.test/x').pass).toBe(false);
+    expect(chrome(p, 'http://good.test/x').headers).toEqual(['w', 'r']);
+    expect(chrome(p, 'http://other.test/x?a=@b').headers).toEqual(['e']);
+    expect(chrome(p, 'http://other.test/x@y/x').headers).toEqual([]); // an @ in the path is no login
+  });
+  it('the login rule is there only when a url could see login details', () => {
+    expect(plan([mocks[3]!, mk('path', { url: url('wildcard', '/x*') }), mk('none', {})]).shared).toEqual([]);
+    for (const m of mocks.slice(0, 3)) expect(plan([m]).shared.map((r) => [r.condition.regexFilter, r.action.type]).at(-1), m.id).toEqual(['^https?://[^/?#]*@', 'allow']);
+  });
+});
+
+describe('the nit: a page cannot ask for a marked address itself', () => {
+  it('markers carry the key; without it the header rule does not fit', () => {
+    const m = mk('m', { url: url('exact', '/x') }, request({ redirect: 'http://b.test/y', headers: [{ op: 'set', name: 'Authorization', value: 'T' }] }));
+    const p = planNetwork(file(m), access, new Set(), '.k3y');
+    expect(p.mocks[0]!.rules[0]!.action).toEqual({ type: 'redirect', redirect: { url: 'http://b.test/y#~r0.k3y' } });
+    expect(chrome(p, 'http://b.test/y#~r0.k3y').headers).toEqual(['m']);
+    for (const a of ['http://b.test/y#~r0', 'http://b.test/y#~r0.k3', 'http://b.test/y#~r0xk3y']) expect(chrome(p, a).headers, a).toEqual([]);
+    const rep = planNetwork(file(mk('n', { url: url('exact', `${A}/old`) }, request({ replaceUrl: { find: 'old', with: 'new' } }))), access, new Set(), '.k3y');
+    expect(chrome(rep, `${A}/old#~p0`)).toEqual({ redirect: undefined, headers: [] });
+    expect(chrome(rep, `${A}/old#~p0.k3y`).redirect).toBe('n');
   });
 });
 
