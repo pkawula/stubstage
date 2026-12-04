@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import type { MockDef, MockFile } from '@stubstage/core/format';
 import { conflictOf, describe, isDirty, loaderErrors, parseText, pretty, saveErrors, type Draft, type FieldError, type J } from '../../shared/editor';
-import { store, type StoreResult } from '../../shared/store';
+import { deepEqual, store, type StoreResult } from '../../shared/store';
 import { Form } from './Form';
 import { Leave } from './Leave';
 
@@ -38,7 +38,10 @@ export function Editor({ draft, setDraft, file, locked, tabId, played, save, onL
   }, [tick]);
 
   const dirty = isDirty(draft);
-  const conflict = conflictOf(file, draft);
+  // What this editor is saving now: the saved file may show it before the draft moves its base, and that is not a change made elsewhere.
+  const [saving, setSaving] = useState<J>();
+  const found = conflictOf(file, draft);
+  const conflict = found === 'changed' && saving && deepEqual(file?.mocks.find((m) => m.id === draft.id), saving) ? 'none' : found;
   const json = draft.view === 'json';
   const text = draft.text ?? pretty(draft.mock);
   const parsed = json ? parseText(text) : undefined;
@@ -98,7 +101,9 @@ export function Editor({ draft, setDraft, file, locked, tabId, played, save, onL
     const mock = draft.mock as unknown as MockDef;
     const wasNew = draft.isNew;
     const start = draft.start as unknown as MockDef;
+    setSaving(mock as unknown as J);
     const ok = await save(() => (wasNew ? store().createMock(mock) : store().updateMock(start, mock)));
+    setSaving(undefined);
     if (ok) {
       setSubmitted(false);
       setNote('Saved');
