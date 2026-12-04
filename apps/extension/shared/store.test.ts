@@ -1,0 +1,252 @@
+import { readdirSync, readFileSync, statSync } from 'node:fs';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { describe, expect, it } from 'vitest';
+import type { MockDef, SceneDef } from '@stubstage/core/format';
+import { createStore, DATA_KEY, LIVE_KEY, STORAGE_FULL_MESSAGE, type StoreApi } from './store';
+
+const mock = (id: string, over: Partial<MockDef> = {}): MockDef => ({
+  id,
+  name: `Mock ${id}`,
+  enabled: true,
+  match: { url: { type: 'exact', value: `/${id}` } },
+  sequence: { pick: 'order', cues: [{ type: 'response', status: 200, json: { id } }] },
+  ...over,
+});
+const scene = (id: string, enabled = true): SceneDef => ({ id, name: `Scene ${id}`, enabled });
+
+/** Fake storage that copies values like the real one and can be made to fail. */
+function fake(initial?: unknown) {
+  const data = new Map<string, unknown>(initial === undefined ? [] : [[DATA_KEY, structuredClone(initial)]]);
+  const state = { failWith: undefined as Error | undefined, writes: 0 };
+  let n = 0;
+  const api: StoreApi = {
+    storage: {
+      get: async (key) => Object.fromEntries([key].flat().filter((k) => data.has(k)).map((k) => [k, structuredClone(data.get(k))])),
+      remove: async (key) => void data.delete(key),
+      set: async (items) => {
+        if (state.failWith) throw state.failWith;
+        state.writes++;
+        for (const [k, v] of Object.entries(items)) data.set(k, structuredClone(v));
+      },
+    },
+    newId: () => `new-${++n}`,
+  };
+  return { data, state, store: createStore(api) };
+}
+
+const must = async <T>(p: Promise<{ ok: true; value: T } | { ok: false; error: unknown }>): Promise<T> => {
+  const r = await p;
+  if (!r.ok) throw new Error(JSON.stringify(r.error));
+  return r.value;
+};
+const ids = async (s: ReturnType<typeof fake>['store']) => (await must(s.read())).mocks.map((m) => m.id);
+
+describe('saving (AC-7)', () => {
+  it('reads empty storage as no mocks and no scenes', async () => {
+    const { store } = fake();
+    expect(await must(store.read())).toEqual({ version: 1, mocks: [], scenes: [] });
+  });
+
+  it('creates, edits and deletes, and a fresh read shows it', async () => {
+    const { store } = fake();
+    await must(store.createMock(mock('a')));
+    await must(store.createMock(mock('b')));
+    await must(store.createMock(mock('c'), 0));
+    expect(await ids(store)).toEqual(['c', 'a', 'b']);
+    await must(store.updateMock(mock('a'), mock('a', { name: 'Renamed', enabled: false })));
+    expect((await must(store.read())).mocks.find((m) => m.id === 'a')).toMatchObject({ name: 'Renamed', enabled: false });
+    await must(store.deleteMock('c'));
+    expect(await ids(store)).toEqual(['a', 'b']);
+  });
+
+  it('copies right after the original with a new id and the same scene', async () => {
+    const { store } = fake();
+    await must(store.createScene(scene('s')));
+    await must(store.createMock(mock('a', { sceneId: 's' })));
+    await must(store.createMock(mock('b')));
+    const copy = await must(store.copyMock('a'));
+    expect(copy.id).not.toBe('a');
+    expect(copy.sceneId).toBe('s');
+    expect(await ids(store)).toEqual(['a', copy.id, 'b']);
+  });
+
+  it('reorders mocks and scenes', async () => {
+    const { store } = fake();
+    for (const id of ['a', 'b', 'c']) await must(store.createMock(mock(id)));
+    for (const id of ['x', 'y']) await must(store.createScene(scene(id)));
+    await must(store.moveMock('c', 0));
+    await must(store.moveScene('y', 0));
+    expect(await ids(store)).toEqual(['c', 'a', 'b']);
+    expect((await must(store.read())).scenes.map((s) => s.id)).toEqual(['y', 'x']);
+  });
+
+  it('keeps the mocks of a deleted scene, without a scene', async () => {
+    const { store } = fake();
+    await must(store.createScene(scene('s')));
+    await must(store.createMock(mock('a', { sceneId: 's' })));
+    await must(store.deleteScene('s'));
+    const file = await must(store.read());
+    expect(file.scenes).toEqual([]);
+    expect(file.mocks).toHaveLength(1);
+    expect(file.mocks[0]).not.toHaveProperty('sceneId');
+  });
+
+  it('refuses changes that would make the file invalid, and unknown items', async () => {
+    const { store, state } = fake();
+    expect((await store.createMock(mock('a', { sceneId: 'nope' }))).ok).toBe(false);
+    expect(state.writes).toBe(0);
+    expect(await store.deleteMock('x')).toMatchObject({ ok: false, error: { type: 'not-found' } });
+    await must(store.createMock(mock('a')));
+    expect(await store.createMock(mock('a'))).toMatchObject({ ok: false, error: { type: 'invalid' } });
+  });
+
+  it('refuses an edit based on an outdated copy and keeps the newer one', async () => {
+    const { store } = fake();
+    await must(store.createMock(mock('a')));
+    await must(store.updateMock(mock('a'), mock('a', { name: 'Panel 1' })));
+    const stale = await store.updateMock(mock('a'), mock('a', { name: 'Panel 2' }));
+    expect(stale).toMatchObject({ ok: false, error: { type: 'conflict', message: expect.stringContaining('changed elsewhere') } });
+    expect((await must(store.read())).mocks[0]?.name).toBe('Panel 1');
+  });
+
+  it('keeps both changes when two saves run at the same time on different items', async () => {
+    const { store } = fake();
+    await must(store.createMock(mock('a')));
+    await must(store.createMock(mock('b')));
+    const results = await Promise.all([
+      store.updateMock(mock('a'), mock('a', { name: 'A2' })),
+      store.updateMock(mock('b'), mock('b', { name: 'B2' })),
+      store.createMock(mock('c')),
+    ]);
+    expect(results.every((r) => r.ok)).toBe(true);
+    const file = await must(store.read());
+    expect(file.mocks.map((m) => m.name)).toEqual(['A2', 'B2', 'Mock c']);
+  });
+});
+
+describe('what the page gets (AC-8)', () => {
+  it('leaves out mocks that are off and mocks in scenes that are off, and brings them back when on', async () => {
+    const { store, data } = fake();
+    await must(store.createScene(scene('s')));
+    await must(store.createMock(mock('on')));
+    await must(store.createMock(mock('off', { enabled: false })));
+    await must(store.createMock(mock('scened', { sceneId: 's' })));
+    const sent = () => data.get(LIVE_KEY) as string;
+    expect((JSON.parse(sent()) as MockDef[]).map((m) => m.id)).toEqual(['on', 'scened']);
+    await must(store.updateScene(scene('s'), scene('s', false)));
+    expect((JSON.parse(sent()) as MockDef[]).map((m) => m.id)).toEqual(['on']);
+    expect(sent()).not.toContain('scened');
+    expect(sent()).not.toContain('"off"');
+    await must(store.updateMock(mock('off', { enabled: false }), mock('off')));
+    await must(store.updateScene(scene('s', false), scene('s')));
+    expect((JSON.parse(sent()) as MockDef[]).map((m) => m.id)).toEqual(['on', 'off', 'scened']);
+  });
+});
+
+describe('page copy (AC-25)', () => {
+  it('is written in the same call as the data, with only the active mocks', async () => {
+    const { store, state, data } = fake();
+    await must(store.createScene(scene('s', false)));
+    expect(state.writes).toBe(1);
+    await must(store.createMock(mock('a')));
+    await must(store.createMock(mock('b', { sceneId: 's' })));
+    expect(state.writes).toBe(3);
+    expect((JSON.parse(data.get(LIVE_KEY) as string) as MockDef[]).map((m) => m.id)).toEqual(['a']);
+  });
+
+  it('is untouched when a save fails', async () => {
+    const { store, state, data } = fake();
+    await must(store.createMock(mock('a')));
+    const before = data.get(LIVE_KEY);
+    state.failWith = new Error('QUOTA_BYTES quota exceeded');
+    await store.createMock(mock('b'));
+    expect(data.get(LIVE_KEY)).toBe(before);
+  });
+
+  it('is made by syncLive for fresh installs and for data saved before the copy existed', async () => {
+    const fresh = fake();
+    await must(fresh.store.syncLive());
+    expect(fresh.data.get(LIVE_KEY)).toBe('[]');
+    const old = fake({ version: 1, mocks: [mock('a'), mock('b', { enabled: false })], scenes: [] });
+    expect(old.data.has(LIVE_KEY)).toBe(false);
+    await must(old.store.syncLive());
+    expect((JSON.parse(old.data.get(LIVE_KEY) as string) as MockDef[]).map((m) => m.id)).toEqual(['a']);
+    const writes = old.state.writes;
+    await must(old.store.syncLive());
+    expect(old.state.writes).toBe(writes); // already right: nothing written
+  });
+
+  it('is removed by syncLive when the stored data is broken or newer, and the data is left alone', async () => {
+    for (const bad of [{ version: 1, mocks: [{ id: 'x' }], scenes: [] }, { version: 2, mocks: [], scenes: [] }]) {
+      const { store, data } = fake(bad);
+      data.set(LIVE_KEY, '[]');
+      expect((await store.syncLive()).ok).toBe(false);
+      expect(data.has(LIVE_KEY)).toBe(false);
+      expect(data.get(DATA_KEY)).toEqual(bad);
+    }
+  });
+});
+
+describe('write failures (AC-12)', () => {
+  it('returns a storage-full error and keeps the old data', async () => {
+    const { store, state, data } = fake();
+    await must(store.createMock(mock('a')));
+    const before = structuredClone(data.get(DATA_KEY));
+    state.failWith = new Error('QUOTA_BYTES quota exceeded');
+    expect(await store.createMock(mock('b'))).toEqual({ ok: false, error: { type: 'storage-full', message: STORAGE_FULL_MESSAGE } });
+    expect(STORAGE_FULL_MESSAGE).toBe('Storage is full. Delete some mocks and try again.');
+    expect(data.get(DATA_KEY)).toEqual(before);
+  });
+
+  it('returns an error for any other write failure', async () => {
+    const { store, state } = fake();
+    state.failWith = new Error('disk on fire');
+    expect(await store.createMock(mock('b'))).toMatchObject({ ok: false, error: { type: 'write-failed', message: expect.stringContaining('disk on fire') } });
+  });
+
+  it('returns an error when storage cannot be read', async () => {
+    const store = createStore({ storage: { get: async () => Promise.reject(new Error('nope')), set: async () => {}, remove: async () => {} } });
+    expect(await store.read()).toMatchObject({ ok: false, error: { type: 'read-failed' } });
+  });
+});
+
+describe('broken or newer data (AC-13)', () => {
+  for (const [name, stored, type] of [
+    ['broken', { version: 1, mocks: [{ id: 'x' }], scenes: [] }, 'broken'],
+    ['not a file', 'text', 'broken'],
+    ['newer', { version: 2, mocks: [], scenes: [] }, 'newer-version'],
+  ] as const) {
+    it(`returns the error, refuses writes, and sends the page nothing: ${name}`, async () => {
+      const { store, data, state } = fake(stored);
+      expect(await store.read()).toMatchObject({ ok: false, error: { type } });
+      expect(await store.createMock(mock('a'))).toMatchObject({ ok: false, error: { type } });
+      expect(await store.deleteScene('s')).toMatchObject({ ok: false, error: { type } });
+      expect(state.writes).toBe(0);
+      expect(data.get(DATA_KEY)).toEqual(stored);
+      await store.syncLive();
+      expect(data.has(LIVE_KEY)).toBe(false);
+    });
+  }
+
+  it('names both versions for a newer file', async () => {
+    const { store } = fake({ version: 2, mocks: [], scenes: [] });
+    const r = await store.read();
+    expect(!r.ok && r.error.message).toMatch(/version 2.*up to version 1.*Update Stubstage/);
+  });
+});
+
+describe('fresh install (AC-14)', () => {
+  it('has no proof mocks left in the code', () => {
+    const word = 'PROOF' + '_MOCKS';
+    const root = fileURLToPath(new URL('../../..', import.meta.url));
+    const scan = (dir: string): string[] =>
+      readdirSync(dir).flatMap((name) => {
+        if (['node_modules', '.output', '.wxt', 'brand', 'docs', '.git', '.ai'].includes(name)) return [];
+        const p = join(dir, name);
+        if (statSync(p).isDirectory()) return scan(p);
+        return /\.(ts|tsx|js|json|md)$/.test(name) && readFileSync(p, 'utf8').includes(word) ? [p] : [];
+      });
+    expect(scan(root)).toEqual([]);
+  });
+});

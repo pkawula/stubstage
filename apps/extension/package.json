@@ -1,0 +1,32 @@
+{
+  "name": "@stubstage/extension",
+  "version": "0.0.1",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "wxt",
+    "build": "wxt build",
+    "zip": "wxt zip",
+    "typecheck": "wxt prepare && tsc --noEmit",
+    "test:e2e": "wxt build && wxt build --mode e2e && playwright test"
+  },
+  "dependencies": {
+    "@fontsource/figtree": "5.3.0",
+    "@fontsource/martian-mono": "5.3.0",
+    "@fontsource/rubik": "5.3.0",
+    "@stubstage/core": "workspace:*",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.64.1",
+    "@types/chrome": "^0.3.9",
+    "@types/react": "^19.3.3",
+    "@types/react-dom": "^19.3.0",
+    "@wxt-dev/module-react": "^1.2.2",
+    "axe-core": "4.14.1",
+    "axios": "1.22.0",
+    "jquery": "4.1.0",
+    "wxt": "^0.21.5"
+  }
+}

@@ -1,0 +1,19 @@
+/** Where the mock file lives. A new key: the proof-phase `mocks` key is ignored (nothing was released). */
+export const DATA_KEY = 'stubstage:data';
+
+/**
+ * A checked, ready-to-send copy of the mocks that are on (JSON text). Written by the code that saves, in the same
+ * `set()` call as the data, so the bridge can read it without the validator and without waking the worker.
+ * Missing means: the stored data is broken, or no copy has been made yet.
+ */
+export const LIVE_KEY = 'stubstage:live';
+
+/**
+ * The sites switched off (gh-13-14): a JSON array of site patterns (`http://host/*`), nothing else. Only what is off is
+ * stored, never a list of allowed sites. The bridge reads it in the same read as `stubstage:live`. Missing, broken or
+ * unreadable counts as empty (every allowed site is on).
+ */
+export const OFF_KEY = 'stubstage:off';
+
+/** The one unsaved mock the editor holds (gh-13-14 AC-20). Only in `storage.session`: it survives a panel close, not a browser close. */
+export const DRAFT_KEY = 'stubstage:draft';

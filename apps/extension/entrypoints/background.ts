@@ -1,0 +1,162 @@
+import { chromeScripting, syncScripts } from '../shared/register';
+import { handleMessage } from '../shared/messages';
+import { dropPending, onGranted, siteOf, type SiteApi } from '../shared/site';
+import { store } from '../shared/store';
+import { DATA_KEY, LIVE_KEY, OFF_KEY } from '../shared/keys';
+import { parseOff, readOff } from '../shared/off';
+import { badgeFor, tabStats, type Stats } from '../shared/tab-stats';
+import { changedIds, tabCounters } from '../shared/tab-counters';
+import { syncWithRetry } from '../shared/sync-retry';
+import { netSync, type NetApi } from '../shared/net-sync';
+import { requestLog } from '../shared/request-log';
+
+export default defineBackground(() => {
+  // The browser API, with the scripting calls spelled out as `chrome.scripting.*` (see register.ts).
+  const siteApi = Object.assign(Object.create(browser), { scripting: chromeScripting }) as SiteApi;
+  const counters = tabCounters(browser.storage.session);
+  // Test build: how long each task of the log took (it must stay short), and switches to make the log fail.
+  const logStats = { tasks: 0, maxMs: 0 };
+  const log = requestLog(browser.storage.session, {
+    measure: import.meta.env.MODE === 'e2e' ? (ms) => void (logStats.tasks++, (logStats.maxMs = Math.max(logStats.maxMs, ms))) : undefined,
+  });
+  // The count and the next cue of each tab (popup and toolbar badge), kept in session storage.
+  const BADGE = '#35102C';
+  const MISS = '#CF1F40';
+  /** Paints the badge and hover text of one tab: `!` for a miss, else the count; nothing when the site is off. */
+  const paint = async (tabId: number, s: Stats, site: string | undefined = s.site) => {
+    const off = site !== undefined && (await readOff(browser.storage.local)).includes(site);
+    const { text, title } = badgeFor(s, off, site?.replace(/^https?:\/\//, '').replace(/\/\*$/, ''));
+    await Promise.all([
+      browser.action.setBadgeBackgroundColor({ tabId, color: text === '!' ? MISS : BADGE }),
+      browser.action.setBadgeText({ tabId, text }),
+      browser.action.setTitle({ tabId, title }),
+    ]).catch(() => {}); // the tab may be gone
+  };
+  const stats = tabStats(browser.storage.session, { changed: (tabId, s) => void paint(tabId, s) });
+  /** Every open tab gets its badge again (the off list changed). */
+  const repaintAll = async () => {
+    const tabs = await browser.tabs.query({}).catch(() => []);
+    for (const tab of tabs) if (tab.id !== undefined) void stats.read(tab.id).then((s) => paint(tab.id!, s, siteOf(tab.url)?.pattern ?? s.site));
+  };
+  /** Start again: one mock's counters, or all, in every frame of this tab and in the tab counters. Nothing already answered changes. */
+  const restart = async (tabId: number, mockId?: string) => {
+    await counters.restart(tabId, mockId);
+    void stats.restart(tabId, mockId);
+    await browser.tabs.sendMessage(tabId, { type: 'restart', ...(mockId === undefined ? {} : { mock: mockId }) }).catch(() => {});
+  };
+  // The page copy of the mocks must match the data after install, update, startup, and data saved before the copy existed.
+  // A failed read, set or remove is tried again after 1, 5 and 30 seconds, and at the next data change or worker start.
+  const syncLive = syncWithRetry(() => store().syncLive());
+  // Chrome's own rules (redirects, headers) follow the saved mocks, the allowed sites and the off list, with the same retries.
+  // They stay in Chrome across restarts, so they work before this worker runs.
+  const dnr = browser.declarativeNetRequest;
+  const applyRules = netSync({
+    local: browser.storage.local,
+    session: browser.storage.session,
+    permissions: browser.permissions,
+    rules: {
+      getDynamicRules: () => dnr.getDynamicRules(),
+      isRegexSupported: (o) => dnr.isRegexSupported(o),
+      updateDynamicRules: async (change) => {
+        // Test build only: make the next updates fail.
+        const test = globalThis as unknown as { stubstageNetFaults?: number };
+        if (import.meta.env.MODE === 'e2e' && test.stubstageNetFaults) {
+          test.stubstageNetFaults--;
+          throw new Error('rules failed');
+        }
+        await dnr.updateDynamicRules(change as Parameters<typeof dnr.updateDynamicRules>[0]);
+      },
+    } as NetApi['rules'],
+  });
+  const syncRules = syncWithRetry(async () => {
+    // Test build only: leave the rules alone, to show that saved ones work without this worker.
+    if (import.meta.env.MODE === 'e2e' && (await browser.storage.local.get('testNoRules')).testNoRules) return { ok: true, value: undefined };
+    return applyRules();
+  });
+  browser.runtime.onInstalled.addListener(() => {
+    void syncScripts();
+    syncLive();
+    syncRules();
+  });
+  browser.runtime.onStartup.addListener(() => {
+    void syncScripts();
+    syncLive();
+    syncRules();
+  });
+  // Data written by anything other than the store (an import later, a fault) gets its copy too.
+  browser.storage.onChanged.addListener((changes, area) => {
+    if (area === 'local' && changes[DATA_KEY]) syncLive();
+    if (area === 'local' && (changes[DATA_KEY] || changes[OFF_KEY])) syncRules();
+    // A site switched off: its pages lose the line about the next cue and the badge goes. The count stays.
+    if (area === 'local' && changes[OFF_KEY]) {
+      const before = parseOff(changes[OFF_KEY].oldValue);
+      void stats.forSites(parseOff(changes[OFF_KEY].newValue).filter((p) => !before.includes(p))).then(repaintAll);
+    }
+    // An edited, removed or switched-off mock starts its tab counters again.
+    const live = area === 'local' ? changes[LIVE_KEY] : undefined;
+    if (live) {
+      const ids = changedIds(live.oldValue, live.newValue);
+      void counters.drop(ids);
+      void stats.forMocks(ids);
+    }
+  });
+  browser.tabs.onRemoved.addListener((tabId) => {
+    void counters.close(tabId);
+    void log.close(tabId);
+    void stats.close(tabId);
+  });
+  // The question for a site was probably left (a refusal with the popup closed gives no other sign): forget the waiting tab.
+  browser.tabs.onActivated.addListener(({ tabId }) => void dropPending(siteApi, (p) => p.tabId !== tabId));
+  browser.tabs.onUpdated.addListener((tabId, change, tab) => {
+    if (change.url !== undefined) void dropPending(siteApi, (p) => p.tabId === tabId);
+    // A page of a site that is off shows no badge, and the hover text says so.
+    if (change.status === 'loading' || change.url !== undefined) {
+      const site = siteOf(tab.url)?.pattern;
+      if (site) void readOff(browser.storage.local).then((off) => (off.includes(site) ? stats.read(tabId).then((s) => paint(tabId, s, site)) : undefined));
+    }
+  });
+  syncLive();
+  syncRules();
+  if (import.meta.env.MODE === 'e2e') {
+    (globalThis as unknown as { stubstage: unknown }).stubstage = store();
+    (globalThis as unknown as { stubstageRestart: unknown }).stubstageRestart = restart;
+    (globalThis as unknown as { stubstageLogStats: unknown }).stubstageLogStats = logStats;
+  }
+  // A grant: scripts first, then the tab that waited for it is reloaded once (the popup may be gone by now).
+  browser.permissions.onAdded.addListener((added) => {
+    syncRules();
+    void onGranted(siteApi, added);
+  });
+  browser.permissions.onRemoved.addListener(() => {
+    syncRules();
+    void syncScripts();
+  });
+
+  const messageLog: string[] = [];
+  if (import.meta.env.MODE === 'e2e') (globalThis as unknown as { stubstageMessages: unknown }).stubstageMessages = messageLog;
+  browser.runtime.onMessage.addListener((message: unknown, sender, sendResponse) => {
+    if (import.meta.env.MODE === 'e2e' && messageLog.length < 20_000) messageLog.push(JSON.stringify([message, sender.tab?.id ?? null]));
+    // Test build only: make the log fail ('throw') or never answer ('hang'), to show requests do not depend on it.
+    const fault = import.meta.env.MODE === 'e2e' ? (globalThis as unknown as { stubstageLogFault?: string }).stubstageLogFault : undefined;
+    if (fault && (message as { type?: unknown } | null)?.type === 'log') {
+      if (fault === 'throw') throw new Error('log failed');
+      return true;
+    }
+    const answer = handleMessage(message, sender, {
+      id: browser.runtime.id,
+      base: browser.runtime.getURL('/'),
+      readLive: async () => (await browser.storage.local.get(LIVE_KEY))[LIVE_KEY],
+      readOff: () => readOff(browser.storage.local),
+      tick: counters.tick,
+      restart,
+      log: (tabId, frame, origin, items) => void log.add(tabId, frame, origin, items),
+      clearLog: (tabId) => log.clear(tabId),
+      answered: (tabId, from, items) => void stats.add(tabId, from, items),
+      // Chrome clears a tab's badge when the tab loads another page.
+      missed: (tabId, from) => void stats.flag(tabId, from),
+    });
+    if (!answer) return;
+    answer.then(sendResponse, () => sendResponse(undefined));
+    return true;
+  });
+});

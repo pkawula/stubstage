@@ -1,0 +1,33 @@
+import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { expect, test } from '@playwright/test';
+import { findEval } from '../shared/no-eval';
+
+// AC-24: the built output (core, validator, regex library) never uses global eval or new Function.
+const scripts = (dir: string): string[] =>
+  readdirSync(dir).flatMap((name) => {
+    const p = join(dir, name);
+    return statSync(p).isDirectory() ? scripts(p) : name.endsWith('.js') ? [p] : [];
+  });
+
+const BUILDS = ['chrome-mv3', 'chrome-mv3-e2e'];
+
+for (const build of BUILDS) {
+  test(`${build}: no eval or new Function`, () => {
+    const dir = fileURLToPath(new URL(`../.output/${build}`, import.meta.url));
+    expect(existsSync(dir), `${dir} is missing: run pnpm build and pnpm test:e2e`).toBe(true);
+    const files = scripts(dir);
+    expect(files.some((f) => f.endsWith('page.js'))).toBe(true);
+    const found = files.flatMap((f) => findEval(readFileSync(f, 'utf8')).map((x) => `${f}: ${x.kind} ${x.context}`));
+    expect(found).toEqual([]);
+  });
+
+  // AC-25, AC-26. The page script may be at most 200,000 bytes (the regex library is about 150,000 of it). The bridge runs on every
+  // allowed page, so it stays small: no validator, loader or regex engine in it.
+  test(`${build}: script sizes stay within the limits`, () => {
+    const size = (name: string) => statSync(fileURLToPath(new URL(`../.output/${build}/content-scripts/${name}`, import.meta.url))).size;
+    expect(size('page.js')).toBeLessThanOrEqual(200_000);
+    expect(size('bridge.js')).toBeLessThanOrEqual(15_000);
+  });
+}
