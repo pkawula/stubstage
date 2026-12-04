@@ -300,3 +300,13 @@ test('AC-8: an off site shows no badge, and the count comes back when it is on a
   await expect.poll(() => badge(worker, rig.url + '/')).toBe('3');
 });
 
+
+test('the popup keeps its own width when the browser opens it tiny (some browsers size the popup from its content)', async ({ context, worker, rig }) => {
+  const page = await open(context, worker, rig, [m('a', 1)]);
+  const popup = await popupFor(context, worker, rig.url + '/');
+  await popup.setViewportSize({ width: 40, height: 400 });
+  await expect(popup.locator('.popup')).toBeVisible();
+  const box = await popup.locator('.popup').boundingBox();
+  expect(box!.width).toBe(304);
+  await page.close();
+});
