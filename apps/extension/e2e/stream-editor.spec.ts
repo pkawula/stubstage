@@ -130,6 +130,18 @@ test.describe('AC-3, AC-6, AC-7: the timeline', () => {
     await expect.poll(async () => (await saved(worker))[0]!.sequence!.cues[0]!.end).toBe('never');
   });
 
+  test('a row keeps its Receive mode when it moves', async ({ context, worker, rig }) => {
+    await open(context, worker, rig, [streamMock('s', '/api/s', stream({ kind: 'websocket', format: undefined, steps: [{ do: 'send', text: 'a' }, { do: 'send', text: 'b' }] }))]);
+    const p = await panelFor(context, worker, rig.url + '/');
+    await openMock(p, 's');
+    await rows(p).nth(0).getByLabel('Step 1 type').selectOption({ label: 'Receive' });
+    await rows(p).nth(1).getByLabel('Step 2 type').selectOption({ label: 'Receive' });
+    await rows(p).nth(0).getByLabel('Match when the message (step 1)').selectOption({ label: 'Contains' });
+    await rows(p).nth(0).getByRole('button', { name: 'Move step 1 down' }).click();
+    await expect(rows(p).nth(1).getByLabel('Match when the message (step 2)')).toHaveValue('contains');
+    await expect(rows(p).nth(0).getByLabel('Match when the message (step 1)')).not.toHaveValue('contains');
+  });
+
   test('step types: receive (match, reply), close (code, reason) for WebSocket; reconnect for EventSource', async ({ context, worker, rig }) => {
     await open(context, worker, rig, [streamMock('s', '/api/s', stream({ kind: 'websocket', format: undefined, steps: [] }), { type: 'stream', kind: 'eventsource', steps: [], end: 'never' })]);
     const p = await panelFor(context, worker, rig.url + '/');

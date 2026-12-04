@@ -89,7 +89,7 @@ export function maskUrl(url: string): string {
 
 const SAFE_NOTES = [
   /^Step \d+: (send|received a match|reconnect|error|close( \d+)?)$/,
-  /^(… \d+ more steps\. )?(Ended: (close|error)|Stays open|Stopped by the page)$/,
+  /^(… (1 more step|\d+ more steps)\. )?(Ended: (close|error)|Stays open|Stopped by the page)$/,
   /^(Request|Response) body not changed: (GET|HEAD) has no body$/,
   /^Request body not changed: the body cannot be read in a sync request$/,
 ];

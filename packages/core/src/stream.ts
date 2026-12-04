@@ -36,9 +36,11 @@ export function stepNotes(track: Track, signal: AbortSignal): StepNotes {
   const end = (how: keyof typeof ENDS): void => {
     if (over) return;
     over = true;
-    track.note((more ? `… ${more} more steps. ` : '') + ENDS[how]);
+    signal.removeEventListener('abort', onAbort);
+    track.note((more ? `… ${more} more ${more === 1 ? 'step' : 'steps'}. ` : '') + ENDS[how]);
   };
-  signal.addEventListener('abort', () => end('page'), { once: true });
+  const onAbort = () => end('page');
+  signal.addEventListener('abort', onAbort, { once: true });
   return {
     at(s) {
       const t = s.do === 'receive' ? 'received a match' : s.do === 'close' ? `close${s.code === undefined ? '' : ` ${s.code}`}` : s.do;

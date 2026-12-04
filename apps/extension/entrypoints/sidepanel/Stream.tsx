@@ -167,7 +167,7 @@ function Send({ path, cue, step, n }: { path: Path; cue: J; step: J; n: number }
   );
 }
 
-function Step({ cuePath, cue, i, count, at, focusAfter }: { cuePath: Path; cue: J; i: number; count: number; at: number; focusAfter(i: number, act: string): void }) {
+function Step({ cuePath, cue, i, count, at, focusAfter, rekey }: { cuePath: Path; cue: J; i: number; count: number; at: number; focusAfter(i: number, act: string): void; rekey(fn: (keys: number[]) => number[]): void }) {
   const { errors, update, reshape } = useForm();
   const path: Path = [...cuePath, 'steps', i];
   const step = stepsOf(cue)[i] ?? {};
@@ -176,7 +176,8 @@ function Step({ cuePath, cue, i, count, at, focusAfter }: { cuePath: Path; cue: 
   // The loader judges a step that does not fit the kind on the cue, not on the step: show it beside the row.
   const onCue = type === 'receive' || type === 'reconnect' ? errors.filter((x) => x.path === key(cuePath) && x.message.includes(type)).map((x) => x.message) : [];
   const e = useErr(path, onCue);
-  const edit = (fn: (list: J[]) => J[], act: string, to: number) => {
+  const edit = (fn: (list: J[]) => J[], act: string, to: number, keys: (k: number[]) => number[]) => {
+    rekey(keys);
     update((m) => setIn(m, [...cuePath, 'steps'], fn(stepsOf(getIn(m, cuePath) as J))) as J);
     focusAfter(to, act);
   };
@@ -199,10 +200,10 @@ function Step({ cuePath, cue, i, count, at, focusAfter }: { cuePath: Path; cue: 
               </option>
             ))}
           </select>
-          <IconButton act="up" label={`Move step ${n} up`} disabled={i === 0} onClick={() => edit((l) => swap(l, i, i - 1), 'up', i - 1)} />
-          <IconButton act="down" label={`Move step ${n} down`} disabled={i === count - 1} onClick={() => edit((l) => swap(l, i, i + 1), 'down', i + 1)} />
-          <IconButton act="copy" label={`Copy step ${n}`} onClick={() => edit((l) => [...l.slice(0, i + 1), structuredClone(l[i]!), ...l.slice(i + 1)], 'type', i + 1)} />
-          <IconButton act="del" label={`Delete step ${n}`} onClick={() => edit((l) => l.filter((_, k) => k !== i), 'type', Math.min(i, count - 2))} />
+          <IconButton act="up" label={`Move step ${n} up`} disabled={i === 0} onClick={() => edit((l) => swap(l, i, i - 1), 'up', i - 1, (k) => swap(k, i, i - 1))} />
+          <IconButton act="down" label={`Move step ${n} down`} disabled={i === count - 1} onClick={() => edit((l) => swap(l, i, i + 1), 'down', i + 1, (k) => swap(k, i, i + 1))} />
+          <IconButton act="copy" label={`Copy step ${n}`} onClick={() => edit((l) => [...l.slice(0, i + 1), structuredClone(l[i]!), ...l.slice(i + 1)], 'type', i + 1, (k) => [...k.slice(0, i + 1), nextKey++, ...k.slice(i + 1)])} />
+          <IconButton act="del" label={`Delete step ${n}`} onClick={() => edit((l) => l.filter((_, k) => k !== i), 'type', Math.min(i, count - 2), (k) => k.filter((_, j) => j !== i))} />
         </div>
         {type === 'send' && <Send path={path} cue={cue} step={step} n={n} />}
         {type === 'wait' && <Num path={[...path, 'ms']} label={sr('Wait (ms)', n)} />}
@@ -228,6 +229,8 @@ function Step({ cuePath, cue, i, count, at, focusAfter }: { cuePath: Path; cue: 
     </li>
   );
 }
+/** Row identity for React only (never saved): a row keeps its local state when it moves. */
+let nextKey = 1;
 function swap<T>(list: T[], a: number, b: number): T[] {
   const out = [...list];
   [out[a], out[b]] = [out[b]!, out[a]!];
@@ -239,6 +242,14 @@ export function StreamBody({ path, cue }: { path: Path; cue: J }) {
   const { update, reshape, set } = useForm();
   const list = stepsOf(cue);
   const times = atTimes(list);
+  // Keys follow the rows through move, copy and delete; any other change of the list (add, paste, JSON) starts them anew.
+  const [kept, setKept] = useState<number[]>([]);
+  let keys = kept;
+  if (kept.length !== list.length) {
+    keys = list.map(() => nextKey++);
+    setKept(keys);
+  }
+  const rekey = (fn: (k: number[]) => number[]) => setKept(fn(keys));
   const total = totalMs(list);
   const [pasting, setPasting] = useState(false);
   const focus = useRef<{ i: number; act: string }>(undefined);
@@ -268,7 +279,7 @@ export function StreamBody({ path, cue }: { path: Path; cue: J }) {
       ) : (
         <ol ref={ol} aria-labelledby={`${eid}-h`} className="plain timeline">
           {list.map((_, i) => (
-            <Step key={i} cuePath={path} cue={cue} i={i} count={list.length} at={times[i] ?? 0} focusAfter={(to, act) => void (focus.current = { i: to, act })} />
+            <Step key={keys[i]} rekey={rekey} cuePath={path} cue={cue} i={i} count={list.length} at={times[i] ?? 0} focusAfter={(to, act) => void (focus.current = { i: to, act })} />
           ))}
         </ol>
       )}

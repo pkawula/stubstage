@@ -100,7 +100,7 @@ export function LogTab({ tabId, onCreated }: { tabId: number | undefined; /** A 
             {(e.cueType === 'stream' || (e.notes?.length ?? 0) > 0) && (
               <ul aria-label="Steps played" aria-live="polite" className="plain notes">
                 {e.notes?.map((note, i) => (
-                  <li key={i} className={/^(… \d+ more steps\. )?(Ended|Stays|Stopped)/.test(note) ? 'end' : undefined}>
+                  <li key={i} className={/^(… (1 more step|\d+ more steps)\. )?(Ended|Stays|Stopped)/.test(note) ? 'end' : undefined}>
                     {note}
                   </li>
                 ))}

@@ -218,7 +218,7 @@ export function patchEventSource(target: Target, engine: Engine): void {
             done: (how) => void (ended = how),
           },
           signal,
-          last ? notes : { ...notes, end() {} },
+          last ? notes : { ...notes, end: (how) => how === 'never' || notes.end(how) },
         );
         if (signal.aborted) return;
         if (ended === 'error') return this.#fail();

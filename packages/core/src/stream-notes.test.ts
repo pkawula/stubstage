@@ -48,6 +48,9 @@ describe('AC-10 step notes', () => {
     expect(notes()).toHaveLength(10);
     expect(notes()[8]).toBe('Step 9: send');
     expect(notes()[9]).toBe('… 5 more steps. Ended: close');
+    const ten = setup(mock({ steps: Array.from({ length: 10 }, (_, i) => send(`m${i}`)) }));
+    await drain(await ten.page.fetch(API));
+    expect(ten.notes()[9]).toBe('… 1 more step. Ended: close');
     const exact = setup(mock({ steps: Array.from({ length: 9 }, (_, i) => send(`m${i}`)) }));
     await drain(await exact.page.fetch(API));
     expect(exact.notes()).toHaveLength(10);
@@ -57,7 +60,7 @@ describe('AC-10 step notes', () => {
 
 describe('AC-11 the worker check accepts the notes', () => {
   it('every note wording passes checkLogItem', () => {
-    for (const note of ['Step 3: send', 'Step 4: received a match', 'Step 5: reconnect', 'Step 6: close 4001', 'Step 7: error', 'Ended: close', 'Stays open', 'Stopped by the page', '… 5 more steps. Ended: error']) {
+    for (const note of ['Step 3: send', 'Step 4: received a match', 'Step 5: reconnect', 'Step 6: close 4001', 'Step 7: error', 'Ended: close', 'Stays open', 'Stopped by the page', '… 5 more steps. Ended: error', '… 1 more step. Ended: close']) {
       expect(checkLogItem({ n: 1, note })).toEqual({ note: { n: 1, note } });
     }
   });
