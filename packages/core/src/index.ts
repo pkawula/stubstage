@@ -11,3 +11,4 @@ export * from './eventsource';
 export * from './answer';
 export * from './log';
 export * from './stream';
+export * from './websocket';

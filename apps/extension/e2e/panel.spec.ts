@@ -130,7 +130,7 @@ test.describe('AC-10 and AC-11: the mock list', () => {
     m('Order status', { sceneId: 's1', match: { methods: ['GET'], url: { type: 'exact', value: '/api/orders/:id' } }, sequence: { pick: 'order', cues: [1, 2, 3, 4].map((status) => ({ type: 'response', status: 200 + status })) } }),
     m('Card declined', { sceneId: 's1', match: { methods: ['POST'], url: { type: 'exact', value: '/api/payment' } }, sequence: { pick: 'order', cues: [{ type: 'response', status: 402 }] } }),
     m('Empty cart', { enabled: false, match: { url: { type: 'contains', value: '/api/cart' } } }),
-    m('Reply stops', { sceneId: 's2', sequence: { pick: 'order', cues: [{ type: 'stream', kind: 'websocket', steps: [], end: 'close' }] } }),
+    m('Reply stops', { sceneId: 's2', sequence: { pick: 'order', cues: [{ type: 'stream', kind: 'eventsource', steps: [], end: 'close' }] } }),
     m('Slow one', { match: { methods: ['GET', 'PUT'], url: { type: 'exact', value: '/api/slow' } }, sequence: { pick: 'order', cues: [{ type: 'real' }] } }),
   ];
 
@@ -159,11 +159,11 @@ test.describe('AC-10 and AC-11: the mock list', () => {
     await expect(p.getByText('Order status', { exact: true })).toHaveCount(0, { timeout: 1000 });
   });
 
-  test('switch, copy, delete (asks first, focus returns), move within the group; Not supported yet; Scene is off', async ({ context, worker, rig }) => {
+  test('switch, copy, delete (asks first, focus returns), move within the group; no Not supported yet chip; Scene is off', async ({ context, worker, rig }) => {
     await visit(context, worker, rig, file(list, scenes));
     const p = await panelFor(context, worker, rig.url + '/');
     await expect(p.getByText('Order status', { exact: true })).toBeVisible();
-    await expect(p.getByText('Not supported yet')).toHaveCount(1);
+    await expect(p.getByText('Not supported yet')).toHaveCount(0); // every stream kind plays now
     await expect(p.getByText('Scene is off')).toHaveCount(1); // Reply stops is on in a scene that is off
     // switch
     await p.getByRole('checkbox', { name: 'Use Empty cart' }).click();
@@ -424,7 +424,7 @@ const both = async (page: Page, label: string) => {
 
 test.describe('AC-23 and AC-24: the panel looks right and is accessible', () => {
   const scenes = [{ id: 's1', name: 'Checkout fails', enabled: false }];
-  const mocks = [m('Order status', { sceneId: 's1' }), two('Card declined'), m('Reply stops', { sequence: { pick: 'order', cues: [{ type: 'stream', kind: 'websocket', steps: [], end: 'close' }] } })];
+  const mocks = [m('Order status', { sceneId: 's1' }), two('Card declined'), m('Reply stops', { sequence: { pick: 'order', cues: [{ type: 'stream', kind: 'eventsource', steps: [], end: 'close' }] } })];
 
   test('axe finds nothing in any state of the panel, light and dark', async ({ context, worker, rig }) => {
     await context.addInitScript({ content: AXE });

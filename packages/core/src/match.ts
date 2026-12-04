@@ -251,14 +251,35 @@ export function matches(match: MatchDef, sample: RequestSample): boolean {
 /** True when the sequence needs nothing that is not built yet. Network changes are judged before a mock reaches a page (`pageMocks`). */
 export const isSupported = (mock: MockDef): boolean => !mock.sequence?.cues.some((c) => c.type === 'stream' && !STREAMS.has(c.kind));
 
-/** The stream kinds that play (issues 19, 20 add theirs). */
-const STREAMS: ReadonlySet<string> = new Set(['fetch', 'eventsource']);
+/** The stream kinds that play. */
+const STREAMS: ReadonlySet<string> = new Set(['fetch', 'eventsource', 'websocket']);
 
 /** Reasons a mock is skipped as a whole: behavior that is not built yet, or a network change Chrome rules cannot make. Empty = it can play. */
-export const unsupportedReasons = (mock: MockDef): string[] => [...streamReasons(mock), ...networkReasons(mock)];
+export const unsupportedReasons = (mock: MockDef): string[] => [...streamReasons(mock), ...websocketReasons(mock), ...networkReasons(mock)];
 
 const streamReasons = (mock: MockDef): string[] =>
   mock.sequence?.cues.flatMap((c, i) => (c.type === 'stream' && !STREAMS.has(c.kind) ? [`sequence.cues[${i}] type "stream": not supported yet`] : [])) ?? [];
+
+// --- WebSocket mocks (issue 20): a mock with at least one `stream` cue of kind websocket plays only for sockets ---
+type CueList = NonNullable<MockDef['sequence']>['cues'];
+const isSocketCue = (c: CueList[number]): boolean => c.type === 'stream' && c.kind === 'websocket';
+/** True when the mock has a websocket cue: it plays for `WebSocket` and never for fetch or XHR. */
+export const isWebSocketMock = (mock: MockDef): boolean => mock.sequence?.cues.some(isSocketCue) ?? false;
+
+/** Why a WebSocket mock is skipped: a cue of another type, a change of request or response, a close code that cannot be sent. */
+export const websocketReasons = (mock: MockDef): string[] => {
+  const out: string[] = [];
+  if (!isWebSocketMock(mock)) return out;
+  mock.sequence?.cues.forEach((c, i) => {
+    if (c.type === 'response' || (c.type === 'fault' && c.kind === 'cut-body') || (c.type === 'stream' && c.kind !== 'websocket')) out.push(`sequence.cues[${i}] type "${c.type}": not for a WebSocket mock`);
+    if (c.type === 'stream' && c.steps.some((s) => s.do === 'close' && s.code !== undefined && (s.code < 1000 || s.code > 4999))) out.push(`sequence.cues[${i}]: close code must be 1000-4999`);
+  });
+  if (mock.request || mock.response) out.push('request and response changes: not for a WebSocket mock');
+  return out;
+};
+
+/** True when `text` satisfies the `equals`, `contains` and `regex` of a condition (all that are given). */
+export const textMatches = (cond: StringConditionDef, text: string): boolean => stringChecks(cond, [text]).pass;
 
 /** A mock is active when it is on and its scene (if any) is on. */
 export function isActive(mock: MockDef, scenes: readonly SceneDef[]): boolean {

@@ -269,7 +269,7 @@ describe('AC-6 response changes', () => {
 
 describe('AC-7 not supported yet', () => {
   const unsupported: [string, Partial<MockDef>][] = [
-    ['stream cue', { sequence: { pick: 'order', cues: [{ type: 'stream', kind: 'websocket', steps: [], end: 'close' }] } }],
+    ['stream cue', { sequence: { pick: 'order', cues: [{ type: 'stream', kind: 'future', steps: [], end: 'close' }] as never } }],
   ];
   it.each(unsupported)('%s is skipped in a live request and the test API says so', async (_n, over) => {
     const skipped = mock({ id: 'skipped', ...over });
