@@ -3,21 +3,32 @@ const SCRIPTS = [
   { id: 'bridge', js: ['/content-scripts/bridge.js'], world: 'ISOLATED' },
 ] as const;
 
-type Scripts = typeof browser.scripting;
+type Filter = chrome.scripting.ContentScriptFilter;
+type Registered = chrome.scripting.RegisteredContentScript;
 
 /** The parts of the browser API used here, so tests can pass a fake. */
 export interface RegisterApi {
   permissions: { getAll(): Promise<{ origins?: string[] }> };
-  scripting: Pick<
-    Scripts,
-    'getRegisteredContentScripts' | 'registerContentScripts' | 'updateContentScripts' | 'unregisterContentScripts'
-  >;
+  scripting: {
+    getRegisteredContentScripts(filter?: Filter): Promise<Registered[]>;
+    registerContentScripts(scripts: Registered[]): Promise<void>;
+    updateContentScripts(scripts: Registered[]): Promise<void>;
+    unregisterContentScripts(filter?: Filter): Promise<void>;
+  };
 }
+
+/** Production adapter: literal `chrome.scripting.*` calls, so the store can see the permission is used. */
+export const chromeScripting: RegisterApi['scripting'] = {
+  getRegisteredContentScripts: (filter?: Filter) => chrome.scripting.getRegisteredContentScripts(filter),
+  registerContentScripts: (scripts: Registered[]) => chrome.scripting.registerContentScripts(scripts),
+  updateContentScripts: (scripts: Registered[]) => chrome.scripting.updateContentScripts(scripts),
+  unregisterContentScripts: (filter?: Filter) => chrome.scripting.unregisterContentScripts(filter),
+};
 
 let queue: Promise<void> = Promise.resolve();
 
 /** Makes the registered scripts match the sites the user allowed. Calls run one at a time. */
-export function syncScripts(api: RegisterApi = browser): Promise<void> {
+export function syncScripts(api: RegisterApi = { permissions: browser.permissions, scripting: chromeScripting }): Promise<void> {
   queue = queue.catch(() => {}).then(() => sync(api));
   return queue;
 }

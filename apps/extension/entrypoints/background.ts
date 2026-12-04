@@ -1,4 +1,4 @@
-import { syncScripts } from '../shared/register';
+import { chromeScripting, syncScripts } from '../shared/register';
 import { handleMessage } from '../shared/messages';
 import { dropPending, onGranted, siteOf, type SiteApi } from '../shared/site';
 import { store } from '../shared/store';
@@ -11,6 +11,8 @@ import { netSync, type NetApi } from '../shared/net-sync';
 import { requestLog } from '../shared/request-log';
 
 export default defineBackground(() => {
+  // The browser API, with the scripting calls spelled out as `chrome.scripting.*` (see register.ts).
+  const siteApi = Object.assign(Object.create(browser), { scripting: chromeScripting }) as SiteApi;
   const counters = tabCounters(browser.storage.session);
   // Test build: how long each task of the log took (it must stay short), and switches to make the log fail.
   const logStats = { tasks: 0, maxMs: 0 };
@@ -104,9 +106,9 @@ export default defineBackground(() => {
     void stats.close(tabId);
   });
   // The question for a site was probably left (a refusal with the popup closed gives no other sign): forget the waiting tab.
-  browser.tabs.onActivated.addListener(({ tabId }) => void dropPending(browser as unknown as SiteApi, (p) => p.tabId !== tabId));
+  browser.tabs.onActivated.addListener(({ tabId }) => void dropPending(siteApi, (p) => p.tabId !== tabId));
   browser.tabs.onUpdated.addListener((tabId, change, tab) => {
-    if (change.url !== undefined) void dropPending(browser as unknown as SiteApi, (p) => p.tabId === tabId);
+    if (change.url !== undefined) void dropPending(siteApi, (p) => p.tabId === tabId);
     // A page of a site that is off shows no badge, and the hover text says so.
     if (change.status === 'loading' || change.url !== undefined) {
       const site = siteOf(tab.url)?.pattern;
@@ -123,7 +125,7 @@ export default defineBackground(() => {
   // A grant: scripts first, then the tab that waited for it is reloaded once (the popup may be gone by now).
   browser.permissions.onAdded.addListener((added) => {
     syncRules();
-    void onGranted(browser as unknown as SiteApi, added);
+    void onGranted(siteApi, added);
   });
   browser.permissions.onRemoved.addListener(() => {
     syncRules();
