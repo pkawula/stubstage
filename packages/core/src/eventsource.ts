@@ -1,8 +1,8 @@
 import type { CueDef } from './format';
-import { sleep, type Engine } from './engine';
+import { sleep, type Engine, type Track } from './engine';
 import { cueParts } from './answer';
 import type { RequestSample } from './match';
-import { chunkOf, playSteps, sseParser, type SseEvent } from './stream';
+import { chunkOf, playSteps, sseParser, stepNotes, type SseEvent } from './stream';
 
 type Target = { EventSource?: typeof EventSource; location?: { href: string } };
 type StreamCue = Extract<CueDef, { type: 'stream' }>;
@@ -137,7 +137,7 @@ export function patchEventSource(target: Target, engine: Engine): void {
         await engine.wait(cue, signal);
         if (signal.aborted) throw signal.reason;
         if (cue.type === 'real') return real();
-        await this.#play(cue, signal);
+        await this.#play(cue, signal, track);
       } catch {
         track.done('aborted'); // does nothing when a choice was already logged; the page closed it
       }
@@ -174,8 +174,8 @@ export function patchEventSource(target: Target, engine: Engine): void {
       await sleep(ms ?? this.#retry, signal);
     }
 
-    async #play(cue: CueDef, signal: AbortSignal): Promise<void> {
-      if (cue.type === 'stream') return this.#stream(cue, signal);
+    async #play(cue: CueDef, signal: AbortSignal, track: Track): Promise<void> {
+      if (cue.type === 'stream') return this.#stream(cue, signal, track);
       if (cue.type === 'response') {
         const { status, headers, bytes } = cueParts(cue);
         const type = new Headers(headers).get('content-type') ?? '';
@@ -202,8 +202,9 @@ export function patchEventSource(target: Target, engine: Engine): void {
       if (!signal.aborted) await this.#connect();
     }
 
-    async #stream(cue: StreamCue, signal: AbortSignal): Promise<void> {
+    async #stream(cue: StreamCue, signal: AbortSignal, track: Track): Promise<void> {
       let parser = this.#open();
+      const notes = stepNotes(track, signal);
       let rest = cue.steps;
       for (;;) {
         const at = rest.findIndex((s) => s.do === 'reconnect');
@@ -217,12 +218,14 @@ export function patchEventSource(target: Target, engine: Engine): void {
             done: (how) => void (ended = how),
           },
           signal,
+          last ? notes : { ...notes, end() {} },
         );
         if (signal.aborted) return;
         if (ended === 'error') return this.#fail();
         if (ended === 'close') return this.#reconnect();
         if (last) return; // never
         const step = rest[at]!;
+        notes.at(step);
         try {
           await this.#drop(step.do === 'reconnect' ? step.ms : undefined);
         } catch {

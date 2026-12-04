@@ -87,7 +87,12 @@ export function maskUrl(url: string): string {
   return `${u.protocol}//${u.host}${u.pathname}${query}`.slice(0, MAX_URL);
 }
 
-const SAFE_NOTES = [/^(Request|Response) body not changed: (GET|HEAD) has no body$/, /^Request body not changed: the body cannot be read in a sync request$/];
+const SAFE_NOTES = [
+  /^Step \d+: (send|received a match|reconnect|error|close( \d+)?)$/,
+  /^(… \d+ more steps\. )?(Ended: (close|error)|Stays open|Stopped by the page)$/,
+  /^(Request|Response) body not changed: (GET|HEAD) has no body$/,
+  /^Request body not changed: the body cannot be read in a sync request$/,
+];
 /**
  * A note for the log. Notes never quote body or header values: the reason of a failed change may (a parse error
  * quotes the text), so only known harmless reasons are kept whole; any other is cut at its first ": ".

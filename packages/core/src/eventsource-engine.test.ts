@@ -416,3 +416,21 @@ describe('AC-15/16 log and support', () => {
     expect(unsupportedReasons(ws)[0]).toMatch(/not supported yet/);
   });
 });
+
+describe('gh-21 AC-10 step notes', () => {
+  it('notes the steps in play order (a reconnect too) and that it stays open, with no data', async () => {
+    const { ES, logs } = setup([mock([stream({ steps: [send('SECRET'), { do: 'reconnect', ms: 5 }, send('b')] })])]);
+    const es = new ES(API);
+    await tick(80);
+    es.close();
+    expect(logs.filter((l): l is LogNote => 'note' in l).map((l) => l.note)).toEqual(['Step 1: send', 'Step 2: reconnect', 'Step 3: send', 'Stays open']);
+  });
+  it('the page closing it first is "Stopped by the page"', async () => {
+    const { ES, logs } = setup([mock([stream({ steps: [send('a'), wait(5000)] })])]);
+    const es = new ES(API);
+    await tick(20);
+    es.close();
+    await tick(5);
+    expect(logs.filter((l): l is LogNote => 'note' in l).map((l) => l.note)).toEqual(['Step 1: send', 'Stopped by the page']);
+  });
+});

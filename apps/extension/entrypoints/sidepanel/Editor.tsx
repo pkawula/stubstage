@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import type { MockDef, MockFile } from '@stubstage/core/format';
-import { conflictOf, describe, isDirty, loaderErrors, parseText, pretty, saveErrors, type Draft, type FieldError, type J } from '../../shared/editor';
+import { conflictOf, cuesOf, describe, isDirty, loaderErrors, parseText, pretty, saveErrors, type Draft, type FieldError, type J } from '../../shared/editor';
 import { store, type StoreResult } from '../../shared/store';
 import { Form } from './Form';
 import { Leave } from './Leave';
@@ -139,6 +139,20 @@ export function Editor({ draft, setDraft, file, locked, tabId, played, save, onL
     }
   };
 
+  const hasStream = cuesOf(draft.mock).some((c) => c.type === 'stream');
+  // "Play again" runs the saved mock: the restart message, then a reload of the tab so the stream starts from step 1.
+  const playWhy = draft.isNew || dirty ? 'Play again is off until you save your changes.' : tabId === undefined ? 'Play again is off: there is no page in this window to play on.' : undefined;
+  const playAgain = async () => {
+    if (tabId === undefined) return;
+    try {
+      await browser.runtime.sendMessage({ type: 'restart', tabId, mock: draft.id });
+      await browser.tabs.reload(tabId);
+      setNote('Restarted and reloaded the page: the stream plays from step 1');
+    } catch {
+      setNote('Could not play again');
+    }
+  };
+
   const leave = () => {
     if (dirty) setLeaving(true);
     else done(draft.isNew ? 'new' : draft.id);
@@ -218,7 +232,17 @@ export function Editor({ draft, setDraft, file, locked, tabId, played, save, onL
       ) : (
         <Form mock={draft.mock} change={change} errors={errors} bad={bad} setBad={setBad} scenes={scenes} played={lastPlayed} />
       )}
+      {hasStream && (
+        <p id="pa-why" className="muted hint">
+          {playWhy ?? 'Play again restarts this mock in this tab and reloads the page, so the stream plays from step 1.'}
+        </p>
+      )}
       <div className="row bar">
+        {hasStream && (
+          <button className="secondary" disabled={playWhy !== undefined} aria-describedby="pa-why" onClick={() => void playAgain()}>
+            Play again
+          </button>
+        )}
         <button disabled={locked || conflict !== 'none'} onClick={() => void submit()}>
           Save
         </button>
