@@ -1,0 +1,237 @@
+import { FORMAT_VERSION, loadMockFile, type MockDef, type MockFile, type SceneDef } from '@stubstage/core/format';
+import { deepEqual } from './store';
+import { DRAFT_KEY } from './keys';
+
+/** A mock as the editor holds it: plain JSON that may be wrong halfway through an edit. The loader judges it on save. */
+export type J = { [key: string]: unknown };
+export type Path = readonly (string | number)[];
+
+export const isRecord = (x: unknown): x is J => typeof x === 'object' && x !== null && !Array.isArray(x);
+
+// --- the five ways to start ---
+export type StartKind = 'answer' | 'order' | 'slow' | 'fail' | 'change';
+export const STARTS: readonly { kind: StartKind; label: string }[] = [
+  { kind: 'answer', label: 'Answer it' },
+  { kind: 'order', label: 'Answer in order' },
+  { kind: 'slow', label: 'Slow it down' },
+  { kind: 'fail', label: 'Make it fail' },
+  { kind: 'change', label: 'Change what is sent' },
+];
+
+/** A starting mock: valid for the loader, and for saving once the address is filled in. */
+export function startMock(kind: StartKind, id: string): MockDef {
+  const base = { id, name: 'New mock', enabled: true };
+  const url = { type: 'exact', value: '' } as const;
+  switch (kind) {
+    case 'answer':
+      return { ...base, match: { methods: ['GET'], url }, sequence: { pick: 'order', cues: [{ type: 'response', status: 200, json: {} }] } };
+    case 'order':
+      return { ...base, match: { methods: ['GET'], url }, sequence: { pick: 'order', cues: [{ type: 'response', status: 200, json: {} }, { type: 'response', status: 500, json: {} }] } };
+    case 'slow':
+      return { ...base, match: { methods: ['GET'], url }, sequence: { pick: 'order', cues: [{ type: 'response', status: 200, json: {}, delay: 2000 }] } };
+    case 'fail':
+      return { ...base, match: { methods: ['GET'], url }, sequence: { pick: 'order', cues: [{ type: 'fault', kind: 'network-error' }] } };
+    case 'change':
+      return { ...base, match: { methods: ['POST'], url }, request: { body: { type: 'replace', text: '' } } };
+  }
+}
+
+// --- reading and changing the plain JSON, without touching what the form does not show ---
+export function getIn(root: unknown, path: Path): unknown {
+  let at = root;
+  for (const key of path) {
+    if (Array.isArray(at)) at = at[key as number];
+    else if (isRecord(at)) at = at[key as string];
+    else return undefined;
+  }
+  return at;
+}
+
+/** A copy with the value set (undefined removes the key). Every other part is kept as it is. */
+export function setIn(root: unknown, path: Path, value: unknown): unknown {
+  if (path.length === 0) return value;
+  const [head, ...rest] = path as [string | number, ...(string | number)[]];
+  if (Array.isArray(root)) {
+    const copy = [...root];
+    copy[head as number] = setIn(root[head as number], rest, value);
+    return copy;
+  }
+  const obj = isRecord(root) ? root : {};
+  const next = setIn(obj[head as string], rest, value);
+  const copy = { ...obj };
+  if (next === undefined) delete copy[head as string];
+  else copy[head as string] = next;
+  return copy;
+}
+
+/** Drops an empty `request` or `response` when something else still makes the mock valid. */
+export function tidy(mock: J): J {
+  const out = { ...mock };
+  for (const key of ['request', 'response'] as const) {
+    const part = out[key];
+    if (isRecord(part) && Object.keys(part).length === 0 && ['sequence', 'request', 'response'].some((k) => k !== key && out[k] !== undefined)) delete out[key];
+  }
+  return out;
+}
+
+// --- cues ---
+const COMMON = ['repeat', 'weight', 'calls', 'time', 'delay'] as const;
+const pick = (cue: J, keys: readonly string[]): J => Object.fromEntries(keys.filter((k) => cue[k] !== undefined).map((k) => [k, cue[k]]));
+
+export const cuesOf = (mock: J): J[] => (isRecord(mock.sequence) && Array.isArray(mock.sequence.cues) ? (mock.sequence.cues as J[]) : []);
+const withCues = (mock: J, cues: J[]): J => setIn(mock, ['sequence', 'cues'], cues) as J;
+
+export const newCue = (): J => ({ type: 'response', status: 200, json: {} });
+export const addCue = (mock: J): J => withCues(mock, [...cuesOf(mock), newCue()]);
+export const copyCue = (mock: J, i: number): J => {
+  const cues = [...cuesOf(mock)];
+  if (cues[i] === undefined) return mock;
+  cues.splice(i + 1, 0, structuredClone(cues[i]!));
+  return withCues(mock, cues);
+};
+/** The last cue stays: a sequence needs at least one. */
+export const deleteCue = (mock: J, i: number): J => {
+  const cues = cuesOf(mock);
+  return cues.length <= 1 || cues[i] === undefined ? mock : withCues(mock, cues.filter((_, k) => k !== i));
+};
+export const moveCue = (mock: J, i: number, by: -1 | 1): J => {
+  const cues = [...cuesOf(mock)];
+  const to = i + by;
+  if (cues[i] === undefined || to < 0 || to >= cues.length) return mock;
+  [cues[i], cues[to]] = [cues[to]!, cues[i]!];
+  return withCues(mock, cues);
+};
+
+export type CueKind = 'response' | 'fault' | 'real';
+/** Changes the type of a cue and keeps what every cue has (repeat, weight, calls, time, delay). */
+export function retypeCue(cue: J, type: CueKind): J {
+  const keep = pick(cue, COMMON);
+  if (type === 'response') return { type, status: 200, ...keep };
+  if (type === 'fault') return { type, kind: 'network-error', ...keep };
+  return { type, ...keep };
+}
+const BODY = ['json', 'text', 'base64'] as const;
+export type BodyKind = 'none' | (typeof BODY)[number];
+export const bodyKindOf = (x: unknown): BodyKind => (isRecord(x) ? (BODY.find((k) => x[k] !== undefined) ?? 'none') : 'none');
+/** One body at most: the others go. */
+export function withBody(holder: J, kind: BodyKind): J {
+  const out = { ...holder };
+  for (const k of BODY) delete out[k];
+  if (kind === 'json') out.json = {};
+  else if (kind === 'text' || kind === 'base64') out[kind] = '';
+  return out;
+}
+export type FaultKind = 'network-error' | 'timeout' | 'block' | 'cut-body';
+export function refault(cue: J, kind: FaultKind): J {
+  const keep = pick(cue, COMMON);
+  return kind === 'cut-body' ? { type: 'fault', kind, bytes: 10, ...keep, ...pick(cue, ['status', 'headers', ...BODY]) } : { type: 'fault', kind, ...keep };
+}
+
+// --- what a pick uses ---
+export const usesRepeat = (pick: unknown) => pick === 'order' || pick === undefined;
+export const usesWeight = (pick: unknown) => pick === 'random';
+export const usesCalls = (pick: unknown) => pick === 'call';
+export const usesTime = (pick: unknown) => pick === 'time';
+
+// --- checking ---
+export interface FieldError {
+  /** Dotted path inside the mock (`sequence.cues.0.status`), or '' for the mock as a whole. */
+  path: string;
+  message: string;
+}
+
+/** `mocks[0].sequence.cues[1].status` -> `sequence.cues.1.status`. Undefined for a path outside the mock. */
+function relative(path: string): string | undefined {
+  if (!path.startsWith('mocks[0]')) return undefined;
+  return path.slice('mocks[0]'.length).replace(/\[(\d+)\]/g, '.$1').replace(/^\./, '');
+}
+
+/** The existing loader's verdict on one mock, with the paths made relative to it. */
+export function loaderErrors(mock: unknown, scenes: readonly SceneDef[]): FieldError[] {
+  const loaded = loadMockFile({ version: FORMAT_VERSION, mocks: [mock], scenes });
+  if (loaded.ok) return [];
+  const out: FieldError[] = [];
+  for (const e of loaded.errors) {
+    const path = relative(e.path);
+    if (path !== undefined) out.push({ path, message: e.message });
+  }
+  return out;
+}
+
+/** Everything a save refuses: the loader's errors, a changed id, and an address left empty. */
+export function saveErrors(mock: unknown, scenes: readonly SceneDef[], id: string): FieldError[] {
+  const errors = loaderErrors(mock, scenes);
+  if (!isRecord(mock)) return errors;
+  if (mock.id !== id) errors.push({ path: 'id', message: 'The id of a mock cannot change' });
+  const url = getIn(mock, ['match', 'url', 'value']);
+  if (typeof url === 'string' && url.trim() === '' && !errors.some((e) => e.path === 'match.url.value')) errors.push({ path: 'match.url.value', message: 'Fill in the address' });
+  return errors;
+}
+
+/** A path in words, for the summary. */
+export function describe(path: string): string {
+  if (path === '') return 'Mock';
+  if (path === 'match.url.value') return 'Address';
+  if (path === 'match.url.type') return 'Address type';
+  const cue = /^sequence\.cues\.(\d+)(?:\.(.+))?$/.exec(path);
+  if (cue) return `Cue ${Number(cue[1]) + 1}${cue[2] ? ` ${cue[2].replace(/\./g, ' ')}` : ''}`;
+  return path.replace(/\./g, ' ');
+}
+
+// --- JSON view ---
+export const pretty = (mock: unknown) => JSON.stringify(mock, null, 2);
+export function parseText(text: string): { ok: true; value: J } | { ok: false; message: string } {
+  let value: unknown;
+  try {
+    value = JSON.parse(text);
+  } catch (e) {
+    return { ok: false, message: `Not valid JSON: ${e instanceof Error ? e.message : String(e)}` };
+  }
+  return isRecord(value) ? { ok: true, value } : { ok: false, message: 'A mock must be a JSON object' };
+}
+
+// --- the draft ---
+export interface Draft {
+  id: string;
+  /** Not saved yet: "Save" creates it. */
+  isNew: boolean;
+  /** What the editor opened with (the saved mock, or the starting mock): the base of the save and of "Unsaved changes". */
+  start: J;
+  mock: J;
+  view: 'form' | 'json';
+  /** The box of the JSON view, bad JSON included. */
+  text?: string;
+}
+
+export function isDirty(d: Draft): boolean {
+  if (!deepEqual(d.mock, d.start)) return true;
+  return d.view === 'json' && d.text !== undefined && !parseText(d.text).ok;
+}
+
+export type Conflict = 'none' | 'changed' | 'deleted';
+/** Did the saved mock change, or go, since the editor opened it? A new mock cannot conflict. */
+export function conflictOf(file: MockFile | undefined, d: Pick<Draft, 'id' | 'isNew' | 'start'>): Conflict {
+  if (!file || d.isNew) return 'none';
+  const saved = file.mocks.find((m) => m.id === d.id);
+  return !saved ? 'deleted' : deepEqual(saved, d.start) ? 'none' : 'changed';
+}
+
+export function parseDraft(value: unknown): Draft | undefined {
+  if (!isRecord(value)) return undefined;
+  const { id, isNew, start, mock, view, text } = value;
+  if (typeof id !== 'string' || typeof isNew !== 'boolean' || !isRecord(start) || !isRecord(mock) || (view !== 'form' && view !== 'json') || (text !== undefined && typeof text !== 'string')) return undefined;
+  return { id, isNew, start, mock, view, ...(text === undefined ? {} : { text }) };
+}
+
+/** The session area, as far as the draft needs it. */
+export interface DraftArea {
+  get(key: string): Promise<Record<string, unknown>>;
+  set(items: Record<string, unknown>): Promise<void>;
+  remove(key: string): Promise<void>;
+}
+export const readDraft = async (area: DraftArea) => parseDraft((await area.get(DRAFT_KEY))[DRAFT_KEY]);
+/** Keeps a draft with unsaved changes; removes the key for none or a clean one. Throws when storage refuses. */
+export async function keepDraft(area: DraftArea, d: Draft | undefined): Promise<void> {
+  if (d && isDirty(d)) await area.set({ [DRAFT_KEY]: d });
+  else await area.remove(DRAFT_KEY);
+}

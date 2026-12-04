@@ -8,7 +8,7 @@ import { createFromEntry, details, EMPTY_TEXT, FILTERED_TEXT, HELP, NO_FILTER, s
 const EMPTY = emptyLog();
 
 /** The request log of the tab the panel follows. */
-export function LogTab({ tabId }: { tabId: number | undefined }) {
+export function LogTab({ tabId, onCreated }: { tabId: number | undefined; /** A mock was made from an entry: the panel opens it in the editor. False when it could not (an unsaved draft is open). */ onCreated(mock: MockDef): boolean }) {
   const [loaded, setLoaded] = useState<{ tab: number; record: LogRecord }>();
   const record = loaded && loaded.tab === tabId ? loaded.record : EMPTY;
   const [filter, setFilter] = useState<LogFilter>(NO_FILTER);
@@ -37,7 +37,17 @@ export function LogTab({ tabId }: { tabId: number | undefined }) {
     if (tabId !== undefined) void browser.runtime.sendMessage({ type: 'clearLog', tabId });
   };
   const create = async (entry: Stored) => {
-    const r = await createFromEntry((m: MockDef) => store().createMock(m), entry, crypto.randomUUID());
+    let made: MockDef | undefined;
+    const r = await createFromEntry(
+      async (m: MockDef) => {
+        const saved = await store().createMock(m);
+        if (saved.ok) made = m;
+        return saved;
+      },
+      entry,
+      crypto.randomUUID(),
+    );
+    if (r.ok && made && onCreated(made)) return;
     setAnswer(r.ok ? { tab: tabId, ok: true, lines: [r.message] } : { tab: tabId, ok: false, lines: r.errors });
   };
 

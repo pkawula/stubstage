@@ -49,7 +49,7 @@ export function parseStored(value: unknown): StoreResult<MockFile> {
     : fail({ type: 'broken', message: `Stored data is broken: ${first}`, errors: loaded.errors });
 }
 
-function deepEqual(a: unknown, b: unknown): boolean {
+export function deepEqual(a: unknown, b: unknown): boolean {
   if (a === b) return true;
   if (Array.isArray(a) || Array.isArray(b)) return Array.isArray(a) && Array.isArray(b) && a.length === b.length && a.every((x, i) => deepEqual(x, b[i]));
   if (typeof a !== 'object' || typeof b !== 'object' || a === null || b === null) return false;

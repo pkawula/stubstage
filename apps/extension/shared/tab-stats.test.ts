@@ -195,6 +195,42 @@ describe('gh-13-14 AC-4: the latest answer and its next cue', () => {
   });
 });
 
+describe('gh-13-14 AC-22: the cue that last answered', () => {
+  it('keeps the mock and cue of the newest answer, also when the next cue is not certain', async () => {
+    const { a } = area();
+    const s = tabStats(a);
+    expect((await read(s)).played).toBeUndefined();
+    await s.add(1, top(), [answer(1, { cue: 1, next: 2 }), answer(2, { cue: 2 })]);
+    expect((await read(s)).played).toEqual({ id: 'm', cue: 2 });
+    await s.add(1, top(), [entry(3), entry(4, { who: 'missed', reason: 'late' })]);
+    expect((await read(s)).played).toEqual({ id: 'm', cue: 2 });
+  });
+  it('goes on restart (that mock or all), edit or removal, site switched off, and a new page load; other tabs stay', async () => {
+    const { a } = area();
+    const s = tabStats(a);
+    const fresh = async () => void (await s.add(1, top('p'), [answer(1, { cue: 2 })]));
+    await fresh();
+    await s.restart(1, 'other');
+    expect((await read(s)).played).toBeDefined();
+    await s.restart(1, 'm');
+    expect((await read(s)).played).toBeUndefined();
+    await fresh();
+    await s.restart(1);
+    expect((await read(s)).played).toBeUndefined();
+    await fresh();
+    await s.forMocks(['x']);
+    expect((await read(s)).played).toBeDefined();
+    await s.forMocks(['m']);
+    expect((await read(s)).played).toBeUndefined();
+    await fresh();
+    await s.forSites(['http://a.test/*']);
+    expect((await read(s)).played).toBeUndefined();
+    await fresh();
+    await s.add(1, top('p2'), []);
+    expect((await read(s)).played).toBeUndefined();
+  });
+});
+
 describe('gh-13-14 AC-8: a storage that hangs', () => {
   it('gives up a step after a while, shows a bare `!` for a miss, and the steps after it work', async () => {
     vi.useFakeTimers();

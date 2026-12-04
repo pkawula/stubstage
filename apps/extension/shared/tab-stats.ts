@@ -21,6 +21,8 @@ export interface Stats {
   /** The site of the page, from the sender of the last report (`http://host/*`). */
   site?: string;
   latest?: Latest;
+  /** The mock and cue (from 1) of the newest answer, for "Last played" in the editor. Goes with `latest`. */
+  played?: { id: string; cue: number };
   /** The document of the top frame of this page load, and the documents seen since (document -> parent document). */
   top?: string;
   docs: Record<string, string>;
@@ -43,6 +45,7 @@ function newPage(s: Stats): void {
   s.missed = 0;
   s.flag = false;
   s.latest = undefined;
+  s.played = undefined;
 }
 
 /**
@@ -137,11 +140,13 @@ export function tabStats(area: Area, { changed }: StatsOptions = {}) {
     }
     return out;
   };
-  const clearLatest = (hit: (s: Stats) => boolean) =>
+  const clearLatest = (hit: (s: Stats, mock: string) => boolean) =>
     step(async () => {
       for (const [id, s] of await all()) {
-        if (!s.latest || !hit(s)) continue;
+        const mock = s.latest?.id ?? s.played?.id;
+        if (mock === undefined || !hit(s, mock)) continue;
         s.latest = undefined;
+        s.played = undefined;
         await save(id, s);
       }
     });
@@ -159,6 +164,7 @@ export function tabStats(area: Area, { changed }: StatsOptions = {}) {
           if (e.who === 'mock') {
             s.answered++;
             s.latest = e.next === undefined ? undefined : { id: e.mockId!, name: e.mockName || e.mockId!, next: e.next };
+            s.played = e.mockId !== undefined && e.cue !== undefined ? { id: e.mockId, cue: e.cue } : undefined;
           } else if (e.who === 'missed') s.missed++;
         }
         await save(tabId, s);
@@ -184,12 +190,14 @@ export function tabStats(area: Area, { changed }: StatsOptions = {}) {
     restart: (tabId: number, mockId?: string) =>
       step(async () => {
         const s = await readStats(area, tabId);
-        if (!s.latest || (mockId !== undefined && s.latest.id !== mockId)) return;
+        const hit = (id: string | undefined) => id !== undefined && (mockId === undefined || id === mockId);
+        if (!hit(s.latest?.id) && !hit(s.played?.id)) return;
         s.latest = undefined;
+        s.played = undefined;
         await save(tabId, s);
       }),
     /** Mocks edited, removed or switched off: their line goes. */
-    forMocks: (ids: readonly string[]) => clearLatest((s) => ids.includes(s.latest!.id)),
+    forMocks: (ids: readonly string[]) => clearLatest((_, mock) => ids.includes(mock)),
     /** Sites switched off: their lines go. */
     forSites: (sites: readonly string[]) => clearLatest((s) => s.site !== undefined && sites.includes(s.site)),
     read: (tabId: number) => readStats(area, tabId),

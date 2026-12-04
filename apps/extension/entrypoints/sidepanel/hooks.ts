@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { DATA_KEY, OFF_KEY } from '../../shared/keys';
 import { readOff } from '../../shared/off';
 import { type HeaderState } from '../../shared/panel-view';
@@ -6,6 +6,8 @@ import { popupState, watchGrants, type SiteApi } from '../../shared/site';
 import { store } from '../../shared/store';
 import type { MockFile } from '@stubstage/core/format';
 import { problemOf, type Problem } from '../../shared/panel-view';
+import { isDirty, keepDraft, readDraft, type Draft } from '../../shared/editor';
+import { readStats, statsKey } from '../../shared/tab-stats';
 
 const api = browser as unknown as SiteApi;
 const e2e = import.meta.env.MODE === 'e2e';
@@ -96,4 +98,63 @@ export function useData(): { data: Data; reload: () => void } {
     return () => browser.storage.onChanged.removeListener(onChange);
   }, [reload]);
   return { data, reload };
+}
+
+/** The mock and cue that last answered in a tab since its page load (the editor marks it "Last played"). */
+export function usePlayed(tabId: number | undefined): { id: string; cue: number } | undefined {
+  const [got, setGot] = useState<{ tab: number; value: { id: string; cue: number } | undefined }>();
+  useEffect(() => {
+    if (tabId === undefined) return;
+    let alive = true;
+    const load = () =>
+      void readStats(browser.storage.session, tabId).then(
+        (s) => alive && setGot({ tab: tabId, value: s.played }),
+        () => alive && setGot({ tab: tabId, value: undefined }),
+      );
+    load();
+    const onChange = (changes: Record<string, unknown>, area: string) => area === 'session' && statsKey(tabId) in changes && load();
+    browser.storage.onChanged.addListener(onChange);
+    return () => {
+      alive = false;
+      browser.storage.onChanged.removeListener(onChange);
+    };
+  }, [tabId]);
+  return got && got.tab === tabId ? got.value : undefined;
+}
+
+export type DraftUpdate = Draft | undefined | ((old: Draft | undefined) => Draft | undefined);
+
+/**
+ * The unsaved mock of the editor. It is kept in `storage.session` while it has unsaved changes, so it comes back when the
+ * panel is closed and opened again (until the browser closes). `kept` says when storage refused it.
+ */
+export function useDraft(): { draft: Draft | undefined; setDraft: (next: DraftUpdate) => void; kept: string | undefined } {
+  const [draft, setState] = useState<Draft>();
+  const [kept, setKept] = useState<string>();
+  const now = useRef<Draft>(undefined);
+  // Every write waits for the first read, and for the writes before it.
+  const chain = useRef<Promise<unknown>>(Promise.resolve());
+  useEffect(() => {
+    chain.current = readDraft(browser.storage.session).then(
+      (d) => {
+        if (d && now.current === undefined) {
+          now.current = d;
+          setState(d);
+        }
+      },
+      () => {},
+    );
+  }, []);
+  const setDraft = useCallback((next: DraftUpdate) => {
+    const value = typeof next === 'function' ? next(now.current) : next;
+    now.current = value;
+    setState(value);
+    chain.current = chain.current
+      .then(() => keepDraft(browser.storage.session, value))
+      .then(
+        () => setKept(undefined),
+        (e: unknown) => setKept(value && isDirty(value) ? `Your draft could not be kept if the panel closes: ${e instanceof Error ? e.message : String(e)}` : undefined),
+      );
+  }, []);
+  return { draft, setDraft, kept };
 }

@@ -1,9 +1,11 @@
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { MockFile, SceneDef } from '@stubstage/core/format';
 import { EMPTY_MOCKS, listView, NO_MATCH, NOT_SUPPORTED, PRIORITY_NOTE, SCENE_OFF, type Group, type Row } from '../../shared/panel-view';
+import type { StartKind } from '../../shared/editor';
 import { store, type StoreResult } from '../../shared/store';
 import { Confirm } from './Confirm';
 import { Network } from './Network';
+import { NewMenu } from './NewMenu';
 
 type Ask = { kind: 'mock'; id: string; name: string } | { kind: 'scene'; id: string; name: string };
 interface Props {
@@ -13,7 +15,10 @@ interface Props {
   query: string;
   setQuery(q: string): void;
   onOpen(id: string): void;
-  onNew(): void;
+  onNew(kind: StartKind): void;
+  /** After the editor was left: what to give focus ('new' or a mock id). */
+  restore?: string;
+  onRestored(): void;
   /** Runs a save and shows what went wrong. */
   save(run: () => Promise<StoreResult<unknown>>): Promise<boolean>;
 }
@@ -41,7 +46,7 @@ const RowView = memo(function RowView({ row, locked, save, flip, onOpen, ask }: 
         </div>
       )}
       <div className="mock-actions">
-        <button className="secondary small" aria-label={`Open ${row.name}`} onClick={() => onOpen(row.id)}>
+        <button className="secondary small" data-open={row.id} aria-label={`Open ${row.name}`} onClick={() => onOpen(row.id)}>
           Open
         </button>
         <button className="secondary small" aria-label={`Copy ${row.name}`} disabled={locked} onClick={() => void save(() => store().copyMock(row.id))}>
@@ -121,12 +126,19 @@ function SceneHead({ group, locked, save, ask }: { group: Group; locked: boolean
 }
 
 /** The Mocks tab: search, scene groups with their mocks, and the network rules note. */
-export function MocksTab({ file, locked, query, setQuery, onOpen, onNew, save }: Props) {
+export function MocksTab({ file, locked, query, setQuery, onOpen, onNew, restore, onRestored, save }: Props) {
   const view = useMemo(() => (file ? listView(file, query) : undefined), [file, query]);
   const [asking, setAsking] = useState<Ask>();
   const [adding, setAdding] = useState(false);
   const [sceneName, setSceneName] = useState('');
   const find = useRef<HTMLInputElement>(null);
+  // The editor was left: focus goes back to the button that opened it.
+  useEffect(() => {
+    if (restore === undefined || !view) return;
+    const target = restore === 'new' ? document.querySelector('[data-new]') : document.querySelector(`[data-open="${CSS.escape(restore)}"]`);
+    (target as HTMLElement | null)?.focus();
+    onRestored();
+  }, [restore, view, onRestored]);
   const latest = useRef(file);
   useEffect(() => {
     latest.current = file;
@@ -163,9 +175,7 @@ export function MocksTab({ file, locked, query, setQuery, onOpen, onNew, save }:
       <h2>Mocks</h2>
       {!view ? (
         <div className="row">
-          <button disabled onClick={onNew}>
-            New mock
-          </button>
+          <NewMenu disabled onPick={onNew} />
           <button className="secondary" disabled>
             Add scene
           </button>
@@ -173,36 +183,34 @@ export function MocksTab({ file, locked, query, setQuery, onOpen, onNew, save }:
       ) : view.state === 'empty' ? (
         <div className="empty">
           <p>{EMPTY_MOCKS}</p>
-          <button disabled={locked} onClick={onNew}>
-            New mock
-          </button>
+          <NewMenu disabled={locked} onPick={onNew} />
         </div>
       ) : (
         <>
-            <label className="field">
-              Find a mock
-              <input id="find" ref={find} type="search" placeholder="Name, method or address" value={query} onChange={(e) => setQuery(e.target.value)} />
-            </label>
-            <p className="muted">{PRIORITY_NOTE}</p>
-            {view.state === 'nomatch' && (
-              <div className="empty">
-                <p>{NO_MATCH}</p>
-                <button className="secondary" onClick={() => setQuery('')}>
-                  Clear search
-                </button>
-              </div>
-            )}
-            {view.groups.map((g) => (
-              <section key={g.key} className="group" aria-labelledby={g.scene ? `g-${g.key}` : 'g-none'}>
-                {g.scene ? <SceneHead group={g} locked={locked} save={save} ask={setAsking} /> : <h3 id="g-none">{g.name}</h3>}
-                {g.rows.length === 0 && <p className="muted">{g.size === 0 ? 'No mocks in this scene' : 'No mocks here fit the search'}</p>}
-                <ul className="plain">
-                  {g.rows.map((r) => (
-                    <RowView key={r.id} row={r} locked={locked} save={save} flip={flip} onOpen={onOpen} ask={setAsking} />
-                  ))}
-                </ul>
-              </section>
-            ))}
+          <label className="field">
+            Find a mock
+            <input id="find" ref={find} type="search" placeholder="Name, method or address" value={query} onChange={(e) => setQuery(e.target.value)} />
+          </label>
+          <p className="muted">{PRIORITY_NOTE}</p>
+          {view.state === 'nomatch' && (
+            <div className="empty">
+              <p>{NO_MATCH}</p>
+              <button className="secondary" onClick={() => setQuery('')}>
+                Clear search
+              </button>
+            </div>
+          )}
+          {view.groups.map((g) => (
+            <section key={g.key} className="group" aria-labelledby={g.scene ? `g-${g.key}` : 'g-none'}>
+              {g.scene ? <SceneHead group={g} locked={locked} save={save} ask={setAsking} /> : <h3 id="g-none">{g.name}</h3>}
+              {g.rows.length === 0 && <p className="muted">{g.size === 0 ? 'No mocks in this scene' : 'No mocks here fit the search'}</p>}
+              <ul className="plain">
+                {g.rows.map((r) => (
+                  <RowView key={r.id} row={r} locked={locked} save={save} flip={flip} onOpen={onOpen} ask={setAsking} />
+                ))}
+              </ul>
+            </section>
+          ))}
         </>
       )}
       {view && (

@@ -439,7 +439,8 @@ test.describe('AC-16 and AC-17: the side panel', () => {
     const bed = await panel(context, worker, tab);
     await rows(bed).first().getByRole('button').click();
     await bed.getByRole('button', { name: 'Create mock' }).click();
-    await expect(bed.getByRole('status').filter({ hasText: 'created, switched off' })).toBeVisible();
+    // The new mock opens in the editor (gh-13-14 AC-22).
+    await expect(bed.getByRole('region', { name: 'Mock editor' })).toBeVisible();
     const data = (await stored(worker)) as { mocks: { enabled: boolean; match: unknown; sequence: unknown }[] };
     expect(data.mocks).toHaveLength(1);
     expect(data.mocks[0]).toMatchObject({
@@ -449,6 +450,9 @@ test.describe('AC-16 and AC-17: the side panel', () => {
     });
     // Its errors are shown: stored data that is newer than this version is never written over.
     await worker.evaluate(() => chrome.storage.local.set({ 'stubstage:data': { version: 99, mocks: [], scenes: [] } }));
+    await bed.getByRole('button', { name: 'Back to the list' }).click();
+    await bed.getByRole('tab', { name: 'Log' }).click();
+    await rows(bed).first().getByRole('button').click();
     await bed.getByRole('button', { name: 'Create mock' }).click();
     await expect(bed.getByRole('alert')).toBeVisible();
     // help

@@ -122,3 +122,28 @@ dialog.confirm { max-width: calc(100vw - 32px); padding: 18px; border: 1px solid
 dialog.confirm::backdrop { background: rgb(33 10 27 / 0.6); }
 dialog.confirm h2 { font-size: 18px; }
 .plain a { display: flex; align-items: center; min-height: 44px; }
+
+/* The editor and the New mock menu */
+textarea.box { width: 100%; padding: 8px 12px; border: 1px solid var(--muted); border-radius: 8px; background: var(--code); color: var(--ink); font-family: var(--mono); font-size: 12px; line-height: 1.5; resize: vertical; }
+textarea.tall { min-height: 55vh; }
+.editor .status { min-height: 1.4em; margin: 0; }
+.form { gap: 16px; }
+.sub { display: flex; flex-direction: column; gap: 12px; min-width: 0; margin: 0; padding: 12px 0 0; border: 0; border-top: 2px solid var(--line); }
+fieldset.sub legend { padding: 0; font-weight: 700; }
+.hint { font-size: 13px; }
+.err { color: var(--bad); font-weight: 600; }
+input[aria-invalid='true'], select[aria-invalid='true'], textarea[aria-invalid='true'] { border-color: var(--bad); border-width: 2px; }
+.pair { align-items: flex-end; }
+.pair > .field { flex: 1 1 120px; min-width: 0; }
+.cue-block { display: flex; flex-direction: column; gap: 12px; padding: 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--sub); }
+.cue-block.played { border: 3px solid var(--cue); }
+.cue-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.cue-head h4 { margin: 0; font-family: var(--display); font-size: 15px; }
+.cue-block.played .cue-head { padding: 4px 8px; margin: -4px -4px 0; border-radius: 6px; background: var(--cue); color: var(--cue-ink); }
+.bar { position: sticky; bottom: 0; padding: 12px 0; background: var(--bg); border-top: 1px solid var(--line); }
+.menu-wrap { position: relative; display: inline-block; flex: 1; }
+.menu-wrap > button[data-new] { width: 100%; }
+.menu { position: absolute; z-index: 5; left: 0; right: 0; top: calc(100% + 6px); display: flex; flex-direction: column; gap: 6px; padding: 8px; border: 1px solid var(--muted); border-radius: 10px; background: var(--bg); }
+.menu.up { top: auto; bottom: calc(100% + 6px); }
+.notice ul { margin: 0 0 6px; padding-left: 20px; }
+.notice h3 { margin: 0 0 6px; }

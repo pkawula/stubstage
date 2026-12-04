@@ -1,10 +1,14 @@
-import { useCallback, useRef, useState, type KeyboardEvent } from 'react';
+import { useCallback, useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { createRoot } from 'react-dom/client';
 import { Share } from '../../shared/Share';
+import { isDirty, startMock, type J, type StartKind } from '../../shared/editor';
 import { problemOf } from '../../shared/panel-view';
+import type { MockDef } from '@stubstage/core/format';
 import type { StoreResult } from '../../shared/store';
+import { Editor } from './Editor';
 import { Header } from './Header';
-import { useData, useSite, useTarget } from './hooks';
+import { useData, useDraft, usePlayed, useSite, useTarget } from './hooks';
+import { NewMenu } from './NewMenu';
 import { LogTab } from './LogTab';
 import { MocksTab } from './MocksTab';
 import '../../shared/theme.css';
@@ -19,7 +23,9 @@ function Panel() {
   const { data, reload } = useData();
   const [tab, setTab] = useState<TabName>('Mocks');
   const [query, setQuery] = useState('');
-  const [open, setOpen] = useState<{ kind: 'mock'; id: string } | { kind: 'new' }>();
+  const { draft, setDraft, kept } = useDraft();
+  const played = usePlayed(target.tabId);
+  const [back, setBack] = useState<string>();
   const [failure, setFailure] = useState<string>();
   const [note, setNote] = useState<{ tab: number | undefined; text: string }>();
   const tabs = useRef<HTMLDivElement>(null);
@@ -42,8 +48,43 @@ function Panel() {
     },
     [reload],
   );
-  const onOpen = useCallback((id: string) => setOpen({ kind: 'mock', id }), []);
-  const onNew = useCallback(() => setOpen({ kind: 'new' }), []);
+  const fileRef = useRef(file);
+  useEffect(() => {
+    fileRef.current = file;
+  }, [file]);
+  const edit = useCallback(
+    (mock: MockDef) => setDraft({ id: mock.id, isNew: false, start: mock as unknown as J, mock: mock as unknown as J, view: 'form' }),
+    [setDraft],
+  );
+  const onOpen = useCallback(
+    (id: string) => {
+      const mock = fileRef.current?.mocks.find((m) => m.id === id);
+      if (mock) edit(mock);
+    },
+    [edit],
+  );
+  const onNew = useCallback(
+    (kind: StartKind) => {
+      const mock = startMock(kind, crypto.randomUUID()) as unknown as J;
+      setDraft({ id: mock.id as string, isNew: true, start: mock, mock, view: 'form' });
+    },
+    [setDraft],
+  );
+  /** "Create mock" in the log: the new mock opens in the editor, unless unsaved changes are open there. */
+  const onCreated = useCallback(
+    (mock: MockDef) => {
+      let opened = false;
+      setDraft((old) => {
+        if (old && isDirty(old)) return old;
+        opened = true;
+        return { id: mock.id, isNew: false, start: mock as unknown as J, mock: mock as unknown as J, view: 'form' };
+      });
+      if (opened) setTab('Mocks');
+      return opened;
+    },
+    [setDraft],
+  );
+  const onRestored = useCallback(() => setBack(undefined), []);
 
   const restart = async () => {
     if (target.tabId === undefined) return;
@@ -64,8 +105,7 @@ function Panel() {
     tabs.current?.querySelectorAll<HTMLElement>('[role=tab]')[next]?.focus();
   };
 
-  const opened = open?.kind === 'mock' ? file?.mocks.find((m) => m.id === open.id) : undefined;
-  const footer = tab === 'Mocks' && !open && file && (file.mocks.length > 0 || file.scenes.length > 0);
+  const footer = tab === 'Mocks' && !draft && file && (file.mocks.length > 0 || file.scenes.length > 0);
 
   return (
     <div className="panel">
@@ -95,16 +135,27 @@ function Panel() {
                 {failure}
               </p>
             )}
-            {open ? (
-              <section className="stack" aria-label="Mock">
-                <h2>{open.kind === 'new' ? 'New mock' : (opened?.name ?? 'Mock')}</h2>
-                {open.kind === 'new' ? <p>The editor for new mocks is not built yet.</p> : opened ? <pre className="code">{JSON.stringify(opened, null, 2)}</pre> : <p>This mock no longer exists.</p>}
-                <button className="secondary" onClick={() => setOpen(undefined)}>
-                  Back to the list
-                </button>
-              </section>
+            {kept && (
+              <p role="alert" className="notice bad">
+                {kept}
+              </p>
+            )}
+            {draft ? (
+              <Editor
+                draft={draft}
+                setDraft={setDraft}
+                file={file}
+                locked={locked}
+                tabId={target.tabId}
+                played={played}
+                save={save}
+                onLeave={(to) => {
+                  setBack(to);
+                  setQuery('');
+                }}
+              />
             ) : data.status === 'loading' ? null : (
-              <MocksTab file={file} locked={locked || !file} query={query} setQuery={setQuery} onOpen={onOpen} onNew={onNew} save={save} />
+              <MocksTab file={file} locked={locked || !file} query={query} setQuery={setQuery} onOpen={onOpen} onNew={onNew} restore={back} onRestored={onRestored} save={save} />
             )}
             {note && note.tab === target.tabId && (
               <p role="status" className="notice ok">
@@ -113,7 +164,7 @@ function Panel() {
             )}
           </>
         )}
-        {tab === 'Log' && <LogTab tabId={target.tabId} />}
+        {tab === 'Log' && <LogTab tabId={target.tabId} onCreated={onCreated} />}
         {tab === 'Import' && <Share />}
       </div>
       {footer && (
@@ -121,9 +172,7 @@ function Panel() {
           <button className="secondary" disabled={target.tabId === undefined} onClick={() => void restart()}>
             Start all from cue 1
           </button>
-          <button disabled={locked} onClick={onNew}>
-            New mock
-          </button>
+          <NewMenu up disabled={locked} onPick={onNew} />
         </div>
       )}
     </div>

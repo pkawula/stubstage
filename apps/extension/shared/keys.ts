@@ -14,3 +14,6 @@ export const LIVE_KEY = 'stubstage:live';
  * unreadable counts as empty (every allowed site is on).
  */
 export const OFF_KEY = 'stubstage:off';
+
+/** The one unsaved mock the editor holds (gh-13-14 AC-20). Only in `storage.session`: it survives a panel close, not a browser close. */
+export const DRAFT_KEY = 'stubstage:draft';
