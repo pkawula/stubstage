@@ -33,6 +33,11 @@ export const test = base.extend<{ rig: Rig }>({
           res.writeHead(200, { 'content-type': 'application/json', 'content-encoding': 'gzip', 'content-length': zipped.length, 'x-keep': '1', 'access-control-allow-origin': '*' }).end(zipped);
         } else if (path === '/api/big') {
           res.setHeader('content-type', 'text/plain').end('0123456789');
+        } else if (path === '/api/sse') {
+          // A real event stream: one event, then it ends (the browser reconnects, sending Last-Event-ID).
+          const last = req.headers['last-event-id'];
+          res.writeHead(200, { 'content-type': 'text/event-stream', 'access-control-allow-origin': '*' });
+          res.end(`retry: 50\nid: ${last ? '2' : '1'}\ndata: real ${last ?? 'first'}\n\n`);
         } else if (path === '/api/hang') {
           // never answers
         } else if (path === '/api/slow') {

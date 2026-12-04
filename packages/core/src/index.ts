@@ -7,6 +7,7 @@ export * from './engine';
 export * from './patch';
 export * from './stage';
 export * from './xhr';
+export * from './eventsource';
 export * from './answer';
 export * from './log';
 export * from './stream';

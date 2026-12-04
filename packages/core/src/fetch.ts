@@ -277,6 +277,12 @@ export function patchFetch(target: { fetch: typeof fetch; location?: { href: str
         track.done('missed', { mock, reason: 'The tab counter did not answer in time' });
         return passCall(call); // the tab counter did not answer
       }
+      if (cue.type === 'stream' && cue.kind !== 'fetch') {
+        // A cue made for another request type: this call goes to the real server.
+        track.done('real', { mock, cue });
+        engine.note(mock.id, `stream cue kind ${cue.kind} plays only for ${cue.kind === 'eventsource' ? 'EventSource' : 'WebSocket'}`, track);
+        return await real(call, mock);
+      }
       track.done(cue.type === 'real' ? 'real' : 'mock', { mock, cue });
       await engine.wait(cue, signal);
       if (signal?.aborted) throw signal.reason;

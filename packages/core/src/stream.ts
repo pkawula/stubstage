@@ -37,3 +37,71 @@ export async function playSteps(steps: readonly StepDef[], end: StreamCue['end']
     // aborted while waiting
   }
 }
+
+/** One event the parser read (`type` is `message` when the stream gave none), with the last event id in force. */
+export interface SseEvent {
+  type: string;
+  data: string;
+  lastEventId: string;
+}
+
+/**
+ * The event stream interpretation of the HTML standard: bytes in, events out. `push` takes the next chunk (UTF-8, split
+ * anywhere, BOM skipped); lines end in CRLF, LF or CR. `retry` gets a reconnection time in ms. An event with no `data`
+ * is not dispatched; an unfinished event or line at the end is dropped. `lastEventId` seeds the sticky id.
+ */
+export function sseParser(on: { event(e: SseEvent): void; retry?(ms: number): void }, lastEventId = ''): { push(bytes: Uint8Array): void } {
+  const decoder = new TextDecoder();
+  let rest = '';
+  let skipLf = false;
+  let first = true;
+  let id = lastEventId;
+  let type = '';
+  let data = '';
+  let hasData = false;
+  const line = (l: string): void => {
+    if (l === '') {
+      if (hasData) on.event({ type: type || 'message', data: data.slice(0, -1), lastEventId: id });
+      type = data = '';
+      hasData = false;
+      return;
+    }
+    if (l[0] === ':') return;
+    const at = l.indexOf(':');
+    const name = at === -1 ? l : l.slice(0, at);
+    let value = at === -1 ? '' : l.slice(at + 1);
+    if (value[0] === ' ') value = value.slice(1);
+    if (name === 'event') type = value;
+    else if (name === 'data') {
+      data += `${value}\n`;
+      hasData = true;
+    } else if (name === 'id') {
+      if (!value.includes('\0')) id = value;
+    } else if (name === 'retry' && /^\d+$/.test(value)) on.retry?.(Number(value));
+  };
+  return {
+    push(bytes) {
+      let text = rest + decoder.decode(bytes, { stream: true });
+      if (first && text !== '') {
+        first = false;
+        if (text[0] === '﻿') text = text.slice(1);
+      }
+      if (skipLf && text !== '') {
+        skipLf = false;
+        if (text[0] === '\n') text = text.slice(1);
+      }
+      let from = 0;
+      for (let i = 0; i < text.length; i++) {
+        const c = text[i];
+        if (c !== '\n' && c !== '\r') continue;
+        line(text.slice(from, i));
+        if (c === '\r') {
+          if (text[i + 1] === '\n') i++;
+          else if (i + 1 === text.length) skipLf = true;
+        }
+        from = i + 1;
+      }
+      rest = text.slice(from);
+    },
+  };
+}
