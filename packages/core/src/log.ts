@@ -3,7 +3,7 @@
  * response data. Addresses are masked here, in the page script, before anything leaves the page.
  */
 export type Who = 'mock' | 'real' | 'missed' | 'aborted';
-export type LogKind = 'fetch' | 'xhr';
+export type LogKind = 'fetch' | 'xhr' | 'websocket';
 export type CueType = 'response' | 'fault' | 'real' | 'stream';
 
 /** One request, as the page script reports it (once, when it is decided who answers). */
@@ -131,7 +131,7 @@ export function checkLogItem(value: unknown): LogItem | undefined {
   const kind = get('kind');
   const who = get('who');
   if (typeof time !== 'number' || !Number.isFinite(time) || !(typeof method === 'string' && METHOD.test(method)) || !text(url, MAX_URL)) return undefined;
-  if (kind !== 'fetch' && kind !== 'xhr') return undefined;
+  if (kind !== 'fetch' && kind !== 'xhr' && kind !== 'websocket') return undefined;
   if (typeof who !== 'string' || !WHO.includes(who)) return undefined;
   const entry: LogPost = { n, time, method, url, kind, who: who as Who };
   const mockId = get('mockId');

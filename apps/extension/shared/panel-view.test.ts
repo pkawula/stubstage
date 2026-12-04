@@ -51,8 +51,10 @@ describe('listView', () => {
     expect(g.rows.every((r) => r.sceneOff)).toBe(true);
     const off = file([mock('a', { enabled: false, sceneId: 's' })], [{ id: 's', name: 'S', enabled: false }]);
     expect(listView(off, '').groups[0]!.rows[0]!.sceneOff).toBe(false);
-    const stream = file([mock('a', { sequence: { pick: 'order', cues: [{ type: 'stream', kind: 'websocket', steps: [], end: 'close' }] } })]);
+    const stream = file([mock('a', { sequence: { pick: 'order', cues: [{ type: 'stream', kind: 'eventsource', steps: [], end: 'close' }] } })]);
     expect(listView(stream, '').groups[0]!.rows[0]!.unsupported).toBe(true);
+    const socket = file([mock('a', { sequence: { pick: 'order', cues: [{ type: 'stream', kind: 'websocket', steps: [], end: 'close' }] } })]);
+    expect(listView(socket, '').groups[0]!.rows[0]!.unsupported).toBe(false);
     expect(listView(f, '').groups[0]!.rows[0]!.unsupported).toBe(false);
   });
   it('searches name, method and address in any case, and hides groups without a hit', () => {

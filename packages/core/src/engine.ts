@@ -1,5 +1,5 @@
 import type { CueDef, MockDef } from './format';
-import { isActive, isSupported, matches, type RequestSample } from './match';
+import { isActive, isSupported, isWebSocketMock, matches, websocketReasons, type RequestSample } from './match';
 import { pickCue, type Tally } from './mock';
 import { cut, maskUrl, MAX_NOTE, MAX_TEXT, safeNote, type LogKind, type LogNote, type LogPost, type Who } from './log';
 
@@ -75,6 +75,7 @@ export function createEngine({ timeoutMs = GATE_TIMEOUT_MS, onMissed, onNote, on
   let state = new Map<string, Entry>();
   let mocks: readonly MockDef[] | undefined;
   let usable: MockDef[] = [];
+  let sockets: MockDef[] = [];
   let open = false;
   let release!: () => void;
   const ready = new Promise<void>((resolve) => {
@@ -224,7 +225,8 @@ export function createEngine({ timeoutMs = GATE_TIMEOUT_MS, onMissed, onNote, on
       }
       state = kept;
       mocks = next;
-      usable = next.filter((m) => isActive(m, []) && isSupported(m));
+      usable = next.filter((m) => isActive(m, []) && isSupported(m) && !isWebSocketMock(m));
+      sockets = next.filter((m) => isActive(m, []) && isWebSocketMock(m) && websocketReasons(m).length === 0);
       clearTimeout(timer);
       release();
     },
@@ -242,6 +244,11 @@ export function createEngine({ timeoutMs = GATE_TIMEOUT_MS, onMissed, onNote, on
         return m;
       }
       return undefined;
+    },
+
+    /** The first WebSocket mock whose conditions hold (a socket has no headers and no body, so a body condition never holds). */
+    findSocket(sample: RequestSample): MockDef | undefined {
+      return sockets.find((m) => m.match.body === undefined && matches(m.match, sample));
     },
 
     /**

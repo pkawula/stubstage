@@ -9,3 +9,4 @@ export * from './stage';
 export * from './xhr';
 export * from './answer';
 export * from './log';
+export * from './websocket';
