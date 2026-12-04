@@ -149,8 +149,8 @@ export function patchEventSource(target: Target, engine: Engine): void {
       this.#fire('open');
       return sseParser(
         {
+          id: (id) => void (this.#id = id),
           event: (e: SseEvent) => {
-            this.#id = e.lastEventId;
             if (this.#state === 1) this.#emit(new Msg(e.type, { data: e.data, origin: this.#origin, lastEventId: e.lastEventId }));
           },
           retry: (ms) => void (this.#retry = ms),

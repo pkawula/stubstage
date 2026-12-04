@@ -48,9 +48,9 @@ export interface SseEvent {
 /**
  * The event stream interpretation of the HTML standard: bytes in, events out. `push` takes the next chunk (UTF-8, split
  * anywhere, BOM skipped); lines end in CRLF, LF or CR. `retry` gets a reconnection time in ms. An event with no `data`
- * is not dispatched; an unfinished event or line at the end is dropped. `lastEventId` seeds the sticky id.
+ * is not dispatched, but `id` still gets the last event id at its end; an unfinished event or line at the end is dropped. `lastEventId` seeds the sticky id.
  */
-export function sseParser(on: { event(e: SseEvent): void; retry?(ms: number): void }, lastEventId = ''): { push(bytes: Uint8Array): void } {
+export function sseParser(on: { event(e: SseEvent): void; id?(id: string): void; retry?(ms: number): void }, lastEventId = ''): { push(bytes: Uint8Array): void } {
   const decoder = new TextDecoder();
   let rest = '';
   let skipLf = false;
@@ -61,6 +61,7 @@ export function sseParser(on: { event(e: SseEvent): void; retry?(ms: number): vo
   let hasData = false;
   const line = (l: string): void => {
     if (l === '') {
+      on.id?.(id);
       if (hasData) on.event({ type: type || 'message', data: data.slice(0, -1), lastEventId: id });
       type = data = '';
       hasData = false;

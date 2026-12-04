@@ -33,6 +33,15 @@ describe('SSE parser (issue 19)', () => {
     expect(events.map((e) => e.lastEventId)).toEqual(['1', '1', '', '']);
     expect(parse(['data: a\n\n'], 'S').events[0]!.lastEventId).toBe('S');
   });
+  it('an id in a block without data is reported at the blank line, no event', () => {
+    const ids: string[] = [];
+    const events: SseEvent[] = [];
+    const p = sseParser({ event: (e) => events.push(e), id: (v) => ids.push(v) });
+    p.push(enc('id: 9\n\nid: 10\n'));
+    p.push(enc('\nid\n\ndata: a\n\n'));
+    expect(ids).toEqual(['9', '10', '', '']);
+    expect(events.map((e) => e.lastEventId)).toEqual(['']);
+  });
   it('value: one leading space only; field without colon; unknown fields ignored', () => {
     expect(parse(['data:  a\ndata\nfoo: bar\n\n']).events[0]!.data).toBe(' a\n');
   });
