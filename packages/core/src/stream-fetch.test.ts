@@ -154,11 +154,12 @@ describe('AC-11 slow reader', () => {
 
 describe('AC-12 support', () => {
   const kinds = (kind: string) => mock([stream({ kind })]);
-  it('fetch reports nothing and matches; eventsource and websocket stay unsupported', () => {
+  it('fetch reports nothing and matches; eventsource plays (issue 19), websocket stays unsupported', () => {
     expect(unsupportedReasons(kinds('fetch'))).toEqual([]);
     const f = { mocks: [kinds('fetch')], scenes: [] };
     expect(testMock(f, 'm', { method: 'GET', url: API })).toMatchObject({ matched: true, unsupported: [] });
-    for (const k of ['eventsource', 'websocket']) expect(unsupportedReasons(kinds(k)).join()).toMatch(/not supported yet/);
+    expect(unsupportedReasons(kinds('eventsource'))).toEqual([]);
+    expect(unsupportedReasons(kinds('websocket')).join()).toMatch(/not supported yet/);
   });
 });
 

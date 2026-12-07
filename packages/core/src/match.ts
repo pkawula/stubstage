@@ -252,7 +252,7 @@ export function matches(match: MatchDef, sample: RequestSample): boolean {
 export const isSupported = (mock: MockDef): boolean => !mock.sequence?.cues.some((c) => c.type === 'stream' && !STREAMS.has(c.kind));
 
 /** The stream kinds that play (issues 19, 20 add theirs). */
-const STREAMS: ReadonlySet<string> = new Set(['fetch']);
+const STREAMS: ReadonlySet<string> = new Set(['fetch', 'eventsource']);
 
 /** Reasons a mock is skipped as a whole: behavior that is not built yet, or a network change Chrome rules cannot make. Empty = it can play. */
 export const unsupportedReasons = (mock: MockDef): string[] => [...streamReasons(mock), ...networkReasons(mock)];

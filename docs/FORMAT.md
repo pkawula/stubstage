@@ -34,11 +34,11 @@ Regex (any `regex` field) runs on a linear-time engine: max 1,000 characters, no
 3. The cue's `delay` runs first (any length; a random delay is evenly spread between `min` and `max`), then the cue plays.
 4. `request` changes apply only when the request goes to the real server, `response` changes only to a real response. A body change that cannot be made (not JSON, bad path, failed `test`; JSON Patch is all or nothing) leaves that body as it is and reports a note (mock id and reason). GET and HEAD requests are sent unchanged with a note. A JSON `replace` sets `content-type: application/json` unless the page set one; patches keep the page's. Outdated `content-length` and `content-encoding` are dropped from a changed response body. Opaque responses and real failures are unchanged.
 
-Not supported yet, so the mock is skipped (the test API says "not supported yet"): `stream` cues of kind `eventsource` and `websocket` (issues 19-20). Everything else in the format plays.
+Not supported yet, so the mock is skipped (the test API says "not supported yet"): `stream` cues of kind `websocket` (issue 20). Everything else in the format plays.
 
 ### Stream cues (`kind: fetch`)
 
-The page gets a response whose body arrives over time. XHR does not play stream cues: it skips such a mock and tries the next ("stream cues play only for fetch").
+The page gets a response whose body arrives over time. XHR does not play stream cues: it skips such a mock and tries the next ("stream cues play only for fetch"). A `fetch` call also skips a mock whose stream cues are all of another kind; a mixed mock whose picked cue has another kind sends that call to the real server, with a note.
 
 - **Timeline**: `steps` play in order from the moment the response resolves. `send` is one chunk. `wait {ms}` pauses before the next step, relative to the previous step (not absolute from the start). `close` ends the body normally (later steps are not played; `code` and `reason` are ignored). `error` fails the body with a `TypeError` (later steps are not played). Other steps are ignored.
 - **Ending** when the steps run out: `end: close` closes the body, `error` fails it with a `TypeError`, `never` keeps it open until the page aborts or cancels. "Error after N" is N `send` steps then `end: error` (or an `error` step). An error is delivered after every chunk sent before it was read.
@@ -50,6 +50,16 @@ The page gets a response whose body arrives over time. XHR does not play stream 
   - `event`, `id` and `retry` are ignored outside `sse`; `close` `code` and `reason` are ignored. All silently.
 - **Head**: `status` (200 by default) and `headers` over a default `content-type` (the cue's own win, any letter case): `text/event-stream` (sse), `application/x-ndjson` (ndjson), `text/plain; charset=utf-8` (plain). Status 204, 205 and 304 have no body and no step plays.
 - Each `send` is its own chunk, kept in order when the page reads slowly. The log entry says `mock`, cue type `stream`, the cue number and the status. Sequence counting, `delay`, `count: tab` and `next` work as for a `response` cue.
+
+### Stream cues (`kind: eventsource`)
+
+The page's `new EventSource(url)` is matched like a `GET` with `Accept: text/event-stream` (and `Last-Event-ID` on a reconnect after `close`); counters are shared with fetch and XHR. A mock with stream cues is used only by the request types of those cues (an `eventsource` cue is skipped by fetch and XHR; a `fetch` cue by EventSource). `delay` runs before `open`.
+
+- **Bytes**: each `send` becomes the exact bytes `fetch` would get for `format: sse` (`event`, `id`, `retry`, `data:` lines; `base64` raw, with no framing and its `event`/`id`/`retry` ignored) and goes through an SSE parser (HTML standard: comments, CRLF/LF/CR, multi-line `data`, UTF-8 across chunks). So `id` is sticky (`""` resets it), an empty or missing `event` is `message`, and `retry` sets the reconnection time of that object (3000 ms by default).
+- **Steps**: `reconnect {ms}` sets `readyState` 0, fires `error`, waits `ms` (or the retry time), fires `open` and goes on with the next steps of the same cue (no new call). `close` or `end: close`: `readyState` 0, `error`, and after the retry time a new call through the engine (matched again, sequence advances, may go to the real server). `error` or `end: error`: `readyState` 2 and one `error`, no reconnect. `end: never` stays open. `close()` by the page stops everything at once.
+- **Other cues**: a `response` with status 200 and `content-type: text/event-stream` plays its body through the parser and ends as `close`; any other `response` fails (as `error`). Fault `network-error` and `cut-body` act as `close` (no `open`); `block` as `error`; `timeout` stays at `readyState` 0. `real` makes the browser's own EventSource.
+- **Real server**: an unmatched call gets a real EventSource and its events, `readyState`, reconnects and `close()` are passed on. A reconnect that a mock's `close` sends to the real server is a new real connection, so it has no `Last-Event-ID`.
+- Each connection attempt (not each `reconnect` step) is one log entry with kind `eventsource`.
 
 ### Redirects and headers (network changes)
 
