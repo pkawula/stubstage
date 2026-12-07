@@ -220,7 +220,8 @@ export function networkReasons(m: MockDef): string[] {
     if (to.includes(find)) out.push('request.replaceUrl: with must not contain find');
   }
   if (out.length === 0 && n.address && n.request.length + n.response.length > 0) {
-    if (n.replaceUrl && newOrigin(m) === undefined) out.push('request.replaceUrl: with header changes, url must name a host (exact, wildcard or param)');
+    if (n.replaceUrl && hostOpen(m)) out.push('request.replaceUrl: with header changes, the new host must end inside the fixed text of url (with a / after it), else it depends on the request');
+    else if (n.replaceUrl && newOrigin(m) === undefined) out.push('request.replaceUrl: with header changes, url must name a host (exact, wildcard or param)');
     if (n.query && n.redirect === undefined && usesQuery(c.url)) out.push('request.query: with header changes, url must not look at the query (use exact, wildcard or param without ?)');
   }
   return out;
@@ -235,13 +236,28 @@ function targetOf(n: ReturnType<typeof changes>): string {
   return u.href;
 }
 
-/** Where a text replacement sends requests, when that is always the same scheme, host and port. */
-function newOrigin(m: MockDef): string | undefined {
+/** An address whose host and port end with `/`, `?`, `#` or `\\`: the free part of a url cannot become part of its host. */
+const CLOSED = /^https?:\/\/[^/?#\\]*[/?#\\]/i;
+
+/** The text a replacement leaves before the free part of the url, when it names a host. */
+function replacedStart(m: MockDef): string | undefined {
   const { replaceUrl } = changes(m);
   if (!replaceUrl || !originOf(m.match.url)) return undefined;
   const first = fixedText(m.match.url)[0]!;
   const at = first.indexOf(replaceUrl.find);
-  const u = canonical(at === -1 ? first : first.slice(0, at) + replaceUrl.with + first.slice(at + replaceUrl.find.length));
+  return at === -1 ? first : first.slice(0, at) + replaceUrl.with + first.slice(at + replaceUrl.find.length);
+}
+
+/** The replacement leaves the host open at its end, so the real host or port depends on the request (`app.test/` to `staging.test.`). */
+const hostOpen = (m: MockDef): boolean => {
+  const to = replacedStart(m);
+  return to !== undefined && !CLOSED.test(to);
+};
+
+/** Where a text replacement sends requests, when that is always the same scheme, host and port. Never a guess. */
+function newOrigin(m: MockDef): string | undefined {
+  const to = replacedStart(m);
+  const u = to === undefined || !CLOSED.test(to) ? undefined : canonical(to);
   return u && (u.protocol === 'http:' || u.protocol === 'https:') ? u.origin : undefined;
 }
 

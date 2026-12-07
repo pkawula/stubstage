@@ -126,10 +126,17 @@ describe('Amendment A1: a confirmation never acts as a wildcard', () => {
     expect(rep({ type: 'wildcard', value: 'https://app.test/*' }, 'app.test', 'staging.test')).toEqual({ origin: 'https://staging.test', key: 'https://staging.test', local: false, unknown: true });
     expect(rep({ type: 'param', value: 'https://app.test/users/:id' }, 'users', 'people')).toMatchObject({ origin: 'https://app.test', unknown: true });
     expect(rep({ type: 'wildcard', value: 'https://app.test/v1/*' }, 'v1', 'v2')).toMatchObject({ origin: 'https://app.test' });
-    // The browser writes the host in lower case: the first place is in the host, not in the path.
+    // Worked out on the host as the browser writes it (lower case). Chrome's rule keeps the url's case, so it may never fit; it warns anyway.
     expect(rep({ type: 'wildcard', value: 'https://APP.test/app/*' }, 'app', 'evil')).toMatchObject({ origin: 'https://evil.test' });
     // `find` not in the fixed start may cross into the free part (here: from the host into the path).
     expect(rep({ type: 'wildcard', value: 'https://app.test/*' }, 'test/evil', 'x')).toMatchObject({ unknown: true, key: expect.stringMatching(/^unknown:/) });
+    // The host left open at its end: the free part of the real address would carry it on (review full-2 R-1).
+    expect(rep({ type: 'wildcard', value: 'https://app.test/*' }, 'app.test/', 'staging.test.')).toMatchObject({ key: expect.stringMatching(/^unknown:/) });
+    expect(rep({ type: 'wildcard', value: 'https://app.test/*' }, 'app.test/', 'staging.te')).toMatchObject({ key: expect.stringMatching(/^unknown:/) });
+    expect(rep({ type: 'param', value: 'https://app.test/:x/y' }, 'app.test/', 'staging.test:8')).toMatchObject({ key: expect.stringMatching(/^unknown:/) });
+    expect(rep(exact('https://app.test/x'), 'app.test/', 'staging.test')).toMatchObject({ key: expect.stringMatching(/^unknown:/) });
+    expect(rep({ type: 'wildcard', value: 'https://app.test/*' }, 'app.test/', 'staging.test/')).toMatchObject({ origin: 'https://staging.test' });
+    expect(rep({ type: 'wildcard', value: 'https://app.test/*' }, 'app.test/', 'staging.test?')).toMatchObject({ origin: 'https://staging.test' });
     // A path the browser would write another way cannot be trusted.
     expect(rep({ type: 'wildcard', value: 'https://app.test/a b/*' }, 'app', 'x')).toMatchObject({ key: expect.stringMatching(/^unknown:/) });
   });

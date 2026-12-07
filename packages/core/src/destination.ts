@@ -62,6 +62,8 @@ export interface OffSite {
   unknown: boolean;
 }
 
+/** An address whose host and port end with `/`, `?`, `#` or `\\` (nothing after them can become part of the host). */
+const CLOSED = /^https?:\/\/[^/?#\\]*[/?#\\]/i;
 const LOCAL_HOSTS = new Set(['localhost', '127.0.0.1', '[::1]']);
 const isObj = (x: unknown): x is Record<string, unknown> => typeof x === 'object' && x !== null && !Array.isArray(x);
 const noFragment = (s: string): string => (s.includes('#') ? s.slice(0, s.indexOf('#')) : s);
@@ -117,7 +119,10 @@ function destination(m: { match?: unknown; request?: unknown }): { origin: strin
   // Chrome changes the first place `find` is in. Every fitting address starts with `address`, so a place found inside it is the
   // first one (an earlier place would end inside it too). Not found: it may cross into the free part, so it cannot be known.
   const at = address.indexOf(rep.find);
-  return at === -1 ? undefined : siteOf(address.slice(0, at) + rep.with + address.slice(at + rep.find.length));
+  if (at === -1) return undefined;
+  const to = address.slice(0, at) + rep.with + address.slice(at + rep.find.length);
+  // The host (and port) must end inside the known text: else the free part of the real address would carry it on.
+  return CLOSED.test(to) ? siteOf(to) : undefined;
 }
 
 /**
