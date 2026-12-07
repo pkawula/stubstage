@@ -408,11 +408,12 @@ describe('AC-15/16 log and support', () => {
     expect(checkLogItem(entry)).toEqual({ entry });
     expect(checkLogItem({ ...entry, kind: 'ws' })).toBeUndefined();
   });
-  it('eventsource stream cues are supported, websocket ones are not', () => {
+  it('every stream kind is supported; a websocket mock mixed with a response cue is skipped', () => {
     const es = mock([stream()]);
     expect([isSupported(es), unsupportedReasons(es)]).toEqual([true, []]);
     const ws = mock([{ type: 'stream', kind: 'websocket', steps: [], end: 'never' } as CueDef]);
-    expect(isSupported(ws)).toBe(false);
-    expect(unsupportedReasons(ws)[0]).toMatch(/not supported yet/);
+    expect([isSupported(ws), unsupportedReasons(ws)]).toEqual([true, []]);
+    const mixed = mock([{ type: 'stream', kind: 'websocket', steps: [], end: 'never' } as CueDef, { type: 'response', status: 200 } as CueDef]);
+    expect(unsupportedReasons(mixed)[0]).toMatch(/not for a WebSocket mock/);
   });
 });

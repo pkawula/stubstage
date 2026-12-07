@@ -95,7 +95,7 @@ export function details(e: Stored): [string, string][] {
     ['Method', e.method],
     ['Address', e.url],
     ['Frame', e.origin],
-    ['Kind', e.kind === 'xhr' ? 'XHR' : e.kind === 'eventsource' ? 'EventSource' : 'fetch'],
+    ['Kind', e.kind === 'xhr' ? 'XHR' : e.kind === 'eventsource' ? 'EventSource' : e.kind === 'websocket' ? 'WebSocket' : 'fetch'],
     ['Answered by', WHO_TEXT[e.who]],
   ];
   if (e.mockId !== undefined) rows.push(['Mock', `${e.mockName ?? ''} (${e.mockId})`]);

@@ -51,8 +51,10 @@ describe('listView', () => {
     expect(g.rows.every((r) => r.sceneOff)).toBe(true);
     const off = file([mock('a', { enabled: false, sceneId: 's' })], [{ id: 's', name: 'S', enabled: false }]);
     expect(listView(off, '').groups[0]!.rows[0]!.sceneOff).toBe(false);
-    const stream = file([mock('a', { sequence: { pick: 'order', cues: [{ type: 'stream', kind: 'websocket', steps: [], end: 'close' }] } })]);
-    expect(listView(stream, '').groups[0]!.rows[0]!.unsupported).toBe(true);
+    const stream = file([mock('a', { sequence: { pick: 'order', cues: [{ type: 'stream', kind: 'eventsource', steps: [], end: 'close' }] } })]);
+    expect(listView(stream, '').groups[0]!.rows[0]!.unsupported).toBe(false);
+    const socket = file([mock('a', { sequence: { pick: 'order', cues: [{ type: 'stream', kind: 'websocket', steps: [], end: 'close' }] } })]);
+    expect(listView(socket, '').groups[0]!.rows[0]!.unsupported).toBe(false);
     expect(listView(f, '').groups[0]!.rows[0]!.unsupported).toBe(false);
   });
   it('searches name, method and address in any case, and hides groups without a hit', () => {
@@ -114,5 +116,12 @@ describe('gh-18 fetch stream cues', () => {
     const m = mock('a', { sequence: { pick: 'order', cues: [{ type: 'stream', kind: 'fetch', format: 'sse', steps: [], end: 'close' }] } });
     expect(chipOf(m).text).toBe('Stream');
     expect(listView(file([m]), '').groups[0]!.rows[0]!.unsupported).toBe(false);
+  });
+});
+
+describe('gh-20 websocket mocks', () => {
+  it('a websocket mock with a response cue shows "Not supported yet"; a plain one does not', () => {
+    const bad = mock('a', { sequence: { pick: 'order', cues: [{ type: 'stream', kind: 'websocket', steps: [], end: 'close' }, { type: 'response', status: 200 }] } });
+    expect(listView(file([bad]), '').groups[0]!.rows[0]!.unsupported).toBe(true);
   });
 });
