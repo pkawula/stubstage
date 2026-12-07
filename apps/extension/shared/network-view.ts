@@ -1,26 +1,7 @@
 import { isGranted, offSiteOf, planNetwork, type Access, type MockDef, type MockFile, type OffSite } from '@stubstage/core/format';
 import { entryOf, heldIds } from './confirmations';
 import type { NetStatus } from './net-sync';
-
-/** The words about mocks that may send requests to another site (gh-55), all in one place. `to` is the destination. */
-export const OFFSITE_TEXT = {
-  title: 'Warning',
-  unknownSite: 'an unknown site',
-  carry: (to: string) => `They may carry their body and login headers (cookies, Authorization) to ${to}.`,
-  offSite: (to: string) => `Requests this mock changes go to ${to}, a different site. ${OFFSITE_TEXT.carry(to)}`,
-  unknownSide: (to: string) => `Requests this mock changes go to ${to}. Stubstage cannot know whether that is the site of the original request and the page. ${OFFSITE_TEXT.carry(to)}`,
-  unknownTo: 'Stubstage cannot know where requests this mock changes go. They may carry their body and login headers (cookies, Authorization) to another site.',
-  local: (to: string) => `Requests this mock changes go to ${to}, on this computer.`,
-  chip: (to: string) => `Goes to ${to}`,
-  waiting: (to: string) => `Waiting for you to confirm ${to}`,
-  confirm: (to: string) => `Confirm ${to}`,
-  confirmLabel: (to: string, name: string) => `Confirm ${to} for mock ${name}`,
-  saveConfirm: (to: string) => `Save and confirm ${to}`,
-  saveConfirmLabel: (to: string, name: string) => `Save and confirm ${to} for mock ${name}`,
-  fixFirst: 'Save and confirm needs these fixed first:',
-  confirmed: 'Confirmed',
-  importButton: (n: number) => `Confirm import${n === 0 ? '' : ` (${n} ${n === 1 ? 'mock' : 'mocks'} will wait for your confirm, switched off)`}`,
-};
+import { en } from './text/en';
 
 export interface WarnView {
   title: string;
@@ -36,11 +17,11 @@ export interface WarnView {
   saveConfirm: { text: string; label: string };
 }
 
-const destinationOf = (o: OffSite): string => o.origin ?? OFFSITE_TEXT.unknownSite;
+const destinationOf = (o: OffSite): string => o.origin ?? en.offsite.unknownSite;
 function textOf(o: OffSite): string {
-  if (o.origin === undefined) return OFFSITE_TEXT.unknownTo;
-  if (o.local) return OFFSITE_TEXT.local(o.origin);
-  return o.unknown ? OFFSITE_TEXT.unknownSide(o.origin) : OFFSITE_TEXT.offSite(o.origin);
+  if (o.origin === undefined) return en.offsite.unknownTo;
+  if (o.local) return en.offsite.local(o.origin);
+  return o.unknown ? en.offsite.unknownSide(o.origin) : en.offsite.offSite(o.origin);
 }
 
 /** The warning of a mock that may send requests to another site, as plain data. Undefined for any other mock. */
@@ -49,14 +30,14 @@ export function warnView(m: MockDef, confirmed: readonly string[]): WarnView | u
   if (!o) return undefined;
   const to = destinationOf(o);
   return {
-    title: OFFSITE_TEXT.title,
+    title: en.offsite.title,
     text: textOf(o),
     to,
-    chip: OFFSITE_TEXT.chip(to),
+    chip: en.offsite.chip(to),
     key: o.key,
     confirmed: confirmed.includes(entryOf(m.id, o.key)),
-    confirm: { text: OFFSITE_TEXT.confirm(to), label: OFFSITE_TEXT.confirmLabel(to, typeof m.name === 'string' ? m.name : '') },
-    saveConfirm: { text: OFFSITE_TEXT.saveConfirm(to), label: OFFSITE_TEXT.saveConfirmLabel(to, typeof m.name === 'string' ? m.name : '') },
+    confirm: { text: en.offsite.confirm(to), label: en.offsite.confirmLabel(to, typeof m.name === 'string' ? m.name : '') },
+    saveConfirm: { text: en.offsite.saveConfirm(to), label: en.offsite.saveConfirmLabel(to, typeof m.name === 'string' ? m.name : '') },
   };
 }
 
@@ -75,10 +56,6 @@ export interface NetView {
   error?: string;
   rows: NetRow[];
 }
-/** Shown above the list: Chrome rules cannot be kept to the page's own fetch and XHR (spec amendment C2). */
-export const NETWORK_WARNING =
-  'Redirects and header changes can also affect requests from workers, live event streams and server redirects. A login header may then reach another site you allowed.';
-export const NO_SITE = 'No rule: no allowed site fits this mock (its page URL, or the sites that are on).';
 const isRecord = (x: unknown): x is Record<string, unknown> => typeof x === 'object' && x !== null && !Array.isArray(x);
 
 /** The worker's report; anything else counts as "nothing to report". */
@@ -95,12 +72,12 @@ export function networkView(file: MockFile, access: Access, status: NetStatus, c
     ...(status.error === undefined ? {} : { error: status.error }),
     rows: plan.mocks.map((m): NetRow => {
       const refused = status.refused[m.id];
-      const lines = m.reasons.map((r) => `Skipped: ${r}`);
+      const lines = m.reasons.map((r) => en.network.skipped(r));
       const mock = file.mocks.find((x) => x.id === m.id);
       const warn = held.has(m.id) && mock ? warnView(mock, confirmed) : undefined;
-      if (lines.length === 0 && warn) lines.push(OFFSITE_TEXT.waiting(warn.to));
-      else if (lines.length === 0 && refused !== undefined) lines.push(`No rule: ${refused}`);
-      else if (lines.length === 0 && m.hosts.length === 0) lines.push(NO_SITE);
+      if (lines.length === 0 && warn) lines.push(en.offsite.waiting(warn.to));
+      else if (lines.length === 0 && refused !== undefined) lines.push(en.network.noRule(refused));
+      else if (lines.length === 0 && m.hosts.length === 0) lines.push(en.network.noSite);
       return {
         id: m.id,
         name: m.name,
@@ -110,7 +87,7 @@ export function networkView(file: MockFile, access: Access, status: NetStatus, c
           .filter((t) => !isGranted(t, access.origins))
           .map((pattern) => {
             const host = new URL(pattern.slice(0, -1)).hostname;
-            return { pattern, host, text: `This rule needs access to ${host}: Chrome changes a request only when Stubstage may use the site it goes to.`, label: `Allow ${host}` };
+            return { pattern, host, text: en.network.needs(host), label: en.network.allow(host) };
           }),
         ...(warn && m.reasons.length === 0 ? { confirm: { key: warn.key, ...warn.confirm } } : {}),
       };

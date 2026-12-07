@@ -1,8 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
-import { readRecording, UNREADABLE, type Pasted } from '../../shared/paste';
+import { readRecording, type Pasted } from '../../shared/paste';
+import { en } from '../../shared/text/en';
 import type { StreamKind } from '../../shared/stream-editor';
-
-const HOW = { sse: 'read as an event stream (SSE)', lines: 'read as one message per line', har: 'read as WebSocket messages from a HAR entry' } as const;
 
 /** "Paste a recorded stream": a modal dialog. The text is read here and never leaves the panel; the timeline changes only on the button. Escape cancels, and focus goes back to where it was. */
 export function PasteDialog({ kind, count, onApply, onCancel }: { kind: StreamKind; count: number; onApply(pasted: Pasted): void; onCancel(): void }) {
@@ -19,38 +18,37 @@ export function PasteDialog({ kind, count, onApply, onCancel }: { kind: StreamKi
   }, []);
   const read = text.trim() === '' ? undefined : readRecording(text, kind);
   const found = read?.ok ? read : undefined;
-  const steps = (n: number) => `${n} ${n === 1 ? 'step' : 'steps'}`;
   return (
     <dialog ref={ref} className="confirm paste" aria-labelledby="paste-title" onCancel={(e) => (e.preventDefault(), onCancel())}>
-      <h2 id="paste-title">Paste a recorded stream</h2>
-      <p>Paste event stream (SSE) text, one message per line, or WebSocket messages from a HAR file. The text stays in this panel.</p>
+      <h2 id="paste-title">{en.paste.title}</h2>
+      <p>{en.paste.intro}</p>
       <div className="field">
-        <label htmlFor="paste-text">Recorded stream</label>
+        <label htmlFor="paste-text">{en.paste.label}</label>
         <textarea id="paste-text" className="box" rows={9} spellCheck={false} autoFocus value={text} onChange={(e) => setText(e.target.value)} />
       </div>
       {found && (
         <div role="status" className="notice ok">
-          <strong>{steps(found.steps.length)} found</strong>
+          <strong>{en.paste.stepsFound(found.steps.length)}</strong>
           <p>
-            {found.messages} {found.messages === 1 ? 'message' : 'messages'}, {HOW[found.how]}.
-            {found.how === 'har' ? ' Gaps between messages become waits.' : ' The text has no times, so there are no waits.'}
-            {kind === 'fetch' && found.format ? ` The format becomes ${found.format === 'sse' ? 'SSE' : found.format === 'ndjson' ? 'NDJSON' : 'plain text'}.` : ''}
+            {en.paste.messages(found.messages, found.how)}
+            {found.how === 'har' ? en.paste.gaps : en.paste.noTimes}
+            {kind === 'fetch' && found.format ? en.paste.format(found.format) : ''}
           </p>
         </div>
       )}
       {read && !read.ok && (
         <div role="alert" className="notice bad">
-          <strong>{UNREADABLE}</strong>
+          <strong>{en.paste.unreadable}</strong>
           <p>{read.reason}</p>
         </div>
       )}
-      {found && <p className="strong">{count === 0 ? 'The timeline is empty, so nothing is replaced.' : `This replaces the ${steps(count)} in the timeline.`}</p>}
+      {found && <p className="strong">{count === 0 ? en.paste.emptyTimeline : en.paste.replaces(count)}</p>}
       <div className="row">
         <button className="secondary" onClick={onCancel}>
-          Cancel
+          {en.common.cancel}
         </button>
         <button disabled={!found} onClick={() => found && onApply(found)}>
-          {found ? (count === 0 ? `Add ${steps(found.steps.length)}` : `Replace ${steps(count)}`) : 'Replace steps'}
+          {found ? (count === 0 ? en.paste.add(found.steps.length) : en.paste.replace(count)) : en.paste.replaceIdle}
         </button>
       </div>
     </dialog>

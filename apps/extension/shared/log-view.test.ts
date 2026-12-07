@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { loadMockFile } from '@stubstage/core/format';
 import { createStore, DATA_KEY, LIVE_KEY, type StoreApi } from './store';
-import { createFromEntry, details, EMPTY_TEXT, filterEntries, FILTERED_TEXT, HELP, MAX_ROWS, mockFromEntry, NO_FILTER, summary, viewOf, warning } from './log-view';
-import type { LogRecord, Stored } from './request-log';
+import { createFromEntry, details, filterEntries, MAX_ROWS, mockFromEntry, NO_FILTER, summary, viewOf, warning } from './log-view';
+import { MAX_ENTRIES, type LogRecord, type Stored } from './request-log';
+import { en } from './text/en';
 
 const e = (n: number, over: Partial<Stored> = {}): Stored => ({ k: `d:${n}`, time: n, method: 'GET', url: `https://shop.test/api/${n}`, kind: 'fetch', who: 'real', origin: 'https://shop.test', ...over });
 const record = (entries: Stored[], over: Partial<LogRecord> = {}): LogRecord => ({ seen: entries.length, dropped: 0, entries, ...over });
@@ -21,9 +22,9 @@ describe('AC-16 the list', () => {
   });
   it('says "No requests yet" or "No requests fit the filter"', () => {
     expect(viewOf(record([]), NO_FILTER).state).toBe('empty');
-    expect(EMPTY_TEXT).toBe('No requests yet');
+    expect(en.log.empty).toBe('No requests yet');
     expect(viewOf(record([e(1)]), { ...NO_FILTER, text: 'zzz' }).state).toBe('filtered');
-    expect(FILTERED_TEXT).toBe('No requests fit the filter');
+    expect(en.log.filtered).toBe('No requests fit the filter');
     expect(viewOf(record([e(1)]), NO_FILTER).state).toBe('rows');
   });
   it('shows a warning with the reason for a missed request, and counts them (also with a filter)', () => {
@@ -98,7 +99,7 @@ describe('AC-17 Create mock', () => {
     expect((broken as { errors: string[] }).errors.length).toBeGreaterThan(0);
   });
   it('the help says where mocked requests show and what the log keeps, where and how long', () => {
-    const help = HELP.join('\n');
+    const help = en.log.helpText(MAX_ENTRIES, MAX_ROWS).join('\n');
     expect(help).toContain('Mocked requests do not show in DevTools Network');
     expect(help).toContain('Stubstage cannot always see whether Chrome applied a redirect or header change.');
     // The chosen mock is named; that its rule ran is never claimed.

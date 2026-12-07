@@ -2,8 +2,9 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import type { MockDef, MockFile } from '@stubstage/core/format';
 import type { Who } from '@stubstage/core';
 import { store } from '../../shared/store';
-import { emptyLog, readLog, logKey, type LogRecord, type Stored } from '../../shared/request-log';
-import { createFromEntry, details, EMPTY_TEXT, FILTERED_TEXT, HELP, logWarning, NO_FILTER, summary, viewOf, warning, WHO_TEXT, type LogFilter } from '../../shared/log-view';
+import { emptyLog, MAX_ENTRIES, readLog, logKey, type LogRecord, type Stored } from '../../shared/request-log';
+import { en } from '../../shared/text/en';
+import { createFromEntry, details, logWarning, MAX_ROWS, NO_FILTER, summary, viewOf, warning, type LogFilter } from '../../shared/log-view';
 import { OffSiteWarning } from '../../shared/Warning';
 
 const EMPTY = emptyLog();
@@ -56,54 +57,54 @@ export function LogTab({ tabId, file, onCreated }: { tabId: number | undefined; 
 
   return (
     <div className="stack">
-      <h2>Request log</h2>
+      <h2>{en.log.heading}</h2>
       <p role="status" className="muted">
-        {view.seen} requests seen, {view.dropped} dropped
-        {view.missed > 0 && <strong>, {view.missed} missed</strong>}
+        {en.log.seen(view.seen, view.dropped)}
+        {view.missed > 0 && <strong>{en.log.missedCount(view.missed)}</strong>}
       </p>
       <div className="filters">
         <label>
-          Filter
+          {en.log.filter}
           <input type="search" value={filter.text} onChange={(e) => setFilter({ ...filter, text: e.target.value })} />
         </label>
         <label>
-          Method
+          {en.common.method}
           <select value={filter.method} onChange={(e) => setFilter({ ...filter, method: e.target.value })}>
-            <option value="">All</option>
+            <option value="">{en.common.all}</option>
             {view.methods.map((m) => (
               <option key={m}>{m}</option>
             ))}
           </select>
         </label>
         <label>
-          Answered by
+          {en.common.answeredBy}
           <select value={filter.who} onChange={(e) => setFilter({ ...filter, who: e.target.value as Who | '' })}>
-            <option value="">All</option>
-            {(Object.keys(WHO_TEXT) as Who[]).map((w) => (
+            <option value="">{en.common.all}</option>
+            {(Object.keys(en.log.who) as Who[]).map((w) => (
               <option key={w} value={w}>
-                {WHO_TEXT[w]}
+                {en.log.who[w]}
               </option>
             ))}
           </select>
         </label>
         <button className="secondary" onClick={clear}>
-          Clear
+          {en.common.clear}
         </button>
       </div>
-      {view.state === 'empty' && <p>{EMPTY_TEXT}</p>}
-      {view.state === 'filtered' && <p>{FILTERED_TEXT}</p>}
-      {view.fit > view.rows.length && <p>Showing the newest {view.rows.length} of {view.fit}.</p>}
-      <ul aria-label="Requests" className="plain log">
+      {view.state === 'empty' && <p>{en.log.empty}</p>}
+      {view.state === 'filtered' && <p>{en.log.filtered}</p>}
+      {view.fit > view.rows.length && <p>{en.log.showing(view.rows.length, view.fit)}</p>}
+      <ul aria-label={en.log.requests} className="plain log">
         {view.rows.map((e) => {
           const warn = logWarning(e, file);
           return (
           <li key={e.k} data-who={e.who}>
             <button className="logrow" aria-expanded={open === e.k} aria-describedby={warn ? warnIdOf(e.k) : undefined} onClick={() => setPicked(open === e.k ? undefined : { tab: tabId, k: e.k })}>
-              <span className={`chip ${e.who === 'mock' ? 'cue' : e.who === 'missed' ? 'bad' : ''}`}>{WHO_TEXT[e.who]}</span>
+              <span className={`chip ${e.who === 'mock' ? 'cue' : e.who === 'missed' ? 'bad' : ''}`}>{en.log.who[e.who]}</span>
               <span className="mono">{summary(e)}</span>
             </button>
             {(e.cueType === 'stream' || (e.notes?.length ?? 0) > 0) && (
-              <ul aria-label="Steps played" aria-live="polite" className="plain notes">
+              <ul aria-label={en.log.stepsPlayed} aria-live="polite" className="plain notes">
                 {e.notes?.map((note, i) => (
                   <li key={i} className={/^(… (1 more step|\d+ more steps)\. )?(Ended|Stays|Stopped)/.test(note) ? 'end' : undefined}>
                     {note}
@@ -122,8 +123,8 @@ export function LogTab({ tabId, file, onCreated }: { tabId: number | undefined; 
         })}
       </ul>
       {chosen && (
-        <section aria-label="Details" className="notice">
-          <h3>Details</h3>
+        <section aria-label={en.log.details} className="notice">
+          <h3>{en.log.details}</h3>
           <dl>
             {details(chosen).map(([label, value], i) => (
               <div key={i}>
@@ -132,7 +133,7 @@ export function LogTab({ tabId, file, onCreated }: { tabId: number | undefined; 
               </div>
             ))}
           </dl>
-          <button onClick={() => void create(chosen)}>Create mock</button>
+          <button onClick={() => void create(chosen)}>{en.log.createMock}</button>
         </section>
       )}
       {result && (
@@ -143,8 +144,8 @@ export function LogTab({ tabId, file, onCreated }: { tabId: number | undefined; 
         </div>
       )}
       <details>
-        <summary>Help</summary>
-        {HELP.map((h, i) => (
+        <summary>{en.log.help}</summary>
+        {en.log.helpText(MAX_ENTRIES, MAX_ROWS).map((h, i) => (
           <p key={i}>{h}</p>
         ))}
       </details>

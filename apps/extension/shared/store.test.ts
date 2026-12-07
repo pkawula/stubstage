@@ -3,7 +3,8 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import type { MockDef, SceneDef } from '@stubstage/core/format';
-import { createStore, DATA_KEY, LIVE_KEY, STORAGE_FULL_MESSAGE, type StoreApi } from './store';
+import { createStore, DATA_KEY, LIVE_KEY, type StoreApi } from './store';
+import { en } from './text/en';
 
 const mock = (id: string, over: Partial<MockDef> = {}): MockDef => ({
   id,
@@ -194,8 +195,8 @@ describe('write failures (AC-12)', () => {
     await must(store.createMock(mock('a')));
     const before = structuredClone(data.get(DATA_KEY));
     state.failWith = new Error('QUOTA_BYTES quota exceeded');
-    expect(await store.createMock(mock('b'))).toEqual({ ok: false, error: { type: 'storage-full', message: STORAGE_FULL_MESSAGE } });
-    expect(STORAGE_FULL_MESSAGE).toBe('Storage is full. Delete some mocks and try again.');
+    expect(await store.createMock(mock('b'))).toEqual({ ok: false, error: { type: 'storage-full', message: en.store.full } });
+    expect(en.store.full).toBe('Storage is full. Delete some mocks and try again.');
     expect(data.get(DATA_KEY)).toEqual(before);
   });
 

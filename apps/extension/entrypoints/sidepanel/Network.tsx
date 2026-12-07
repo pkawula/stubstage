@@ -1,12 +1,12 @@
 import { useCallback, useEffect, useState } from 'react';
 import { parseConfirmed } from '../../shared/confirmations';
 import { CONFIRM_KEY, DATA_KEY, OFF_KEY } from '../../shared/keys';
-import { NETWORK_HELP } from '../../shared/log-view';
 import { NET_KEY } from '../../shared/net-sync';
-import { allowTarget, NETWORK_WARNING, networkView, parseStatus, type NetView } from '../../shared/network-view';
+import { allowTarget, networkView, parseStatus, type NetView } from '../../shared/network-view';
 import { parseOff } from '../../shared/off';
 import { watchGrants } from '../../shared/site';
 import { store, type StoreResult } from '../../shared/store';
+import { en } from '../../shared/text/en';
 
 /** Redirects and header changes: mocks without a rule, clashes, missing access and destinations to confirm. */
 export function Network({ save, locked }: { save(run: () => Promise<StoreResult<unknown>>): Promise<boolean>; locked: boolean }) {
@@ -38,9 +38,9 @@ export function Network({ save, locked }: { save(run: () => Promise<StoreResult<
   if (!view || (view.rows.length === 0 && view.error === undefined)) return null;
   return (
     <section aria-labelledby="network-title" className="stack">
-      <h2 id="network-title">Redirects and headers</h2>
-      <p className="muted">{NETWORK_HELP}</p>
-      <p className="notice">{NETWORK_WARNING}</p>
+      <h2 id="network-title">{en.network.heading}</h2>
+      <p className="muted">{en.network.help}</p>
+      <p className="notice">{en.network.warning}</p>
       {view.error !== undefined && <p role="alert" className="notice bad">{view.error}</p>}
       <ul className="plain">
         {view.rows.map((row) => (
@@ -64,7 +64,7 @@ export function Network({ save, locked }: { save(run: () => Promise<StoreResult<
             {row.needs.map((n) => (
               <p key={n.pattern}>
                 {n.text} <button className="secondary" onClick={() => void allow(n.pattern)}>{n.label}</button>
-                {refused === n.pattern && <span role="alert"> Access was not given</span>}
+                {refused === n.pattern && <span role="alert"> {en.site.accessNotGiven}</span>}
               </p>
             ))}
           </li>

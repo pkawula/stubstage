@@ -3,21 +3,20 @@ import { isSupported, websocketReasons } from '@stubstage/core';
 import type { PopupState } from './site';
 import type { StoreError } from './store';
 import { warnView, type WarnView } from './network-view';
+import { en } from './text/en';
 
 /** The chip of a mock row: status, number of cues, or the type. `kind` only picks the color; the text always says it too. */
 export interface Chip { text: string; kind: 'ok' | 'bad' | 'cue' | 'n' }
 
-const FAULTS: Record<string, string> = { 'network-error': 'Network error', timeout: 'Timeout', block: 'Blocked', 'cut-body': 'Cut short' };
-
 export function chipOf(mock: MockDef): Chip {
   const cues = mock.sequence?.cues;
-  if (!cues) return { text: 'Changes', kind: 'n' };
-  if (cues.length > 1) return { text: `${cues.length} cues`, kind: 'cue' };
+  if (!cues) return { text: en.mocks.chipChanges, kind: 'n' };
+  if (cues.length > 1) return { text: en.mocks.chipCues(cues.length), kind: 'cue' };
   const cue = cues[0]!;
   if (cue.type === 'response') return { text: String(cue.status), kind: cue.status >= 400 ? 'bad' : 'ok' };
-  if (cue.type === 'fault') return { text: FAULTS[cue.kind] ?? 'Fault', kind: 'bad' };
-  if (cue.type === 'stream') return { text: 'Stream', kind: 'n' };
-  return { text: 'Real server', kind: 'n' };
+  if (cue.type === 'fault') return { text: en.mocks.faults[cue.kind] ?? en.mocks.chipFault, kind: 'bad' };
+  if (cue.type === 'stream') return { text: en.common.stream, kind: 'n' };
+  return { text: en.common.realServer, kind: 'n' };
 }
 
 export interface Row {
@@ -59,7 +58,6 @@ export interface ListView {
 }
 
 const NO_SCENE = '';
-export const NO_SCENE_NAME = 'No scene';
 
 /** Name, method and address as one lowercase text for the search. */
 const haystack = (m: MockDef) => `${m.name}\n${(m.match.methods ?? []).join(' ')}\n${m.match.url?.value ?? ''}`.toLowerCase();
@@ -83,8 +81,8 @@ export function listView(file: MockFile, query: string, confirmed: readonly stri
     return {
       id: m.id,
       name: m.name,
-      methods: m.match.methods?.join(', ') ?? 'Any method',
-      address: m.match.url?.value ?? 'Any address',
+      methods: m.match.methods?.join(', ') ?? en.mocks.anyMethod,
+      address: m.match.url?.value ?? en.mocks.anyAddress,
       enabled: m.enabled,
       priority: i + 1,
       chip: chipOf(m),
@@ -108,17 +106,11 @@ export function listView(file: MockFile, query: string, confirmed: readonly stri
       size: all.length,
     };
   };
-  const groups = [...file.scenes.map((s, i) => make(s.id, s.name, s, i)), ...(members.has(NO_SCENE) ? [make(NO_SCENE, NO_SCENE_NAME)] : [])];
+  const groups = [...file.scenes.map((s, i) => make(s.id, s.name, s, i)), ...(members.has(NO_SCENE) ? [make(NO_SCENE, en.common.noScene)] : [])];
   const visible = words === '' ? groups : groups.filter((g) => g.rows.length > 0);
   const shown = groups.reduce((n, g) => n + g.rows.length, 0);
   return { state: file.mocks.length === 0 && file.scenes.length === 0 ? 'empty' : words !== '' && shown === 0 ? 'nomatch' : 'list', groups: visible, shown, total: file.mocks.length };
 }
-
-export const EMPTY_MOCKS = 'No mocks yet';
-export const NO_MATCH = 'No mocks fit the search';
-export const PRIORITY_NOTE = 'Earlier mocks win when more than one fits a request.';
-export const NOT_SUPPORTED = 'Not supported yet';
-export const SCENE_OFF = 'Scene is off';
 
 // --- the header ---
 export type HeaderState = PopupState | { kind: 'hidden' } | { kind: 'none' };
@@ -133,30 +125,26 @@ export interface HeaderView {
   allow?: { text: string; label: string };
   error?: string;
 }
-export const HIDDEN_TEXT = 'Click the Stubstage icon to use this page';
-export const CANNOT_TEXT = 'Stubstage cannot run on this page';
-
 export function headerView(state: HeaderState, error?: string): HeaderView {
   const bad = error ? { error } : {};
-  if (state.kind === 'hidden') return { text: HIDDEN_TEXT };
-  if (state.kind === 'none' || state.kind === 'unsupported') return { text: CANNOT_TEXT };
+  if (state.kind === 'hidden') return { text: en.header.hidden };
+  if (state.kind === 'none' || state.kind === 'unsupported') return { text: en.site.cannotRun };
   const { host } = state.site;
-  if (state.kind === 'allow') return { host, text: 'Not turned on for this site', allow: { text: 'Turn on and reload', label: `Turn on and reload: ${host}` }, ...bad };
+  if (state.kind === 'allow') return { host, text: en.header.notOn, allow: { text: en.site.turnOnReload, label: en.site.turnOnReloadLabel(host) }, ...bad };
   const on = !state.off;
-  return { host, switch: { on, text: on ? 'On' : 'Off', label: on ? `Mocking is on for ${host}` : `Mocking is off for ${host}` }, ...bad };
+  return { host, switch: { on, text: on ? en.common.on : en.common.off, label: on ? en.header.switchOn(host) : en.header.switchOff(host) }, ...bad };
 }
 
 // --- storage problems ---
-export const NEWER_TEXT = 'These mocks were saved by a newer Stubstage. Update Stubstage to use them. Saving is off, so they stay as they are.';
 export interface Problem { text: string; /** Every save control is off, and nothing is written. */ locked: boolean }
 
 /** A plain message for a storage error. Broken or newer data locks every save control. */
 export function problemOf(error: StoreError): Problem {
   switch (error.type) {
     case 'newer-version':
-      return { text: NEWER_TEXT, locked: true };
+      return { text: en.panel.newerData, locked: true };
     case 'broken':
-      return { text: `${error.message}. Saving is off, so the data stays as it is.`, locked: true };
+      return { text: en.panel.broken(error.message), locked: true };
     case 'read-failed':
       return { text: error.message, locked: false };
     default:

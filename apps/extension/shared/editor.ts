@@ -2,6 +2,7 @@ import { FORMAT_VERSION, loadMockFile, type MockDef, type MockFile, type SceneDe
 import { deepEqual } from './store';
 import { DRAFT_KEY } from './keys';
 import { newStreamCue } from './stream-editor';
+import { en } from './text/en';
 
 /** A mock as the editor holds it: plain JSON that may be wrong halfway through an edit. The loader judges it on save. */
 export type J = { [key: string]: unknown };
@@ -11,18 +12,11 @@ export const isRecord = (x: unknown): x is J => typeof x === 'object' && x !== n
 
 // --- the ways to start ---
 export type StartKind = 'answer' | 'order' | 'stream' | 'slow' | 'fail' | 'change';
-export const STARTS: readonly { kind: StartKind; label: string }[] = [
-  { kind: 'answer', label: 'Answer it' },
-  { kind: 'order', label: 'Answer in order' },
-  { kind: 'stream', label: 'Stream an answer' },
-  { kind: 'slow', label: 'Slow it down' },
-  { kind: 'fail', label: 'Make it fail' },
-  { kind: 'change', label: 'Change what is sent' },
-];
+export const STARTS: readonly { kind: StartKind; label: string }[] = (['answer', 'order', 'stream', 'slow', 'fail', 'change'] as const).map((kind) => ({ kind, label: en.editor.starts[kind] }));
 
 /** A starting mock: valid for the loader, and for saving once the address is filled in. */
 export function startMock(kind: StartKind, id: string): MockDef {
-  const base = { id, name: 'New mock', enabled: true };
+  const base = { id, name: en.common.newMock, enabled: true };
   const url = { type: 'exact', value: '' } as const;
   switch (kind) {
     case 'answer':
@@ -167,21 +161,21 @@ export function loaderErrors(mock: unknown, scenes: readonly SceneDef[]): FieldE
 export function saveErrors(mock: unknown, scenes: readonly SceneDef[], id: string): FieldError[] {
   const errors = loaderErrors(mock, scenes);
   if (!isRecord(mock)) return errors;
-  if (mock.id !== id) errors.push({ path: 'id', message: 'The id of a mock cannot change' });
+  if (mock.id !== id) errors.push({ path: 'id', message: en.common.idCannotChange('mock') });
   const url = getIn(mock, ['match', 'url', 'value']);
-  if (typeof url === 'string' && url.trim() === '' && !errors.some((e) => e.path === 'match.url.value')) errors.push({ path: 'match.url.value', message: 'Fill in the address' });
+  if (typeof url === 'string' && url.trim() === '' && !errors.some((e) => e.path === 'match.url.value')) errors.push({ path: 'match.url.value', message: en.editor.fillAddress });
   return errors;
 }
 
 /** A path in words, for the summary. */
 export function describe(path: string): string {
-  if (path === '') return 'Mock';
-  if (path === 'match.url.value') return 'Address';
-  if (path === 'match.url.type') return 'Address type';
+  if (path === '') return en.common.mock;
+  if (path === 'match.url.value') return en.common.address;
+  if (path === 'match.url.type') return en.form.addressType;
   const step = /^sequence\.cues\.(\d+)\.steps\.(\d+)(?:\.(.+))?$/.exec(path);
-  if (step) return `Cue ${Number(step[1]) + 1}, step ${Number(step[2]) + 1}${step[3] ? ` ${step[3].replace(/\./g, ' ')}` : ''}`;
+  if (step) return en.editor.stepPath(Number(step[1]) + 1, Number(step[2]) + 1, step[3]?.replace(/\./g, ' '));
   const cue = /^sequence\.cues\.(\d+)(?:\.(.+))?$/.exec(path);
-  if (cue) return `Cue ${Number(cue[1]) + 1}${cue[2] ? ` ${cue[2].replace(/\./g, ' ')}` : ''}`;
+  if (cue) return en.editor.cuePath(Number(cue[1]) + 1, cue[2]?.replace(/\./g, ' '));
   return path.replace(/\./g, ' ');
 }
 
@@ -192,9 +186,9 @@ export function parseText(text: string): { ok: true; value: J } | { ok: false; m
   try {
     value = JSON.parse(text);
   } catch (e) {
-    return { ok: false, message: `Not valid JSON: ${e instanceof Error ? e.message : String(e)}` };
+    return { ok: false, message: en.common.notValidJson(e instanceof Error ? e.message : String(e)) };
   }
-  return isRecord(value) ? { ok: true, value } : { ok: false, message: 'A mock must be a JSON object' };
+  return isRecord(value) ? { ok: true, value } : { ok: false, message: en.editor.mustBeObject };
 }
 
 // --- the draft ---

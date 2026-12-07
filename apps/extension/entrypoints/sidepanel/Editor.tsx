@@ -3,6 +3,7 @@ import type { MockDef, MockFile } from '@stubstage/core/format';
 import { conflictOf, cuesOf, describe, isDirty, loaderErrors, parseText, pretty, saveErrors, type Draft, type FieldError, type J } from '../../shared/editor';
 import { warnView } from '../../shared/network-view';
 import { deepEqual, store, type StoreResult } from '../../shared/store';
+import { en } from '../../shared/text/en';
 import { OffSiteWarning } from '../../shared/Warning';
 import { Form } from './Form';
 import { Leave } from './Leave';
@@ -110,7 +111,7 @@ export function Editor({ draft, setDraft, file, locked, tabId, played, save, onL
     setSaving(undefined);
     if (ok) {
       setSubmitted(false);
-      setNote('Saved');
+      setNote(en.editor.saved);
       setDraft((old) => (old && old.id === draft.id ? { ...old, isNew: false, start: mock as unknown as J } : old));
     }
     return ok;
@@ -127,7 +128,7 @@ export function Editor({ draft, setDraft, file, locked, tabId, played, save, onL
     const ok = await save(() => store().createMock(mock as unknown as MockDef));
     if (ok) {
       setSubmitted(false);
-      setNote('Saved as a new mock');
+      setNote(en.editor.savedNew);
       setDraft((old) => (old && old.id === draft.id ? { id, isNew: false, start: mock, mock, view: old.view, ...(old.view === 'json' ? { text: pretty(mock) } : {}) } : old));
     }
   };
@@ -142,23 +143,23 @@ export function Editor({ draft, setDraft, file, locked, tabId, played, save, onL
     if (tabId === undefined) return;
     try {
       await browser.runtime.sendMessage({ type: 'restart', tabId, mock: draft.id });
-      setNote('This mock starts from cue 1 again in this tab');
+      setNote(en.editor.restarted);
     } catch {
-      setNote('Could not restart the cues');
+      setNote(en.panel.restartFailed);
     }
   };
 
   const hasStream = cuesOf(draft.mock).some((c) => c.type === 'stream');
   // "Play again" runs the saved mock: the restart message, then a reload of the tab so the stream starts from step 1.
-  const playWhy = draft.isNew || dirty ? 'Play again is off until you save your changes.' : tabId === undefined ? 'Play again is off: there is no page in this window to play on.' : undefined;
+  const playWhy = draft.isNew || dirty ? en.editor.playAgainDirty : tabId === undefined ? en.editor.playAgainNoTab : undefined;
   const playAgain = async () => {
     if (tabId === undefined) return;
     try {
       await browser.runtime.sendMessage({ type: 'restart', tabId, mock: draft.id });
       await browser.tabs.reload(tabId);
-      setNote('Restarted and reloaded the page: the stream plays from step 1');
+      setNote(en.editor.playAgainDone);
     } catch {
-      setNote('Could not play again');
+      setNote(en.editor.playAgainFailed);
     }
   };
 
@@ -189,39 +190,39 @@ export function Editor({ draft, setDraft, file, locked, tabId, played, save, onL
     const done = next as unknown as J | undefined;
     if (ok && done) {
       setSubmitted(false);
-      setNote(unsaved ? 'Saved' : undefined);
+      setNote(unsaved ? en.editor.saved : undefined);
       setDraft((old) => (old && old.id === draft.id ? { ...old, isNew: false, start: done, mock: done, ...(old.view === 'json' ? { text: pretty(done) } : {}) } : old));
     }
   };
   const lastPlayed = !dirty && !draft.isNew && played?.id === draft.id ? played.cue : undefined;
-  const name = typeof draft.mock.name === 'string' && draft.mock.name !== '' ? draft.mock.name : draft.isNew ? 'New mock' : 'Mock';
+  const name = typeof draft.mock.name === 'string' && draft.mock.name !== '' ? draft.mock.name : draft.isNew ? en.common.newMock : en.common.mock;
 
   return (
-    <section className="stack editor" aria-label="Mock editor">
+    <section className="stack editor" aria-label={en.editor.label}>
       <h2 ref={title} tabIndex={-1}>
-        {draft.isNew ? 'New mock' : name}
+        {draft.isNew ? en.common.newMock : name}
       </h2>
       <p role="status" className="status">
-        {dirty ? <span className="chip cue">Unsaved changes</span> : (note ?? '')}
+        {dirty ? <span className="chip cue">{en.editor.unsaved}</span> : (note ?? '')}
       </p>
       {conflict !== 'none' && (
         <div role="alert" className="notice bad">
-          <p>{conflict === 'deleted' ? 'This mock was deleted elsewhere.' : 'This mock changed elsewhere.'} Your draft is kept, and nothing was overwritten.</p>
+          <p>{en.editor.conflict(conflict === 'deleted')}</p>
           <div className="row">
             {conflict === 'changed' && (
               <button className="secondary" onClick={loadSaved}>
-                Load the saved one
+                {en.editor.loadSaved}
               </button>
             )}
             <button className="secondary" disabled={locked} onClick={() => void saveAsNew()}>
-              Save as a new mock
+              {en.editor.saveAsNew}
             </button>
           </div>
         </div>
       )}
       {all.length > 0 && submitted && (
         <div ref={summary} tabIndex={-1} className="notice bad" role="group" aria-labelledby="summary-h">
-          <h3 id="summary-h">These stop the save</h3>
+          <h3 id="summary-h">{en.editor.stopsSave}</h3>
           <ul>
             {all.map((e, i) => (
               <li key={i}>
@@ -233,17 +234,17 @@ export function Editor({ draft, setDraft, file, locked, tabId, played, save, onL
       )}
       <div className="row">
         <button className="secondary" onClick={json ? toForm : toJson}>
-          {json ? 'Edit as form' : 'Edit as JSON'}
+          {json ? en.editor.editAsForm : en.editor.editAsJson}
         </button>
         {!draft.isNew && (
           <button className="secondary" disabled={tabId === undefined} onClick={() => void restart()}>
-            Start from cue 1
+            {en.editor.startFromCue}
           </button>
         )}
       </div>
       {blocked && (
         <div role="alert" className="notice bad">
-          <p>The form cannot show this mock yet. Fix this first:</p>
+          <p>{en.editor.cannotShow}</p>
           <ul>
             {blocked.map((b, i) => (
               <li key={i}>{b}</li>
@@ -264,7 +265,7 @@ export function Editor({ draft, setDraft, file, locked, tabId, played, save, onL
       </div>
       {json ? (
         <div className="field">
-          <label htmlFor="json-box">Mock as JSON</label>
+          <label htmlFor="json-box">{en.editor.asJson}</label>
           <textarea id="json-box" className="box tall" spellCheck={false} value={text} aria-invalid={jsonProblem ? true : undefined} aria-describedby={[jsonProblem ? 'json-err' : '', warn ? 'editor-warn' : ''].join(' ').trim() || undefined} onChange={(e) => typeJson(e.target.value)} />
           {jsonProblem && (
             <p id="json-err" role="status" className="err">
@@ -277,20 +278,20 @@ export function Editor({ draft, setDraft, file, locked, tabId, played, save, onL
       )}
       {hasStream && (
         <p id="pa-why" className="muted hint">
-          {playWhy ?? 'Play again restarts this mock in this tab and reloads the page, so the stream plays from step 1.'}
+          {playWhy ?? en.editor.playAgainHint}
         </p>
       )}
       <div className="row bar">
         {hasStream && (
           <button className="secondary" disabled={playWhy !== undefined} aria-describedby="pa-why" onClick={() => void playAgain()}>
-            Play again
+            {en.editor.playAgain}
           </button>
         )}
         <button disabled={locked || conflict !== 'none'} onClick={() => void submit()}>
-          Save
+          {en.common.save}
         </button>
         <button className="secondary" onClick={leave}>
-          {draft.isNew ? 'Cancel' : 'Back to the list'}
+          {draft.isNew ? en.common.cancel : en.editor.back}
         </button>
       </div>
       {leaving && (
