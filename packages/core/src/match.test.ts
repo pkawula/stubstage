@@ -256,7 +256,7 @@ describe('AC-21 test API', () => {
     { id: 'full', name: 'Full', enabled: true, match: FULL, sequence: resp },
     { id: 'off', name: 'Off mock', enabled: false, match: {}, sequence: resp },
     { id: 'scened', name: 'In off scene', enabled: true, sceneId: 'off', match: {}, sequence: resp },
-    { id: 'rnd', name: 'Random', enabled: true, match: {}, sequence: { pick: 'order', cues: [{ type: 'stream', kind: 'future', steps: [], end: 'close' }] as never } },
+    { id: 'rnd', name: 'Random', enabled: true, match: {}, sequence: { pick: 'order', cues: [{ type: 'stream', kind: 'websocket', steps: [], end: 'close' }, { type: 'response', status: 200 }] } },
     { id: 'skipme', name: 'Skip', enabled: true, match: { url: u('contains', '/zzz') }, sequence: resp },
   ];
   const file = { mocks, scenes };
@@ -293,11 +293,11 @@ describe('AC-21 test API', () => {
     expect(testMock(file, 'off', bad)).toMatchObject({ matched: false, mockOff: true, conditionsPass: true });
     expect(testMock(file, 'scened', bad)).toMatchObject({ matched: false, sceneOff: true, conditionsPass: true });
   });
-  it('reports not supported yet and does not let it win', () => {
+  it('reports a skipped mock and does not let it win', () => {
     const r = testMock(file, 'rnd', bad)!;
     expect(r.matched).toBe(false);
-    expect(r.unsupported[0]).toMatch(/not supported yet/);
-    expect(r.reason).toMatch(/not supported yet/);
+    expect(r.unsupported[0]).toMatch(/not for a WebSocket mock/);
+    expect(r.reason).toMatch(/mock is skipped/);
     // an unsupported earlier mock does not block a later one
     expect(testMock({ mocks: [mocks[4]!, mocks[5]!], scenes }, 'skipme', bad)?.matched).toBe(true);
   });

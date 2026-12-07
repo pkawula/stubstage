@@ -247,7 +247,7 @@ export function matches(match: MatchDef, sample: RequestSample): boolean {
   return checkMatch(match, sample).every((c) => c.pass);
 }
 
-// --- what can play today (streams: issues 19-20) ---
+// --- what can play today ---
 /** True when the sequence needs nothing that is not built yet. Network changes are judged before a mock reaches a page (`pageMocks`). */
 export const isSupported = (mock: MockDef): boolean => !mock.sequence?.cues.some((c) => c.type === 'stream' && !STREAMS.has(c.kind));
 

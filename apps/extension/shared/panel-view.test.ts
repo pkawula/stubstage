@@ -118,3 +118,10 @@ describe('gh-18 fetch stream cues', () => {
     expect(listView(file([m]), '').groups[0]!.rows[0]!.unsupported).toBe(false);
   });
 });
+
+describe('gh-20 websocket mocks', () => {
+  it('a websocket mock with a response cue shows "Not supported yet"; a plain one does not', () => {
+    const bad = mock('a', { sequence: { pick: 'order', cues: [{ type: 'stream', kind: 'websocket', steps: [], end: 'close' }, { type: 'response', status: 200 }] } });
+    expect(listView(file([bad]), '').groups[0]!.rows[0]!.unsupported).toBe(true);
+  });
+});
