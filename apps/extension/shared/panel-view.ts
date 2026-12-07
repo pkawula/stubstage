@@ -2,6 +2,7 @@ import type { MockDef, MockFile, SceneDef } from '@stubstage/core/format';
 import { isSupported, websocketReasons } from '@stubstage/core';
 import type { PopupState } from './site';
 import type { StoreError } from './store';
+import { warnView, type WarnView } from './network-view';
 
 /** The chip of a mock row: status, number of cues, or the type. `kind` only picks the color; the text always says it too. */
 export interface Chip { text: string; kind: 'ok' | 'bad' | 'cue' | 'n' }
@@ -32,6 +33,8 @@ export interface Row {
   unsupported: boolean;
   /** The mock is on but its scene is off. */
   sceneOff: boolean;
+  /** It may send requests to another site (gh-55). */
+  warn?: WarnView;
   /** The place (in the whole file) the mock goes to for "up" or "down" inside its group; undefined at the ends. */
   up?: number;
   down?: number;
@@ -61,8 +64,8 @@ export const NO_SCENE_NAME = 'No scene';
 /** Name, method and address as one lowercase text for the search. */
 const haystack = (m: MockDef) => `${m.name}\n${(m.match.methods ?? []).join(' ')}\n${m.match.url?.value ?? ''}`.toLowerCase();
 
-/** The Mocks tab as plain data: all mocks in scene groups, then "No scene". `query` is the search (any case). */
-export function listView(file: MockFile, query: string): ListView {
+/** The Mocks tab as plain data: all mocks in scene groups, then "No scene". `query` is the search (any case). `confirmed`: see `CONFIRM_KEY`. */
+export function listView(file: MockFile, query: string, confirmed: readonly string[] = []): ListView {
   const words = query.trim().toLowerCase();
   const sceneIds = new Set(file.scenes.map((s) => s.id));
   const groupOf = (m: MockDef) => (m.sceneId !== undefined && sceneIds.has(m.sceneId) ? m.sceneId : NO_SCENE);
@@ -76,6 +79,7 @@ export function listView(file: MockFile, query: string): ListView {
     const list = members.get(groupOf(m))!;
     const at = list.indexOf(i);
     const scene = file.scenes.find((s) => s.id === m.sceneId);
+    const warn = warnView(m, confirmed);
     return {
       id: m.id,
       name: m.name,
@@ -86,6 +90,7 @@ export function listView(file: MockFile, query: string): ListView {
       chip: chipOf(m),
       unsupported: !isSupported(m) || websocketReasons(m).length > 0,
       sceneOff: m.enabled && scene?.enabled === false,
+      ...(warn ? { warn } : {}),
       ...(at > 0 ? { up: list[at - 1]! } : {}),
       ...(at < list.length - 1 ? { down: list[at + 1]! } : {}),
     };

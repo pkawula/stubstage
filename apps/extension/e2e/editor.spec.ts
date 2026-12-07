@@ -247,7 +247,7 @@ test.describe('AC-17: the form', () => {
     await expect(e.getByText('Header changes are edited as JSON.')).toBeVisible();
     await expect(e.getByText(/Send it elsewhere|Change headers|redirect/i)).toHaveCount(0);
     await e.getByLabel('Name', { exact: true }).fill('Net renamed');
-    await p.getByRole('button', { name: 'Save' }).click();
+    await p.getByRole('button', { name: 'Save', exact: true }).click(); // gh-55: the warning adds "Save and confirm"
     await expect.poll(async () => (await saved(worker)).mocks[0]!.name).toBe('Net renamed');
     const [s] = (await saved(worker)).mocks;
     expect(s!.request).toEqual({ redirect: 'https://other.test/x', headers: [{ op: 'set', name: 'x-a', value: '1' }] });

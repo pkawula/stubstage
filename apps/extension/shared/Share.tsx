@@ -13,8 +13,10 @@ import {
   type MockFile,
   type Selection,
 } from '@stubstage/core/format';
+import { OFFSITE_TEXT, warnView } from './network-view';
 import { problemOf } from './panel-view';
-import { store } from './store';
+import { heldAfterImport, store } from './store';
+import { OffSiteWarning, useConfirmed } from './Warning';
 
 const slug = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40) || 'item';
 
@@ -58,6 +60,7 @@ export function Share() {
   const [done, setDone] = useState<string>();
   const input = useRef<HTMLInputElement>(null);
   const links = useDownloads(file);
+  const confirmed = useConfirmed();
 
   const load = useCallback(() => void store().read().then((r) => (setFile(r.ok ? r.value : undefined), setBlocked(r.ok ? undefined : problemOf(r.error).text))), []);
   useEffect(() => {
@@ -90,6 +93,8 @@ export function Share() {
 
   const preview = useMemo(() => (opened ? previewImport(opened.base, opened.incoming) : undefined), [opened]);
   const plan = useMemo(() => (opened ? planImport(opened.base, opened.incoming, choices) : undefined), [opened, choices]);
+  // Mocks that come in switched off until their destination is confirmed (gh-55, D3): the store works out the same list.
+  const waiting = useMemo(() => (opened && plan ? heldAfterImport(opened.base, plan.file, confirmed).length : 0), [opened, plan, confirmed]);
 
   const confirm = async () => {
     if (!opened) return;
@@ -104,16 +109,21 @@ export function Share() {
   const row = (item: NonNullable<typeof preview>['mocks'][number]) => {
     const options = choicesFor(item.status);
     const chosen: Choice = choices[item.key] && options.includes(choices[item.key]!) ? choices[item.key]! : options[0]!;
+    const incoming = item.kind === 'mock' ? opened?.incoming.mocks.find((m) => m.id === item.id) : undefined;
+    // A copy gets a new id, so it is never confirmed yet.
+    const warn = incoming && warnView(incoming, chosen === 'copy' ? [] : confirmed);
+    const warnId = `import-warn-${item.key.replace(/[^A-Za-z0-9_-]/g, '_')}`;
     return (
       <li key={item.key} className="mock">
         <strong>{item.name}</strong> <span className="muted">({item.kind}, {item.enabled ? 'on' : 'off'}, {item.status})</span>
-        <select aria-label={`Choice for ${item.kind} ${item.name}`} value={chosen} disabled={options.length === 1} onChange={(e) => setChoices({ ...choices, [item.key]: e.target.value as Choice })}>
+        <select aria-label={`Choice for ${item.kind} ${item.name}`} aria-describedby={warn ? warnId : undefined} value={chosen} disabled={options.length === 1} onChange={(e) => setChoices({ ...choices, [item.key]: e.target.value as Choice })}>
           {options.map((o) => (
             <option key={o} value={o}>
               {o === 'copy' ? 'add as copy' : o}
             </option>
           ))}
         </select>
+        {warn && <OffSiteWarning id={warnId} warn={warn} />}
         {item.networkChanges.map((c) => (
           <div key={c} className="notice">
             {c}
@@ -163,7 +173,7 @@ export function Share() {
           <h3>Preview</h3>
           <ul className="plain">{[...preview.scenes, ...preview.mocks].map(row)}</ul>
           <div className="row">
-            <button onClick={() => void confirm()}>Confirm import</button>
+            <button onClick={() => void confirm()}>{OFFSITE_TEXT.importButton(waiting)}</button>
             <button className="secondary" onClick={reset}>
               Cancel
             </button>

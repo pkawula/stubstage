@@ -181,3 +181,9 @@ dialog.paste .notice p { margin: 0; }
 .log .notes { display: flex; flex-direction: column; gap: 3px; margin: 0; padding: 2px 0 2px 12px; border-left: 2px dashed var(--muted); font-size: 14px; list-style: none; }
 .log .notes li { display: list-item; padding: 0; border: 0; }
 .log .notes .end { font-weight: 700; }
+
+/* Warnings about requests sent to another site (gh-55): icon and words, never color alone; the destination wraps. */
+.warn-icon { display: inline-block; vertical-align: -3px; }
+.chip.warn { white-space: normal; }
+.warn-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.notice.warn { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; margin: 0; }

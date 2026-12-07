@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { MockDef, NetRule } from '@stubstage/core/format';
-import { DATA_KEY, OFF_KEY } from './keys';
+import { CONFIRM_KEY, DATA_KEY, OFF_KEY } from './keys';
 import { LIMIT_REASON, LIMITS, MARK_KEY, NET_KEY, netSync, REFUSED_REASON, REGEX_REASON, type NetApi, type NetStatus } from './net-sync';
 import { allowTarget, NETWORK_WARNING, networkView, NO_SITE, parseStatus } from './network-view';
 import { RETRY_DELAYS_MS, syncWithRetry, type Timers } from './sync-retry';
@@ -97,6 +97,7 @@ describe('rules follow the saved data, the grants and the off list', () => {
 describe('the nit: markers carry a key of the worker', () => {
   it('made once per browser session, kept when the worker starts again, never in what the panel reads', async () => {
     const r = rig(file(mk('a', '/a', { request: { redirect: 'http://b.test/', headers: [{ op: 'set', name: 'x-a', value: '1' }] } })));
+    r.local[CONFIRM_KEY] = ['a|http://b.test']; // gh-55: confirmed
     await r.sync();
     const key = r.state.session[MARK_KEY] as string;
     expect(key).toMatch(/^\.[a-z0-9]{12}$/);
@@ -132,6 +133,7 @@ describe('AC-22: Chrome refuses a rule; the other mocks keep theirs', () => {
   });
   it('all rules of a mock go together', async () => {
     const r = rig(file(mk('a', '/a', { request: { redirect: 'http://b.test/', headers: [{ op: 'set', name: 'x-a', value: '1' }] } }), mk('b', '/b')));
+    r.local[CONFIRM_KEY] = ['a|http://b.test']; // gh-55: confirmed
     r.state.regexOk = (x) => !x.includes('b\\.test');
     await r.sync();
     expect(r.names()).toEqual(['x-b']);
@@ -186,7 +188,8 @@ describe('AC-20: a failed update', () => {
 
 describe('AC-21, 22, 23 and 25: what the panel says', () => {
   const access = { origins: ['http://a.test/*'], off: [] };
-  const view = (mocks: MockDef[], status: NetStatus = { refused: {} }, a = access) => networkView(file(...mocks), a, status);
+  // gh-55: the mocks that redirect elsewhere here are confirmed.
+  const view = (mocks: MockDef[], status: NetStatus = { refused: {} }, a = access) => networkView(file(...mocks), a, status, mocks.map((m) => `${m.id}|http://b.test`));
   it('reasons, refused rules, missing sites, clashes and the error', () => {
     expect(view([mk('a', '/a', { match: { body: { contains: 'x' } } })]).rows[0]!.lines).toEqual([expect.stringMatching(/^Skipped: match\.body/)]);
     expect(view([mk('a')], { refused: { a: 'why' }, error: 'E' })).toMatchObject({ error: 'E', rows: [{ lines: ['No rule: why'] }] });

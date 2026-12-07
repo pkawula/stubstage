@@ -130,7 +130,7 @@ test.describe('AC-10 and AC-11: the mock list', () => {
     m('Order status', { sceneId: 's1', match: { methods: ['GET'], url: { type: 'exact', value: '/api/orders/:id' } }, sequence: { pick: 'order', cues: [1, 2, 3, 4].map((status) => ({ type: 'response', status: 200 + status })) } }),
     m('Card declined', { sceneId: 's1', match: { methods: ['POST'], url: { type: 'exact', value: '/api/payment' } }, sequence: { pick: 'order', cues: [{ type: 'response', status: 402 }] } }),
     m('Empty cart', { enabled: false, match: { url: { type: 'contains', value: '/api/cart' } } }),
-    m('Reply stops', { sceneId: 's2', sequence: { pick: 'order', cues: [{ type: 'stream', kind: 'websocket', steps: [], end: 'close' }, { type: 'response', status: 200 }] } }),
+    m('Reply stops', { sceneId: 's2', sequence: { pick: 'order', cues: [{ type: 'stream', kind: 'websocket', steps: [], end: 'close' }] } }),
     m('Slow one', { match: { methods: ['GET', 'PUT'], url: { type: 'exact', value: '/api/slow' } }, sequence: { pick: 'order', cues: [{ type: 'real' }] } }),
   ];
 

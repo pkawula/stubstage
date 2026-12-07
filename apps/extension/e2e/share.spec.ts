@@ -1,3 +1,4 @@
+import { offSiteOf, type MockDef } from '@stubstage/core/format';
 import { FULL } from '../../../packages/core/src/share.fixture';
 import { expect, seed, stored, test, type Page, type Worker } from './fixtures';
 
@@ -5,6 +6,12 @@ const extensionId = (worker: Worker) => new URL(worker.url()).host;
 
 // The testbed page is an extension page, so its storage calls are the real ones.
 test('AC-3: export, import into empty storage and export again gives the same file, for a mock, a scene and everything', async ({ context, worker }) => {
+  // gh-55: a mock that sends requests to another site comes in switched off unless its destination is confirmed.
+  const confirmed = (FULL() as { mocks: MockDef[] }).mocks.flatMap((m) => {
+    const o = offSiteOf(m);
+    return o ? [`${m.id}|${o.key}`] : [];
+  });
+  expect(confirmed.length).toBeGreaterThan(0);
   await seed(worker, FULL());
   const bed: Page = await context.newPage();
   await bed.goto(`chrome-extension://${extensionId(worker)}/testbed.html`);
@@ -13,6 +20,8 @@ test('AC-3: export, import into empty storage and export again gives the same fi
   const selections = [{ kind: 'mock', id: 'm1' }, { kind: 'scene', id: 's2' }, { kind: 'all' }];
   for (const selection of selections) {
     await seed(worker, FULL());
+    // Each import keeps only the confirmations of what it holds, so they are set again.
+    await worker.evaluate((c) => chrome.storage.local.set({ 'stubstage:confirmed': c }), confirmed);
     const first = await bed.evaluate(async (sel) => {
       const g = globalThis as unknown as { stubstage: { read(): Promise<{ ok: true; value: unknown }> }; stubstageShare: { exportText(f: unknown, s: unknown): string } };
       return g.stubstageShare.exportText((await g.stubstage.read()).value, sel);

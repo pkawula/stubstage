@@ -282,6 +282,28 @@ describe('AC-24 and AC-25: sites and targets', () => {
     expect(t(url('exact', 'https://api.test/x'), request({ redirect: 'http://b.test/y' }))).toEqual(['https://api.test/*']);
     expect(t(url('exact', 'https://api.test/x'), request({ redirect: 'http://b.test/y', headers: [{ op: 'remove', name: 'a' }] }))).toEqual(['https://api.test/*', 'http://b.test/*']);
   });
+  it('a replacement that leaves the host open is never given a guessed host (review gh-55 full-2)', () => {
+    const head = { op: 'set' as const, name: 'x-a', value: '1' };
+    const cases: [ReturnType<typeof url>, string, string][] = [
+      [url('wildcard', 'https://app.test/*'), 'app.test/', 'staging.test.'],
+      [url('wildcard', 'https://app.test/*'), 'app.test/', 'staging.te'],
+      [url('param', 'https://app.test/:x/y'), 'app.test/', 'staging.test:8'],
+    ];
+    for (const [u, find, to] of cases) {
+      const m = mk('m', { url: u }, request({ replaceUrl: { find, with: to }, headers: [head] }));
+      const why = 'request.replaceUrl: with header changes, the new host must end inside the fixed text of url (with a / after it), else it depends on the request';
+      expect(networkReasons(m), to).toEqual([why]);
+      const p = plan([m]).mocks[0]!;
+      expect([p.rules, p.targets], to).toEqual([[], []]);
+      expect(JSON.stringify(p), to).not.toMatch(/staging\.te(st)?[^\w]/);
+      // Without header changes the address change alone is made; no access to a guessed host is asked for.
+      const bare = plan([mk('m', { url: u }, request({ replaceUrl: { find, with: to } }))]).mocks[0]!;
+      expect([bare.reasons, bare.targets], to).toEqual([[], ['https://app.test/*']]);
+    }
+    // Closed: the host is known and gets its header rule and access.
+    const ok = plan([mk('m', { url: url('wildcard', 'https://app.test/*') }, request({ replaceUrl: { find: 'app.test/', with: 'staging.test/' }, headers: [head] }))]).mocks[0]!;
+    expect(ok.targets).toEqual(['https://app.test/*', 'https://staging.test/*']);
+  });
   it('isGranted', () => {
     for (const g of ['http://a.test/*', '*://a.test/*', 'http://*.test/*', '<all_urls>', '*://*/*', 'http://*/*']) expect(isGranted('http://a.test/*', [g]), g).toBe(true);
     for (const g of ['https://a.test/*', 'http://b.test/*', 'http://*.a.test.x/*', 'https://*/*']) expect(isGranted('http://a.test/*', [g]), g).toBe(false);

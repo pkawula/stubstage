@@ -17,3 +17,10 @@ export const OFF_KEY = 'stubstage:off';
 
 /** The one unsaved mock the editor holds (gh-13-14 AC-20). Only in `storage.session`: it survives a panel close, not a browser close. */
 export const DRAFT_KEY = 'stubstage:draft';
+
+/**
+ * The destinations the user confirmed (gh-55): a JSON array of `<mock id>|<destination origin>` (or `|unknown`), at most one
+ * per mock. Not part of the mock file, never exported. Read by the worker and the panel; the page script and the bridge never
+ * use it. Missing, broken or unreadable counts as nothing confirmed.
+ */
+export const CONFIRM_KEY = 'stubstage:confirmed';

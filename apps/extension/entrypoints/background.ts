@@ -2,7 +2,7 @@ import { chromeScripting, syncScripts } from '../shared/register';
 import { handleMessage } from '../shared/messages';
 import { dropPending, onGranted, siteOf, type SiteApi } from '../shared/site';
 import { store } from '../shared/store';
-import { DATA_KEY, LIVE_KEY, OFF_KEY } from '../shared/keys';
+import { CONFIRM_KEY, DATA_KEY, LIVE_KEY, OFF_KEY } from '../shared/keys';
 import { parseOff, readOff } from '../shared/off';
 import { badgeFor, tabStats, type Stats } from '../shared/tab-stats';
 import { changedIds, tabCounters } from '../shared/tab-counters';
@@ -86,7 +86,8 @@ export default defineBackground(() => {
   // Data written by anything other than the store (an import later, a fault) gets its copy too.
   browser.storage.onChanged.addListener((changes, area) => {
     if (area === 'local' && changes[DATA_KEY]) syncLive();
-    if (area === 'local' && (changes[DATA_KEY] || changes[OFF_KEY])) syncRules();
+    // A confirmed destination (gh-55) lets a waiting mock have its rule.
+    if (area === 'local' && (changes[DATA_KEY] || changes[OFF_KEY] || changes[CONFIRM_KEY])) syncRules();
     // A site switched off: its pages lose the line about the next cue and the badge goes. The count stays.
     if (area === 'local' && changes[OFF_KEY]) {
       const before = parseOff(changes[OFF_KEY].oldValue);

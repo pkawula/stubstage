@@ -1,27 +1,28 @@
 import { useCallback, useEffect, useState } from 'react';
-import { DATA_KEY, OFF_KEY } from '../../shared/keys';
+import { parseConfirmed } from '../../shared/confirmations';
+import { CONFIRM_KEY, DATA_KEY, OFF_KEY } from '../../shared/keys';
 import { NETWORK_HELP } from '../../shared/log-view';
 import { NET_KEY } from '../../shared/net-sync';
 import { allowTarget, NETWORK_WARNING, networkView, parseStatus, type NetView } from '../../shared/network-view';
 import { parseOff } from '../../shared/off';
 import { watchGrants } from '../../shared/site';
-import { store } from '../../shared/store';
+import { store, type StoreResult } from '../../shared/store';
 
-/** Redirects and header changes: mocks without a rule, clashes and missing access. */
-export function Network() {
+/** Redirects and header changes: mocks without a rule, clashes, missing access and destinations to confirm. */
+export function Network({ save, locked }: { save(run: () => Promise<StoreResult<unknown>>): Promise<boolean>; locked: boolean }) {
   const [view, setView] = useState<NetView>();
   const [refused, setRefused] = useState<string>();
   const load = useCallback(() => {
     void (async () => {
       const file = await store().read();
       if (!file.ok) return setView({ error: file.error.message, rows: [] });
-      const [local, session, grants] = await Promise.all([browser.storage.local.get(OFF_KEY), browser.storage.session.get(NET_KEY), browser.permissions.getAll()]);
-      setView(networkView(file.value, { origins: grants.origins ?? [], off: parseOff(local[OFF_KEY]) }, parseStatus(session[NET_KEY])));
+      const [local, session, grants] = await Promise.all([browser.storage.local.get([OFF_KEY, CONFIRM_KEY]), browser.storage.session.get(NET_KEY), browser.permissions.getAll()]);
+      setView(networkView(file.value, { origins: grants.origins ?? [], off: parseOff(local[OFF_KEY]) }, parseStatus(session[NET_KEY]), parseConfirmed(local[CONFIRM_KEY])));
     })().catch((e: unknown) => setView({ error: String(e), rows: [] }));
   }, []);
   useEffect(() => {
     load();
-    const onChange = (changes: Record<string, unknown>) => (DATA_KEY in changes || OFF_KEY in changes || NET_KEY in changes) && load();
+    const onChange = (changes: Record<string, unknown>) => (DATA_KEY in changes || OFF_KEY in changes || NET_KEY in changes || CONFIRM_KEY in changes) && load();
     browser.storage.onChanged.addListener(onChange);
     const stop = watchGrants(browser.permissions, load);
     return () => {
@@ -48,6 +49,13 @@ export function Network() {
             {row.lines.map((l) => (
               <p key={l}>{l}</p>
             ))}
+            {row.confirm && (
+              <p>
+                <button className="secondary small" aria-label={row.confirm.label} disabled={locked} onClick={() => void save(() => store().confirm(row.id, row.confirm!.key))}>
+                  {row.confirm.text}
+                </button>
+              </p>
+            )}
             {row.clashes.map((c) => (
               <p key={c} role="note" className="notice">
                 {c}
