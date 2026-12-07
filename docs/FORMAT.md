@@ -34,7 +34,7 @@ Regex (any `regex` field) runs on a linear-time engine: max 1,000 characters, no
 3. The cue's `delay` runs first (any length; a random delay is evenly spread between `min` and `max`), then the cue plays.
 4. `request` changes apply only when the request goes to the real server, `response` changes only to a real response. A body change that cannot be made (not JSON, bad path, failed `test`; JSON Patch is all or nothing) leaves that body as it is and reports a note (mock id and reason). GET and HEAD requests are sent unchanged with a note. A JSON `replace` sets `content-type: application/json` unless the page set one; patches keep the page's. Outdated `content-length` and `content-encoding` are dropped from a changed response body. Opaque responses and real failures are unchanged.
 
-Every part of the format plays, `stream` cues of all three kinds included (sections below).
+Every `stream` cue kind plays (`fetch`, `eventsource`, `websocket`). Everything in the format plays. The side panel edits stream cues in a form (a timeline with one row per step, "Paste a recorded stream" and "Play again"), and the log gets content-free step notes for every stream that plays ("Step 1: send", "Ended: close"; see ARCHITECTURE).
 
 ### Stream cues (`kind: fetch`)
 

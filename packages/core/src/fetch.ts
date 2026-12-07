@@ -2,7 +2,7 @@ import type { CueDef, MockDef } from './format';
 import { createEngine, until, type Engine, type EngineOptions, type Track } from './engine';
 import type { RequestSample } from './match';
 import { cueParts, NO_BODY } from './answer';
-import { chunkOf, playSteps } from './stream';
+import { chunkOf, playSteps, stepNotes } from './stream';
 import { patchJson, replacement, type BodyChangeDef } from './patch';
 
 export { GATE_TIMEOUT_MS } from './engine';
@@ -122,7 +122,7 @@ function reshape(res: Response, signal: AbortSignal | undefined, cut?: number): 
 const STREAM_TYPE = { sse: 'text/event-stream', ndjson: 'application/x-ndjson', plain: 'text/plain; charset=utf-8' } as const;
 
 /** A `stream` cue as a response: head from the cue, body fed by the step timeline. It stops when the page aborts or cancels. */
-function streamResponse(cue: Extract<CueDef, { type: 'stream' }>, signal: AbortSignal | undefined): Response {
+function streamResponse(cue: Extract<CueDef, { type: 'stream' }>, signal: AbortSignal | undefined, track: Track): Response {
   const status = cue.status ?? 200;
   const headers = new Headers();
   if (cue.format) headers.set('content-type', STREAM_TYPE[cue.format]);
@@ -153,6 +153,7 @@ function streamResponse(cue: Extract<CueDef, { type: 'stream' }>, signal: AbortS
           },
         },
         ctl.signal,
+        stepNotes(track, ctl.signal),
       );
     },
     pull(c) {
@@ -242,7 +243,7 @@ export function patchFetch(target: { fetch: typeof fetch; location?: { href: str
   async function play(call: Call, mock: MockDef, cue: CueDef): Promise<Response> {
     const { signal } = call;
     if (cue.type === 'real') return real(call, mock);
-    if (cue.type === 'stream') return like(streamResponse(cue, signal), call.sample.url);
+    if (cue.type === 'stream') return like(streamResponse(cue, signal, call.track), call.sample.url);
     if (cue.type === 'response') return like(reshape(buildResponse(cue), signal), call.sample.url);
     switch (cue.kind) {
       case 'network-error':

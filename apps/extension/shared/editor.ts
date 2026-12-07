@@ -1,6 +1,7 @@
 import { FORMAT_VERSION, loadMockFile, type MockDef, type MockFile, type SceneDef } from '@stubstage/core/format';
 import { deepEqual } from './store';
 import { DRAFT_KEY } from './keys';
+import { newStreamCue } from './stream-editor';
 
 /** A mock as the editor holds it: plain JSON that may be wrong halfway through an edit. The loader judges it on save. */
 export type J = { [key: string]: unknown };
@@ -8,11 +9,12 @@ export type Path = readonly (string | number)[];
 
 export const isRecord = (x: unknown): x is J => typeof x === 'object' && x !== null && !Array.isArray(x);
 
-// --- the five ways to start ---
-export type StartKind = 'answer' | 'order' | 'slow' | 'fail' | 'change';
+// --- the ways to start ---
+export type StartKind = 'answer' | 'order' | 'stream' | 'slow' | 'fail' | 'change';
 export const STARTS: readonly { kind: StartKind; label: string }[] = [
   { kind: 'answer', label: 'Answer it' },
   { kind: 'order', label: 'Answer in order' },
+  { kind: 'stream', label: 'Stream an answer' },
   { kind: 'slow', label: 'Slow it down' },
   { kind: 'fail', label: 'Make it fail' },
   { kind: 'change', label: 'Change what is sent' },
@@ -27,6 +29,8 @@ export function startMock(kind: StartKind, id: string): MockDef {
       return { ...base, match: { methods: ['GET'], url }, sequence: { pick: 'order', cues: [{ type: 'response', status: 200, json: {} }] } };
     case 'order':
       return { ...base, match: { methods: ['GET'], url }, sequence: { pick: 'order', cues: [{ type: 'response', status: 200, json: {} }, { type: 'response', status: 500, json: {} }] } };
+    case 'stream':
+      return { ...base, match: { methods: ['GET'], url }, sequence: { pick: 'order', cues: [newStreamCue() as never] } };
     case 'slow':
       return { ...base, match: { methods: ['GET'], url }, sequence: { pick: 'order', cues: [{ type: 'response', status: 200, json: {}, delay: 2000 }] } };
     case 'fail':
@@ -102,11 +106,12 @@ export const moveCue = (mock: J, i: number, by: -1 | 1): J => {
   return withCues(mock, cues);
 };
 
-export type CueKind = 'response' | 'fault' | 'real';
+export type CueKind = 'response' | 'fault' | 'real' | 'stream';
 /** Changes the type of a cue and keeps what every cue has (repeat, weight, calls, time, delay). */
 export function retypeCue(cue: J, type: CueKind): J {
   const keep = pick(cue, COMMON);
   if (type === 'response') return { type, status: 200, ...keep };
+  if (type === 'stream') return newStreamCue(keep);
   if (type === 'fault') return { type, kind: 'network-error', ...keep };
   return { type, ...keep };
 }
@@ -173,6 +178,8 @@ export function describe(path: string): string {
   if (path === '') return 'Mock';
   if (path === 'match.url.value') return 'Address';
   if (path === 'match.url.type') return 'Address type';
+  const step = /^sequence\.cues\.(\d+)\.steps\.(\d+)(?:\.(.+))?$/.exec(path);
+  if (step) return `Cue ${Number(step[1]) + 1}, step ${Number(step[2]) + 1}${step[3] ? ` ${step[3].replace(/\./g, ' ')}` : ''}`;
   const cue = /^sequence\.cues\.(\d+)(?:\.(.+))?$/.exec(path);
   if (cue) return `Cue ${Number(cue[1]) + 1}${cue[2] ? ` ${cue[2].replace(/\./g, ' ')}` : ''}`;
   return path.replace(/\./g, ' ');

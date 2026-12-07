@@ -1,5 +1,5 @@
 import type { CueDef } from './format';
-import { sleep } from './engine';
+import { sleep, type Track } from './engine';
 import { bytesOf } from './patch';
 
 type StreamCue = Extract<CueDef, { type: 'stream' }>;
@@ -19,19 +19,60 @@ export function chunkOf(step: SendStep, format: StreamCue['format']): Uint8Array
   return new TextEncoder().encode(format === 'sse' ? sseEvent({ ...step, text }) : format === 'ndjson' ? `${text}\n` : text);
 }
 
+export interface StepNotes {
+  at(step: StepDef): void;
+  end(how: 'close' | 'error' | 'never'): void;
+}
+const ENDS = { close: 'Ended: close', error: 'Ended: error', never: 'Stays open', page: 'Stopped by the page' };
+/**
+ * The log notes of one stream, in play order and with no message data: "Step N: send" (N counts every step, `wait` gives
+ * no note), at most 9, then one last note with how it ended (`signal` aborting is "Stopped by the page"), after "… N more steps" when some were left out.
+ */
+export function stepNotes(track: Track, signal: AbortSignal): StepNotes {
+  let i = 0;
+  let said = 0;
+  let more = 0;
+  let over = false;
+  const end = (how: keyof typeof ENDS): void => {
+    if (over) return;
+    over = true;
+    signal.removeEventListener('abort', onAbort);
+    track.note((more ? `… ${more} more ${more === 1 ? 'step' : 'steps'}. ` : '') + ENDS[how]);
+  };
+  const onAbort = () => end('page');
+  signal.addEventListener('abort', onAbort, { once: true });
+  return {
+    at(s) {
+      const t = s.do === 'receive' ? 'received a match' : s.do === 'close' ? `close${s.code === undefined ? '' : ` ${s.code}`}` : s.do;
+      if (s.do !== 'wait' && !over) {
+        if (said < 9) track.note(`Step ${i + 1}: ${t}`);
+        else more++;
+        said++;
+      }
+      i++;
+    },
+    end,
+  };
+}
+
 /**
  * Plays a step timeline, not tied to any transport. `send` is called for each `send` step, `done` once when the
  * stream ends ('close' or 'error', by a step or by `end`). `wait` is relative to the previous step. Nothing runs
  * after `signal` aborts (a pending wait is cleared). With `end: never` it just stops after the last step.
  */
-export async function playSteps(steps: readonly StepDef[], end: StreamCue['end'], on: { send(step: SendStep): void; done(how: 'close' | 'error'): void }, signal: AbortSignal): Promise<void> {
+export async function playSteps(steps: readonly StepDef[], end: StreamCue['end'], on: { send(step: SendStep): void; done(how: 'close' | 'error'): void }, signal: AbortSignal, notes?: StepNotes): Promise<void> {
   try {
     for (const step of steps) {
       if (signal.aborted) return;
+      notes?.at(step);
       if (step.do === 'send') on.send(step);
       else if (step.do === 'wait') await sleep(step.ms, signal);
-      else if (step.do === 'close' || step.do === 'error') return on.done(step.do);
+      else if (step.do === 'close' || step.do === 'error') {
+        notes?.end(step.do);
+        return on.done(step.do);
+      }
     }
+    if (!signal.aborted) notes?.end(end);
     if (end !== 'never' && !signal.aborted) on.done(end);
   } catch {
     // aborted while waiting

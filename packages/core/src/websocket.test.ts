@@ -578,11 +578,31 @@ describe('AC-15 log', () => {
 });
 
 describe('AC-18 supported', () => {
-  it('lists no reason for websocket cues, and every stream kind is supported', () => {
+  it('lists no "not supported yet" for websocket cues, and keeps it for an unknown stream kind', () => {
     expect(isSupported(cues(ws()))).toBe(true);
     expect(unsupportedReasons(cues(ws()))).toEqual([]);
-    const other = cues(ws(), { type: 'stream', kind: 'fetch', format: 'sse', steps: [], end: 'close' } as CueDef);
-    expect(isSupported(other)).toBe(true);
-    expect(unsupportedReasons(other).join()).toContain('not for a WebSocket mock');
+    const other = cues({ type: 'stream', kind: 'future', steps: [], end: 'close' } as unknown as CueDef);
+    expect(isSupported(other)).toBe(false);
+    expect(unsupportedReasons(other).join()).toContain('not supported yet');
+  });
+});
+
+describe('gh-21 AC-10 step notes', () => {
+  it('a receive notes the match, a close its code, then how it ended', async () => {
+    const { WebSocket: W, logs } = setup([cues(ws([{ do: 'send', text: 'SECRET' }, { do: 'receive', match: { equals: 'ping' }, reply: { text: 'pong' } }, { do: 'close', code: 4001 }], 'close'))]);
+    const s = new W(WS);
+    s.addEventListener('message', (e) => e.data === 'SECRET' && s.send('ping'));
+    await new Promise((r) => s.addEventListener('close', r));
+    expect(logs.filter((l): l is LogNote => 'note' in l).map((l) => l.note)).toEqual(['Step 1: send', 'Step 2: received a match', 'Step 3: close 4001', 'Ended: close']);
+  });
+  it('end error and stays open', async () => {
+    const a = setup([cues(ws([], 'error'))]);
+    const s = new a.WebSocket(WS);
+    await new Promise((r) => s.addEventListener('close', r));
+    expect(a.logs.filter((l): l is LogNote => 'note' in l).map((l) => l.note)).toEqual(['Ended: error']);
+    const b = setup([cues(ws([{ do: 'error' }], 'never'))]);
+    const t = new b.WebSocket(WS);
+    await new Promise((r) => t.addEventListener('close', r));
+    expect(b.logs.filter((l): l is LogNote => 'note' in l).map((l) => l.note)).toEqual(['Step 1: error', 'Ended: error']);
   });
 });

@@ -1,5 +1,6 @@
 import type { CueDef } from './format';
 import { sleep, until, type Engine, type Track } from './engine';
+import { stepNotes } from './stream';
 import { textMatches, type RequestSample } from './match';
 
 type Stream = Extract<CueDef, { type: 'stream' }>;
@@ -160,14 +161,21 @@ export function patchWebSocket(target: Page, engine: Engine): void {
     /** The steps of a cue, then its `end`. */
     private async run(cue: Stream): Promise<void> {
       this.l = cue.steps.some((s) => s.do === 'receive');
+      const nt = stepNotes(this.track, this.ac.signal);
       try {
         for (const s of cue.steps) {
+          if (s.do !== 'receive') nt.at(s);
           if (s.do === 'wait') await sleep(s.ms, this.ac.signal);
           else if (s.do === 'send') await this.dv(s);
-          else if (s.do === 'receive') await this.rc(s);
-          else if (s.do === 'close') return await this.end(s.code ?? 1005, s.reason ?? '', false);
-          else if (s.do === 'error') return await this.end(1006, '', true);
+          else if (s.do === 'receive') {
+            await this.rc(s);
+            nt.at(s);
+          } else if (s.do === 'close' || s.do === 'error') {
+            nt.end(s.do);
+            return await (s.do === 'close' ? this.end(s.code ?? 1005, s.reason ?? '', false) : this.end(1006, '', true));
+          }
         }
+        nt.end(cue.end);
         if (cue.end !== 'never') await this.end(cue.end === 'close' ? 1000 : 1006, '', cue.end === 'error');
       } catch {
         // closed by the page, or a step that cannot play

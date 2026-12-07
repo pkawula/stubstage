@@ -43,12 +43,12 @@ const newMock = async (p: Page, label: string) => {
 const address = (p: Page, value: string) => editor(p).getByLabel('Address', { exact: true }).fill(value);
 
 test.describe('AC-16: New mock', () => {
-  test('offers exactly five ways to start; Escape closes it and gives focus back', async ({ context, worker, rig }) => {
+  test('offers exactly six ways to start; Escape closes it and gives focus back', async ({ context, worker, rig }) => {
     await open(context, worker, rig, []);
     const p = await panelFor(context, worker, rig.url + '/');
     const button = p.getByRole('button', { name: 'New mock' });
     await button.click();
-    await expect(p.getByRole('menuitem')).toHaveText(['Answer it', 'Answer in order', 'Slow it down', 'Make it fail', 'Change what is sent']);
+    await expect(p.getByRole('menuitem')).toHaveText(['Answer it', 'Answer in order', 'Stream an answer', 'Slow it down', 'Make it fail', 'Change what is sent']);
     await expect(p.getByRole('menuitem').first()).toBeFocused();
     await p.keyboard.press('ArrowUp');
     await expect(p.getByRole('menuitem').last()).toBeFocused();
@@ -60,6 +60,7 @@ test.describe('AC-16: New mock', () => {
   const SHAPES: [string, (s: Saved) => void][] = [
     ['Answer it', (s) => expect(s.sequence?.cues).toEqual([{ type: 'response', status: 200, json: {} }])],
     ['Answer in order', (s) => expect(s.sequence?.cues.map((c) => c.status)).toEqual([200, 500])],
+    ['Stream an answer', (s) => expect(s.sequence?.cues).toEqual([{ type: 'stream', kind: 'fetch', format: 'sse', steps: [{ do: 'send', text: '' }], end: 'close' }])],
     ['Slow it down', (s) => expect(s.sequence?.cues[0]).toMatchObject({ type: 'response', delay: 2000 })],
     ['Make it fail', (s) => expect(s.sequence?.cues).toEqual([{ type: 'fault', kind: 'network-error' }])],
     ['Change what is sent', (s) => (expect(s.request).toEqual({ body: { type: 'replace', text: '' } }), expect(s.sequence).toBeUndefined())],
@@ -253,12 +254,13 @@ test.describe('AC-17: the form', () => {
     expect(s!.response).toEqual({ headers: [{ op: 'remove', name: 'x-b' }] });
   });
 
-  test('a stream cue is left alone and says to edit it as JSON', async ({ context, worker, rig }) => {
+  test('a stream cue has its own form (gh-21), and the cue next to it saves as before', async ({ context, worker, rig }) => {
     const stream = { type: 'stream', kind: 'websocket', steps: [], end: 'close' };
     await open(context, worker, rig, [m('s', { sequence: { pick: 'order', cues: [stream, { type: 'response', status: 200 }] } })]);
     const p = await panelFor(context, worker, rig.url + '/');
     await p.getByRole('button', { name: 'Open s' }).click();
-    await expect(cueOf(p, 1)).toContainText('This is a stream cue. Edit it as JSON.');
+    await expect(cueOf(p, 1)).not.toContainText('Edit it as JSON');
+    await expect(cueOf(p, 1).getByRole('radio', { name: 'WebSocket' })).toBeChecked();
     await cueOf(p, 2).getByLabel('Status', { exact: true }).fill('201');
     await p.getByRole('button', { name: 'Save' }).click();
     await expect.poll(async () => (await saved(worker)).mocks[0]!.sequence!.cues[1]!.status).toBe(201);

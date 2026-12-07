@@ -1,218 +1,11 @@
-import { createContext, useContext, useState } from 'react';
 import type { SceneDef } from '@stubstage/core/format';
 import {
   addCue, bodyKindOf, copyCue, cuesOf, deleteCue, getIn, isRecord, moveCue, refault, retypeCue, setIn, tidy, usesCalls, usesRepeat, usesTime, usesWeight, withBody,
   type BodyKind, type CueKind, type FaultKind, type FieldError, type J, type Path,
 } from '../../shared/editor';
-import { deepEqual } from '../../shared/store';
-
-// The form of the editor. It edits the plain JSON of the mock and nothing else: what it does not show is kept as it is.
-
-interface Ctx {
-  mock: J;
-  /** Sets (or, with undefined, removes) one value. */
-  set(path: Path, value: unknown): void;
-  update(fn: (mock: J) => J): void;
-  /** Replaces a part with another shape (a type changed): mistakes in the old part go. */
-  reshape(path: Path, value: unknown): void;
-  /** Errors of the last save try, kept up to date while the form changes. */
-  errors: readonly FieldError[];
-  /** Mistakes the form itself knows (a box of JSON that does not parse), by dotted path. */
-  bad: Readonly<Record<string, string>>;
-  setBad(path: string, message: string | undefined): void;
-  scenes: readonly SceneDef[];
-  /** The cue (from 1) that last answered in this tab, when the mock is as saved. */
-  played?: number;
-}
-const Form_ = createContext<Ctx | undefined>(undefined);
-const useForm = (): Ctx => {
-  const c = useContext(Form_);
-  if (!c) throw new Error('Form context missing');
-  return c;
-};
-
-const key = (path: Path) => path.join('.');
-const idOf = (path: Path) => `f-${path.join('-')}`;
-
-/** The errors of one field: its id for the label, `aria-describedby`, and the text to show. */
-function useErr(path: Path, extra: readonly string[] = []) {
-  const { errors, bad } = useForm();
-  const k = key(path);
-  const messages = [...errors.filter((e) => e.path === k).map((e) => e.message), ...(bad[k] ? [bad[k]] : []), ...extra];
-  const id = idOf(path);
-  return {
-    id,
-    messages,
-    props: { id, ...(messages.length > 0 ? { 'aria-invalid': true, 'aria-describedby': `${id}-err` } : {}) },
-    note: messages.length > 0 ? (
-      <span className="err" id={`${id}-err`}>
-        {messages.join('. ')}
-      </span>
-    ) : null,
-  };
-}
-
-/** A text box that keeps what is typed, and takes a new value when the data under it changes (a cue moved). */
-function useText(value: unknown, show: (v: unknown) => string) {
-  const [text, setText] = useState(() => show(value));
-  const [seen, setSeen] = useState(value);
-  if (!Object.is(seen, value)) {
-    setSeen(value);
-    setText(show(value));
-  }
-  return {
-    text,
-    type: setText,
-    edit(t: string, v: unknown) {
-      setText(t);
-      setSeen(v);
-    },
-  };
-}
-
-function Text({ path, label, optional, hint }: { path: Path; label: string; optional?: boolean; hint?: string }) {
-  const { mock, set } = useForm();
-  const e = useErr(path);
-  const v = getIn(mock, path);
-  return (
-    <div className="field">
-      <label htmlFor={e.id}>{label}</label>
-      {hint && <span className="muted hint">{hint}</span>}
-      <input type="text" {...e.props} value={typeof v === 'string' ? v : ''} onChange={(ev) => set(path, optional && ev.target.value === '' ? undefined : ev.target.value)} />
-      {e.note}
-    </div>
-  );
-}
-
-function Num({ path, label, empty }: { path: Path; label: string; optional?: boolean; /** What an empty box means (a fixed delay is 0, not none). */ empty?: number }) {
-  const { mock, set } = useForm();
-  const e = useErr(path);
-  const v = getIn(mock, path);
-  const t = useText(v, (x) => (typeof x === 'number' ? String(x) : ''));
-  return (
-    <div className="field">
-      <label htmlFor={e.id}>{label}</label>
-      <input
-        type="number"
-        step="any"
-        {...e.props}
-        value={t.text}
-        onChange={(ev) => {
-          const raw = ev.target.value;
-          const n = raw.trim() === '' ? NaN : Number(raw);
-          const next = Number.isNaN(n) ? empty : n;
-          t.edit(raw, next);
-          set(path, next);
-        }}
-      />
-      {e.note}
-    </div>
-  );
-}
-
-function Pick({ path, label, value, options, onChange }: { path: Path; label: string; value: string; options: readonly (readonly [string, string])[]; onChange(v: string): void }) {
-  const e = useErr(path);
-  return (
-    <div className="field">
-      <label htmlFor={e.id}>{label}</label>
-      <select {...e.props} value={options.some(([v]) => v === value) ? value : ''} onChange={(ev) => onChange(ev.target.value)}>
-        {!options.some(([v]) => v === '') && !options.some(([v]) => v === value) && <option value="" />}
-        {options.map(([v, l]) => (
-          <option key={v} value={v}>
-            {l}
-          </option>
-        ))}
-      </select>
-      {e.note}
-    </div>
-  );
-}
-
-function Area({ path, label, optional }: { path: Path; label: string; optional?: boolean }) {
-  const { mock, set } = useForm();
-  const e = useErr(path);
-  const v = getIn(mock, path);
-  return (
-    <div className="field">
-      <label htmlFor={e.id}>{label}</label>
-      <textarea className="box" rows={4} spellCheck={false} {...e.props} value={typeof v === 'string' ? v : ''} onChange={(ev) => set(path, optional && ev.target.value === '' ? undefined : ev.target.value)} />
-      {e.note}
-    </div>
-  );
-}
-
-/** A box of JSON. A value that does not parse stays in the box with its error; the saved value is the last good one, and saving is refused. */
-function JsonBox({ path, label }: { path: Path; label: string }) {
-  const { mock, set, setBad } = useForm();
-  const e = useErr(path);
-  const v = getIn(mock, path);
-  const t = useText(v, (x) => (x === undefined ? '' : JSON.stringify(x, null, 2)));
-  return (
-    <div className="field">
-      <label htmlFor={e.id}>{label}</label>
-      <textarea
-        className="box"
-        rows={5}
-        spellCheck={false}
-        {...e.props}
-        value={t.text}
-        onChange={(ev) => {
-          const raw = ev.target.value;
-          try {
-            const parsed: unknown = JSON.parse(raw);
-            t.edit(raw, parsed);
-            setBad(key(path), undefined);
-            set(path, parsed);
-          } catch (err) {
-            t.type(raw);
-            setBad(key(path), `Not valid JSON: ${err instanceof Error ? err.message : String(err)}`);
-          }
-        }}
-      />
-      {e.note}
-    </div>
-  );
-}
-
-function Headers({ path, label }: { path: Path; label: string }) {
-  const { mock, set } = useForm();
-  const e = useErr(path);
-  const value = getIn(mock, path);
-  const record = isRecord(value) ? Object.fromEntries(Object.entries(value).filter(([, x]) => typeof x === 'string')) as Record<string, string> : {};
-  const [rows, setRows] = useState<[string, string][]>(() => Object.entries(record));
-  const asRecord = (r: [string, string][]) => Object.fromEntries(r.filter(([n]) => n !== ''));
-  // The data changed under the rows (a cue moved): follow it.
-  if (!deepEqual(asRecord(rows), record)) setRows(Object.entries(record));
-  const change = (next: [string, string][]) => {
-    setRows(next);
-    const r = asRecord(next);
-    set(path, Object.keys(r).length === 0 ? undefined : r);
-  };
-  return (
-    <fieldset className="sub" aria-describedby={e.messages.length ? `${e.id}-err` : undefined}>
-      <legend>{label}</legend>
-      {rows.map(([n, v], i) => (
-        <div className="row pair" key={i}>
-          <div className="field">
-            <label htmlFor={`${e.id}-n${i}`}>Header {i + 1} name</label>
-            <input id={`${e.id}-n${i}`} type="text" value={n} onChange={(ev) => change(rows.map((r, k): [string, string] => (k === i ? [ev.target.value, r[1]] : r)))} />
-          </div>
-          <div className="field">
-            <label htmlFor={`${e.id}-v${i}`}>Header {i + 1} value</label>
-            <input id={`${e.id}-v${i}`} type="text" value={v} onChange={(ev) => change(rows.map((r, k): [string, string] => (k === i ? [r[0], ev.target.value] : r)))} />
-          </div>
-          <button type="button" className="secondary small" aria-label={`Delete header ${i + 1}`} onClick={() => change(rows.filter((_, k) => k !== i))}>
-            Delete
-          </button>
-        </div>
-      ))}
-      <button type="button" className="secondary small" onClick={() => setRows([...rows, ['', '']])}>
-        Add header
-      </button>
-      {e.note}
-    </fieldset>
-  );
-}
+import { canonStreams } from '../../shared/stream-editor';
+import { Area, Form_, Headers, idOf, JsonBox, Num, Pick, Text, useErr, useForm } from './fields';
+import { StreamBody, StreamHead } from './Stream';
 
 const BODY_OPTIONS: readonly (readonly [string, string])[] = [
   ['json', 'JSON'],
@@ -288,55 +81,52 @@ function Cue({ i, count }: { i: number; count: number }) {
         <h4 id={`${idOf(path)}-h`}>Cue {i + 1}</h4>
         {last && <span className="chip cue">Last played</span>}
       </div>
-      {type === 'stream' ? (
-        <p className="muted">This is a stream cue. Edit it as JSON.</p>
-      ) : (
+      <Pick
+        path={[...path, 'type']}
+        label="Cue type"
+        value={type}
+        options={[
+          ['response', 'Answer'],
+          ['fault', 'Fail'],
+          ['real', 'Real server'],
+          ['stream', 'Stream'],
+        ]}
+        onChange={(t) => reshape(path, retypeCue(cue, t as CueKind))}
+      />
+      {type === 'stream' && <StreamHead path={path} cue={cue} i={i} />}
+      <Delay cue={path} />
+      {usesRepeat(pick) && <Num path={[...path, 'repeat']} label="Repeat" optional />}
+      {usesWeight(pick) && <Num path={[...path, 'weight']} label="Weight" optional />}
+      {usesCalls(pick) && <Range path={[...path, 'calls']} label="Calls" />}
+      {usesTime(pick) && <Range path={[...path, 'time']} label="Time (ms)" />}
+      {type === 'stream' && <StreamBody path={path} cue={cue} />}
+      {type === 'response' && (
+        <>
+          <Num path={[...path, 'status']} label="Status" />
+          <Headers path={[...path, 'headers']} label="Headers" />
+          <Body holder={path} label="Body" />
+        </>
+      )}
+      {type === 'fault' && (
         <>
           <Pick
-            path={[...path, 'type']}
-            label="Cue type"
-            value={type}
+            path={[...path, 'kind']}
+            label="Failure"
+            value={typeof cue.kind === 'string' ? cue.kind : ''}
             options={[
-              ['response', 'Answer'],
-              ['fault', 'Fail'],
-              ['real', 'Real server'],
+              ['network-error', 'Network error'],
+              ['timeout', 'Never answers (timeout)'],
+              ['block', 'Blocked'],
+              ['cut-body', 'Cut the body short'],
             ]}
-            onChange={(t) => reshape(path, retypeCue(cue, t as CueKind))}
+            onChange={(k) => reshape(path, refault(cue, k as FaultKind))}
           />
-          <Delay cue={path} />
-          {usesRepeat(pick) && <Num path={[...path, 'repeat']} label="Repeat" optional />}
-          {usesWeight(pick) && <Num path={[...path, 'weight']} label="Weight" optional />}
-          {usesCalls(pick) && <Range path={[...path, 'calls']} label="Calls" />}
-          {usesTime(pick) && <Range path={[...path, 'time']} label="Time (ms)" />}
-          {type === 'response' && (
+          {cue.kind === 'cut-body' && (
             <>
-              <Num path={[...path, 'status']} label="Status" />
+              <Num path={[...path, 'bytes']} label="Bytes to send" />
+              <Num path={[...path, 'status']} label="Status" optional />
               <Headers path={[...path, 'headers']} label="Headers" />
               <Body holder={path} label="Body" />
-            </>
-          )}
-          {type === 'fault' && (
-            <>
-              <Pick
-                path={[...path, 'kind']}
-                label="Failure"
-                value={typeof cue.kind === 'string' ? cue.kind : ''}
-                options={[
-                  ['network-error', 'Network error'],
-                  ['timeout', 'Never answers (timeout)'],
-                  ['block', 'Blocked'],
-                  ['cut-body', 'Cut the body short'],
-                ]}
-                onChange={(k) => reshape(path, refault(cue, k as FaultKind))}
-              />
-              {cue.kind === 'cut-body' && (
-                <>
-                  <Num path={[...path, 'bytes']} label="Bytes to send" />
-                  <Num path={[...path, 'status']} label="Status" optional />
-                  <Headers path={[...path, 'headers']} label="Headers" />
-                  <Body holder={path} label="Body" />
-                </>
-              )}
             </>
           )}
         </>
@@ -575,12 +365,12 @@ export function Form({ mock, change, errors, bad, setBad, scenes, played }: Form
       const at = getIn(next, parent);
       if (isRecord(at) && Object.keys(at).length === 0) next = setIn(next, parent, undefined) as J;
     }
-    change(tidy(next));
+    change(canonStreams(tidy(next)));
   };
   const sceneId = getIn(mock, ['sceneId']);
   const known = scenes.some((s) => s.id === sceneId);
   return (
-    <Form_.Provider value={{ mock, set, update: (fn) => change(tidy(fn(mock)), true), reshape: (path, value) => change(tidy(setIn(mock, path, value) as J), true), errors, bad, setBad, scenes, played }}>
+    <Form_.Provider value={{ mock, set, update: (fn) => change(canonStreams(tidy(fn(mock))), true), reshape: (path, value) => change(canonStreams(tidy(setIn(mock, path, value) as J)), true), errors, bad, setBad, scenes, played }}>
       <div className="stack form">
         <Text path={['name']} label="Name" />
         <Pick
