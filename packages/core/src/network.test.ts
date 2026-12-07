@@ -74,7 +74,7 @@ describe('AC-21: a rule never fits more addresses than the mock does', () => {
     expect(networkReasons(mk('m', { query: {}, headers: {} }))).toEqual([]);
   });
   it('a mock with a stream cue is skipped as a whole, so it makes no rule', () => {
-    const m = mk('m', {}, { sequence: { pick: 'order', cues: [{ type: 'stream', kind: 'fetch', format: 'sse', steps: [], end: 'close' }] } });
+    const m = mk('m', {}, { sequence: { pick: 'order', cues: [{ type: 'stream', kind: 'future', steps: [], end: 'close' }] as never } });
     expect(plan([m]).mocks[0]).toMatchObject({ rules: [], reasons: [expect.stringMatching(/not supported yet/)] });
   });
 

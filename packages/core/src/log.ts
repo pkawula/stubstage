@@ -3,7 +3,7 @@
  * response data. Addresses are masked here, in the page script, before anything leaves the page.
  */
 export type Who = 'mock' | 'real' | 'missed' | 'aborted';
-export type LogKind = 'fetch' | 'xhr';
+export type LogKind = 'fetch' | 'xhr' | 'eventsource' | 'websocket';
 export type CueType = 'response' | 'fault' | 'real' | 'stream';
 
 /** One request, as the page script reports it (once, when it is decided who answers). */
@@ -87,7 +87,12 @@ export function maskUrl(url: string): string {
   return `${u.protocol}//${u.host}${u.pathname}${query}`.slice(0, MAX_URL);
 }
 
-const SAFE_NOTES = [/^(Request|Response) body not changed: (GET|HEAD) has no body$/, /^Request body not changed: the body cannot be read in a sync request$/];
+const SAFE_NOTES = [
+  /^Step \d+: (send|received a match|reconnect|error|close( \d+)?)$/,
+  /^(… (1 more step|\d+ more steps)\. )?(Ended: (close|error)|Stays open|Stopped by the page)$/,
+  /^(Request|Response) body not changed: (GET|HEAD) has no body$/,
+  /^Request body not changed: the body cannot be read in a sync request$/,
+];
 /**
  * A note for the log. Notes never quote body or header values: the reason of a failed change may (a parse error
  * quotes the text), so only known harmless reasons are kept whole; any other is cut at its first ": ".
@@ -131,7 +136,7 @@ export function checkLogItem(value: unknown): LogItem | undefined {
   const kind = get('kind');
   const who = get('who');
   if (typeof time !== 'number' || !Number.isFinite(time) || !(typeof method === 'string' && METHOD.test(method)) || !text(url, MAX_URL)) return undefined;
-  if (kind !== 'fetch' && kind !== 'xhr') return undefined;
+  if (kind !== 'fetch' && kind !== 'xhr' && kind !== 'eventsource' && kind !== 'websocket') return undefined;
   if (typeof who !== 'string' || !WHO.includes(who)) return undefined;
   const entry: LogPost = { n, time, method, url, kind, who: who as Who };
   const mockId = get('mockId');

@@ -1,5 +1,5 @@
 import type { MockDef, MockFile, SceneDef } from '@stubstage/core/format';
-import { isSupported } from '@stubstage/core';
+import { isSupported, websocketReasons } from '@stubstage/core';
 import type { PopupState } from './site';
 import type { StoreError } from './store';
 import { warnView, type WarnView } from './network-view';
@@ -88,7 +88,7 @@ export function listView(file: MockFile, query: string, confirmed: readonly stri
       enabled: m.enabled,
       priority: i + 1,
       chip: chipOf(m),
-      unsupported: !isSupported(m),
+      unsupported: !isSupported(m) || websocketReasons(m).length > 0,
       sceneOff: m.enabled && scene?.enabled === false,
       ...(warn ? { warn } : {}),
       ...(at > 0 ? { up: list[at - 1]! } : {}),

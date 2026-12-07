@@ -102,6 +102,15 @@ export function LogTab({ tabId, file, onCreated }: { tabId: number | undefined; 
               <span className={`chip ${e.who === 'mock' ? 'cue' : e.who === 'missed' ? 'bad' : ''}`}>{WHO_TEXT[e.who]}</span>
               <span className="mono">{summary(e)}</span>
             </button>
+            {(e.cueType === 'stream' || (e.notes?.length ?? 0) > 0) && (
+              <ul aria-label="Steps played" aria-live="polite" className="plain notes">
+                {e.notes?.map((note, i) => (
+                  <li key={i} className={/^(… (1 more step|\d+ more steps)\. )?(Ended|Stays|Stopped)/.test(note) ? 'end' : undefined}>
+                    {note}
+                  </li>
+                ))}
+              </ul>
+            )}
             {warning(e) && (
               <span role="note" className="notice bad">
                 {warning(e)}

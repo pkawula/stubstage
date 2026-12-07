@@ -267,9 +267,9 @@ describe('AC-6 response changes', () => {
   });
 });
 
-describe('AC-7 not supported yet', () => {
+describe('AC-7 skipped mocks', () => {
   const unsupported: [string, Partial<MockDef>][] = [
-    ['stream cue', { sequence: { pick: 'order', cues: [{ type: 'stream', kind: 'fetch', format: 'sse', steps: [], end: 'close' }] } }],
+    ['websocket mock with a response cue', { sequence: { pick: 'order', cues: [{ type: 'stream', kind: 'websocket', steps: [], end: 'close' }, { type: 'response', status: 200 }] } }],
   ];
   it.each(unsupported)('%s is skipped in a live request and the test API says so', async (_n, over) => {
     const skipped = mock({ id: 'skipped', ...over });
@@ -277,7 +277,7 @@ describe('AC-7 not supported yet', () => {
     const { page } = setup([skipped, next]);
     expect(await (await page.fetch(API)).text()).toBe('next');
     const r = testMock({ mocks: [skipped], scenes: [] }, 'skipped', { method: 'GET', url: API })!;
-    expect([r.matched, r.reason, r.unsupported.join()]).toEqual([false, expect.stringMatching(/not supported yet/), expect.stringMatching(/not supported yet/)]);
+    expect([r.matched, r.reason, r.unsupported.join()]).toEqual([false, expect.stringMatching(/mock is skipped/), expect.stringMatching(/not for a WebSocket mock/)]);
     expect(unsupportedReasons(skipped).length).toBeGreaterThan(0);
   });
 });

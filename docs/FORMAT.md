@@ -34,7 +34,32 @@ Regex (any `regex` field) runs on a linear-time engine: max 1,000 characters, no
 3. The cue's `delay` runs first (any length; a random delay is evenly spread between `min` and `max`), then the cue plays.
 4. `request` changes apply only when the request goes to the real server, `response` changes only to a real response. A body change that cannot be made (not JSON, bad path, failed `test`; JSON Patch is all or nothing) leaves that body as it is and reports a note (mock id and reason). GET and HEAD requests are sent unchanged with a note. A JSON `replace` sets `content-type: application/json` unless the page set one; patches keep the page's. Outdated `content-length` and `content-encoding` are dropped from a changed response body. Opaque responses and real failures are unchanged.
 
-Not supported yet, so the mock is skipped (the test API says "not supported yet"): `stream` cues (issues 18-20). Everything else in the format plays.
+Every `stream` cue kind plays (`fetch`, `eventsource`, `websocket`). Everything in the format plays. The side panel edits stream cues in a form (a timeline with one row per step, "Paste a recorded stream" and "Play again"), and the log gets content-free step notes for every stream that plays ("Step 1: send", "Ended: close"; see ARCHITECTURE).
+
+### Stream cues (`kind: fetch`)
+
+The page gets a response whose body arrives over time. XHR does not play stream cues: it skips such a mock and tries the next ("stream cues play only for fetch"). A `fetch` call also skips a mock whose stream cues are all of another kind; a mixed mock whose picked cue has another kind sends that call to the real server, with a note.
+
+- **Timeline**: `steps` play in order from the moment the response resolves. `send` is one chunk. `wait {ms}` pauses before the next step, relative to the previous step (not absolute from the start). `close` ends the body normally (later steps are not played; `code` and `reason` are ignored). `error` fails the body with a `TypeError` (later steps are not played). Other steps are ignored.
+- **Ending** when the steps run out: `end: close` closes the body, `error` fails it with a `TypeError`, `never` keeps it open until the page aborts or cancels. "Error after N" is N `send` steps then `end: error` (or an `error` step). An error is delivered after every chunk sent before it was read.
+- **Abort and cancel**: when the page aborts its signal the read fails with the signal's reason; abort or `reader.cancel()` stops the timeline (the pending wait is cleared, nothing is queued after). Abort during the cue's `delay` rejects `fetch` with `AbortError`.
+- **Chunk bytes** per `format`. `text` is UTF-8 encoded whole (never split); `base64` bytes are sent raw, with no framing, in every format.
+  - `sse`: `event: <event>\n` (if set), `id: <id>\n` (if set), `retry: <retry>\n` (if set), then each line of `text` (split on CRLF, CR, LF) as `data: <line>\n`, then `\n`. Empty `text` gives `data: \n\n`.
+  - `ndjson`: `text` + `\n` (not checked as JSON).
+  - `plain`: `text` as is.
+  - `event`, `id` and `retry` are ignored outside `sse`; `close` `code` and `reason` are ignored. All silently.
+- **Head**: `status` (200 by default) and `headers` over a default `content-type` (the cue's own win, any letter case): `text/event-stream` (sse), `application/x-ndjson` (ndjson), `text/plain; charset=utf-8` (plain). Status 204, 205 and 304 have no body and no step plays.
+- Each `send` is its own chunk, kept in order when the page reads slowly. The log entry says `mock`, cue type `stream`, the cue number and the status. Sequence counting, `delay`, `count: tab` and `next` work as for a `response` cue.
+
+### Stream cues (`kind: eventsource`)
+
+The page's `new EventSource(url)` is matched like a `GET` with `Accept: text/event-stream` (and `Last-Event-ID` on a reconnect after `close`); counters are shared with fetch and XHR. A mock with stream cues is used only by the request types of those cues (an `eventsource` cue is skipped by fetch and XHR; a `fetch` cue by EventSource; a `websocket` mock never plays here). `delay` runs before `open`.
+
+- **Bytes**: each `send` becomes the exact bytes `fetch` would get for `format: sse` (`event`, `id`, `retry`, `data:` lines; `base64` raw, with no framing and its `event`/`id`/`retry` ignored) and goes through an SSE parser (HTML standard: comments, CRLF/LF/CR, multi-line `data`, UTF-8 across chunks). So `id` is sticky (`""` resets it), an empty or missing `event` is `message`, and `retry` sets the reconnection time of that object (3000 ms by default).
+- **Steps**: `reconnect {ms}` sets `readyState` 0, fires `error`, waits `ms` (or the retry time), fires `open` and goes on with the next steps of the same cue (no new call). `close` or `end: close`: `readyState` 0, `error`, and after the retry time a new call through the engine (matched again, sequence advances, may go to the real server). `error` or `end: error`: `readyState` 2 and one `error`, no reconnect. `end: never` stays open. `close()` by the page stops everything at once.
+- **Other cues**: a `response` with status 200 and `content-type: text/event-stream` plays its body through the parser and ends as `close`; any other `response` fails (as `error`). Fault `network-error` and `cut-body` act as `close` (no `open`); `block` as `error`; `timeout` stays at `readyState` 0. `real` makes the browser's own EventSource.
+- **Real server**: an unmatched call gets a real EventSource and its events, `readyState`, reconnects and `close()` are passed on. A reconnect that a mock's `close` sends to the real server is a new real connection, so it has no `Last-Event-ID`.
+- Each connection attempt (not each `reconnect` step) is one log entry with kind `eventsource`.
 
 ### Redirects and headers (network changes)
 
@@ -60,6 +85,20 @@ Not supported yet, so the mock is skipped (the test API says "not supported yet"
 - A sync XHR cannot wait: it skips a mock whose next cue has a delay or is a `timeout` fault, or that uses `count: tab`, and tries the next one (no `!`).
 
 Mocked responses do not imitate `type`, CORS checks or cookies (`Set-Cookie` has no effect). Browsers may slow timers in hidden tabs, so delays can run longer there.
+
+## How a mock plays (WebSocket)
+
+A **WebSocket mock** is a mock whose sequence has at least one `stream` cue with `kind: websocket`. It plays only for `new WebSocket(...)`; fetch and XHR never use it, and a socket never uses a mock without a websocket cue.
+
+1. The address is the `ws:` or `wss:` address (`http:` and `https:` become `ws:` and `wss:`, as in the browser). The first active WebSocket mock whose `url`, `pageUrl` and `query` conditions hold is used. The method counts as `GET`, `headers` conditions see no headers (so only `absent` can hold), and a `body` condition never matches. No mock fits, or mocks arrived and there are none: the browser's own socket is made with the page's own arguments, untouched, and the log gets one `real` entry.
+2. Each new connection is one call: `order`/`random`/`call`/`time`, `repeat`, `after`, `counterBy` and `count: page|tab` work as for fetch. A `real` cue (also `after: real`, or no cue that fits) passes the socket through as in step 1. `fault`: `network-error` and `block` give `error` then `close` with 1006 (not clean), without connecting; `timeout` keeps the socket CONNECTING until the page closes it. The cue's `delay` delays `open`.
+3. A `stream` cue plays its `steps` in order after `open`. Every event is its own task, never inside the constructor, `send()` or `close()`. `send` gives a `message`: `text` as a string, `base64` as a `Blob` (`binaryType` `blob`, the default) or an `ArrayBuffer` (`binaryType` `arraybuffer`, read when the message is sent); `origin` is the address's origin. `wait` pauses `ms` from the previous step. `receive` waits, with no limit, for a page message that satisfies `match` (`equals`, `contains`, `regex`; all that are given must hold; text as it is, binary as its base64 text), then sends `reply` (if any) and goes on. Page messages since the last `receive` (or `open`) are checked in order; those that do not match are dropped. Replies are in order, one per `receive` step. `close` closes with `code` and `reason` (without `code`: 1005 and an empty reason), clean; later steps do not run. A `close` code outside 1000-4999 skips the whole mock at play time (the test API gives the reason "close code must be 1000-4999"). `error` fires `error`, then `close` with 1006, not clean. When the steps run out, `end` applies: `close` closes with 1000, `error` as the `error` step, `never` keeps the socket open until the page closes it.
+4. The page's `close(code, reason)` checks its arguments as the browser does (`InvalidAccessError`, `SyntaxError`), then ends the script: `close` fires with the page's code (1005 without). Closing before `open` gives `error` then `close` 1006. `send()` while CONNECTING throws `InvalidStateError`; after closing it is ignored and adds to `bufferedAmount`. The `protocol` of a mocked socket is the first protocol the page asked for, or an empty string.
+5. `real: true` opens the real socket to the same address and protocols. The page sees its open, messages, errors and close, and every page `send()` reaches the server (also messages a `receive` matched). The steps start after the real `open`; their messages (and replies) are added for the page only. A `close`, `error` or `end` of the script closes the real socket too (the code is passed only when it is 1000 or 3000-4999). A close of the real socket ends the script.
+6. A WebSocket mock with a cue of another type (`response`, `cut-body`, a `fetch` or `eventsource` stream) or with `request` or `response` changes is skipped (the test API says why), and the next mock is tried.
+7. Mocks that have not arrived: the socket stays CONNECTING until they do, or 300 ms pass; then it goes through to the real server and the `!` shows. A `close()` in that time acts as closing before `open`, and the log says `aborted`.
+
+The request log has one entry per socket (`kind: websocket`, method `GET`, masked address, who, mock and cue); message contents are never logged. Not covered: WebSockets in workers, `WebSocketStream`, socket.io long-polling, automatic Engine.IO ping and pong (script them). Events the page script makes are not `isTrusted`.
 
 ## Files: export and import
 
