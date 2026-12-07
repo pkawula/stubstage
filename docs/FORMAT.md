@@ -34,7 +34,22 @@ Regex (any `regex` field) runs on a linear-time engine: max 1,000 characters, no
 3. The cue's `delay` runs first (any length; a random delay is evenly spread between `min` and `max`), then the cue plays.
 4. `request` changes apply only when the request goes to the real server, `response` changes only to a real response. A body change that cannot be made (not JSON, bad path, failed `test`; JSON Patch is all or nothing) leaves that body as it is and reports a note (mock id and reason). GET and HEAD requests are sent unchanged with a note. A JSON `replace` sets `content-type: application/json` unless the page set one; patches keep the page's. Outdated `content-length` and `content-encoding` are dropped from a changed response body. Opaque responses and real failures are unchanged.
 
-Not supported yet, so the mock is skipped (the test API says "not supported yet"): `stream` cues (issues 18-20). Everything else in the format plays.
+Not supported yet, so the mock is skipped (the test API says "not supported yet"): `stream` cues of kind `eventsource` and `websocket` (issues 19-20). Everything else in the format plays.
+
+### Stream cues (`kind: fetch`)
+
+The page gets a response whose body arrives over time. XHR does not play stream cues: it skips such a mock and tries the next ("stream cues play only for fetch").
+
+- **Timeline**: `steps` play in order from the moment the response resolves. `send` is one chunk. `wait {ms}` pauses before the next step, relative to the previous step (not absolute from the start). `close` ends the body normally (later steps are not played; `code` and `reason` are ignored). `error` fails the body with a `TypeError` (later steps are not played). Other steps are ignored.
+- **Ending** when the steps run out: `end: close` closes the body, `error` fails it with a `TypeError`, `never` keeps it open until the page aborts or cancels. "Error after N" is N `send` steps then `end: error` (or an `error` step). An error is delivered after every chunk sent before it was read.
+- **Abort and cancel**: when the page aborts its signal the read fails with the signal's reason; abort or `reader.cancel()` stops the timeline (the pending wait is cleared, nothing is queued after). Abort during the cue's `delay` rejects `fetch` with `AbortError`.
+- **Chunk bytes** per `format`. `text` is UTF-8 encoded whole (never split); `base64` bytes are sent raw, with no framing, in every format.
+  - `sse`: `event: <event>\n` (if set), `id: <id>\n` (if set), `retry: <retry>\n` (if set), then each line of `text` (split on CRLF, CR, LF) as `data: <line>\n`, then `\n`. Empty `text` gives `data: \n\n`.
+  - `ndjson`: `text` + `\n` (not checked as JSON).
+  - `plain`: `text` as is.
+  - `event`, `id` and `retry` are ignored outside `sse`; `close` `code` and `reason` are ignored. All silently.
+- **Head**: `status` (200 by default) and `headers` over a default `content-type` (the cue's own win, any letter case): `text/event-stream` (sse), `application/x-ndjson` (ndjson), `text/plain; charset=utf-8` (plain). Status 204, 205 and 304 have no body and no step plays.
+- Each `send` is its own chunk, kept in order when the page reads slowly. The log entry says `mock`, cue type `stream`, the cue number and the status. Sequence counting, `delay`, `count: tab` and `next` work as for a `response` cue.
 
 ### Redirects and headers (network changes)
 

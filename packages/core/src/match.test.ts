@@ -256,7 +256,7 @@ describe('AC-21 test API', () => {
     { id: 'full', name: 'Full', enabled: true, match: FULL, sequence: resp },
     { id: 'off', name: 'Off mock', enabled: false, match: {}, sequence: resp },
     { id: 'scened', name: 'In off scene', enabled: true, sceneId: 'off', match: {}, sequence: resp },
-    { id: 'rnd', name: 'Random', enabled: true, match: {}, sequence: { pick: 'order', cues: [{ type: 'stream', kind: 'fetch', format: 'sse', steps: [], end: 'close' }] } },
+    { id: 'rnd', name: 'Random', enabled: true, match: {}, sequence: { pick: 'order', cues: [{ type: 'stream', kind: 'websocket', steps: [], end: 'close' }] } },
     { id: 'skipme', name: 'Skip', enabled: true, match: { url: u('contains', '/zzz') }, sequence: resp },
   ];
   const file = { mocks, scenes };
@@ -360,7 +360,7 @@ describe('AC-23 not built yet is skipped', () => {
   });
   it('everything else is not supported yet', () => {
     const cases: object[] = [
-      seq({ ...ok, cues: [{ type: 'stream', kind: 'fetch', format: 'sse', steps: [], end: 'close' }] }),
+      seq({ ...ok, cues: [{ type: 'stream', kind: 'websocket', steps: [], end: 'close' }] }),
     ];
     cases.forEach((m, i) => expect(unsupportedReasons(m as MockDef).join(), `case ${i}`).toMatch(/not supported yet/));
   });
@@ -380,7 +380,7 @@ describe('AC-23 not built yet is skipped', () => {
     cases.forEach((m, i) => expect(unsupportedReasons(m as MockDef), `case ${i}`).toEqual([]));
   });
   it('the live picker skips it and tries the next mock', () => {
-    const rnd: MockDef = { ...seq({ ...ok, cues: [{ type: 'stream', kind: 'fetch', format: 'sse', steps: [], end: 'close' }] }), id: 'rnd' };
+    const rnd: MockDef = { ...seq({ ...ok, cues: [{ type: 'stream', kind: 'websocket', steps: [], end: 'close' }] }), id: 'rnd' };
     const next: MockDef = { ...seq(ok), id: 'next' };
     expect(selectMock([rnd, next], [], sample())?.id).toBe('next');
     expect(selectMock([rnd], [], sample())).toBeUndefined();

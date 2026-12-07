@@ -247,15 +247,18 @@ export function matches(match: MatchDef, sample: RequestSample): boolean {
   return checkMatch(match, sample).every((c) => c.pass);
 }
 
-// --- what can play today (streams: issues 18-20) ---
+// --- what can play today (streams: issues 19-20) ---
 /** True when the sequence needs nothing that is not built yet. Network changes are judged before a mock reaches a page (`pageMocks`). */
-export const isSupported = (mock: MockDef): boolean => !mock.sequence?.cues.some((c) => c.type === 'stream');
+export const isSupported = (mock: MockDef): boolean => !mock.sequence?.cues.some((c) => c.type === 'stream' && !STREAMS.has(c.kind));
+
+/** The stream kinds that play (issues 19, 20 add theirs). */
+const STREAMS: ReadonlySet<string> = new Set(['fetch']);
 
 /** Reasons a mock is skipped as a whole: behavior that is not built yet, or a network change Chrome rules cannot make. Empty = it can play. */
 export const unsupportedReasons = (mock: MockDef): string[] => [...streamReasons(mock), ...networkReasons(mock)];
 
 const streamReasons = (mock: MockDef): string[] =>
-  mock.sequence?.cues.flatMap((c, i) => (c.type === 'stream' ? [`sequence.cues[${i}] type "stream": not supported yet`] : [])) ?? [];
+  mock.sequence?.cues.flatMap((c, i) => (c.type === 'stream' && !STREAMS.has(c.kind) ? [`sequence.cues[${i}] type "stream": not supported yet`] : [])) ?? [];
 
 /** A mock is active when it is on and its scene (if any) is on. */
 export function isActive(mock: MockDef, scenes: readonly SceneDef[]): boolean {
