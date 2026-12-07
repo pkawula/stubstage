@@ -52,7 +52,7 @@ describe('listView', () => {
     const off = file([mock('a', { enabled: false, sceneId: 's' })], [{ id: 's', name: 'S', enabled: false }]);
     expect(listView(off, '').groups[0]!.rows[0]!.sceneOff).toBe(false);
     const stream = file([mock('a', { sequence: { pick: 'order', cues: [{ type: 'stream', kind: 'eventsource', steps: [], end: 'close' }] } })]);
-    expect(listView(stream, '').groups[0]!.rows[0]!.unsupported).toBe(true);
+    expect(listView(stream, '').groups[0]!.rows[0]!.unsupported).toBe(false);
     const socket = file([mock('a', { sequence: { pick: 'order', cues: [{ type: 'stream', kind: 'websocket', steps: [], end: 'close' }] } })]);
     expect(listView(socket, '').groups[0]!.rows[0]!.unsupported).toBe(false);
     expect(listView(f, '').groups[0]!.rows[0]!.unsupported).toBe(false);
@@ -108,5 +108,20 @@ describe('problemOf', () => {
     expect(problemOf({ type: 'newer-version', message: 'm', errors: [] })).toEqual({ text: NEWER_TEXT, locked: true });
     expect(problemOf({ type: 'broken', message: 'Stored data is broken: x', errors: [] })).toMatchObject({ locked: true });
     for (const type of ['read-failed', 'write-failed', 'storage-full', 'conflict'] as const) expect(problemOf({ type, message: 'plain' })).toEqual({ text: 'plain', locked: false });
+  });
+});
+
+describe('gh-18 fetch stream cues', () => {
+  it('a mock with only kind fetch stream cues is not "Not supported yet", and keeps the Stream chip', () => {
+    const m = mock('a', { sequence: { pick: 'order', cues: [{ type: 'stream', kind: 'fetch', format: 'sse', steps: [], end: 'close' }] } });
+    expect(chipOf(m).text).toBe('Stream');
+    expect(listView(file([m]), '').groups[0]!.rows[0]!.unsupported).toBe(false);
+  });
+});
+
+describe('gh-20 websocket mocks', () => {
+  it('a websocket mock with a response cue shows "Not supported yet"; a plain one does not', () => {
+    const bad = mock('a', { sequence: { pick: 'order', cues: [{ type: 'stream', kind: 'websocket', steps: [], end: 'close' }, { type: 'response', status: 200 }] } });
+    expect(listView(file([bad]), '').groups[0]!.rows[0]!.unsupported).toBe(true);
   });
 });

@@ -578,11 +578,11 @@ describe('AC-15 log', () => {
 });
 
 describe('AC-18 supported', () => {
-  it('lists no "not supported yet" for websocket cues, and keeps it for other streams', () => {
+  it('lists no reason for websocket cues, and every stream kind is supported', () => {
     expect(isSupported(cues(ws()))).toBe(true);
     expect(unsupportedReasons(cues(ws()))).toEqual([]);
-    const other = cues({ type: 'stream', kind: 'fetch', format: 'sse', steps: [], end: 'close' } as CueDef);
-    expect(isSupported(other)).toBe(false);
-    expect(unsupportedReasons(other).join()).toContain('not supported yet');
+    const other = cues(ws(), { type: 'stream', kind: 'fetch', format: 'sse', steps: [], end: 'close' } as CueDef);
+    expect(isSupported(other)).toBe(true);
+    expect(unsupportedReasons(other).join()).toContain('not for a WebSocket mock');
   });
 });

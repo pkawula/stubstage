@@ -256,7 +256,7 @@ describe('AC-21 test API', () => {
     { id: 'full', name: 'Full', enabled: true, match: FULL, sequence: resp },
     { id: 'off', name: 'Off mock', enabled: false, match: {}, sequence: resp },
     { id: 'scened', name: 'In off scene', enabled: true, sceneId: 'off', match: {}, sequence: resp },
-    { id: 'rnd', name: 'Random', enabled: true, match: {}, sequence: { pick: 'order', cues: [{ type: 'stream', kind: 'fetch', format: 'sse', steps: [], end: 'close' }] } },
+    { id: 'rnd', name: 'Random', enabled: true, match: {}, sequence: { pick: 'order', cues: [{ type: 'stream', kind: 'websocket', steps: [], end: 'close' }, { type: 'response', status: 200 }] } },
     { id: 'skipme', name: 'Skip', enabled: true, match: { url: u('contains', '/zzz') }, sequence: resp },
   ];
   const file = { mocks, scenes };
@@ -293,11 +293,11 @@ describe('AC-21 test API', () => {
     expect(testMock(file, 'off', bad)).toMatchObject({ matched: false, mockOff: true, conditionsPass: true });
     expect(testMock(file, 'scened', bad)).toMatchObject({ matched: false, sceneOff: true, conditionsPass: true });
   });
-  it('reports not supported yet and does not let it win', () => {
+  it('reports a skipped mock and does not let it win', () => {
     const r = testMock(file, 'rnd', bad)!;
     expect(r.matched).toBe(false);
-    expect(r.unsupported[0]).toMatch(/not supported yet/);
-    expect(r.reason).toMatch(/not supported yet/);
+    expect(r.unsupported[0]).toMatch(/not for a WebSocket mock/);
+    expect(r.reason).toMatch(/mock is skipped/);
     // an unsupported earlier mock does not block a later one
     expect(testMock({ mocks: [mocks[4]!, mocks[5]!], scenes }, 'skipme', bad)?.matched).toBe(true);
   });
@@ -358,11 +358,12 @@ describe('AC-23 not built yet is skipped', () => {
     }
     expect(unsupportedReasons(seq({ ...ok, after: 'last', count: 'page' }))).toEqual([]);
   });
-  it('everything else is not supported yet', () => {
-    const cases: object[] = [
-      seq({ ...ok, cues: [{ type: 'stream', kind: 'fetch', format: 'sse', steps: [], end: 'close' }] }),
-    ];
-    cases.forEach((m, i) => expect(unsupportedReasons(m as MockDef).join(), `case ${i}`).toMatch(/not supported yet/));
+  it('every stream kind plays; a websocket mock with other cue types is skipped', () => {
+    for (const kind of ['fetch', 'eventsource', 'websocket']) {
+      expect(unsupportedReasons(seq({ ...ok, cues: [{ type: 'stream', kind, steps: [], end: 'close' }] })), kind).toEqual([]);
+    }
+    const mixed = seq({ ...ok, cues: [{ type: 'stream', kind: 'websocket', steps: [], end: 'close' }, { type: 'response', status: 200 }] });
+    expect(unsupportedReasons(mixed).join()).toMatch(/not for a WebSocket mock/);
   });
   it('delays, faults, real cues and request/response body changes work now (issue 7)', () => {
     const cue = { type: 'response', status: 200 };
@@ -380,7 +381,7 @@ describe('AC-23 not built yet is skipped', () => {
     cases.forEach((m, i) => expect(unsupportedReasons(m as MockDef), `case ${i}`).toEqual([]));
   });
   it('the live picker skips it and tries the next mock', () => {
-    const rnd: MockDef = { ...seq({ ...ok, cues: [{ type: 'stream', kind: 'fetch', format: 'sse', steps: [], end: 'close' }] }), id: 'rnd' };
+    const rnd: MockDef = { ...seq({ ...ok, cues: [{ type: 'stream', kind: 'websocket', steps: [], end: 'close' }, { type: 'response', status: 200 }] }), id: 'rnd' };
     const next: MockDef = { ...seq(ok), id: 'next' };
     expect(selectMock([rnd, next], [], sample())?.id).toBe('next');
     expect(selectMock([rnd], [], sample())).toBeUndefined();

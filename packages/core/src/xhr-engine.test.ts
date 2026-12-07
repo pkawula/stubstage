@@ -732,3 +732,27 @@ describe('request log (issue 15): one entry for each XHR', () => {
     expect(items.map((i) => [i.n, 'kind' in i ? i.kind : '-'])).toEqual([[1, 'fetch'], [2, 'xhr']]);
   });
 });
+
+describe('gh-18 AC-16 stream cues play only for fetch', () => {
+  const streamMock = (): MockDef => ({ ...cues({ type: 'stream', kind: 'fetch', format: 'plain', steps: [], end: 'close' } as CueDef), id: 'st' });
+  const next = (): MockDef => ({ ...cues(reply({ text: 'next' })), id: 'next' });
+  it('async: skips the mock, tries the next, and says why', async () => {
+    const { X, onNote } = setup([streamMock(), next()]);
+    const x = new X();
+    x.open('GET', API);
+    const end = done(x);
+    x.send();
+    await vi.runAllTimersAsync();
+    await end;
+    expect(x.responseText).toBe('next');
+    expect(onNote).toHaveBeenCalledWith('st', 'stream cues play only for fetch');
+  });
+  it('sync: skips the mock and tries the next', () => {
+    const { X, onNote } = setup([streamMock(), next()]);
+    const x = new X();
+    x.open('GET', API, false);
+    x.send();
+    expect(x.responseText).toBe('next');
+    expect(onNote).toHaveBeenCalledWith('st', 'stream cues play only for fetch');
+  });
+});

@@ -136,6 +136,20 @@ export function createEngine({ timeoutMs = GATE_TIMEOUT_MS, onMissed, onNote, on
     }
   }
 
+  /** XHR does not play stream cues: the mock is skipped, with a note. */
+  const skipsXhr = (m: MockDef, track?: Track): boolean => {
+    if (!m.sequence?.cues.some((c) => c.type === 'stream')) return false;
+    onNote?.(m.id, 'stream cues play only for fetch');
+    track?.note('stream cues play only for fetch');
+    return true;
+  };
+
+  /** A mock with stream cues is for the request types of those cues only (fetch or EventSource); one with none is for all. */
+  const suits = (m: MockDef, via: string): boolean => {
+    const kinds = m.sequence?.cues.flatMap((c) => (c.type === 'stream' ? [c.kind] : [])) ?? [];
+    return kinds.length === 0 || kinds.includes(via as 'fetch');
+  };
+
   return {
     /** Resolves when the mocks arrived or the 300 ms passed. */
     ready,
@@ -195,6 +209,7 @@ export function createEngine({ timeoutMs = GATE_TIMEOUT_MS, onMissed, onNote, on
               if (cue) {
                 entry.cueType = cue.type;
                 if (cue.type === 'response') entry.status = cue.status;
+                else if (cue.type === 'stream') entry.status = cue.status ?? 200;
               }
               if (reason) entry.reason = cut(reason, MAX_TEXT);
               if (upcoming !== undefined && mock) entry.next = upcoming;
@@ -235,11 +250,13 @@ export function createEngine({ timeoutMs = GATE_TIMEOUT_MS, onMissed, onNote, on
      * The first mock that fits. A body is read only when the mock's other conditions hold, and at most once.
      * `body` gives the text of the body as it was at the time of the call (undefined: none or unreadable).
      */
-    async find(sample: RequestSample, body: (() => Promise<string | undefined>) | undefined, signal?: AbortSignal): Promise<MockDef | undefined> {
+    async find(sample: RequestSample, body: (() => Promise<string | undefined>) | undefined, signal?: AbortSignal, xhr?: Track, via: 'fetch' | 'eventsource' = 'fetch'): Promise<MockDef | undefined> {
       let text: Promise<string | undefined> | undefined;
       for (const m of usable) {
         const { body: wanted, ...rest } = m.match;
         if (!matches(rest, sample)) continue;
+        if (xhr && skipsXhr(m, xhr)) continue;
+        if (!suits(m, via)) continue;
         if (wanted && !matches({ body: wanted }, { ...sample, body: await until((text ??= body ? body() : Promise.resolve(undefined)), signal) })) continue;
         return m;
       }
@@ -261,6 +278,7 @@ export function createEngine({ timeoutMs = GATE_TIMEOUT_MS, onMissed, onNote, on
       for (const m of usable) {
         const { body: wanted, ...rest } = m.match;
         if (!matches(rest, sample)) continue;
+        if (skipsXhr(m, track)) continue;
         if (wanted && (body === WAIT || !matches({ body: wanted }, { ...sample, body }))) continue;
         if (byTab(m)) continue;
         const key = keyOf(m, sample);

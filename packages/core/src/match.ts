@@ -247,15 +247,18 @@ export function matches(match: MatchDef, sample: RequestSample): boolean {
   return checkMatch(match, sample).every((c) => c.pass);
 }
 
-// --- what can play today (streams: issues 18-20) ---
+// --- what can play today ---
 /** True when the sequence needs nothing that is not built yet. Network changes are judged before a mock reaches a page (`pageMocks`). */
-export const isSupported = (mock: MockDef): boolean => !mock.sequence?.cues.some((c) => c.type === 'stream' && c.kind !== 'websocket');
+export const isSupported = (mock: MockDef): boolean => !mock.sequence?.cues.some((c) => c.type === 'stream' && !STREAMS.has(c.kind));
+
+/** The stream kinds that play. */
+const STREAMS: ReadonlySet<string> = new Set(['fetch', 'eventsource', 'websocket']);
 
 /** Reasons a mock is skipped as a whole: behavior that is not built yet, or a network change Chrome rules cannot make. Empty = it can play. */
 export const unsupportedReasons = (mock: MockDef): string[] => [...streamReasons(mock), ...websocketReasons(mock), ...networkReasons(mock)];
 
 const streamReasons = (mock: MockDef): string[] =>
-  mock.sequence?.cues.flatMap((c, i) => (c.type === 'stream' && c.kind !== 'websocket' ? [`sequence.cues[${i}] type "stream": not supported yet`] : [])) ?? [];
+  mock.sequence?.cues.flatMap((c, i) => (c.type === 'stream' && !STREAMS.has(c.kind) ? [`sequence.cues[${i}] type "stream": not supported yet`] : [])) ?? [];
 
 // --- WebSocket mocks (issue 20): a mock with at least one `stream` cue of kind websocket plays only for sockets ---
 type CueList = NonNullable<MockDef['sequence']>['cues'];
