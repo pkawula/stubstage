@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react';
 import { parseConfirmed } from './confirmations';
 import { CONFIRM_KEY } from './keys';
-import { OFFSITE_TEXT, type WarnView } from './network-view';
+import type { WarnView } from './network-view';
+import { en } from './text/en';
 
 /** The confirmed destinations (gh-55), kept up to date. Unreadable counts as none. */
 export function useConfirmed(): string[] {
@@ -57,7 +58,7 @@ export function OffSiteWarning({
     <div className={short ? 'warn-row' : 'notice bad warn'}>
       <span id={id} className={short ? 'chip bad warn' : undefined}>
         <Icon /> <strong>{warn.title}:</strong> {short ? warn.chip : warn.text}
-        {warn.confirmed ? ` (${OFFSITE_TEXT.confirmed})` : ''}
+        {warn.confirmed ? ` (${en.offsite.confirmed})` : ''}
       </span>
       {onConfirm && !warn.confirmed && (
         <button className="secondary small" aria-label={button.label} aria-describedby={id} disabled={problems.length > 0} onClick={onConfirm}>
@@ -66,7 +67,7 @@ export function OffSiteWarning({
       )}
       {onConfirm && !warn.confirmed && problems.length > 0 && (
         <div>
-          <p>{OFFSITE_TEXT.fixFirst}</p>
+          <p>{en.offsite.fixFirst}</p>
           <ul>
             {problems.map((p, i) => (
               <li key={i}>{p}</li>

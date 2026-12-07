@@ -5,8 +5,9 @@ import { describe, expect, it } from 'vitest';
 import { encode } from '@stubstage/core';
 import { OFF_KEY } from './keys';
 import {
-  cueLine, dropPending, listGrants, mocksOn, onGranted, openPanel, PERMISSION_TEXT, PENDING_KEY, popupState, popupView, RELOAD_NOTE, removeSite, requestSite, siteOf, watchGrants, type SiteApi,
+  cueLine, dropPending, listGrants, mocksOn, onGranted, openPanel, PENDING_KEY, popupState, popupView, removeSite, requestSite, siteOf, watchGrants, type SiteApi,
 } from './site';
+import { en } from './text/en';
 
 type Script = { id: string; matches?: string[] };
 
@@ -103,7 +104,7 @@ describe('popup state and view', () => {
     const view = popupView(state);
     expect(view.host).toBe('localhost');
     expect(view.heading).toBe('Use Stubstage on localhost?');
-    expect(view.text).toBe(PERMISSION_TEXT);
+    expect(view.text).toBe(en.site.permission);
     expect(view.button?.text).toBe('Turn on and reload');
   });
 
@@ -221,8 +222,8 @@ describe('removing access (AC-6)', () => {
     expect(await removeSite(api, 'http://a.test/*')).toEqual({ ok: true });
     expect(state.origins).toEqual(['https://b.test/*']);
     expect(state.scripts.get('page')?.matches).toEqual(['https://b.test/*']);
-    expect(popupView({ kind: 'allow', site: { pattern: 'http://a.test/*', host: 'a.test' }, off: false }, 'removed').note).toBe(RELOAD_NOTE);
-    expect(RELOAD_NOTE).toBe('Reload open pages to stop mocking');
+    expect(popupView({ kind: 'allow', site: { pattern: 'http://a.test/*', host: 'a.test' }, off: false }, 'removed').note).toBe(en.site.reloadNote);
+    expect(en.site.reloadNote).toBe('Reload open pages to stop mocking');
   });
 
   it('a failed removal keeps the site listed with an error', async () => {

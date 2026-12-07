@@ -2,7 +2,8 @@ import { useCallback, useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import '../../shared/theme.css';
 import { Share } from '../../shared/Share';
-import { listGrants, RELOAD_NOTE, removeSite, watchGrants, type Grant, type SiteApi } from '../../shared/site';
+import { en } from '../../shared/text/en';
+import { listGrants, removeSite, watchGrants, type Grant, type SiteApi } from '../../shared/site';
 
 const api = browser as unknown as SiteApi;
 
@@ -21,25 +22,25 @@ function Settings() {
     if (r.ok) {
       setError(undefined);
       setRemoved(true);
-    } else setError(`${g.label}: ${r.error}`);
+    } else setError(en.options.removeFailed(g.label, r.error));
     load();
   };
   return (
     <main>
-      <h1>Allowed sites</h1>
-      {grants?.length === 0 && <p>No sites allowed yet</p>}
+      <h1>{en.options.title}</h1>
+      {grants?.length === 0 && <p>{en.options.none}</p>}
       <ul>
         {grants?.map((g) => (
           <li key={g.origin}>
             <span>{g.label} </span>
             <button onClick={() => void remove(g)} aria-label={g.removeLabel}>
-              Remove
+              {en.common.remove}
             </button>
           </li>
         ))}
       </ul>
       {error && <p role="alert">{error}</p>}
-      {removed && <p role="status">{RELOAD_NOTE}</p>}
+      {removed && <p role="status">{en.site.reloadNote}</p>}
       <Share />
     </main>
   );

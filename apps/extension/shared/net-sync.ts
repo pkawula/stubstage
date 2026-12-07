@@ -3,6 +3,7 @@ import { heldIds, parseConfirmed } from './confirmations';
 import { CONFIRM_KEY, DATA_KEY, OFF_KEY } from './keys';
 import { parseOff } from './off';
 import { parseStored, type StoreResult } from './store';
+import { en } from './text/en';
 
 /** What the worker could not do, for the panel (in `storage.session`, closed to content scripts). Ids and plain reasons, no values. */
 export const NET_KEY = 'stubstage:net';
@@ -15,9 +16,6 @@ export interface NetStatus {
 
 /** Chrome's limits for dynamic rules that can redirect or change headers, and for regex rules. */
 export const LIMITS = { rules: 5000, regex: 1000 };
-export const LIMIT_REASON = 'the limit of Chrome rules is reached';
-export const REGEX_REASON = 'Chrome cannot use its address pattern (too large or not supported)';
-export const REFUSED_REASON = 'Chrome refused the rule';
 /** The worker's own part of the markers, kept for the browser session (`storage.session`, closed to pages and content scripts). */
 export const MARK_KEY = 'stubstage:mark';
 const isMark = (x: unknown): x is string => typeof x === 'string' && /^\.[a-z0-9]{12}$/.test(x);
@@ -89,8 +87,8 @@ export function netSync(api: NetApi, limits = LIMITS): () => Promise<StoreResult
           let ok = true;
           for (const r of m.rules) ok &&= await regexOk(r);
           const uses = m.rules.filter((r) => r.condition.regexFilter !== undefined).length;
-          if (!ok) bad[m.id] = REGEX_REASON;
-          else if (regexes + uses > limits.regex || rules.length + m.rules.length + shared > limits.rules) bad[m.id] = LIMIT_REASON;
+          if (!ok) bad[m.id] = en.network.regexReason;
+          else if (regexes + uses > limits.regex || rules.length + m.rules.length + shared > limits.rules) bad[m.id] = en.network.limitReason;
           else {
             regexes += uses;
             for (const r of m.rules) ownerOf.set(r.id, m.id);
@@ -111,11 +109,11 @@ export function netSync(api: NetApi, limits = LIMITS): () => Promise<StoreResult
         } catch (e) {
           const owner = ownerOf.get(Number(/\bid (\d+)/.exec(messageOf(e))?.[1]));
           if (owner === undefined) throw e;
-          refused = { ...refused, [owner]: REFUSED_REASON };
+          refused = { ...refused, [owner]: en.network.refusedReason };
         }
       }
     } catch (e) {
-      error = `The network rules are not up to date: ${messageOf(e)}`;
+      error = en.network.stale(messageOf(e));
       result = { ok: false, error: { type: 'write-failed', message: error } };
     }
     const status: NetStatus = { ...(error === undefined ? {} : { error }), refused };

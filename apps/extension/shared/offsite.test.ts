@@ -7,8 +7,9 @@ import { listView } from './panel-view';
 import { logWarning } from './log-view';
 import type { Stored } from './request-log';
 import { NET_KEY, netSync, type NetApi, type NetStatus } from './net-sync';
-import { networkView, OFFSITE_TEXT, warnView } from './network-view';
-import { CONFIRM_UNREADABLE_MESSAGE, createStore, heldAfterImport, LIVE_KEY, type StoreApi } from './store';
+import { networkView, warnView } from './network-view';
+import { createStore, heldAfterImport, LIVE_KEY, type StoreApi } from './store';
+import { en } from './text/en';
 
 // gh-55: a mock that sends requests to another site waits for a confirm.
 
@@ -199,7 +200,7 @@ describe('AC-7: Confirm', () => {
   it('nit 1: an unreadable list refuses the confirm and wipes nothing', async () => {
     const { mem, state, store } = fake(file(away('a', 'https://evil.test/x', { enabled: false })), ['b|https://b.test']);
     state.failRead = true;
-    expect(await store.confirm('a', 'https://evil.test')).toMatchObject({ ok: false, error: { type: 'read-failed', message: CONFIRM_UNREADABLE_MESSAGE } });
+    expect(await store.confirm('a', 'https://evil.test')).toMatchObject({ ok: false, error: { type: 'read-failed', message: en.store.confirmUnreadable } });
     expect(await store.saveAndConfirm(undefined, away('n'), 'https://evil.test')).toMatchObject({ ok: false, error: { type: 'read-failed' } });
     expect(mem.get(CONFIRM_KEY)).toEqual(['b|https://b.test']);
     expect(saved(mem).mocks[0]!.enabled).toBe(false);
@@ -275,9 +276,9 @@ describe('D3, AC-6: import turns unconfirmed off-site mocks off', () => {
     const incoming = file(away('a'), away('b'), home('h'));
     const plan = planImport(base, incoming, {});
     expect(heldAfterImport(base, plan.file, ['b|https://evil.test']).map((m) => m.id)).toEqual(['a']);
-    expect(OFFSITE_TEXT.importButton(0)).toBe('Confirm import');
-    expect(OFFSITE_TEXT.importButton(1)).toBe('Confirm import (1 mock will wait for your confirm, switched off)');
-    expect(OFFSITE_TEXT.importButton(2)).toBe('Confirm import (2 mocks will wait for your confirm, switched off)');
+    expect(en.offsite.importButton(0)).toBe('Confirm import');
+    expect(en.offsite.importButton(1)).toBe('Confirm import (1 mock will wait for your confirm, switched off)');
+    expect(en.offsite.importButton(2)).toBe('Confirm import (2 mocks will wait for your confirm, switched off)');
   });
 });
 

@@ -3,6 +3,7 @@ import { Logo } from '../../shared/Logo';
 import { setSiteOff } from '../../shared/off';
 import { headerView, type HeaderState } from '../../shared/panel-view';
 import { requestSite, type SiteApi } from '../../shared/site';
+import { en } from '../../shared/text/en';
 import type { Target } from './hooks';
 
 const api = browser as unknown as SiteApi;
@@ -24,7 +25,7 @@ export function Header({ target, state, refresh }: { target: Target; state: Head
   const allow = () => {
     if (target.tabId === undefined) return;
     void requestSite(api, { id: target.tabId, url: target.url }).then((r) => {
-      setError(r === 'granted' ? undefined : { for: key, text: 'Access was not given' });
+      setError(r === 'granted' ? undefined : { for: key, text: en.site.accessNotGiven });
       refresh();
     });
   };
@@ -34,7 +35,7 @@ export function Header({ target, state, refresh }: { target: Target; state: Head
       <div className="p-site">
         <Logo size={30} />
         <div className="grow">
-          <strong className="host">{view?.host ?? 'Stubstage'}</strong>
+          <strong className="host">{view?.host ?? en.common.brand}</strong>
           {view?.text && <div className="muted">{view.text}</div>}
         </div>
         {view?.switch && (

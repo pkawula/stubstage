@@ -1,5 +1,6 @@
 import { checkLogItem } from '@stubstage/core';
 import type { Area } from './tab-counters';
+import { en } from './text/en';
 
 /**
  * What the popup and the toolbar badge say about one tab (gh-13-14), kept in `storage.session` (closed to content
@@ -84,14 +85,14 @@ export async function readStats(area: Pick<Area, 'get'>, tabId: number): Promise
 
 /** The toolbar badge of a tab: `!` for any missed request, else the count ("999+" above 999, empty at 0); nothing when the site is off. */
 export function badgeFor(stats: Stats, off: boolean, host?: string): { text: string; title: string } {
-  if (off) return { text: '', title: `Stubstage is off${host ? ` for ${host}` : ''}` };
-  const answered = `${stats.answered} ${stats.answered === 1 ? 'request' : 'requests'} answered by mocks`;
+  if (off) return { text: '', title: en.toolbar.offFor(host) };
+  const answered = en.toolbar.answered(stats.answered);
   if (stats.flag || stats.missed > 0) {
-    const missed = stats.missed > 0 ? `${stats.missed} ${stats.missed === 1 ? 'request' : 'requests'} not mocked because the mocks loaded too late` : 'A request was not mocked because the mocks loaded too late';
-    return { text: '!', title: `Stubstage: ${missed}; ${answered}` };
+    const missed = stats.missed > 0 ? en.toolbar.missedLate(stats.missed) : en.toolbar.missedLateFlag;
+    return { text: '!', title: en.toolbar.withMissed(missed, answered) };
   }
-  if (stats.answered === 0) return { text: '', title: 'Stubstage' };
-  return { text: stats.answered > 999 ? '999+' : String(stats.answered), title: `Stubstage: ${answered}` };
+  if (stats.answered === 0) return { text: '', title: en.toolbar.title };
+  return { text: stats.answered > 999 ? '999+' : String(stats.answered), title: en.toolbar.withAnswered(answered) };
 }
 
 /** A step that takes longer than this (a hung storage read) is given up, so it cannot block the steps after it. */

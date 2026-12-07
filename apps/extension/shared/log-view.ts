@@ -2,7 +2,8 @@ import type { MockDef, MockFile } from '@stubstage/core/format';
 import { warnView, type WarnView } from './network-view';
 import type { Who } from '@stubstage/core';
 import type { StoreResult } from './store';
-import { MAX_ENTRIES, type LogRecord, type Stored } from './request-log';
+import { type LogRecord, type Stored } from './request-log';
+import { en } from './text/en';
 
 /** The most rows the panel draws at once. */
 export const MAX_ROWS = 200;
@@ -15,25 +16,6 @@ export interface LogFilter {
   who: Who | '';
 }
 export const NO_FILTER: LogFilter = { text: '', method: '', who: '' };
-
-export const EMPTY_TEXT = 'No requests yet';
-export const FILTERED_TEXT = 'No requests fit the filter';
-
-/** Who answered, as the panel says it. */
-export const WHO_TEXT: Record<Who, string> = { mock: 'Mock', real: 'Real server', missed: 'Missed', aborted: 'Aborted' };
-
-/** Shown with network changes and in the log help (issue 12). */
-export const NETWORK_HELP = 'Stubstage cannot always see whether Chrome applied a redirect or header change.';
-
-/** Written for the help text of the panel (issue 15). */
-export const HELP: readonly string[] = [
-  'Mocked requests do not show in DevTools Network: the page gets the answer without the network. This log is where you see them.',
-  'The log keeps, for each request: time, method, address (without login details or fragment), frame, fetch or XHR, who answered, the mock and its cue, the status of a mocked answer, why a request was missed, and notes. It never keeps headers, bodies or response data. Real requests have no status.',
-  'It lives only in the browser memory (session storage), for allowed sites. It survives a reload and goes on Clear, when the tab closes or when the browser closes. It is never saved to disk or sent anywhere.',
-  'Query values are replaced by *** when the name contains token, key, secret, password, auth, code, session or sig. Secrets in the path, or under other names, are not hidden.',
-  `Newest ${MAX_ENTRIES} entries of a tab are kept, and 5 MB in all tabs; the oldest go first. The panel draws at most ${MAX_ROWS} rows.`,
-  NETWORK_HELP,
-];
 
 const text = (e: Stored) => `${e.method} ${e.url} ${e.mockName ?? ''} ${e.mockId ?? ''} ${e.reason ?? ''} ${e.origin} ${e.notes?.join(' ') ?? ''}`.toLowerCase();
 
@@ -82,12 +64,12 @@ export function viewOf(record: LogRecord, filter: LogFilter): LogView {
 
 /** One line for a row. */
 export function summary(e: Stored): string {
-  const who = e.who === 'mock' ? `Mock "${e.mockName ?? e.mockId}"${e.cue ? `, cue ${e.cue}` : ''}${e.status ? `, ${e.status}` : ''}` : e.who === 'real' && e.mockId ? `Real server (mock "${e.mockName ?? e.mockId}" chosen)` : WHO_TEXT[e.who];
+  const who = e.who === 'mock' ? en.log.summaryMock(e.mockName ?? e.mockId, e.cue, e.status) : e.who === 'real' && e.mockId ? en.log.summaryReal(e.mockName ?? e.mockId) : en.log.who[e.who];
   return `${e.method} ${e.url}: ${who}`;
 }
 
 /** The warning of a missed request, with the reason. */
-export const warning = (e: Stored): string | undefined => (e.who === 'missed' ? `Not mocked: ${e.reason ?? 'unknown reason'}` : undefined);
+export const warning = (e: Stored): string | undefined => (e.who === 'missed' ? en.log.notMocked(e.reason) : undefined);
 
 /** The warning of an entry whose mock may send requests to another site (gh-55), as that mock is saved now. Claims nothing about the request. */
 export function logWarning(e: Stored, file: MockFile | undefined): WarnView | undefined {
@@ -98,19 +80,19 @@ export function logWarning(e: Stored, file: MockFile | undefined): WarnView | un
 /** The details of an entry, as label and value pairs. Nothing the log does not keep. */
 export function details(e: Stored): [string, string][] {
   const rows: [string, string][] = [
-    ['Time', new Date(e.time).toISOString()],
-    ['Method', e.method],
-    ['Address', e.url],
-    ['Frame', e.origin],
-    ['Kind', e.kind === 'xhr' ? 'XHR' : e.kind === 'eventsource' ? 'EventSource' : e.kind === 'websocket' ? 'WebSocket' : 'fetch'],
-    ['Answered by', WHO_TEXT[e.who]],
+    [en.log.detail.time, new Date(e.time).toISOString()],
+    [en.common.method, e.method],
+    [en.common.address, e.url],
+    [en.log.detail.frame, e.origin],
+    [en.log.detail.kind, e.kind === 'xhr' ? en.log.detail.xhr : e.kind === 'eventsource' ? en.log.detail.eventsource : e.kind === 'websocket' ? en.log.detail.websocket : en.log.detail.fetch],
+    [en.common.answeredBy, en.log.who[e.who]],
   ];
-  if (e.mockId !== undefined) rows.push(['Mock', `${e.mockName ?? ''} (${e.mockId})`]);
-  if (e.cue !== undefined) rows.push(['Cue', `${e.cue}${e.cueType ? ` (${e.cueType})` : ''}`]);
-  else if (e.cueType) rows.push(['Cue', e.cueType]);
-  if (e.status !== undefined) rows.push(['Mocked status', String(e.status)]);
-  if (e.reason !== undefined) rows.push(['Reason', e.reason]);
-  for (const note of e.notes ?? []) rows.push(['Note', note]);
+  if (e.mockId !== undefined) rows.push([en.common.mock, `${e.mockName ?? ''} (${e.mockId})`]);
+  if (e.cue !== undefined) rows.push([en.common.cue, `${e.cue}${e.cueType ? ` (${e.cueType})` : ''}`]);
+  else if (e.cueType) rows.push([en.common.cue, e.cueType]);
+  if (e.status !== undefined) rows.push([en.log.detail.mockedStatus, String(e.status)]);
+  if (e.reason !== undefined) rows.push([en.log.detail.reason, e.reason]);
+  for (const note of e.notes ?? []) rows.push([en.log.detail.note, note]);
   return rows;
 }
 
@@ -142,9 +124,9 @@ export async function createFromEntry(
   id: string,
 ): Promise<{ ok: true; message: string } | { ok: false; errors: string[] }> {
   const mock = mockFromEntry(entry, id);
-  if (!mock) return { ok: false, errors: ['The address of this request cannot be used for a mock'] };
+  if (!mock) return { ok: false, errors: [en.log.cannotUseAddress] };
   const saved = await save(mock);
-  if (saved.ok) return { ok: true, message: `Mock "${mock.name}" created, switched off` };
+  if (saved.ok) return { ok: true, message: en.log.created(mock.name) };
   const more = 'errors' in saved.error ? saved.error.errors.map((e) => `${e.path} ${e.message}`.trim()) : [];
   return { ok: false, errors: [saved.error.message, ...more] };
 }

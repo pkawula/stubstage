@@ -1,5 +1,6 @@
 import { FIELD_ORDERS } from '@stubstage/core/format';
 import type { J } from './editor';
+import { en } from './text/en';
 
 // The plain-JSON side of the stream cue form: new steps, switching kind, the "at N ms" sum. No DOM.
 
@@ -8,21 +9,21 @@ export type StepType = 'send' | 'wait' | 'receive' | 'reconnect' | 'close' | 'er
 export type EndKind = 'close' | 'error' | 'never';
 
 export const KINDS: readonly (readonly [StreamKind, string])[] = [
-  ['fetch', 'Fetch'],
-  ['eventsource', 'EventSource'],
-  ['websocket', 'WebSocket'],
+  ['fetch', en.stream.kinds.fetch],
+  ['eventsource', en.stream.kinds.eventsource],
+  ['websocket', en.stream.kinds.websocket],
 ];
 export const FORMATS: readonly (readonly [string, string])[] = [
-  ['sse', 'Event stream (SSE)'],
-  ['ndjson', 'One JSON per line (NDJSON)'],
-  ['plain', 'Plain text'],
+  ['sse', en.stream.formats.sse],
+  ['ndjson', en.stream.formats.ndjson],
+  ['plain', en.stream.formats.plain],
 ];
 export const ENDS: readonly (readonly [EndKind, string])[] = [
-  ['close', 'Close'],
-  ['error', 'Fail'],
-  ['never', 'Stay open'],
+  ['close', en.stream.ends.close],
+  ['error', en.stream.ends.error],
+  ['never', en.stream.ends.never],
 ];
-const STEP_LABELS: Record<StepType, string> = { send: 'Send', wait: 'Wait', receive: 'Receive', reconnect: 'Reconnect', close: 'Close', error: 'Error' };
+const STEP_LABELS: Record<StepType, string> = en.stream.stepLabels;
 const rec = (x: unknown): x is J => typeof x === 'object' && x !== null && !Array.isArray(x);
 
 /** Keys in the order of the format (the order of an export); other keys follow as they were. */
@@ -120,9 +121,9 @@ export function withSendData(step: J, as: 'text' | 'base64'): J {
 const MODES = ['equals', 'contains', 'regex'] as const;
 export type MatchMode = (typeof MODES)[number];
 export const MATCH_MODES: readonly (readonly [MatchMode, string])[] = [
-  ['equals', 'Equals'],
-  ['contains', 'Contains'],
-  ['regex', 'Matches regex'],
+  ['equals', en.stream.matchModes.equals],
+  ['contains', en.stream.matchModes.contains],
+  ['regex', en.stream.matchModes.regex],
 ];
 export const matchModeOf = (match: unknown): MatchMode => (rec(match) ? (MODES.find((m) => match[m] !== undefined) ?? 'equals') : 'equals');
 /** Moves the pattern to another mode; the other modes of the match stay. */
