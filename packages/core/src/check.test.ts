@@ -271,3 +271,87 @@ describe('subpath', () => {
     expect(readFileSync(new URL('./index.ts', import.meta.url), 'utf8')).not.toMatch(/check|cfworker/);
   });
 });
+
+const resp = (schema: Obj) => ({ description: 'r', content: { 'application/json': { schema } } });
+const fileEps = (doc: Obj) => {
+  const r = readOpenApi(JSON.stringify(doc));
+  if (!r.ok) throw new Error('read');
+  return apiEndpoints(r.file);
+};
+const base = { info: { title: 'T', version: '1' } };
+const mk = (status: number, json: unknown) => mock({ match: url('/things') }, [{ type: 'response', status, json }]);
+const thing = { type: 'object', required: ['id'], properties: { id: { type: 'integer' } } };
+
+describe('range statuses (2XX)', () => {
+  const eps = (responses: Obj) => fileEps({ ...base, openapi: '3.0.3', paths: { '/things': { get: { responses } } } });
+
+  it('2XX covers 201 and 204, other classes are still flagged', () => {
+    const e = eps({ '2XX': resp(thing) });
+    expect(run(mk(201, { id: 1 }), e).problems).toEqual([]);
+    expect(run(mk(204, { id: 1 }), e).problems).toEqual([]);
+    expect(run(mk(404, { id: 1 }), e).problems[0]).toMatchObject({ field: 'status', rule: 'status' });
+  });
+  it('4XX and 5XX cover their class', () => {
+    const e = eps({ '200': resp(thing), '4XX': resp(thing), '5xx': resp(thing) });
+    expect(run(mk(404, { id: 1 }), e).problems).toEqual([]);
+    expect(run(mk(503, { id: 1 }), e).problems).toEqual([]);
+    expect(run(mk(302, { id: 1 }), e).problems[0]?.rule).toBe('status');
+  });
+  it('exact beats range', () => {
+    const e = eps({ '201': resp({ type: 'object', required: ['made'] }), '2XX': resp(thing) });
+    expect(run(mk(201, { id: 1 }), e).problems[0]).toMatchObject({ field: 'made', rule: 'required' });
+    expect(run(mk(202, { id: 1 }), e).problems).toEqual([]);
+  });
+  it('range schema validates the body', () => {
+    const e = eps({ '2XX': resp(thing) });
+    expect(run(mk(201, {}), e).problems[0]).toMatchObject({ field: 'id', rule: 'required' });
+  });
+  it('2XX and 200 both present: 200 exact, 2XX for the rest; reader output unchanged', () => {
+    const e = eps({ '200': resp({ type: 'object', required: ['a'] }), '2XX': resp(thing) });
+    expect(run(mk(200, {}), e).problems[0]).toMatchObject({ field: 'a' });
+    expect(run(mk(201, {}), e).problems[0]).toMatchObject({ field: 'id' });
+    const r = readOpenApi(JSON.stringify({ ...base, openapi: '3.0.3', paths: { '/things': { get: { responses: { '200': resp(thing), '2XX': resp(thing) } } } } }));
+    if (!r.ok) throw new Error('read');
+    expect(r.file.endpoints[0]!.statuses).toEqual([200]);
+  });
+  it('exact beats range beats default', () => {
+    const e = eps({ '2XX': resp(thing), default: resp({ type: 'object', required: ['message'] }) });
+    expect(run(mk(201, {}), e).problems[0]).toMatchObject({ field: 'id' });
+    expect(run(mk(500, {}), e).problems[0]).toMatchObject({ field: 'message' });
+  });
+});
+
+describe('additionalProperties: false from real 3.0 / 2.0 files', () => {
+  const schema = {
+    type: 'object',
+    additionalProperties: false,
+    properties: { id: { type: 'integer' }, inner: { type: 'object', additionalProperties: false, properties: { a: { type: 'string' } } }, list: { type: 'array', items: { type: 'object', additionalProperties: false } }, maybe: { type: 'object', nullable: true, additionalProperties: false, properties: { z: { type: 'string' } } }, ref: { $ref: '#/components/schemas/Ref' } },
+  };
+  const ref = { type: 'object', additionalProperties: false, properties: { r: { type: 'string' } } };
+  const o3 = { ...base, openapi: '3.0.3', paths: { '/things': { get: { responses: { '200': resp(schema) } } } }, components: { schemas: { Ref: ref } } };
+  const s2 = { swagger: '2.0', ...base, produces: ['application/json'], paths: { '/things': { get: { responses: { '200': { description: 'r', schema: { ...schema, properties: { ...schema.properties, ref: { $ref: '#/definitions/Ref' } } } } } } } }, definitions: { Ref: ref } };
+  for (const [name, doc] of [['OpenAPI 3.0', o3], ['Swagger 2.0', s2]] as const) {
+    it(`${name}: extra fields are reported at every closed object`, () => {
+      const e = fileEps(doc);
+      expect(run(mk(200, { id: 1, x: 1 }), e).problems).toEqual([expect.objectContaining({ field: 'x', rule: 'extra' })]);
+      expect(run(mk(200, { inner: { a: 'a', b: 1 } }), e).problems).toEqual([expect.objectContaining({ field: 'inner.b', rule: 'extra' })]);
+      expect(run(mk(200, { list: [{ q: 1 }] }), e).problems).toEqual([expect.objectContaining({ field: 'list[0].q', rule: 'extra' })]);
+      expect(run(mk(200, { ref: { r: 'a', s: 1 } }), e).problems).toEqual([expect.objectContaining({ field: 'ref.s', rule: 'extra' })]);
+      expect(run(mk(200, { id: 1, inner: { a: 'a' } }), e).problems).toEqual([]);
+    });
+  }
+  it('nullable object keeps its closed shape', () => {
+    const e = fileEps(o3);
+    expect(run(mk(200, { maybe: { z: 'a', y: 1 } }), e).problems).toEqual([expect.objectContaining({ field: 'maybe.y', rule: 'extra' })]);
+    expect(run(mk(200, { maybe: null }), e).problems).toEqual([]);
+  });
+  it('reader schema output is unchanged ({} where the file said false)', () => {
+    const r = readOpenApi(JSON.stringify(o3));
+    if (!r.ok) throw new Error('read');
+    expect(r.file.endpoints[0]!.responses[0]!.schema).toMatchObject({ additionalProperties: {} });
+  });
+  it('3.1 keeps false in the schema itself', () => {
+    const e = fileEps({ ...o3, openapi: '3.1.0' });
+    expect(run(mk(200, { x: 1 }), e).problems).toEqual([expect.objectContaining({ field: 'x', rule: 'extra' })]);
+  });
+});

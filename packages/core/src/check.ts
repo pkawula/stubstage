@@ -26,11 +26,42 @@ export interface ApiEndpoint {
   path: string;
   responses: ApiResponse[];
   default?: Omit<ApiResponse, 'status'>;
+  /** Range responses (`2XX`...), status = class * 100. */
+  ranges?: ApiResponse[];
+}
+
+/** A copy of `schema` with `additionalProperties: false` put back at the given JSON Pointers (the reader writes `{}` there for OpenAPI 3.0 and Swagger 2.0). */
+function closeObjects(schema: Obj, pointers: readonly string[]): Obj {
+  const root: Obj = { ...schema };
+  const copied = new Map<string, Obj | unknown[]>([['', root]]);
+  for (const ptr of pointers) {
+    let node: Obj | unknown[] = root;
+    let at = '';
+    let ok = true;
+    for (const raw of ptr === '' ? [] : ptr.slice(1).split('/')) {
+      const key = raw.replace(/~1/g, '/').replace(/~0/g, '~');
+      at += `/${raw}`;
+      let next = copied.get(at);
+      if (!next) {
+        const child: unknown = (node as Obj)[key];
+        if (!isObj(child) && !Array.isArray(child)) {
+          ok = false;
+          break;
+        }
+        next = Array.isArray(child) ? [...child] : { ...child };
+        (node as Obj)[key] = next;
+        copied.set(at, next);
+      }
+      node = next;
+    }
+    if (ok && !Array.isArray(node)) node.additionalProperties = false;
+  }
+  return root;
 }
 
 const keep = (r: OpenApiResponse): ApiResponse => {
   const out: ApiResponse = { status: r.status };
-  if (r.schema) out.schema = r.schema;
+  if (r.schema) out.schema = r.strictObjects && r.strictObjects.length > 0 ? closeObjects(r.schema, r.strictObjects) : r.schema;
   if (r.body !== undefined && !r.sample) out.example = r.body;
   return out;
 };
@@ -44,6 +75,7 @@ export function apiEndpoints(file: OpenApiFile): ApiEndpoint[] {
       delete (d as Partial<ApiResponse>).status;
       out.default = d as Omit<ApiResponse, 'status'>;
     }
+    if (e.ranges && e.ranges.length > 0) out.ranges = e.ranges.map(keep);
     return out;
   });
 }
@@ -493,7 +525,7 @@ export function checkMock(mock: MockDef, endpoints: readonly ApiEndpoint[], text
   cues.forEach((cue, index) => {
     if (cue.type !== 'response') return;
     const tag = multi ? { status: cue.status } : {};
-    const listed = endpoint.responses.find((r) => r.status === cue.status) ?? endpoint.default;
+    const listed = endpoint.responses.find((r) => r.status === cue.status) ?? endpoint.ranges?.find((r) => r.status === Math.floor(cue.status / 100) * 100) ?? endpoint.default;
     if (!listed) {
       problems.push({ cue: index, ...tag, field: 'status', rule: 'status', message: text.statusNotListed(cue.status, endpoint.responses.map((r) => r.status)) });
       return;

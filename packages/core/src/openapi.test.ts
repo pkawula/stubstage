@@ -373,3 +373,18 @@ describe('AC-14 yaml library (source check)', () => {
     expect(existsSync(join(root, 'dist', 'index.js'))).toBe(true);
   });
 });
+
+describe('remoteRefs stay as before (default and range responses are read apart)', () => {
+  it('a remote ref only in `default` or a shadowed range is not added to the endpoint or the file', () => {
+    const doc = JSON.stringify({
+      openapi: '3.0.3',
+      info: { title: 'T', version: '1' },
+      paths: { '/a': { get: { responses: { '200': { description: 'ok' }, '2XX': { $ref: 'https://x.test/e.json#/E' }, default: { $ref: './d.yaml#/D' } } } } },
+    });
+    const r = readOpenApi(doc);
+    if (!r.ok) throw new Error('read');
+    expect(r.file.remoteRefs).toEqual([]);
+    expect(r.file.endpoints[0]!.remoteRefs).toEqual([]);
+    expect(r.file.endpoints[0]!.statuses).toEqual([200]);
+  });
+});

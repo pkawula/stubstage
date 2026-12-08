@@ -609,7 +609,7 @@ const en = {
       const named = expected.map((t) => typeWord(t));
       return `must be ${named.length > 1 ? `${named.slice(0, -1).join(', ')} or ${named[named.length - 1]}` : (named[0] ?? 'another type')}`;
     },
-    typeDetail: (kind: string, shown: string) => `This mock sends ${kind === 'text' || kind === 'number' || kind === 'whole' || kind === 'boolean' ? `${typeWord(kind === 'text' ? 'string' : kind === 'whole' ? 'integer' : kind)}: ${shown}` : typeWord(kind === 'list' ? 'array' : kind)}.`,
+    typeDetail: (kind: 'text' | 'number' | 'whole' | 'boolean' | 'list' | 'object' | 'null', shown: string) => `This mock sends ${kind === 'text' || kind === 'number' || kind === 'whole' || kind === 'boolean' ? `${typeWord(kind === 'text' ? 'string' : kind === 'whole' ? 'integer' : kind)}: ${shown}` : typeWord(kind === 'list' ? 'array' : kind)}.`,
     notNull: 'must not be null',
     enumMessage: (allowed: readonly string[]) => `must be one of ${allowed.join(', ')}`,
     enumDetail: (shown: string) => `This mock sends ${shown}. The real API never does.`,
