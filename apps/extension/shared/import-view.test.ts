@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { detectImport } from '@stubstage/core/detect';
-import { byteSize, chipOf, detectText, errorLine, excerpt, isTextField, looksLike, shortVersion, PASTE_BOX_MAX } from './import-view';
+import { byteSize, chipOf, detectText, errorLine, excerpt, looksLike, shortVersion, PASTE_BOX_MAX } from './import-view';
 
 describe('detectText (AC-13: binary and empty)', () => {
   it('a binary text is unknown, not a YAML error', () => {
@@ -65,14 +65,7 @@ describe('error line and excerpt (AC-11)', () => {
 });
 
 describe('paste rules (AC-8)', () => {
-  it('text fields keep their own paste', () => {
-    const el = (tag: string, attrs: Record<string, string> = {}) => ({ closest: (sel: string) => (sel.split(',').some((s) => s.trim() === tag || (s.includes('contenteditable') && attrs.contenteditable === 'true')) ? {} : null) });
-    expect(isTextField(el('textarea') as unknown as EventTarget)).toBe(true);
-    expect(isTextField(el('input') as unknown as EventTarget)).toBe(true);
-    expect(isTextField(el('div', { contenteditable: 'true' }) as unknown as EventTarget)).toBe(true);
-    expect(isTextField(el('button') as unknown as EventTarget)).toBe(false);
-    expect(isTextField(null)).toBe(false);
-  });
+  // isTextField needs real elements: e2e import.spec 'reads at once; a text field keeps its paste' covers it (no DOM in unit tests).
   it('over 1 MB is counted in bytes', () => {
     expect(PASTE_BOX_MAX).toBe(1024 * 1024);
     expect(byteSize('abc')).toBe(3);

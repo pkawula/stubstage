@@ -1,7 +1,7 @@
 import type { OpenApiEndpoint } from '@stubstage/core/openapi';
 import { groupEndpoints } from '../../shared/openapi-remote';
 import { extraName, remoteUsers } from '../../shared/openapi-view';
-import { chipClass, CloseIcon, FileIcon, type Problem } from './import-parts';
+import { chipClass, CloseIcon, FileIcon, ProblemBox, type Problem, type Source } from './import-parts';
 import type { OpenApiImport } from './openapi-import';
 import { en } from '../../shared/text/en';
 
@@ -32,7 +32,20 @@ function Row({ e, picked, onToggle }: { e: OpenApiEndpoint; picked: boolean; onT
 }
 
 /** An API file (#24): the file card, the remote-ref question, the endpoint picker and "Import N endpoints". State: `useOpenApiImport`. */
-export function ImportOpenApi({ api, onClear, onFail, onDone }: { api: OpenApiImport; onClear: () => void; onFail: (p: Problem[]) => void; onDone: (s: string) => void }) {
+export function ImportOpenApi({
+  api,
+  source,
+  onClear,
+  onFail,
+  onDone,
+}: {
+  api: OpenApiImport;
+  /** Where the text came from: the fix line of a failed create says so. */
+  source: Source;
+  onClear: () => void;
+  onFail: (p: Problem[]) => void;
+  onDone: (s: string) => void;
+}) {
   const { loaded, picked, busy } = api;
   const load = async () => {
     const errors = await api.load();
@@ -159,11 +172,7 @@ export function ImportOpenApi({ api, onClear, onFail, onDone }: { api: OpenApiIm
           <p className="muted hint">{en.openapi.pickerHelp}</p>
         </>
       )}
-      {api.failure && (
-        <p role="alert" className="notice bad">
-          {api.failure}
-        </p>
-      )}
+      {api.failure && <ProblemBox problems={[{ path: en.share.pathFile, message: api.failure }]} source={source} />}
       {asking ? (
         <div className="p-foot sheet-foot">
           <button className="secondary" disabled={busy} onClick={skip}>

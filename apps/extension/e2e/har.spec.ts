@@ -284,7 +284,7 @@ test.describe('AC-14: broken files', () => {
   for (const [name, text, title, words] of [
     ['not JSON', '{"log": ', 'This file could not be read', /Line 1, column \d+ is not valid JSON/],
     ['no log.entries', '{"log": {}}', 'This is not a HAR file', 'It has no log with entries, so there are no requests to read.'],
-    ['no usable entries', harOf([]), 'There is nothing to read', 'The file is empty.'],
+    ['no usable entries', harOf([]), 'There are no requests to mock', 'It has no requests Stubstage can mock (only failed or non-HTTP calls, or none at all).'],
   ] as const) {
     test(`${name}: a plain alert, nothing created, another file can be chosen`, async ({ context, worker, rig }) => {
       await open(context, worker, rig, []);

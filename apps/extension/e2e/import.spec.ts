@@ -232,9 +232,12 @@ test.describe('AC-7, AC-10: the paste view', () => {
     const box = s.getByLabel('File text');
     await box.fill('Order:\n  type: object\n  required: [id, status]\n  properties:\n    id: { type: integer }\n');
     await expect(s.getByRole('status', { name: 'What the text looks like' })).toContainText('Part of an API file');
-    await s.getByRole('button', { name: 'Read text' }).click();
+    await s.getByRole('button', { name: 'Read text' }).press('Enter');
     const alert = s.getByRole('alert');
     await expect(alert.locator('strong')).toHaveText('This is only part of an API file');
+    // focus leaves the button, so a second Enter does not open the file chooser; export stays (no flow is open)
+    await expect(box).toBeFocused();
+    await expect(p.getByRole('region', { name: 'Export mocks' })).toBeVisible();
     await expect(alert).toContainText('It has a schema called Order, but no openapi line and no paths, so there are no endpoints to mock.');
     await expect(alert).toContainText('Copy the whole file. On docs pages, look for a Download or Copy OpenAPI button.');
     await expect(s.getByText('Text that is not an API file, a HAR or a Stubstage file is never imported, so nothing breaks your mocks.')).toBeVisible();

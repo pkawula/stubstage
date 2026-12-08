@@ -25,8 +25,6 @@ export interface HarImport {
   open?: string;
   /** The preview of the open group (cleaned calls only). */
   preview?: HarPreview;
-  /** The status after a create. */
-  done?: string;
   /** A create that failed. */
   failure?: string;
   busy: boolean;
@@ -61,7 +59,6 @@ export function useHarImport(events: HarEvents = {}): HarImport {
   const [merge, setMerge] = useState<ReadonlySet<string>>(new Set());
   const [open, setOpen] = useState<string>();
   const [preview, setPreview] = useState<HarPreview>();
-  const [done, setDone] = useState<string>();
   const [failure, setFailure] = useState<string>();
   const [busy, setBusy] = useState(false);
   const worker = useRef<Worker | undefined>(undefined);
@@ -98,7 +95,6 @@ export function useHarImport(events: HarEvents = {}): HarImport {
   const openFile = (f: File | undefined) => {
     stop();
     reset();
-    setDone(undefined);
     if (!f) return setPhase(EMPTY);
     if (harTooBig(f.size)) {
       const errors = [{ path: '(file)', message: HAR_TOO_BIG_MESSAGE }];
@@ -194,12 +190,11 @@ export function useHarImport(events: HarEvents = {}): HarImport {
       if (!r.ok) return setFailure(r.error.message);
       clear();
       const status = en.har.created(incoming.mocks.length, phase.name);
-      setDone(status);
       on.current.onDone?.(status);
     } finally {
       setBusy(false);
     }
   };
 
-  return { phase, picked, filter, keep, merge, open, preview: open ? preview : undefined, done, failure, busy, openFile, clear, setFilter, toggle, openGroup, setKept, setMerged, create };
+  return { phase, picked, filter, keep, merge, open, preview: open ? preview : undefined, failure, busy, openFile, clear, setFilter, toggle, openGroup, setKept, setMerged, create };
 }

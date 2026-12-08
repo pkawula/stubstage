@@ -32,7 +32,7 @@ function Card({ name, facts, label, onClear }: { name: string; facts: string; la
 }
 
 /** The real file input of the views without a drop area ("Choose another file", "Choose a file instead"). */
-function HiddenInput({ input, onFile }: { input: RefObject<HTMLInputElement | null>; onFile: (f: File | undefined, n: number) => void }) {
+function HiddenInput({ input, disabled, onFile }: { input: RefObject<HTMLInputElement | null>; disabled: boolean; onFile: (f: File | undefined, n: number) => void }) {
   const id = useId();
   return (
     <>
@@ -46,6 +46,7 @@ function HiddenInput({ input, onFile }: { input: RefObject<HTMLInputElement | nu
         className="sr-only"
         tabIndex={-1}
         accept={ACCEPT}
+        disabled={disabled}
         onChange={(e) => {
           const f = e.target.files?.[0];
           e.target.value = '';
@@ -109,8 +110,18 @@ function useSettledChip(text: string): { chip?: Chip; found?: number } {
   return got;
 }
 
-function Paste({ imp, box, onChoose }: { imp: Importer; box: RefObject<HTMLTextAreaElement | null>; onChoose: () => void }) {
+function Paste({ imp, box, top, onChoose }: { imp: Importer; box: RefObject<HTMLTextAreaElement | null>; top: RefObject<HTMLElement | null>; onChoose: () => void }) {
   const { shown, big } = imp;
+  // Read text turns into "Choose a file instead" when the text fails: focus goes to the text, so a second Enter does not open the file chooser.
+  const reading = useRef(false);
+  useEffect(() => {
+    if (shown && reading.current) (box.current ?? top.current)?.focus();
+    reading.current = false;
+  }, [shown, box, top]);
+  const read = () => {
+    reading.current = true;
+    imp.readText(big ? big.text : imp.text, big ? 'clip' : 'box');
+  };
   const settled = useSettledChip(big ? '' : imp.text);
   // The error box says it all once the text was read.
   const chip = big || shown ? undefined : settled.chip;
@@ -170,7 +181,7 @@ function Paste({ imp, box, onChoose }: { imp: Importer; box: RefObject<HTMLTextA
         {shown ? (
           <button onClick={onChoose}>{en.importer.chooseInstead}</button>
         ) : (
-          <button disabled={!canRead} onClick={() => imp.readText(big ? big.text : imp.text, big ? 'clip' : 'box')}>
+          <button disabled={!canRead} onClick={read}>
             {en.importer.read}
           </button>
         )}
@@ -306,15 +317,16 @@ export function ImportTab({ imp, file, blocked }: { imp: Importer; file: MockFil
             {imp.note}
           </p>
         )}
-        {view !== 'start' && <HiddenInput input={input} onFile={imp.openFile} />}
+        {view !== 'start' && <HiddenInput input={input} disabled={!!blocked} onFile={imp.openFile} />}
         {view === 'start' && <Start imp={imp} blocked={!!blocked} onPaste={openPaste} />}
-        {view === 'paste' && <Paste imp={imp} box={box} onChoose={choose} />}
+        {view === 'paste' && <Paste imp={imp} box={box} top={section} onChoose={choose} />}
         {view === 'error' && <Failed imp={imp} onChoose={choose} />}
-        {view === 'openapi' && <ImportOpenApi api={imp.api} onClear={imp.clear} onFail={imp.fail} onDone={imp.finish} />}
+        {view === 'openapi' && <ImportOpenApi api={imp.api} source={imp.origin?.source ?? 'file'} onClear={imp.clear} onFail={imp.fail} onDone={imp.finish} />}
         {view === 'har' && <ImportHar har={imp.har} onClear={imp.clear} />}
         {view === 'mocks' && <Mocks imp={imp} />}
       </section>
-      {view === 'start' && (
+      {/* Hidden only while a flow (API file, network log, Stubstage file) is open. */}
+      {(view === 'start' || view === 'paste' || view === 'error') && (
         <section aria-labelledby="export-title" className="stack">
           <h2 id="export-title">{en.importer.exportTitle}</h2>
           <ExportLinks file={file} />

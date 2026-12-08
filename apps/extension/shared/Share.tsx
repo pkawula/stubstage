@@ -82,8 +82,11 @@ export function useMockImport(confirmed: string[]): MockImport {
   const [choices, setChoices] = useState<Choices>({});
   const [done, setDone] = useState<string>();
   const [failure, setFailure] = useState<string>();
+  // The latest open: one that answers after a newer open or a reset changes nothing.
+  const gen = useRef(0);
 
   const reset = useCallback(() => {
+    gen.current++;
     setOpened(undefined);
     setChoices({});
     setProblems([]);
@@ -91,6 +94,7 @@ export function useMockImport(confirmed: string[]): MockImport {
   }, []);
 
   const openText = async (text: string): Promise<Problem[] | undefined> => {
+    const my = ++gen.current;
     setDone(undefined);
     setOpened(undefined);
     setChoices({});
@@ -98,6 +102,7 @@ export function useMockImport(confirmed: string[]): MockImport {
     const parsed = parseImport(text);
     if (!parsed.ok) return (setProblems(parsed.errors), parsed.errors);
     const current = await store().read();
+    if (my !== gen.current) return undefined;
     if (!current.ok) {
       const p = [{ path: en.share.pathSaved, message: current.error.message }];
       return (setProblems(p), p);

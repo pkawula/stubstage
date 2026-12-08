@@ -3,7 +3,7 @@ import { MAX_IMPORT_BYTES } from '@stubstage/core/format';
 import { detectImport, SNIFF_CHARS, type Detected } from '@stubstage/core/detect';
 import type { LoadError } from '@stubstage/core/format';
 import { byteSize, detectText, errorLine, PASTE_BOX_MAX } from '../../shared/import-view';
-import { explain, explainDetected, type Explained } from '../../shared/openapi-view';
+import { explain, explainDetected, type Explained, type ReadBy } from '../../shared/openapi-view';
 import { useMockImport, type MockImport } from '../../shared/Share';
 import { en } from '../../shared/text/en';
 import { useHarImport, type HarImport } from './har-import';
@@ -81,9 +81,9 @@ export function useImport(confirmed: string[]): Importer {
     setShown(s);
     setView(o?.source === 'text' ? 'paste' : 'error');
   };
-  const failWith = (errors: readonly { path: string; message: string }[]) => {
+  const failWith = (errors: readonly { path: string; message: string }[], by?: ReadBy) => {
     const o = originRef.current;
-    show({ x: explain(errors, isText(o)), info: false, line: isText(o) ? undefined : errorLine(errors) }, o);
+    show({ x: explain(errors, isText(o), by), info: false, line: isText(o) ? undefined : errorLine(errors) }, o);
   };
 
   const har = useHarImport({
@@ -99,7 +99,7 @@ export function useImport(confirmed: string[]): Importer {
           .then((head) => {
             if (my !== gen.current) return;
             const d = detectImport(head);
-            if (d.kind === 'har') return failWith(errors);
+            if (d.kind === 'har') return failWith(errors, 'har');
             const t = en.importErr;
             const next = { ...o, d };
             originRef.current = next;
@@ -108,7 +108,7 @@ export function useImport(confirmed: string[]): Importer {
           });
         return;
       }
-      failWith(errors);
+      failWith(errors, 'har');
     },
     onDone: (status) => finish(status),
   });
@@ -150,7 +150,7 @@ export function useImport(confirmed: string[]): Importer {
       case 'stubstage': {
         const errors = await mocks.openText(body);
         if (my !== gen.current) return;
-        if (errors) return failWith(errors);
+        if (errors) return failWith(errors, 'stubstage');
         return setView('mocks');
       }
       default: {
@@ -230,5 +230,5 @@ export function useImport(confirmed: string[]): Importer {
   // A HAR read that was stopped (or a flow that ended) shows the start again.
   const shownView: ImportView = view === 'har' && har.phase.kind === 'empty' ? 'start' : view;
 
-  return { view: shownView, origin, shown, text, big, note, done, har, api, mocks, openFile, readText, openPaste, setText, clear, finish, fail: failWith };
+  return { view: shownView, origin, shown, text, big, note, done, har, api, mocks, openFile, readText, openPaste, setText, clear, finish, fail: (errors) => failWith(errors) };
 }
