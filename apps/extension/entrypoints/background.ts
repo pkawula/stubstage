@@ -8,6 +8,7 @@ import { badgeFor, tabStats, type Stats } from '../shared/tab-stats';
 import { changedIds, tabCounters } from '../shared/tab-counters';
 import { syncWithRetry } from '../shared/sync-retry';
 import { netSync, type NetApi } from '../shared/net-sync';
+import { pingReply } from '../shared/ping';
 import { requestLog } from '../shared/request-log';
 
 export default defineBackground(() => {
@@ -131,6 +132,12 @@ export default defineBackground(() => {
   browser.permissions.onRemoved.addListener(() => {
     syncRules();
     void syncScripts();
+  });
+
+  // The lab's ping (gh-68): its own listener, never handleMessage. Answers at once with the version, or not at all. Firefox has no such event.
+  browser.runtime.onMessageExternal?.addListener((message: unknown, _sender, sendResponse) => {
+    const reply = pingReply(message, browser.runtime.getManifest().version);
+    if (reply) sendResponse(reply);
   });
 
   const messageLog: string[] = [];
