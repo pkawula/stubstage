@@ -33,7 +33,7 @@ test('AC-6, AC-13, AC-14, D3: the import preview warns per mock and counts them;
   const page = await open(context, worker, rig, []);
   const p = await panelFor(context, worker, rig.url + '/');
   await p.getByRole('tab', { name: 'Import' }).click();
-  await p.getByLabel('Import a mock file').setInputFiles({ name: 'in.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(file([away, home, plain]))) });
+  await p.getByLabel('Import a file (.har, .json, .yaml, .yml)').setInputFiles({ name: 'in.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(file([away, home, plain]))) });
   const items = p.getByRole('heading', { name: 'Preview' }).locator('..').getByRole('listitem');
   const item = (name: string) => items.filter({ has: p.getByText(name, { exact: true }) });
   await expect(item('Away')).toContainText(`Warning: Requests this mock changes go to ${to}, a different site. They may carry their body and login headers (cookies, Authorization) to ${to}.`);
@@ -140,7 +140,7 @@ test('AC-8, AC-11: the editor warns live (form and JSON); a new destination or a
   expect(await redirects(worker)).toEqual([`${rig.other}/api/echo`]);
   // Importing it again with another destination: off and waiting.
   await p.getByRole('tab', { name: 'Import' }).click();
-  await p.getByLabel('Import a mock file').setInputFiles({ name: 'in.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(file([away]))) });
+  await p.getByLabel('Import a file (.har, .json, .yaml, .yml)').setInputFiles({ name: 'in.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(file([away]))) });
   await p.getByRole('combobox', { name: 'Choice for mock Away' }).selectOption('replace');
   await p.getByRole('button', { name: /^Confirm import \(1 mock will wait/ }).click();
   await expect.poll(async () => (await mocks(worker))[0]!.enabled).toBe(false);
@@ -210,7 +210,7 @@ test('AC-15: axe finds nothing with warnings in each place, light and dark; the 
   await check('log');
   await uncut('log');
   await p.getByRole('tab', { name: 'Import' }).click();
-  await p.getByLabel('Import a mock file').setInputFiles({ name: 'in.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(file([{ ...long, id: 'other' }]))) });
+  await p.getByLabel('Import a file (.har, .json, .yaml, .yml)').setInputFiles({ name: 'in.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(file([{ ...long, id: 'other' }]))) });
   await expect(p.getByRole('heading', { name: 'Preview' })).toBeVisible();
   await check('import');
   await uncut('import');
@@ -282,7 +282,7 @@ test('A1 (R-1): a confirmed unknown destination is held again when `with` change
   await p.getByRole('button', { name: 'Confirm an unknown site for mock Rep' }).first().click();
   await expect.poll(count).toBeGreaterThan(0);
   await p.getByRole('tab', { name: 'Import' }).click();
-  await p.getByLabel('Import a mock file').setInputFiles({ name: 'in.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(file([rep('worse')]))) });
+  await p.getByLabel('Import a file (.har, .json, .yaml, .yml)').setInputFiles({ name: 'in.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(file([rep('worse')]))) });
   await p.getByRole('combobox', { name: 'Choice for mock Rep' }).selectOption('replace');
   await expect(p.getByRole('heading', { name: 'Preview' }).locator('..')).not.toContainText('(Confirmed)');
   await p.getByRole('button', { name: /^Confirm import \(1 mock will wait/ }).click();

@@ -1,8 +1,7 @@
 import { useEffect, useRef } from 'react';
-import { DropFile } from '../../shared/DropFile';
 import type { HarCueRow, HarGroupSummary } from '../../shared/har-session';
 import { en } from '../../shared/text/en';
-import { chipClass, CloseIcon, FileIcon, ProblemBox } from './import-parts';
+import { chipClass, CloseIcon, FileIcon } from './import-parts';
 import type { HarImport } from './har-import';
 
 /** How a removed item is shown: header names as browsers write them (`Set-Cookie`); JSON keys and `JWT` as they are. Display only. */
@@ -78,10 +77,10 @@ function CueRow({ c, n }: { c: HarCueRow; n: number }) {
   );
 }
 
-/** "Import a network log": a HAR file read in a worker, a picker of requests, a preview of what each becomes. */
-export function ImportHar({ har }: { har: HarImport }) {
+/** A network log (#23): a HAR file read in a worker, a picker of requests, a preview of what each becomes. State: `useHarImport`. */
+export function ImportHar({ har, onClear }: { har: HarImport; onClear: () => void }) {
   const { phase } = har;
-  const section = useRef<HTMLElement>(null);
+  const section = useRef<HTMLDivElement>(null);
   const back = useRef<HTMLButtonElement>(null);
   const lastOpen = useRef<string>(undefined);
 
@@ -96,10 +95,7 @@ export function ImportHar({ har }: { har: HarImport }) {
     }
   }, [har.open]);
 
-  const clear = () => {
-    har.clear();
-    section.current?.focus();
-  };
+  const clear = onClear;
 
   const ready = phase.kind === 'ready' ? phase : undefined;
   const group = ready && har.open ? ready.summary.groups.find((g) => g.id === har.open) : undefined;
@@ -114,15 +110,7 @@ export function ImportHar({ har }: { har: HarImport }) {
     phase.kind === 'reading' ? { name: phase.name, facts: en.har.facts(phase.size, phase.browser) } : ready && !group ? { name: ready.name, facts: en.har.facts(ready.size, ready.summary.browser, ready.summary.groups.length) } : undefined;
 
   return (
-    <section ref={section} aria-labelledby="har-title" className="stack har" tabIndex={-1}>
-      <h2 id="har-title">{en.har.heading}</h2>
-      {(phase.kind === 'empty' || phase.kind === 'failed') && (
-        <>
-          <p className="muted">{en.har.intro}</p>
-          {phase.kind === 'failed' && <ProblemBox problems={phase.errors} source="file" />}
-          <DropFile label={en.har.file} prompt={en.har.drop} accept=".har,.json" onFile={har.openFile} />
-        </>
-      )}
+    <div ref={section} className="stack flow">
 
       {card && (
         <div className="file-card">
@@ -235,11 +223,6 @@ export function ImportHar({ har }: { har: HarImport }) {
           {har.failure}
         </p>
       )}
-      {har.done && (
-        <p role="status" className="notice ok">
-          {har.done}
-        </p>
-      )}
 
       {phase.kind === 'reading' && (
         <div className="p-foot sheet-foot">
@@ -286,7 +269,7 @@ export function ImportHar({ har }: { har: HarImport }) {
           </button>
         </div>
       )}
-    </section>
+    </div>
   );
 }
 

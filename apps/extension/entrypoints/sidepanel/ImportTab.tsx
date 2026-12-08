@@ -1,0 +1,325 @@
+import { useEffect, useId, useRef, useState, type ClipboardEvent, type RefObject } from 'react';
+import type { MockFile } from '@stubstage/core/format';
+import { readOpenApi } from '@stubstage/core/openapi';
+import { DropFile } from '../../shared/DropFile';
+import { chipOf, detectText, excerpt, isTextField, looksLike, PASTE_BOX_MAX, byteSize, type Chip } from '../../shared/import-view';
+import { ExportLinks, MockPreview } from '../../shared/Share';
+import { en } from '../../shared/text/en';
+import { ImportHar } from './ImportHar';
+import { ImportOpenApi } from './ImportOpenApi';
+import { CloseIcon, ExplainedBox, FileIcon } from './import-parts';
+import type { Importer } from './import-flow';
+
+const ACCEPT = '.har,.json,.yaml,.yml';
+const isMac = () => /Mac|iPhone|iPad/.test(navigator.platform);
+/** How long typing must stop before the paste chip is worked out again. */
+const SETTLE_MS = 300;
+
+/** The file card: icon, name, facts and the × that goes back to the start. */
+function Card({ name, facts, label, onClear }: { name: string; facts: string; label?: string; onClear: () => void }) {
+  return (
+    <div className="file-card">
+      <FileIcon />
+      <span className="grow">
+        <strong>{name}</strong>
+        <span className="muted">{facts}</span>
+      </span>
+      <button className="icon ghost" aria-label={label ?? en.openapi.remove} onClick={onClear}>
+        <CloseIcon />
+      </button>
+    </div>
+  );
+}
+
+/** The real file input of the views without a drop area ("Choose another file", "Choose a file instead"). */
+function HiddenInput({ input, onFile }: { input: RefObject<HTMLInputElement | null>; onFile: (f: File | undefined, n: number) => void }) {
+  const id = useId();
+  return (
+    <>
+      <label htmlFor={id} className="sr-only">
+        {en.importer.file}
+      </label>
+      <input
+        ref={input}
+        id={id}
+        type="file"
+        className="sr-only"
+        tabIndex={-1}
+        accept={ACCEPT}
+        onChange={(e) => {
+          const f = e.target.files?.[0];
+          e.target.value = '';
+          onFile(f, f ? 1 : 0);
+        }}
+      />
+    </>
+  );
+}
+
+function Start({ imp, blocked, onPaste }: { imp: Importer; blocked: boolean; onPaste: () => void }) {
+  return (
+    <>
+      {imp.done && (
+        <p role="status" className="notice ok">
+          {imp.done}
+        </p>
+      )}
+      <DropFile hideLabel label={en.importer.file} prompt={en.importer.drop} accept={ACCEPT} disabled={blocked} onFile={imp.openFile} />
+      <h3 id="import-kinds" className="h-section">
+        {en.importer.kindsTitle}
+      </h3>
+      <ul className="plain kinds-list" aria-labelledby="import-kinds">
+        {en.importer.kinds.map((k) => (
+          <li key={k.name}>
+            <span className="kind-name">
+              <strong>{k.name}</strong>
+              {k.soon && <span className="chip">{en.importer.notYet}</span>}
+            </span>
+            <span className="muted">{k.about}</span>
+          </li>
+        ))}
+      </ul>
+      <p className="notice">{en.importer.local}</p>
+      <div className="stack tight-s">
+        <button className="secondary wide" disabled={blocked} onClick={onPaste}>
+          {en.importer.pasteOpen}
+        </button>
+        <p className="muted hint">{en.importer.pasteHint(isMac())}</p>
+      </div>
+    </>
+  );
+}
+
+/** The chip under the paste box, worked out once typing stops. */
+function useSettledChip(text: string): { chip?: Chip; found?: number } {
+  const [got, setGot] = useState<{ chip?: Chip; found?: number }>({});
+  useEffect(() => {
+    const t = setTimeout(() => {
+      const d = detectText(text);
+      const chip = chipOf(d);
+      let found: number | undefined;
+      if (d.kind === 'openapi') {
+        const r = readOpenApi(text);
+        if (r.ok && r.file.remoteRefs.length === 0) found = r.file.endpoints.length;
+      }
+      setGot({ chip, found });
+    }, SETTLE_MS);
+    return () => clearTimeout(t);
+  }, [text]);
+  return got;
+}
+
+function Paste({ imp, box, onChoose }: { imp: Importer; box: RefObject<HTMLTextAreaElement | null>; onChoose: () => void }) {
+  const { shown, big } = imp;
+  const settled = useSettledChip(big ? '' : imp.text);
+  // The error box says it all once the text was read.
+  const chip = big || shown ? undefined : settled.chip;
+  const canRead = big !== undefined || imp.text.trim() !== '';
+  const onBoxPaste = (e: ClipboardEvent<HTMLTextAreaElement>) => {
+    const got = e.clipboardData.getData('text');
+    // Over 1 MB never goes in the box: it is read as it is, and shows as a card.
+    if (got.length > PASTE_BOX_MAX / 4 && byteSize(got) > PASTE_BOX_MAX) {
+      e.preventDefault();
+      imp.readText(got, 'clip');
+    }
+  };
+  return (
+    <>
+      <h3 className="h-section">{en.importer.pasteOpen}</h3>
+      {big ? (
+        <>
+          <Card name={en.importer.pasted} facts={en.importer.facts(big.size, imp.origin?.d && looksLike(imp.origin.d))} label={en.importer.removePasted} onClear={imp.clear} />
+          <p className="muted hint">{en.importer.bigPaste}</p>
+        </>
+      ) : (
+        <div className="field">
+          <label htmlFor="import-text">{en.importer.pasteLabel}</label>
+          <textarea
+            id="import-text"
+            ref={box}
+            className={shown ? 'paste-box short' : 'paste-box'}
+            spellCheck={false}
+            autoCapitalize="off"
+            autoCorrect="off"
+            value={imp.text}
+            aria-invalid={shown && !shown.info ? true : undefined}
+            onChange={(e) => imp.setText(e.target.value)}
+            onPaste={onBoxPaste}
+          />
+        </div>
+      )}
+      <div role="status" aria-label={en.importer.detected} className="detect">
+        {chip && <span className={chip.tone === 'plain' ? 'chip' : `chip ${chip.tone}`}>{chip.label}</span>}
+        {chip && settled.found !== undefined && <span className="muted hint">{en.importer.found(settled.found)}</span>}
+      </div>
+      {shown ? (
+        <>
+          <ExplainedBox x={shown.x} info={shown.info} />
+          <p className="notice">{en.importer.pasteNever}</p>
+        </>
+      ) : (
+        <>
+          <p className="notice">{en.importer.pasteHelp}</p>
+          <p className="notice ok">{en.importer.pasteSafe}</p>
+        </>
+      )}
+      <div className="p-foot sheet-foot">
+        <button className="secondary" onClick={imp.clear}>
+          {en.common.clear}
+        </button>
+        {shown ? (
+          <button onClick={onChoose}>{en.importer.chooseInstead}</button>
+        ) : (
+          <button disabled={!canRead} onClick={() => imp.readText(big ? big.text : imp.text, big ? 'clip' : 'box')}>
+            {en.importer.read}
+          </button>
+        )}
+      </div>
+    </>
+  );
+}
+
+function Failed({ imp, onChoose }: { imp: Importer; onChoose: () => void }) {
+  const { origin, shown } = imp;
+  if (!origin || !shown) return null;
+  const lines = shown.line !== undefined && origin.text !== undefined ? excerpt(origin.text, shown.line) : [];
+  return (
+    <>
+      <Card name={origin.name} facts={en.importer.facts(origin.size, origin.d && looksLike(origin.d))} onClear={imp.clear} />
+      <ExplainedBox x={shown.x} info={shown.info} />
+      {lines.length > 0 && (
+        <div role="group" aria-label={en.importer.excerpt} className="excerpt">
+          {lines.map((l) => (
+            <span key={l.n} className={l.bad ? 'ex-line bad' : 'ex-line'}>
+              <span className="ex-n" aria-hidden="true">
+                {l.n}
+              </span>
+              <span className="ex-text">
+                {l.bad && <span className="sr-only">{en.importer.badLine}</span>}
+                {l.text}
+              </span>
+            </span>
+          ))}
+        </div>
+      )}
+      {!shown.info && (
+        <div className="notice problem">
+          <strong>{en.importer.otherTitle}</strong>
+          {en.importer.other.map((o) => (
+            <span key={o}>{o}</span>
+          ))}
+        </div>
+      )}
+      <div className="p-foot sheet-foot">
+        <button onClick={onChoose}>{en.importer.chooseAnother}</button>
+      </div>
+    </>
+  );
+}
+
+function Mocks({ imp }: { imp: Importer }) {
+  const m = imp.mocks;
+  if (!m.opened || !imp.origin) return null;
+  const incoming = m.opened.incoming;
+  const confirm = async () => {
+    const status = await m.confirm();
+    if (status) imp.finish(status);
+  };
+  return (
+    <div className="stack flow">
+      <Card name={imp.origin.name} facts={en.importer.stubFacts(incoming.mocks.length, incoming.scenes.length)} onClear={imp.clear} />
+      <MockPreview m={m} />
+      {m.failure && (
+        <p role="alert" className="notice bad">
+          {m.failure}
+        </p>
+      )}
+      <div className="p-foot sheet-foot">
+        {m.waiting > 0 && (
+          <p className="muted hint" aria-hidden="true">
+            {en.importer.waitNote(m.waiting)}
+          </p>
+        )}
+        <button aria-label={en.offsite.importButton(m.waiting)} onClick={() => void confirm()}>
+          {en.importer.confirm}
+        </button>
+      </div>
+    </div>
+  );
+}
+
+/** The Import tab (#28): one drop area for every file, paste, the matching flow, and export below. */
+export function ImportTab({ imp, file, blocked }: { imp: Importer; file: MockFile | undefined; blocked?: string }) {
+  const section = useRef<HTMLElement>(null);
+  const box = useRef<HTMLTextAreaElement>(null);
+  const input = useRef<HTMLInputElement>(null);
+  const { view } = imp;
+  const focusBox = useRef(false);
+  const last = useRef(view);
+
+  // Focus follows the view: into the paste box when it was asked for, else to the top of the import, so the keyboard goes on from there.
+  useEffect(() => {
+    if (last.current === view) return;
+    last.current = view;
+    if (view === 'paste' && focusBox.current) box.current?.focus();
+    else section.current?.focus();
+    focusBox.current = false;
+  }, [view]);
+
+  // ⌘V / Ctrl+V anywhere in the tab, while no flow is open and focus is not in a text field: read it at once.
+  const live = useRef({ view, blocked, imp });
+  useEffect(() => {
+    live.current = { view, blocked, imp };
+  });
+  useEffect(() => {
+    const onPaste = (e: globalThis.ClipboardEvent) => {
+      const { view: v, blocked: b, imp: i } = live.current;
+      if (b || (v !== 'start' && v !== 'error') || isTextField(e.target)) return;
+      const got = e.clipboardData?.getData('text') ?? '';
+      if (got.trim() === '') return;
+      e.preventDefault();
+      i.readText(got, 'clip');
+    };
+    document.addEventListener('paste', onPaste);
+    return () => document.removeEventListener('paste', onPaste);
+  }, []);
+
+  const choose = () => input.current?.click();
+  const openPaste = () => {
+    focusBox.current = true;
+    imp.openPaste();
+  };
+
+  return (
+    <div className="import-tab">
+      <section ref={section} aria-labelledby="import-title" className="stack importer" tabIndex={-1}>
+        <h2 id="import-title" className="sr-only">
+          {en.importer.heading}
+        </h2>
+        {blocked && (
+          <p role="alert" className="notice bad">
+            {blocked}
+          </p>
+        )}
+        {imp.note && view !== 'start' && (
+          <p role="status" className="notice">
+            {imp.note}
+          </p>
+        )}
+        {view !== 'start' && <HiddenInput input={input} onFile={imp.openFile} />}
+        {view === 'start' && <Start imp={imp} blocked={!!blocked} onPaste={openPaste} />}
+        {view === 'paste' && <Paste imp={imp} box={box} onChoose={choose} />}
+        {view === 'error' && <Failed imp={imp} onChoose={choose} />}
+        {view === 'openapi' && <ImportOpenApi api={imp.api} onClear={imp.clear} onFail={imp.fail} onDone={imp.finish} />}
+        {view === 'har' && <ImportHar har={imp.har} onClear={imp.clear} />}
+        {view === 'mocks' && <Mocks imp={imp} />}
+      </section>
+      {view === 'start' && (
+        <section aria-labelledby="export-title" className="stack">
+          <h2 id="export-title">{en.importer.exportTitle}</h2>
+          <ExportLinks file={file} />
+        </section>
+      )}
+    </div>
+  );
+}

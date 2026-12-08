@@ -1,4 +1,4 @@
-import { explain } from '../../shared/openapi-view';
+import { explain, type Explained } from '../../shared/openapi-view';
 import { en } from '../../shared/text/en';
 
 // Pieces shared by the import sections (API file, network log): the error box, the file card icons, status chips.
@@ -27,9 +27,13 @@ export function CloseIcon() {
 
 /** The error box: a title, why, what to do; several problems as a short list inside the box. */
 export function ProblemBox({ problems, source }: { problems: Problem[]; source: Source }) {
-  const x = explain(problems, source === 'text');
+  return <ExplainedBox x={explain(problems, source === 'text')} />;
+}
+
+/** An explained problem. `info` is a notice, not an error (AsyncAPI): no alert, no error colour. */
+export function ExplainedBox({ x, info }: { x: Explained; info?: boolean }) {
   return (
-    <div role="alert" className="notice bad problem">
+    <div role={info ? 'status' : 'alert'} className={info ? 'notice problem' : 'notice bad problem'}>
       <strong>{x.title}</strong>
       {x.lines.map((l) => (
         <span key={l}>{l}</span>
