@@ -7,6 +7,13 @@ const requests = (n: number): string => plural(n, 'request', 'requests');
 const mocks = (n: number): string => plural(n, 'mock', 'mocks');
 const steps = (n: number): string => plural(n, 'step', 'steps');
 const endpoints = (n: number): string => plural(n, 'endpoint', 'endpoints');
+const calls = (n: number): string => plural(n, 'call', 'calls');
+const cues = (n: number): string => plural(n, 'cue', 'cues');
+/** "1,240" */
+const count = (n: number): string => n.toLocaleString('en-US');
+/** "840 B", "12 KB", "48.2 MB" */
+const fileSize = (bytes: number): string => (bytes < 1024 ? `${bytes} B` : bytes < 1024 * 1024 ? `${Math.max(1, Math.round(bytes / 1024))} KB` : `${(bytes / 1024 / 1024).toFixed(1)} MB`);
+const harFrom = (browser?: string): string => (browser ? `HAR from ${browser}` : 'HAR file');
 
 const offsite = {
   title: 'Warning',
@@ -309,6 +316,55 @@ const en = {
     partNoVersion: 'It has no openapi (or swagger) line, so Stubstage cannot tell what kind of file it is.',
     partNoPaths: 'It has no paths, so there are no endpoints to mock.',
     partFix: 'Copy the whole file. On docs pages, look for a Download or Copy OpenAPI button.',
+  },
+  har: {
+    heading: 'Import a network log',
+    intro: 'Read a HAR file saved from the Network panel of Chrome or Firefox DevTools, then pick requests to replay as mocks. The file is read on this computer.',
+    file: 'Network log (.har, .json)',
+    drop: 'Drop a HAR file',
+    stop: 'Stop reading',
+    facts: (bytes: number, browser?: string, n?: number) => [fileSize(bytes), harFrom(browser), ...(n === undefined ? [] : [requests(n)])].join(' · '),
+    reading: 'Reading requests',
+    progressLabel: 'Reading the file',
+    opening: 'Opening the file',
+    progress: (done: number, total: number) => `${count(done)} of about ${count(total)}`,
+    percent: (p: number) => `${p}%`,
+    keepUsing: 'You can keep using the panel. Mocks stay on while the file is read.',
+    secretsTitle: 'Secrets are removed as it reads',
+    secretsHelp: 'Cookies, sign-in tokens and Authorization headers never reach your mocks.',
+    left: (skipped: number, dropped: number) =>
+      [skipped > 0 ? `${plural(skipped, 'entry', 'entries')} without a web address left out.` : '', dropped > 0 ? `${calls(dropped)} with status 1xx or 304 left out.` : ''].filter(Boolean).join(' '),
+    pickTitle: 'Pick requests to mock',
+    filter: 'Filter by path',
+    allShown: 'Select all shown requests',
+    noneShown: 'Select none of the shown requests',
+    noMatch: (q: string) => `No request path contains "${q}".`,
+    pick: (method: string, path: string) => `${method} ${path}`,
+    see: (method: string, path: string) => `See the calls of ${method} ${path}`,
+    calls,
+    failedChip: 'Failed',
+    pickerHelp: 'Each call becomes a cue, in the order it happened. Open a request to see its cues and what was removed.',
+    create: (n: number) => `Import ${requests(n)}`,
+    pickOne: 'Pick at least one request to import.',
+    created: (n: number, scene: string) => `Created ${mocks(n)} in the scene "${scene}", switched off.`,
+    back: (name: string) => `‹ Back to ${name}`,
+    becomes: (n: number, m: number) => `${calls(n)} · becomes one mock with ${cues(m)}`,
+    cuesLabel: 'Cues',
+    networkError: 'No answer (network error)',
+    bodyMissing: 'Body not in file',
+    repeat: (n: number) => `×${n}`,
+    repeatLabel: (n: number) => `plays ${n} times`,
+    groupDropped: (n: number) => `${calls(n)} with status 1xx or 304 left out.`,
+    removedTitle: 'Removed from this request',
+    removedChip: 'Removed',
+    keep: (name: string, where: string) => `Keep ${name} (${where})`,
+    keepNote: 'Tick one to keep it. It is saved in the mock as it is.',
+    neverKept: 'Request headers are never read from the file, so they cannot be kept.',
+    nothingRemoved: 'Nothing was removed from this request.',
+    merge: 'Merge same calls',
+    mergeNone: 'No neighbouring calls are the same.',
+    use: 'Use this request',
+    workerFailed: 'The file could not be read in this panel',
   },
   editor: {
     label: 'Mock editor',
