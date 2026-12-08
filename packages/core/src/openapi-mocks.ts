@@ -35,7 +35,8 @@ const isPlain = (x: unknown): x is Record<string, unknown> => typeof x === 'obje
 function streamCue(method: string, r: OpenApiResponse): CueDef {
   const { format, items } = r.stream!;
   const steps = items.map((i) => streamStep(format, i));
-  if (format === 'sse' && method === 'GET') return { type: 'stream', kind: 'eventsource', steps, end: 'never' };
+  // EventSource only plays a 200; other statuses fall back to a fetch cue.
+  if (format === 'sse' && method === 'GET' && r.status === 200) return { type: 'stream', kind: 'eventsource', steps, end: 'never' };
   return { type: 'stream', kind: 'fetch', status: r.status, headers: { 'content-type': r.mediaType! }, format, steps, end: format === 'sse' ? 'never' : 'close' };
 }
 

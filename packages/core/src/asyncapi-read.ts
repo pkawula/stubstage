@@ -318,7 +318,10 @@ function read(input: string, options: AsyncApiReadOptions): AsyncApiResult {
         const direction: Row['direction'] = op === 'subscribe' ? 'server-sends' : 'page-sends';
         const m = own(o.value, 'message');
         const items: { raw: unknown; path: string }[] = [];
-        const single = isObj(m) ? m : undefined;
+        // A `$ref` message is read through first: a shared message may itself be a `oneOf` list.
+        const viaRef = isObj(m) && typeof own(m, '$ref') === 'string' ? deref(m, sc, `${at}.${op}.message`, ctx) : undefined;
+        if (isObj(m) && typeof own(m, '$ref') === 'string' && !viaRef) continue; // the error is already reported
+        const single = viaRef ? viaRef.value : isObj(m) ? m : undefined;
         if (single && Array.isArray(single.oneOf)) single.oneOf.forEach((x, i) => items.push({ raw: x, path: `${at}.${op}.message.oneOf[${i}]` }));
         else if (m !== undefined) items.push({ raw: m, path: `${at}.${op}.message` });
         items.forEach((it, i) => {

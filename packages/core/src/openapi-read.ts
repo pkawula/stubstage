@@ -4,13 +4,10 @@ import { type Ctx, type Obj, type Scope, SCHEMA_DIALECT, convertSchema, deref, f
 
 export { MAX_DEPTH, SCHEMA_DIALECT };
 
-
 // Reads an OpenAPI 3.0 / 3.1 or Swagger 2.0 file (JSON or YAML) into endpoints with one JSON Schema and one example body per status.
 // Pure TypeScript: no network, no extension APIs. Remote `$ref`s are only listed; their text can be given back through `options.remote`.
 
-
 const METHODS = ['get', 'put', 'post', 'delete', 'options', 'head', 'patch', 'trace'] as const;
-
 
 export interface OpenApiResponse {
   status: number;
@@ -124,10 +121,19 @@ function exampleOf(media: Obj | undefined, schemaRaw: unknown, scope: Scope, ctx
   return undefined;
 }
 
+function isArraySchema(s: unknown, defs: Obj, depth: number): boolean {
+  if (!isObj(s) || depth > 8) return false;
+  if (typeof s.$ref === 'string') {
+    return s.$ref.startsWith('#/$defs/') && isArraySchema(own(defs, s.$ref.slice(8)), defs, depth + 1);
+  }
+  if (s.type === 'array' || (Array.isArray(s.type) && s.type.includes('array'))) return true;
+  return ['oneOf', 'anyOf'].some((k) => Array.isArray(s[k]) && (s[k] as unknown[]).some((b) => isArraySchema(b, defs, depth + 1)));
+}
+
 function readStream(format: OpenApiStream['format'], media: Obj, scope: Scope, path: string, ctx: Ctx): OpenApiStream {
   const conv = convertSchema(media.itemSchema, scope, path, ctx);
   const defs = isObj(conv.schema.$defs) ? conv.schema.$defs : {};
-  const isArrayItem = conv.schema.type === 'array';
+  const isArrayItem = isArraySchema(conv.schema, defs, 0);
   const items: unknown[] = [];
   if (isObj(media.examples)) {
     for (const k of Object.keys(media.examples)) {

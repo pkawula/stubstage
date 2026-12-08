@@ -5,7 +5,7 @@ import { MAX_IMPORT_BYTES, NOTHING_TO_IMPORT, TOO_BIG_MESSAGE } from './share';
 
 // Parsing, `$ref` and schema helpers shared by the OpenAPI and AsyncAPI readers. Pure TypeScript: no network, no extension APIs.
 
-export type Obj = Record<string, unknown>
+export type Obj = Record<string, unknown>;
 export const isObj = (x: unknown): x is Obj => typeof x === 'object' && x !== null && !Array.isArray(x);
 export const own = (o: Obj, k: string): unknown => (Object.hasOwn(o, k) ? o[k] : undefined);
 

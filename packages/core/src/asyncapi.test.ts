@@ -110,6 +110,14 @@ describe('AC-3 references', () => {
   });
 });
 
+describe('2.x message ref', () => {
+  it('a $ref message whose target has oneOf is split', () => {
+    const f = read(j({ asyncapi: '2.6.0', info: {}, channels: { '/a': { subscribe: { message: { $ref: '#/components/messages/Any' } } } }, components: { messages: {
+      Any: { oneOf: [{ $ref: '#/components/messages/A' }, { $ref: '#/components/messages/B' }] }, A: { payload: { type: 'string' } }, B: { payload: { type: 'integer' } } } } }));
+    expect(f.channels[0]!.messages.map((m) => m.name)).toEqual(['A', 'B']);
+  });
+});
+
 describe('AC-4 other schema formats', () => {
   it('keeps the message, drops the schema, marks not-read', () => {
     const o = read(v26).channels.find((c) => c.id === '/orders')!.messages[0]!;
@@ -256,6 +264,23 @@ describe('AC-7 OpenAPI 3.2 streams', () => {
       end: 'close',
       steps: [{ do: 'send', text: '{"id":1,"name":"Ann"}' }, { do: 'send', text: '{"id":2,"name":"Bo"}' }],
     });
+  });
+  it('item schema behind $ref that is an array keeps an array example as one item', () => {
+    const doc = (ref: string) => JSON.stringify({ openapi: '3.2.0', info: { title: 't', version: '1' }, paths: { '/s': { get: { responses: { '200': { description: 'x', content: { 'application/jsonl': { itemSchema: { $ref: ref }, examples: { a: { value: [1, 2] } } } } } } } } },
+      components: { schemas: { L: { type: 'array', items: { type: 'integer' } }, W: { $ref: '#/components/schemas/L' }, I: { type: 'integer' } } } });
+    const items = (ref: string) => {
+      const r = readOpenApi(doc(ref));
+      if (!r.ok) throw new Error(JSON.stringify(r.errors));
+      return r.file.endpoints[0]!.responses[0]!.stream!.items;
+    };
+    expect(items('#/components/schemas/L')).toEqual([[1, 2]]);
+    expect(items('#/components/schemas/W')).toEqual([[1, 2]]);
+    expect(items('#/components/schemas/I')).toEqual([1, 2]);
+  });
+  it('SSE GET with a non-200 success status uses a fetch cue', () => {
+    const r = readOpenApi(JSON.stringify({ openapi: '3.2.0', info: { title: 't', version: '1' }, paths: { '/s': { get: { responses: { '401': { description: 'x', content: { 'text/event-stream': { itemSchema: { type: 'string' }, examples: { a: { value: 'hi' } } } } } } } } } }));
+    if (!r.ok) throw new Error(JSON.stringify(r.errors));
+    expect(cuesOf(r.file.endpoints[0]!)[0]).toMatchObject({ type: 'stream', kind: 'fetch', status: 401, format: 'sse' });
   });
   it('3.1 file with itemSchema is not a stream (stays as before)', () => {
     const r = readOpenApi(yaml.replace('openapi: 3.2.0', 'openapi: 3.1.0'));
