@@ -7,7 +7,8 @@
     ".": "./src/index.ts",
     "./format": "./src/format-entry.ts",
     "./openapi": "./src/openapi.ts",
-    "./har": "./src/har.ts"
+    "./har": "./src/har.ts",
+    "./detect": "./src/detect.ts"
   },
   "scripts": {
     "typecheck": "tsc --noEmit"

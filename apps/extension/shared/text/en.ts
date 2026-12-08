@@ -7,6 +7,7 @@ const requests = (n: number): string => plural(n, 'request', 'requests');
 const mocks = (n: number): string => plural(n, 'mock', 'mocks');
 const steps = (n: number): string => plural(n, 'step', 'steps');
 const endpoints = (n: number): string => plural(n, 'endpoint', 'endpoints');
+const thing = (text: boolean): string => (text ? 'text' : 'file');
 const calls = (n: number): string => plural(n, 'call', 'calls');
 const cues = (n: number): string => plural(n, 'cue', 'cues');
 /** "1,240" */
@@ -306,7 +307,7 @@ const en = {
     saved: 'The saved mocks cannot be used now, so nothing was created',
     unreadFile: 'This file could not be read',
     unreadText: 'This text could not be read',
-    problems: (n: number, text: boolean) => `This ${text ? 'text' : 'file'} has ${n} problems`,
+    problems: (n: number, text: boolean) => `This ${thing(text)} has ${n} problems`,
     syntaxAt: (syntax: string, line: string, col: string, reason: string) => `Line ${line}, column ${col} is not valid ${syntax}: ${reason.replace(/\.?$/, '.')}`,
     where: 'Where',
     fixFile: 'Fix the file and choose it again, or choose another file.',
@@ -315,7 +316,28 @@ const en = {
     partNoBoth: 'It has no openapi line and no paths, so there are no endpoints to mock.',
     partNoVersion: 'It has no openapi (or swagger) line, so Stubstage cannot tell what kind of file it is.',
     partNoPaths: 'It has no paths, so there are no endpoints to mock.',
+    partFixFile: 'Choose the whole file. On docs pages, look for a Download or Copy OpenAPI button.',
     partFix: 'Copy the whole file. On docs pages, look for a Download or Copy OpenAPI button.',
+  },
+  importErr: {
+    emptyTitle: 'There is nothing to read',
+    emptyLine: (text: boolean) => `The ${thing(text)} is empty.`,
+    emptyFix: (text: boolean) => (text ? 'Paste the text of an API, HAR or Stubstage file.' : 'Choose a file that has something in it.'),
+    bigTitle: (text: boolean) => `This ${thing(text)} is too big`,
+    bigLine: (mb: string, what: string) => `It is larger than ${mb} MB, the most Stubstage reads for ${what}.`,
+    bigFix: (text: boolean) => (text ? 'Paste a smaller part, or choose a file instead.' : 'Choose a smaller file, or export fewer requests.'),
+    unknownTitle: (text: boolean) => `Stubstage does not know this ${thing(text)}`,
+    unknownFix: 'Choose an OpenAPI, Swagger, HAR or Stubstage file.',
+    notHarTitle: 'This is not a HAR file',
+    notHarLine: 'It has no log with entries, so there are no requests to read.',
+    notHarFix: 'Save the file again from the Network panel with "Save all as HAR".',
+    noEndpointsTitle: 'There are no endpoints in this file',
+    noEndpointsLine: 'It has paths, but none of them has an operation to mock.',
+    noEndpointsFix: 'Check that each path lists methods such as get or post, or choose another file.',
+    asyncTitle: (version: string) => (version ? `AsyncAPI ${version} files can't be imported yet` : "AsyncAPI files can't be imported yet"),
+    asyncLine: 'Stubstage mocks HTTP endpoints. AsyncAPI describes message channels.',
+    asyncFix: 'Choose an OpenAPI or Swagger file instead.',
+    tooBigForApi: 'It is larger than 10 MB, the most Stubstage reads for an API or Stubstage file.',
   },
   har: {
     heading: 'Import a network log',
