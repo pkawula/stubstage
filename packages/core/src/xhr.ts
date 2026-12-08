@@ -128,7 +128,7 @@ export function patchXhr(target: Target, engine: Engine): void {
     #size = 0;
     #track: Track | undefined;
     /** A request the real server answers while recording may be on: when it started and the sign-in header names. */
-    #rec: { start: number; url: string; names: string[] } | undefined;
+    #rec: { start: number; url: string; names: string[]; drop: () => void; copy?: ArrayBuffer } | undefined;
 
     constructor() {
       super();
@@ -530,10 +530,12 @@ export function patchXhr(target: Target, engine: Engine): void {
     /** The real server answers: the end of this request is reported to the recorder. Nothing while recording is off. */
     #record(sample: RequestSample, start = Date.now()): void {
       if (!engine.rec || engine.rec.off) return;
-      this.#rec = { start, url: sample.url, names: signInNames(this.#req.keys()) };
+      // Turning recording off drops these listeners at once.
+      this.#rec = { start, url: sample.url, names: signInNames(this.#req.keys()), drop: engine.rec.watch(() => this.#unwatch()) };
       for (const t of ENDS) this.addEventListener(t, this.#seen);
     }
     #unwatch(): void {
+      this.#rec?.drop();
       this.#rec = undefined;
       for (const t of ENDS) this.removeEventListener(t, this.#seen);
     }
@@ -547,7 +549,7 @@ export function patchXhr(target: Target, engine: Engine): void {
         const type = getNative(this, 'responseType');
         const r: unknown = !ok ? undefined : type === '' || type === 'text' ? this.responseText : type === 'document' ? null : this.response;
         const head = { kind: 'xhr' as const, method: this.#method, url: info.url, start: info.start, status: ok ? this.status : 0, headers: ok ? headerList(this.getAllResponseHeaders()) : [], requestHeaderNames: info.names };
-        engine.rec?.done(head, type === 'json' && ok ? (r === null ? null : JSON.stringify(r)) : (r as string | ArrayBuffer | Blob | null | undefined));
+        engine.rec?.done(head, type === 'json' && ok ? (r === null ? null : JSON.stringify(r)) : ((info.copy ?? r) as string | ArrayBuffer | Blob | null | undefined));
       } catch {
         // not recorded
       }
@@ -600,7 +602,12 @@ export function patchXhr(target: Target, engine: Engine): void {
     }
 
     override get response(): unknown {
-      if (!this.#ours) return getNative(this, 'response');
+      if (!this.#ours) {
+        const v = getNative(this, 'response');
+        // Watched: a copy at the page's first read, before it can transfer the buffer.
+        if (this.#rec && v instanceof ArrayBuffer) this.#rec.copy ??= v.slice(0);
+        return v;
+      }
       const type = getNative(this, 'responseType') as XMLHttpRequestResponseType;
       if (type === '' || type === 'text') return this.#text();
       const res = this.#res;

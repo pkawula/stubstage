@@ -67,6 +67,7 @@ export function createRecorder(emit: (item: RecordItem) => void, now: () => numb
     let count = 0;
     return {
       part(data, at, extra) {
+        // One part past a cap is still sent (it is how the reader knows the stream was cut), then nothing.
         if (bytes > MAX_STREAM_BYTES || count++ > MAX_STREAM_STEPS) return;
         const b = typeof data === 'string' ? new TextEncoder().encode(data) : data;
         bytes += b.length;
@@ -122,6 +123,11 @@ export function createRecorder(emit: (item: RecordItem) => void, now: () => numb
       return on === false;
     },
     done,
+    /** Runs `stop` when recording turns off (until the returned function drops it). */
+    watch(stop: () => void): () => void {
+      stops.add(stop);
+      return () => void stops.delete(stop);
+    },
 
     /** A fetch the real server answers: the page's own promise while recording is off, else one that gives the same result. */
     fetch(p: Promise<Response>, method: string, url: string, names: string[], signal?: AbortSignal | null): Promise<Response> {
@@ -135,7 +141,7 @@ export function createRecorder(emit: (item: RecordItem) => void, now: () => numb
             if (on && res.type !== 'opaqueredirect') {
               const got = { ...h, status: res.type === 'opaque' ? 200 : res.status, headers: [...res.headers] };
               if (res.type === 'opaque') done(got, null);
-              else if (res.body) void read(got, res, signal);
+              else if (res.body) read(got, res, signal).catch(() => {});
               else done(got, undefined);
             }
           } catch {
@@ -193,7 +199,9 @@ export function createRecorder(emit: (item: RecordItem) => void, now: () => numb
           const s = live;
           if (e.type === 'open') live = stream(head('websocket', url, start, 101));
           else if (e.type === 'message' && s) {
-            const d = (e as MessageEvent).data as unknown;
+            // A copy now, before the page's handlers can transfer the buffer.
+            const raw = (e as MessageEvent).data as unknown;
+            const d = raw instanceof ArrayBuffer ? raw.slice(0) : raw;
             later(async () => s.part(typeof d === 'string' ? d : new Uint8Array(d instanceof Blob ? await d.arrayBuffer() : (d as ArrayBuffer)), at));
           } else if (e.type === 'close') {
             const { code, reason, wasClean } = e as CloseEvent;

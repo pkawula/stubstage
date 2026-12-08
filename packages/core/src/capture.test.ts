@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { checkRecord, decodeRecord, decodeRecording, installStage, RECORD_LIMIT, type CueDef, type MockDef, type RecordItem } from './index';
-import { readRecording } from './har';
+import { MAX_STREAM_STEPS, readRecording } from './har';
 
 // Issue 22b: page capture for "Record this page". AC-5 (off: nothing read), AC-6 (on: real calls only, the page gets the
 // same), AC-7 (no request header values or bodies leave), AC-8 (the message check).
@@ -150,6 +150,22 @@ describe('AC-5 recording off: the page script reads nothing', () => {
     answer(new Response('late'));
     expect(await (await res).text()).toBe('late');
     expect([clone.mock.calls.length, calls()]).toEqual([0, []]);
+  });
+  it('an XHR watched before the bridge says loses our listeners at once when the answer is off', async () => {
+    const add = vi.spyOn(EventTarget.prototype, 'addEventListener');
+    const remove = vi.spyOn(EventTarget.prototype, 'removeEventListener');
+    const { page, stage, calls } = setup();
+    stage.setMocks([]);
+    const x = new page.XMLHttpRequest();
+    x.open('GET', API);
+    x.send();
+    // Still in flight (the fake answers on a timer): only turning off can remove our listeners now.
+    const ours = (spy: typeof add) => spy.mock.calls.filter((_, i) => spy.mock.contexts[i] === x && ['load', 'error', 'timeout', 'abort'].includes(spy.mock.calls[i]![0])).length;
+    expect([ours(add), x.readyState]).toEqual([4, 1]);
+    stage.record(false);
+    expect(ours(remove)).toBe(4);
+    await until(() => x.readyState === 4);
+    expect(calls()).toEqual([]);
   });
   it('turning off stops reading a stream that is still open', async () => {
     let push!: ReadableStreamDefaultController<Uint8Array>;
@@ -339,6 +355,65 @@ describe('AC-6 recording on: real calls are caught, the page gets the same', () 
     await until(() => calls().length === 2);
     const read = readRecording(calls());
     expect(read.ok && read.file.groups.map((g) => [g.method, g.path, g.calls.length])).toEqual([['GET', '/api/items', 2]]);
+  });
+  it('a stream over the step cap: one part past it is sent, so the reading marks the stream cut', async () => {
+    vi.spyOn(Date, 'now').mockReturnValue(1_000); // all at once: one step per part
+    const { page, stage, items, calls } = setup();
+    stage.setMocks([]);
+    stage.record(true);
+    new page.WebSocket('wss://shop.test/ws');
+    const real = FakeWS.all[0]!;
+    real.dispatchEvent(new Event('open'));
+    for (let i = 0; i < MAX_STREAM_STEPS + 5; i++) real.dispatchEvent(new MessageEvent('message', { data: String(i) }));
+    await tick(20);
+    expect(items.filter((i) => i.op === 'part').length).toBeLessThanOrEqual(MAX_STREAM_STEPS + 1);
+    const stream = { ...calls()[0]!.stream!, parts: items.flatMap((i) => (i.op === 'part' ? [i.part] : [])) };
+    const read = readRecording([{ ...calls()[0]!, stream }]);
+    expect(read.ok && JSON.stringify(read.file)).toContain('"cut":true');
+  });
+  it('a body read that throws never reaches the page as an unhandled rejection', async () => {
+    const seen: unknown[] = [];
+    const hear = (e: unknown) => seen.push(e);
+    process.on('unhandledRejection', hear);
+    try {
+      const { page, stage, calls } = setup();
+      stage.setMocks([]);
+      stage.record(true);
+      vi.spyOn(Response.prototype, 'clone').mockImplementation(() => {
+        throw new TypeError('body used');
+      });
+      expect(await (await page.fetch(API)).json()).toEqual({ real: true });
+      await tick(20);
+      expect([seen, calls()]).toEqual([[], []]);
+    } finally {
+      process.off('unhandledRejection', hear);
+    }
+  });
+  it('a buffer the page transfers in its own handler is still recorded (WebSocket and XHR)', async () => {
+    const { page, stage, items, calls } = setup();
+    stage.setMocks([]);
+    stage.record(true);
+    const ws = new page.WebSocket('wss://shop.test/ws');
+    const gone = (b: ArrayBuffer) => void structuredClone(b, { transfer: [b] });
+    ws.addEventListener('message', (e) => gone((e as MessageEvent).data as ArrayBuffer));
+    const real = FakeWS.all[0]!;
+    real.dispatchEvent(new Event('open'));
+    const sent = new Uint8Array([1, 2, 3]).buffer;
+    real.dispatchEvent(new MessageEvent('message', { data: sent }));
+    expect(sent.byteLength).toBe(0); // the page took it
+    await until(() => items.some((i) => i.op === 'part'));
+    expect(items.find((i) => i.op === 'part')).toMatchObject({ part: { base64: 'AQID' } });
+    FakeXHR.body = new Uint8Array([1, 2, 250]).buffer;
+    await new Promise<void>((done) => {
+      const x = new page.XMLHttpRequest();
+      x.open('GET', API);
+      x.responseType = 'arraybuffer';
+      // The page's listener comes before ours (set before send).
+      x.addEventListener('load', () => (gone(x.response as ArrayBuffer), done()));
+      x.send();
+    });
+    await until(() => calls().some((c) => c.kind === 'xhr'));
+    expect(calls().find((c) => c.kind === 'xhr')!.body).toEqual({ base64: 'AQL6' });
   });
 });
 

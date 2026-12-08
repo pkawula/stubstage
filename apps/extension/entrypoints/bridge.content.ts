@@ -4,7 +4,7 @@ import { LIVE_KEY, OFF_KEY } from '../shared/keys';
 /** Carries mocks from extension storage to the page script, over a link only the two scripts know (docs/ARCHITECTURE.md). */
 /** A batch is sent when it reaches this size (one more entry of at most 4 KB still keeps it under 64 KB). */
 const LOG_BATCH = 48 * 1024;
-/** A recording batch is sent when it reaches this many characters (each message is at most 2 MB). */
+/** A recording batch is sent when it reaches this many characters; one message (at most `RECORD_LIMIT`, 8M characters) may top it, so a batch stays under 12M. */
 const RECORD_BATCH = 4 * 1024 * 1024;
 
 export default defineContentScript({
