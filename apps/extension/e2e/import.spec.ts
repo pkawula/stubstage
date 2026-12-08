@@ -111,7 +111,7 @@ test.describe('AC-5: the empty state', () => {
     await expect(s.getByRole('heading', { name: 'What you can import' })).toBeVisible();
     await expect(s.getByRole('list', { name: 'What you can import' }).getByRole('listitem')).toHaveText([
       /^HAR.*A network log saved from Chrome or Firefox$/,
-      /^OpenAPI 3\.0, 3\.1 or Swagger 2\.0.*JSON or YAML/,
+      /^OpenAPI 3\.x or Swagger 2\.0.*JSON or YAML/,
       /^AsyncAPI\s*WebSocket messages and their shape$/,
       /^Stubstage file.*Mocks exported from Stubstage$/,
     ]);

@@ -161,6 +161,8 @@ test.describe('AC-11, AC-12: the button, the menu and the seed', () => {
     await expect(item(p, 'Empty values')).toHaveAccessibleName(/No field in this answer can be null$/);
     await expect(item(p, 'Each enum value')).toHaveAttribute('aria-disabled', 'true');
     await expect(item(p, 'Each enum value')).toHaveAccessibleName(/No field in this answer has a list of values$/);
+    await expect(item(p, 'Smallest and largest')).toHaveAttribute('aria-disabled', 'true');
+    await expect(item(p, 'Smallest and largest')).toHaveAccessibleName(/No field in this answer has a min or max$/);
     // picking a disabled mode does nothing
     await item(p, 'Empty values').click({ force: true });
     await expect(p.getByRole('menu')).toBeVisible();

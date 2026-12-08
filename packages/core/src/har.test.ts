@@ -84,7 +84,7 @@ describe('AC-1 reading Chrome and Firefox HAR files', () => {
     expect(orders.calls.map((c) => (c.body && 'json' in c.body ? (c.body.json as Rec).status : null))).toEqual(['preparing', 'preparing', null, 'shipped']);
     const first = orders.calls[0]!;
     expect(first.mimeType).toBe('application/json');
-    expect(first.headers).toEqual({ 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', date: 'Tue, 01 Dec 2026 10:00:00 GMT' });
+    expect(first.headers).toEqual({ 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' });
     expect(first.body).toEqual({ json: { id: 1042, status: 'preparing' } });
   });
 
@@ -390,7 +390,7 @@ describe('AC-4 converting picked groups to mocks', () => {
     expect(orders).toMatchObject({ name: 'GET /api/orders/1042', enabled: false, match: { methods: ['GET'], url: { type: 'param', value: '/api/orders/1042' } } });
     expect(orders.sequence).toMatchObject({ pick: 'order', after: 'last' });
     expect(orders.sequence!.cues.map((c) => (c.type === 'response' ? c.status : c.type))).toEqual([200, 200, 503, 200]);
-    expect(orders.sequence!.cues[0]).toEqual({ type: 'response', status: 200, headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', date: 'Tue, 01 Dec 2026 10:00:00 GMT' }, json: { id: 1042, status: 'preparing' } });
+    expect(orders.sequence!.cues[0]).toEqual({ type: 'response', status: 200, headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' }, json: { id: 1042, status: 'preparing' } });
     expect(orders.sequence!.cues[2]).toMatchObject({ text: 'Service Unavailable' });
     const logo = out.mocks.find((m) => m.name === 'GET /logo.png')!;
     expect(logo.sequence!.cues[0]).toMatchObject({ base64: expect.any(String) });

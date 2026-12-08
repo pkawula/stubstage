@@ -373,7 +373,7 @@ const en = {
     kindsTitle: 'What you can import',
     kinds: [
       { name: harWord, about: 'A network log saved from Chrome or Firefox' },
-      { name: 'OpenAPI 3.0, 3.1 or Swagger 2.0', about: 'JSON or YAML. Pick endpoints, then check mocks against it' },
+      { name: 'OpenAPI 3.x or Swagger 2.0', about: 'JSON or YAML. Pick endpoints, then check mocks against it' },
       { name: 'AsyncAPI', about: 'WebSocket messages and their shape' },
       { name: 'Stubstage file', about: 'Mocks exported from Stubstage' },
     ],
@@ -748,6 +748,7 @@ const en = {
     andMore: (n: number) => `and ${n} more`,
     noNull: 'No field in this answer can be null',
     noEnum: 'No field in this answer has a list of values',
+    noBounds: 'No field in this answer has a min or max',
     none: 'Nothing to fill for this answer',
     needSeed: 'Enter a seed below first',
     badSeed: 'The seed must be a whole number from 0 to 4294967295',

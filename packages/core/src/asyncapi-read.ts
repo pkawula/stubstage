@@ -224,7 +224,7 @@ function read(input: string, options: AsyncApiReadOptions): AsyncApiResult {
   if (!isObj(doc.channels) || Object.keys(doc.channels).length === 0) return fail('No WebSocket channels in this file', 'channels');
 
   const main: Scope = { id: '', root: doc };
-  const ctx: Ctx = { main, remote: options.remote ?? {}, remoteScopes: new Map(), remoteRefs: new Set(), using: new Set(), skippedRemote: new Set(), errors: [], dialect: 'oas31' };
+  const ctx: Ctx = { main, remote: options.remote ?? {}, remoteScopes: new Map(), remoteRefs: new Set(), using: new Set(), skippedRemote: new Set(), errors: [], dialect: 'oas31', contentSchema: true };
   const channels = doc.channels;
 
   // Servers by name. 3.x `channel.servers` are refs to them.

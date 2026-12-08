@@ -217,6 +217,27 @@ describe('AC-4 minmax', () => {
   });
 });
 
+describe('#92 AC-4 minmax with nothing to bound', () => {
+  it('two equal bodies: not available', () => {
+    for (const s of [
+      { type: 'object', properties: { ok: { type: 'boolean' }, name: { type: 'string' }, n: { type: 'integer' }, l: { type: 'array', items: { type: 'string' } } } },
+      { type: 'string', format: 'email' },
+      { type: 'object', properties: { n: { type: 'integer', minimum: 3, maximum: 3 } } },
+    ]) {
+      const r = sample(s, 'minmax', 5);
+      expect(r.available, JSON.stringify(s)).toBe(false);
+      expect(r.bodies).toEqual([]);
+    }
+  });
+  it('a schema with a bound still gives two different bodies', () => {
+    for (const s of [SHOP, { type: 'object', required: ['t'], properties: { t: { type: 'array', items: { type: 'integer' }, maxItems: 4 } } }, { type: 'object', required: ['s'], properties: { s: { type: 'string', minLength: 2 } } }]) {
+      const r = passes(s, 'minmax', 5);
+      expect(r.bodies).toHaveLength(2);
+      expect(r.bodies[0]).not.toEqual(r.bodies[1]);
+    }
+  });
+});
+
 describe('AC-5 required', () => {
   it('only required properties at every level', () => {
     const r = passes(SHOP, 'required');
