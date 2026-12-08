@@ -5,14 +5,16 @@
   "type": "module",
   "exports": {
     ".": "./src/index.ts",
-    "./format": "./src/format-entry.ts"
+    "./format": "./src/format-entry.ts",
+    "./openapi": "./src/openapi.ts"
   },
   "scripts": {
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
     "re2js": "2.10.0",
-    "valibot": "1.5.0"
+    "valibot": "1.5.0",
+    "yaml": "2.9.1"
   },
   "devDependencies": {
     "@cfworker/json-schema": "4.1.7",
