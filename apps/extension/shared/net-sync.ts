@@ -1,7 +1,9 @@
 import { planNetwork, type NetRule } from '@stubstage/core/format';
-import { DATA_KEY, OFF_KEY } from './keys';
+import { heldIds, parseConfirmed } from './confirmations';
+import { CONFIRM_KEY, DATA_KEY, OFF_KEY } from './keys';
 import { parseOff } from './off';
 import { parseStored, type StoreResult } from './store';
+import { en } from './text/en';
 
 /** What the worker could not do, for the panel (in `storage.session`, closed to content scripts). Ids and plain reasons, no values. */
 export const NET_KEY = 'stubstage:net';
@@ -14,9 +16,6 @@ export interface NetStatus {
 
 /** Chrome's limits for dynamic rules that can redirect or change headers, and for regex rules. */
 export const LIMITS = { rules: 5000, regex: 1000 };
-export const LIMIT_REASON = 'the limit of Chrome rules is reached';
-export const REGEX_REASON = 'Chrome cannot use its address pattern (too large or not supported)';
-export const REFUSED_REASON = 'Chrome refused the rule';
 /** The worker's own part of the markers, kept for the browser session (`storage.session`, closed to pages and content scripts). */
 export const MARK_KEY = 'stubstage:mark';
 const isMark = (x: unknown): x is string => typeof x === 'string' && /^\.[a-z0-9]{12}$/.test(x);
@@ -41,7 +40,8 @@ const messageOf = (e: unknown) => (e instanceof Error ? e.message : String(e));
 /**
  * Returns a function that makes Chrome's dynamic rules match the saved mocks, the allowed sites and the off list. Runs one at a
  * time, reads the newest data each time, and changes all rules in one call (Chrome takes all of it or nothing). A mock Chrome
- * cannot make a rule for is left out with a reason; the others keep theirs. Broken or newer data means no rules.
+ * cannot make a rule for is left out with a reason; the others keep theirs. Broken or newer data means no rules. A mock
+ * waiting for the confirm of its destination gets no rule.
  */
 export function netSync(api: NetApi, limits = LIMITS): () => Promise<StoreResult<void>> {
   let queue: Promise<unknown> = Promise.resolve();
@@ -66,14 +66,16 @@ export function netSync(api: NetApi, limits = LIMITS): () => Promise<StoreResult
     let result: StoreResult<void> = { ok: true, value: undefined };
     let error: string | undefined;
     try {
-      const raw = await api.local.get([DATA_KEY, OFF_KEY]);
+      const raw = await api.local.get([DATA_KEY, OFF_KEY, CONFIRM_KEY]);
       const file = parseStored(raw[DATA_KEY]);
+      // Mocks that may send requests to another site wait for a confirm (gh-55). Not in the report: the panel works it out itself.
+      const held = file.ok ? heldIds(file.value, parseConfirmed(raw[CONFIRM_KEY])) : new Set<string>();
       const access = { origins: (await api.permissions.getAll()).origins ?? [], off: parseOff(raw[OFF_KEY]) };
       const kept = (await api.session.get([MARK_KEY]))[MARK_KEY];
       const key = isMark(kept) ? kept : newMark();
       if (key !== kept) await api.session.set({ [MARK_KEY]: key });
       for (;;) {
-        const plan = file.ok ? planNetwork(file.value, access, new Set(Object.keys(refused)), key) : { mocks: [], shared: [] };
+        const plan = file.ok ? planNetwork(file.value, access, new Set([...Object.keys(refused), ...held]), key) : { mocks: [], shared: [] };
         const rules: NetRule[] = [];
         const ownerOf = new Map<number, string>();
         const bad: Record<string, string> = {};
@@ -85,8 +87,8 @@ export function netSync(api: NetApi, limits = LIMITS): () => Promise<StoreResult
           let ok = true;
           for (const r of m.rules) ok &&= await regexOk(r);
           const uses = m.rules.filter((r) => r.condition.regexFilter !== undefined).length;
-          if (!ok) bad[m.id] = REGEX_REASON;
-          else if (regexes + uses > limits.regex || rules.length + m.rules.length + shared > limits.rules) bad[m.id] = LIMIT_REASON;
+          if (!ok) bad[m.id] = en.network.regexReason;
+          else if (regexes + uses > limits.regex || rules.length + m.rules.length + shared > limits.rules) bad[m.id] = en.network.limitReason;
           else {
             regexes += uses;
             for (const r of m.rules) ownerOf.set(r.id, m.id);
@@ -107,11 +109,11 @@ export function netSync(api: NetApi, limits = LIMITS): () => Promise<StoreResult
         } catch (e) {
           const owner = ownerOf.get(Number(/\bid (\d+)/.exec(messageOf(e))?.[1]));
           if (owner === undefined) throw e;
-          refused = { ...refused, [owner]: REFUSED_REASON };
+          refused = { ...refused, [owner]: en.network.refusedReason };
         }
       }
     } catch (e) {
-      error = `The network rules are not up to date: ${messageOf(e)}`;
+      error = en.network.stale(messageOf(e));
       result = { ok: false, error: { type: 'write-failed', message: error } };
     }
     const status: NetStatus = { ...(error === undefined ? {} : { error }), refused };

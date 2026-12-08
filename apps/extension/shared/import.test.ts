@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { activeMocks, encode } from '@stubstage/core';
 import { exportText, loadMockFile, parseImport, previewImport, type Choices, type MockDef, type MockFile, type SceneDef } from '@stubstage/core/format';
-import { CHANGED_ELSEWHERE_MESSAGE, createStore, DATA_KEY, LIVE_KEY, STORAGE_FULL_MESSAGE, type StoreApi } from './store';
+import { createStore, DATA_KEY, LIVE_KEY, type StoreApi } from './store';
+import { en } from './text/en';
 
 const mock = (id: string, over: Partial<MockDef> = {}): MockDef => ({ id, name: `Mock ${id}`, enabled: true, match: { url: { type: 'exact', value: `/${id}` } }, response: { status: 200 }, ...over });
 const scene = (id: string, enabled = true): SceneDef => ({ id, name: `Scene ${id}`, enabled });
@@ -104,7 +105,7 @@ describe('AC-6: a refused or failed import leaves data and page copy byte for by
     const before = snapshot();
     state.failWith = new Error('QUOTA_BYTES quota exceeded');
     const r = await store.importFile(base, incomingOf(file([mock('n')])), {});
-    expect(r).toEqual({ ok: false, error: { type: 'storage-full', message: STORAGE_FULL_MESSAGE } });
+    expect(r).toEqual({ ok: false, error: { type: 'storage-full', message: en.store.full } });
     expect(snapshot()).toBe(before);
   });
 
@@ -133,7 +134,7 @@ describe('AC-7: confirm checks the data again and saves once', () => {
     await must(store.createMock(mock('other')));
     const before = snapshot();
     const r = await store.importFile(base, incomingOf(file([mock('n')])), {});
-    expect(r).toEqual({ ok: false, error: { type: 'conflict', message: CHANGED_ELSEWHERE_MESSAGE } });
+    expect(r).toEqual({ ok: false, error: { type: 'conflict', message: en.store.changedElsewhere } });
     expect(snapshot()).toBe(before);
   });
 

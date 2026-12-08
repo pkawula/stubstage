@@ -4,3 +4,4 @@ export * from './load';
 export * from './regex';
 export * from './share';
 export * from './network';
+export * from './destination';

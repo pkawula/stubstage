@@ -1,4 +1,5 @@
 import { useEffect, useRef } from 'react';
+import { en } from '../../shared/text/en';
 
 /** Asks before something is deleted. A modal dialog: Escape cancels, and focus goes back to where it was. */
 export function Confirm({ title, text, action, onYes, onNo }: { title: string; text: string; action: string; onYes: () => void; onNo: () => void }) {
@@ -18,7 +19,7 @@ export function Confirm({ title, text, action, onYes, onNo }: { title: string; t
       <p>{text}</p>
       <div className="row">
         <button className="secondary" autoFocus onClick={onNo}>
-          Cancel
+          {en.common.cancel}
         </button>
         <button onClick={onYes}>{action}</button>
       </div>

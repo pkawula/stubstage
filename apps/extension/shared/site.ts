@@ -2,6 +2,7 @@ import { decode, forOrigin } from '@stubstage/core';
 import { setSiteOff, type LocalArea } from './off';
 import { syncScripts, type RegisterApi } from './register';
 import type { Latest } from './tab-stats';
+import { en } from './text/en';
 
 /** One allowed site: scheme + exact host, every port (`http://localhost/*` covers `localhost:3000`). */
 export interface Site { pattern: string; host: string }
@@ -167,11 +168,11 @@ export type RemoveResult = { ok: true } | { ok: false; error: string };
 /** Takes back one grant (only that one) and makes the scripts stop matching it. */
 export async function removeSite(api: SiteApi, origin: string): Promise<RemoveResult> {
   try {
-    if (!(await api.permissions.remove({ origins: [origin] }))) return { ok: false, error: 'Chrome did not remove this access' };
+    if (!(await api.permissions.remove({ origins: [origin] }))) return { ok: false, error: en.site.notRemoved };
     await syncScripts(api);
     return { ok: true };
   } catch (e) {
-    return { ok: false, error: e instanceof Error ? e.message : 'Removing access failed' };
+    return { ok: false, error: e instanceof Error ? e.message : en.site.removeFailed };
   }
 }
 
@@ -186,8 +187,8 @@ export async function listGrants(api: Pick<SiteApi, 'permissions'>): Promise<Gra
       const m = /^(\*|https?):\/\/([^/]*)\//.exec(origin);
       const host = all ? '*' : (m?.[2] ?? origin);
       const wide = all || host.includes('*') || !m || m[1] === '*' || !origin.endsWith('/*');
-      const label = all ? 'All sites' : wide ? origin : `${host} (${m![1]})`;
-      return { origin, host, label, wide, removeLabel: `Remove ${label}` };
+      const label = all ? en.site.allSites : wide ? origin : en.site.grant(host, m![1]!);
+      return { origin, host, label, wide, removeLabel: en.site.removeGrant(label) };
     })
     .sort((a, b) => a.host.localeCompare(b.host) || a.origin.localeCompare(b.origin));
 }
@@ -202,10 +203,6 @@ export function watchGrants(events: GrantEvents, cb: () => void): () => void {
   };
 }
 
-export const RELOAD_NOTE = 'Reload open pages to stop mocking';
-/** The text under "Use Stubstage on <host>?" (from the design). */
-export const PERMISSION_TEXT = 'It will be able to read and answer this site\u2019s requests. Other sites stay off. The page reloads once.';
-
 /** How many of the active mocks would be sent to this page (gh-5-17 AC-16): the mocks of the page copy that fit the page's origin. */
 export function mocksOn(live: unknown, pageUrl: string | undefined): number {
   const mocks = typeof live === 'string' ? decode(live) : undefined;
@@ -218,7 +215,7 @@ export function mocksOn(live: unknown, pageUrl: string | undefined): number {
 }
 
 /** The line about the next cue, or nothing. */
-export const cueLine = (latest: Latest | undefined): string | undefined => (latest ? `${latest.name} ${latest.next === 0 ? 'goes to the real server next' : `plays cue ${latest.next} next`}` : undefined);
+export const cueLine = (latest: Latest | undefined): string | undefined => (latest ? en.popup.nextCue(latest.name, latest.next) : undefined);
 
 export type ButtonKind = 'allow' | 'off' | 'on' | 'remove';
 export interface PopupView {
@@ -242,28 +239,27 @@ export type Outcome = 'refused' | 'failed' | 'removed' | { removeError: string }
 
 /** The popup as plain data, so it can be tested without a DOM. `outcome` is what happened after the last click. */
 export function popupView(state: PopupState, outcome?: Outcome, info: PopupInfo = { mocksOn: 0, answered: 0 }): PopupView {
-  if (state.kind === 'unsupported') return { heading: 'Stubstage cannot run on this page' };
+  if (state.kind === 'unsupported') return { heading: en.site.cannotRun };
   const { host } = state.site;
-  const error = outcome === 'refused' || outcome === 'failed' ? 'Access was not given' : typeof outcome === 'object' ? ('removeError' in outcome ? outcome.removeError : outcome.error) : undefined;
+  const error = outcome === 'refused' || outcome === 'failed' ? en.site.accessNotGiven : typeof outcome === 'object' ? ('removeError' in outcome ? outcome.removeError : outcome.error) : undefined;
   if (state.kind === 'allow') {
     return {
-      heading: outcome === 'removed' ? 'Access removed' : `Use Stubstage on ${host}?`,
+      heading: outcome === 'removed' ? en.popup.accessRemoved : en.popup.useOn(host),
       host,
-      ...(outcome === 'removed' ? { note: RELOAD_NOTE } : { text: PERMISSION_TEXT }),
-      button: { kind: 'allow', text: 'Turn on and reload', label: `Turn on and reload: ${host}` },
+      ...(outcome === 'removed' ? { note: en.site.reloadNote } : { text: en.site.permission }),
+      button: { kind: 'allow', text: en.site.turnOnReload, label: en.site.turnOnReloadLabel(host) },
       ...(error ? { error } : {}),
     };
   }
-  const own = state.kind === 'allowed' ? { remove: { kind: 'remove' as const, text: 'Remove access', label: `Remove access: ${host}` } } : { settings: 'Manage access in settings' };
-  if (state.off) return { heading: `Off for ${host}`, host, text: 'Mocks are paused for this site.', button: { kind: 'on', text: 'Turn on', label: `Turn on: ${host}` }, ...own, ...(error ? { error } : {}) };
-  const mocks = info.mocksOn === 0 ? 'No mocks on' : `${info.mocksOn} ${info.mocksOn === 1 ? 'mock' : 'mocks'} on`;
+  const own = state.kind === 'allowed' ? { remove: { kind: 'remove' as const, text: en.popup.removeAccess, label: en.popup.removeAccessLabel(host) } } : { settings: en.popup.manage };
+  if (state.off) return { heading: en.popup.offFor(host), host, text: en.popup.paused, button: { kind: 'on', text: en.popup.turnOn, label: en.popup.turnOnLabel(host) }, ...own, ...(error ? { error } : {}) };
   const cue = cueLine(info.latest);
   return {
-    heading: `Mocking ${host}`,
+    heading: en.popup.mocking(host),
     host,
-    text: `${mocks}. ${info.answered} ${info.answered === 1 ? 'request' : 'requests'} answered since the page loaded.`,
+    text: en.popup.counts(info.mocksOn, info.answered),
     ...(cue ? { cue } : {}),
-    button: { kind: 'off', text: 'Turn off', label: `Turn off: ${host}` },
+    button: { kind: 'off', text: en.popup.turnOff, label: en.popup.turnOffLabel(host) },
     ...own,
     ...(error ? { error } : {}),
   };
@@ -277,7 +273,7 @@ export interface PanelApi { sidePanel: { open(options: { windowId: number }): Pr
  * wants a user gesture), so the window id is read when the popup opens. A failure comes back as an error to show.
  */
 export function openPanel(api: PanelApi, windowId: number | undefined): Promise<{ ok: true } | { ok: false; error: string }> {
-  const fail = { ok: false as const, error: 'The panel did not open' };
+  const fail = { ok: false as const, error: en.popup.panelNotOpened };
   if (windowId === undefined) return Promise.resolve(fail);
   let opened: Promise<unknown>;
   try {

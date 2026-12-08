@@ -10,7 +10,9 @@ plain('AC-1: the production manifest asks for exactly the five permissions and n
   const path = fileURLToPath(new URL('../.output/chrome-mv3/manifest.json', import.meta.url));
   const manifest = JSON.parse(readFileSync(path, 'utf8')) as Record<string, unknown>;
   pw([...(manifest.permissions as string[])].sort()).toEqual(['activeTab', 'declarativeNetRequestWithHostAccess', 'scripting', 'sidePanel', 'storage']);
-  for (const key of ['host_permissions', 'content_scripts', 'externally_connectable', 'web_accessible_resources']) pw(manifest, key).not.toHaveProperty(key);
+  for (const key of ['host_permissions', 'content_scripts', 'web_accessible_resources']) pw(manifest, key).not.toHaveProperty(key);
+  // gh-68: only the lab ping origins, no ids
+  pw(manifest.externally_connectable).toEqual({ matches: ['https://lab.stubstage.com/*', 'http://127.0.0.1/*', 'http://two.localhost/*'] });
   pw(manifest.optional_host_permissions).toEqual(['http://*/*', 'https://*/*']);
 });
 

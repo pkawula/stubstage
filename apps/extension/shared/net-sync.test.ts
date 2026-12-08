@@ -1,9 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import type { MockDef, NetRule } from '@stubstage/core/format';
-import { DATA_KEY, OFF_KEY } from './keys';
-import { LIMIT_REASON, LIMITS, MARK_KEY, NET_KEY, netSync, REFUSED_REASON, REGEX_REASON, type NetApi, type NetStatus } from './net-sync';
-import { allowTarget, NETWORK_WARNING, networkView, NO_SITE, parseStatus } from './network-view';
+import { CONFIRM_KEY, DATA_KEY, OFF_KEY } from './keys';
+import { LIMITS, MARK_KEY, NET_KEY, netSync, type NetApi, type NetStatus } from './net-sync';
+import { allowTarget, networkView, parseStatus } from './network-view';
 import { RETRY_DELAYS_MS, syncWithRetry, type Timers } from './sync-retry';
+import { en } from './text/en';
 
 const mk = (id: string, value = '/x', over: Partial<MockDef> = {}): MockDef => ({ id, name: id, enabled: true, match: { url: { type: 'exact', value } }, request: { headers: [{ op: 'set', name: `x-${id}`, value: 'SECRET' }] }, ...over });
 const file = (...mocks: MockDef[]) => ({ version: 1 as const, mocks, scenes: [] });
@@ -97,6 +98,7 @@ describe('rules follow the saved data, the grants and the off list', () => {
 describe('the nit: markers carry a key of the worker', () => {
   it('made once per browser session, kept when the worker starts again, never in what the panel reads', async () => {
     const r = rig(file(mk('a', '/a', { request: { redirect: 'http://b.test/', headers: [{ op: 'set', name: 'x-a', value: '1' }] } })));
+    r.local[CONFIRM_KEY] = ['a|http://b.test']; // gh-55: confirmed
     await r.sync();
     const key = r.state.session[MARK_KEY] as string;
     expect(key).toMatch(/^\.[a-z0-9]{12}$/);
@@ -117,14 +119,14 @@ describe('AC-22: Chrome refuses a rule; the other mocks keep theirs', () => {
     r.state.regexOk = (x) => !x.includes('/b');
     expect((await r.sync()).ok).toBe(true);
     expect(r.names()).toEqual(['x-a', 'x-c']);
-    expect(r.status()).toEqual({ refused: { b: REGEX_REASON } });
+    expect(r.status()).toEqual({ refused: { b: en.network.regexReason } });
   });
   it('a rule named in the error', async () => {
     const r = rig(file(mk('a', '/a'), mk('b', '/b'), mk('c', '/c')));
     r.state.refuse = (x) => (x.condition.regexFilter?.includes('/b') ? 'is no good' : undefined);
     expect((await r.sync()).ok).toBe(true);
     expect(r.names()).toEqual(['x-a', 'x-c']);
-    expect(r.status()).toEqual({ refused: { b: REFUSED_REASON } });
+    expect(r.status()).toEqual({ refused: { b: en.network.refusedReason } });
     expect(JSON.stringify(r.state.session)).not.toContain('SECRET');
     r.state.refuse = () => undefined;
     await r.sync();
@@ -132,6 +134,7 @@ describe('AC-22: Chrome refuses a rule; the other mocks keep theirs', () => {
   });
   it('all rules of a mock go together', async () => {
     const r = rig(file(mk('a', '/a', { request: { redirect: 'http://b.test/', headers: [{ op: 'set', name: 'x-a', value: '1' }] } }), mk('b', '/b')));
+    r.local[CONFIRM_KEY] = ['a|http://b.test']; // gh-55: confirmed
     r.state.regexOk = (x) => !x.includes('b\\.test');
     await r.sync();
     expect(r.names()).toEqual(['x-b']);
@@ -141,13 +144,13 @@ describe('AC-22: Chrome refuses a rule; the other mocks keep theirs', () => {
     const r = rig(file(mk('a', '/a'), mk('b', '/b'), mk('c', '/c'), mk('d', '/d', { match: {} })));
     const sync = netSync(r.api, { rules: 5000, regex: 2 });
     await sync();
-    expect([r.names(), r.status()]).toEqual([['x-a', 'x-b', 'x-d'], { refused: { c: LIMIT_REASON } }]);
+    expect([r.names(), r.status()]).toEqual([['x-a', 'x-b', 'x-d'], { refused: { c: en.network.limitReason } }]);
     await netSync(r.api, { rules: 1, regex: 1000 })();
     expect([r.names(), Object.keys(r.status().refused)]).toEqual([['x-a'], ['b', 'c', 'd']]);
     // The rule that keeps address changes apart counts too.
     const q = rig(file(mk('a', '/a', { request: { query: { remove: ['x'] } } }), mk('b', '/b')));
     await netSync(q.api, { rules: 2, regex: 1000 })();
-    expect([q.names(), q.status().refused]).toEqual([['redirect', 'allow'], { b: LIMIT_REASON }]);
+    expect([q.names(), q.status().refused]).toEqual([['redirect', 'allow'], { b: en.network.limitReason }]);
   });
   it('1,200 mocks: the first 1,000 have a rule', async () => {
     const r = rig(file(...Array.from({ length: 1200 }, (_, i) => mk(`m${i}`, `/${i}`))));
@@ -186,12 +189,13 @@ describe('AC-20: a failed update', () => {
 
 describe('AC-21, 22, 23 and 25: what the panel says', () => {
   const access = { origins: ['http://a.test/*'], off: [] };
-  const view = (mocks: MockDef[], status: NetStatus = { refused: {} }, a = access) => networkView(file(...mocks), a, status);
+  // gh-55: the mocks that redirect elsewhere here are confirmed.
+  const view = (mocks: MockDef[], status: NetStatus = { refused: {} }, a = access) => networkView(file(...mocks), a, status, mocks.map((m) => `${m.id}|http://b.test`));
   it('reasons, refused rules, missing sites, clashes and the error', () => {
     expect(view([mk('a', '/a', { match: { body: { contains: 'x' } } })]).rows[0]!.lines).toEqual([expect.stringMatching(/^Skipped: match\.body/)]);
     expect(view([mk('a')], { refused: { a: 'why' }, error: 'E' })).toMatchObject({ error: 'E', rows: [{ lines: ['No rule: why'] }] });
-    expect(view([mk('a')], undefined, { origins: [], off: [] }).rows[0]!.lines).toEqual([NO_SITE]);
-    expect(view([mk('a')], undefined, { origins: ['http://a.test/*'], off: ['http://a.test/*'] as never }).rows[0]!.lines).toEqual([NO_SITE]);
+    expect(view([mk('a')], undefined, { origins: [], off: [] }).rows[0]!.lines).toEqual([en.network.noSite]);
+    expect(view([mk('a')], undefined, { origins: ['http://a.test/*'], off: ['http://a.test/*'] as never }).rows[0]!.lines).toEqual([en.network.noSite]);
     const two = [mk('a', '/a', { request: { query: { remove: ['q'] } } }), mk('b', '/a', { request: { redirect: 'http://b.test/' } })];
     expect(view(two).rows.map((r) => r.clashes.join())).toEqual([expect.stringContaining('"b"'), expect.stringContaining('"a"')]);
     expect(view(two, { refused: { b: 'x' } }).rows.map((r) => r.clashes)).toEqual([[], []]);
@@ -199,7 +203,7 @@ describe('AC-21, 22, 23 and 25: what the panel says', () => {
     expect(view([mk('a', '/a', { request: undefined, response: { status: 200 } })]).rows).toEqual([]);
   });
   it('C2: the warning about requests Chrome cannot tell apart', () => {
-    expect(NETWORK_WARNING).toBe('Redirects and header changes can also affect requests from workers, live event streams and server redirects. A login header may then reach another site you allowed.');
+    expect(en.network.warning).toBe('Redirects and header changes can also affect requests from workers, live event streams and server redirects. A login header may then reach another site you allowed.');
   });
   it('names the host it needs and why; the note stays until access is given', () => {
     const api = mk('a', 'https://api.test/x');

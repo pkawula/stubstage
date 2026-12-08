@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { STARTS, type StartKind } from '../../shared/editor';
+import { en } from '../../shared/text/en';
 
 /** "New mock" with its five ways to start. A menu: arrows move, Escape closes, and focus goes back to the button. */
 export function NewMenu({ disabled, onPick, up }: { disabled?: boolean; onPick(kind: StartKind): void; /** The menu opens above the button (a bar at the bottom). */ up?: boolean }) {
@@ -44,10 +45,10 @@ export function NewMenu({ disabled, onPick, up }: { disabled?: boolean; onPick(k
   return (
     <div className="menu-wrap">
       <button ref={button} data-new aria-haspopup="menu" aria-expanded={open} disabled={disabled} onClick={() => setOpen(!open)}>
-        New mock
+        {en.common.newMock}
       </button>
       {open && (
-        <div ref={list} role="menu" aria-label="New mock" className={`menu${up ? ' up' : ''}`} onKeyDown={keys}>
+        <div ref={list} role="menu" aria-label={en.common.newMock} className={`menu${up ? ' up' : ''}`} onKeyDown={keys}>
           {STARTS.map((s) => (
             <button
               key={s.kind}

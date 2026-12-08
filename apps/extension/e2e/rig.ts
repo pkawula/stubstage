@@ -9,7 +9,7 @@ import { file, seed, test as base, type MockData, type Page } from './fixtures';
 // The local server and helpers shared by the browser tests of the fetch and XHR engines.
 // The packages are dev dependencies of this app, so they sit in its node_modules.
 const lib = (pkg: string, file: string) => fileURLToPath(new URL(`../node_modules/${pkg}/${file}`, import.meta.url));
-const LIBS: Record<string, string> = { '/lib/axios.js': lib('axios', 'dist/axios.js'), '/lib/jquery.js': lib('jquery', 'dist/jquery.js') };
+const LIBS: Record<string, string> = { '/lib/axios.js': lib('axios', 'dist/axios.js'), '/lib/jquery.js': lib('jquery', 'dist/jquery.js'), '/lib/socket.io.js': lib('socket.io-client', 'dist/socket.io.js') };
 
 export interface Hit { method: string; path: string; headers: Record<string, string | string[] | undefined>; body: string; at: number }
 export interface Rig { url: string; other: string; two: string; hits: Hit[] }
@@ -48,6 +48,8 @@ export const test = base.extend<{ rig: Rig }>({
           res.setHeader('content-type', 'text/xml').end('<root><a>1</a></root>');
         } else if (LIBS[path]) {
           res.setHeader('content-type', 'text/javascript').end(readFileSync(LIBS[path]!));
+        } else if (path === '/socketio') {
+          res.setHeader('content-type', 'text/html').end('<!doctype html><script src="/lib/socket.io.js"></script><p>socket.io');
         } else if (path === '/axios' || path === '/jquery') {
           res.setHeader('content-type', 'text/html').end(`<!doctype html><script src="/lib/${path.slice(1)}.js"></script><p>${path}`);
         } else if (path === '/xhr-first-async' || path === '/xhr-first-sync') {

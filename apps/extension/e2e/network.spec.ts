@@ -1,6 +1,7 @@
 import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import type { BrowserContext, Page, Worker } from '@playwright/test';
+import { offSiteOf, type MockDef } from '@stubstage/core/format';
 import { expect, file, launch, registered, seed, test as base, type MockData } from './fixtures';
 
 // Redirects and header changes (issue 12), with local servers and real Chrome rules only.
@@ -30,8 +31,13 @@ type Over = Record<string, unknown>;
 const mock = (id: string, value: string, over: Over, match: Over = {}): MockData => ({ id, name: id, enabled: true, match: { url: { type: 'exact', value }, ...match }, ...over });
 const set = (name: string, value: string) => ({ op: 'set', name, value });
 const rules = (worker: Worker) => worker.evaluate(() => chrome.declarativeNetRequest.getDynamicRules());
-/** Saves the mocks and waits until Chrome has their rules. */
+/** Saves the mocks and waits until Chrome has their rules. Every destination on another site is confirmed first (gh-55). */
 async function use(worker: Worker, mocks: MockData[], count: number, limit = 5000) {
+  const confirmed = mocks.flatMap((m) => {
+    const o = offSiteOf(m as unknown as MockDef);
+    return o ? [`${m.id}|${o.key}`] : [];
+  });
+  await worker.evaluate((c) => chrome.storage.local.set({ 'stubstage:confirmed': c }), confirmed);
   await seed(worker, file(mocks));
   await expect.poll(async () => (await rules(worker)).length, { timeout: limit }).toBe(count);
 }

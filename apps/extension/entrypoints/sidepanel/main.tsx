@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { createRoot } from 'react-dom/client';
 import { Share } from '../../shared/Share';
+import { en } from '../../shared/text/en';
+import { useConfirmed } from '../../shared/Warning';
 import { isDirty, startMock, type J, type StartKind } from '../../shared/editor';
 import { problemOf } from '../../shared/panel-view';
 import type { MockDef } from '@stubstage/core/format';
@@ -21,6 +23,7 @@ function Panel() {
   const target = useTarget();
   const site = useSite(target);
   const { data, reload } = useData();
+  const confirmed = useConfirmed();
   const [tab, setTab] = useState<TabName>('Mocks');
   const [query, setQuery] = useState('');
   const { draft, setDraft, kept } = useDraft();
@@ -43,7 +46,7 @@ function Panel() {
         await reload();
         return r.ok;
       } catch (e) {
-        setFailure(`Could not save: ${e instanceof Error ? e.message : String(e)}`);
+        setFailure(en.common.couldNotSave(e instanceof Error ? e.message : String(e)));
         return false;
       }
     },
@@ -91,9 +94,9 @@ function Panel() {
     if (target.tabId === undefined) return;
     try {
       await browser.runtime.sendMessage({ type: 'restart', tabId: target.tabId });
-      setNote({ tab: target.tabId, text: 'Every mock starts from cue 1 again in this tab' });
+      setNote({ tab: target.tabId, text: en.panel.restartedAll });
     } catch {
-      setNote({ tab: target.tabId, text: 'Could not restart the cues' });
+      setNote({ tab: target.tabId, text: en.panel.restartFailed });
     }
   };
 
@@ -111,10 +114,10 @@ function Panel() {
   return (
     <div className="panel">
       <Header target={target} state={site.state} refresh={site.refresh} />
-      <div role="tablist" aria-label="Panel" className="tabs" ref={tabs}>
+      <div role="tablist" aria-label={en.panel.label} className="tabs" ref={tabs}>
         {TABS.map((t, i) => (
           <button key={t} role="tab" id={`tab-${t}`} aria-selected={tab === t} aria-controls="tabpanel" tabIndex={tab === t ? 0 : -1} onClick={() => setTab(t)} onKeyDown={(e) => keys(e, i)}>
-            {t}
+            {en.panel.tabs[t]}
           </button>
         ))}
       </div>
@@ -123,7 +126,7 @@ function Panel() {
           <>
             {data.status === 'loading' && (
               <p role="status" className="muted">
-                Loading mocks…
+                {en.panel.loading}
               </p>
             )}
             {data.status === 'problem' && (
@@ -150,13 +153,14 @@ function Panel() {
                 tabId={target.tabId}
                 played={played}
                 save={save}
+                confirmed={confirmed}
                 onLeave={(to) => {
                   setBack(to);
                   setQuery('');
                 }}
               />
             ) : data.status === 'loading' ? null : (
-              <MocksTab file={file} locked={locked || !file} query={query} setQuery={setQuery} onOpen={onOpen} onNew={onNew} restore={back} onRestored={onRestored} save={save} />
+              <MocksTab file={file} locked={locked || !file} query={query} setQuery={setQuery} onOpen={onOpen} onNew={onNew} restore={back} onRestored={onRestored} save={save} confirmed={confirmed} />
             )}
             {note && note.tab === target.tabId && (
               <p role="status" className="notice ok">
@@ -165,13 +169,13 @@ function Panel() {
             )}
           </>
         )}
-        {tab === 'Log' && <LogTab tabId={target.tabId} onCreated={onCreated} />}
+        {tab === 'Log' && <LogTab tabId={target.tabId} file={file} onCreated={onCreated} />}
         {tab === 'Import' && <Share />}
       </div>
       {footer && (
         <div className="p-foot">
           <button className="secondary" disabled={target.tabId === undefined} onClick={() => void restart()}>
-            Start all from cue 1
+            {en.panel.startAll}
           </button>
           <NewMenu up disabled={locked} onPick={onNew} />
         </div>

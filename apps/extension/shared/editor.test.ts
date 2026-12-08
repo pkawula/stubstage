@@ -9,9 +9,9 @@ import { DRAFT_KEY } from './keys';
 const filled = (kind: Parameters<typeof startMock>[0]): J => setIn(startMock(kind, 'n1'), ['match', 'url', 'value'], '/api/x') as J;
 const scenes = [{ id: 's1', name: 'Scene', enabled: true }];
 
-describe('gh-13-14 AC-16: the five starts', () => {
-  it('offers exactly the five, in order', () => {
-    expect(STARTS.map((s) => s.label)).toEqual(['Answer it', 'Answer in order', 'Slow it down', 'Make it fail', 'Change what is sent']);
+describe('gh-13-14 AC-16 and gh-21 AC-1: the starts', () => {
+  it('offers exactly the six, in order', () => {
+    expect(STARTS.map((s) => s.label)).toEqual(['Answer it', 'Answer in order', 'Stream an answer', 'Slow it down', 'Make it fail', 'Change what is sent']);
   });
   it.each(STARTS.map((s) => s.kind))('%s is valid for the loader and for a save once the address is filled', (kind) => {
     expect(loaderErrors(startMock(kind, 'n1'), [])).toEqual([]);
