@@ -395,4 +395,18 @@ describe('one kept file per kind (issue 25, AC-15)', () => {
     expect(after.asyncapi.marks).toEqual([]);
     expect(after.marks).toEqual([]);
   });
+
+  it('a corrupt asyncapi value is kept as it is by OpenAPI writes', async () => {
+    const corrupt = { name: 'x', channels: 'not a list' };
+    const { store, data } = fake({ version: 1, mocks: [mock('a'), mock('b')], scenes: [] });
+    data.set(API_KEY, { asyncapi: corrupt });
+    expect(await store.readApi('asyncapi')).toBeUndefined();
+    await must(store.keepApi(open({ marks: [{ mock: 'b', status: 200, field: 'x' }] })));
+    expect(data.get(API_KEY)).toEqual({ ...open({ marks: [{ mock: 'b', status: 200, field: 'x' }] }), asyncapi: corrupt });
+    // a marks write (delete prunes OpenAPI marks)
+    await must(store.deleteMock('b'));
+    expect(data.get(API_KEY)).toEqual({ ...open(), asyncapi: corrupt });
+    await must(store.removeApi());
+    expect(data.get(API_KEY)).toEqual({ asyncapi: corrupt });
+  });
 });

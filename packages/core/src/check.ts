@@ -669,6 +669,13 @@ function checkSocketSteps(cue: StreamCue, channel: ApiChannel, text: CheckText):
 
 // --- The check ---
 
+/** EventSource plays a 200; a fetch stream has its status (200 when not set). */
+const streamStatus = (cue: StreamCue): number => (cue.kind === 'fetch' ? (cue.status ?? 200) : 200);
+
+/** The response of an endpoint for a status: exact, then range (`2XX`), then default. */
+const listedFor = (endpoint: ApiEndpoint, status: number): Omit<ApiResponse, 'status'> | undefined =>
+  endpoint.responses.find((r) => r.status === status) ?? endpoint.ranges?.find((r) => r.status === Math.floor(status / 100) * 100) ?? endpoint.default;
+
 /** Checks a WebSocket mock against the kept channels. */
 function checkSocket(mock: MockDef, channels: readonly ApiChannel[], text: CheckText): MockCheck {
   const base = { mockId: mock.id, problems: [] as Problem[], notChecked: [] as NotChecked[] };
@@ -693,19 +700,23 @@ export function checkMock(mock: MockDef, endpoints: readonly ApiEndpoint[] | und
   const base = { mockId: mock.id, problems: [] as Problem[], notChecked: [] as NotChecked[] };
   if (isSocketMock(mock)) return channels ? checkSocket(mock, channels, text) : { ...base, state: 'not-checked' };
   if (!endpoints || !checkable(mock)) return { ...base, state: 'not-checked' };
+  const cues = mock.sequence?.cues ?? [];
   const endpoint = linkMock(mock, endpoints);
+  // No response cue: only checked when a stream cue resolves to a stream the file describes (issue 26 AC-2 kept; issue 25 AC-14).
+  if (!cues.some((c) => c.type === 'response')) {
+    const described = endpoint && cues.some((c) => c.type === 'stream' && !!listedFor(endpoint, streamStatus(c))?.stream?.itemSchema);
+    if (!described) return { ...base, state: 'not-checked' };
+  }
   if (!endpoint) return { ...base, state: 'not-in-api' };
 
-  const cues = mock.sequence?.cues ?? [];
   const multi = cues.length > 1;
   const problems: Problem[] = [];
   const notChecked: NotChecked[] = [];
   cues.forEach((cue, index) => {
     if (cue.type !== 'response' && cue.type !== 'stream') return;
-    // EventSource plays a 200; a fetch stream has its status (200 when not set).
-    const status = cue.type === 'response' ? cue.status : cue.kind === 'fetch' ? (cue.status ?? 200) : 200;
+    const status = cue.type === 'response' ? cue.status : streamStatus(cue);
     const tag = multi && cue.type === 'response' ? { status } : {};
-    const listed = endpoint.responses.find((r) => r.status === status) ?? endpoint.ranges?.find((r) => r.status === Math.floor(status / 100) * 100) ?? endpoint.default;
+    const listed = listedFor(endpoint, status);
     if (cue.type === 'stream') {
       // Only a stream the file describes (OpenAPI 3.2 `itemSchema`) is checked; its status is not judged (issue 26 AC-4).
       if (!listed?.stream) return;

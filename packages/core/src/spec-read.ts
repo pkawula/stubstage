@@ -262,7 +262,8 @@ export function convertSchema(raw: unknown, scope: Scope, path: string, ctx: Ctx
       } else if (SCHEMA_LISTS.includes(k) && Array.isArray(v)) out[k] = v.map((s, i) => conv(s, sc, `${join(at, k)}[${i}]`, `${ptr}/${k}/${i}`));
       else if (k === 'items' && Array.isArray(v)) out.prefixItems = v.map((s, i) => conv(s, sc, `${join(at, k)}[${i}]`, `${ptr}/prefixItems/${i}`));
       else if (k === 'items') out[k] = conv(v, sc, join(at, k), `${ptr}/items`);
-      else if (SCHEMA_ONE.includes(k) && (isObj(v) || typeof v === 'boolean')) {
+      // `contentSchema` is walked for OpenAPI 3.2 only (SSE data); older files keep it as written.
+      else if (SCHEMA_ONE.includes(k) && (k !== 'contentSchema' || ctx.streams) && (isObj(v) || typeof v === 'boolean')) {
         if (old && k === 'additionalProperties' && v === false) strict.push(ptr);
         out[k] = conv(v, sc, join(at, k), `${ptr}/${k}`);
       }

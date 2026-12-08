@@ -151,16 +151,18 @@ export function createStore(api: StoreApi) {
     try {
       const raw = (await api.storage.get(API_KEY))[API_KEY];
       const files = parseKeptFiles(raw);
-      return files.openapi || files.asyncapi ? { raw: raw as Record<string, unknown>, files } : undefined;
+      // A stored `asyncapi` value that does not read (corrupt) still counts: OpenAPI writes keep it as it is.
+      const corrupt = typeof raw === 'object' && raw !== null && Object.hasOwn(raw, 'asyncapi');
+      return files.openapi || files.asyncapi || corrupt ? { raw: raw as Record<string, unknown>, files } : undefined;
     } catch {
       return undefined;
     }
   }
 
-  /** The stored value of one kind as it was written (unknown fields kept). */
+  /** The stored value of one kind as it was written (unknown fields kept). An `asyncapi` value is returned even when it does not read. */
   const rawOf = (raw: Record<string, unknown>, files: KeptFiles, kind: ApiKind): Record<string, unknown> | undefined => {
+    if (kind === 'asyncapi') return Object.hasOwn(raw, 'asyncapi') ? (raw.asyncapi as Record<string, unknown>) : undefined;
     if (!files[kind]) return undefined;
-    if (kind === 'asyncapi') return raw.asyncapi as Record<string, unknown>;
     const top = { ...raw };
     delete top.asyncapi;
     return top;
@@ -183,7 +185,11 @@ export function createStore(api: StoreApi) {
     for (const kind of ['openapi', 'asyncapi'] as const) {
       const kept = got.files[kind];
       const raw = rawOf(got.raw, got.files, kind);
-      if (!kept || !raw) continue;
+      if (!raw) continue;
+      if (!kept) {
+        parts[kind] = raw;
+        continue;
+      }
       let next = pruneMarks(kept.marks, ids);
       if (marks) next = [...next.filter((m) => m.mock !== marks.id), ...(saved && kindOfMock(saved) === kind ? marks.list.filter((m) => m.mock === marks.id) : [])];
       if (!deepEqual(next, kept.marks)) changed = true;

@@ -500,4 +500,19 @@ describe('issue 25 AC-14: stream cues against OpenAPI 3.2 item schemas', () => {
     const m = mock({ match: url('/s') }, [{ type: 'stream', kind: 'eventsource', steps: [send('x')], end: 'never' }, { type: 'response', status: 200, json: {} }]);
     expect(checkMock(m, eps, text).problems).toMatchObject([{ cue: 1, field: 'a', rule: 'required' }]);
   });
+  it('a stream-only mock stays not checked unless its stream resolves to an item schema (issue 26 AC-2 kept)', () => {
+    const sse = (version: string, media: Obj) => ({ openapi: version, ...base, paths: { '/events': { get: { responses: { '200': { description: 'x', content: { 'text/event-stream': media } } } } } } });
+    const only = (path: string) => mock({ match: url(path) }, [{ type: 'stream', kind: 'eventsource', steps: [send('x')], end: 'never' }]);
+    // OpenAPI 3.0: no stream in the file
+    const eps30 = fileEps(sse('3.0.3', { schema: { type: 'string' } }));
+    expect(checkMock(only('/events'), eps30, text)).toMatchObject({ state: 'not-checked', problems: [] });
+    expect(checkMock(only('/other'), eps30, text)).toMatchObject({ state: 'not-checked' });
+    // OpenAPI 3.2 without itemSchema
+    const eps32bare = fileEps(sse('3.2.0', { schema: { type: 'string' } }));
+    expect(checkMock(only('/events'), eps32bare, text)).toMatchObject({ state: 'not-checked' });
+    // OpenAPI 3.2 with itemSchema
+    const eps32 = fileEps(sse('3.2.0', { itemSchema: { type: 'object', properties: { data: { type: 'string' } } } }));
+    expect(checkMock(only('/events'), eps32, text)).toMatchObject({ state: 'checked', endpoint: 'GET /events', problems: [] });
+    expect(checkMock(only('/other'), eps32, text)).toMatchObject({ state: 'not-checked' });
+  });
 });
