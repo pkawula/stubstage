@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { createRoot } from 'react-dom/client';
 import { Share } from '../../shared/Share';
+import { ImportOpenApi } from './ImportOpenApi';
 import { en } from '../../shared/text/en';
 import { useConfirmed } from '../../shared/Warning';
 import { isDirty, startMock, type J, type StartKind } from '../../shared/editor';
@@ -170,7 +171,12 @@ function Panel() {
           </>
         )}
         {tab === 'Log' && <LogTab tabId={target.tabId} file={file} onCreated={onCreated} />}
-        {tab === 'Import' && <Share />}
+        {tab === 'Import' && (
+          <>
+            <Share />
+            <ImportOpenApi />
+          </>
+        )}
       </div>
       {footer && (
         <div className="p-foot">
