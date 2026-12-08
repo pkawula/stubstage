@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { AddressInfo } from 'node:net';
 import type { BrowserContext } from '@playwright/test';
+import { offSiteOf, type MockDef } from '@stubstage/core/format';
 import { expect, test, type Page, type Worker } from './fixtures';
 import { readIndex, resolveLab } from './lab-prepare.mjs';
 
@@ -15,7 +16,6 @@ const { cases } = readIndex(lab.dir); // sync: the tests are defined while this 
 // Cases known to fail for a reason outside the e2e harness: `<section>/<id>` -> reason and issue. Only exceptions are
 // listed; every other case in the index gets a test with no change here.
 const KNOWN_FAILURES: Record<string, string> = {
-  'headers/replace-url': 'replaceUrl is not applied to the real request, https://github.com/pkawula/stubstage/issues/70',
 };
 const stale = Object.keys(KNOWN_FAILURES).filter((k) => !cases.some((c) => `${c.section}/${c.id}` === k));
 if (stale.length) throw new Error(`KNOWN_FAILURES in lab.spec.ts lists cases that are not in the lab index: ${stale.join(', ')}. Remove them.`);
@@ -103,21 +103,32 @@ async function report(page: Page, id: string, verdict: string) {
 }
 
 async function importMock(context: BrowserContext, worker: Worker, mockFile: string) {
+  // Import switches a mock off when it may send requests to another site, or cannot tell (a `contains` url with `replaceUrl`)
+  // until the person confirms where it goes (gh-55). The rig confirms the mocks the file has switched on, as a person would.
+  const wanted = (JSON.parse(mockFile) as { mocks: MockDef[] }).mocks.filter((m) => m.enabled).flatMap((m) => {
+    const key = offSiteOf(m)?.key;
+    return key === undefined ? [] : [{ id: m.id, key }];
+  });
   const bed = await context.newPage();
   await bed.goto(`chrome-extension://${extensionId(worker)}/testbed.html`);
   await bed.waitForFunction(() => 'stubstageShare' in globalThis);
-  const error = await bed.evaluate(async (text) => {
+  const error = await bed.evaluate(async ({ text, confirm }) => {
     type R = { ok: boolean; value?: unknown; error?: unknown };
     const g = globalThis as unknown as {
-      stubstage: { read(): Promise<R>; importFile(base: unknown, incoming: unknown, choices: unknown): Promise<R> };
+      stubstage: { read(): Promise<R>; importFile(base: unknown, incoming: unknown, choices: unknown): Promise<R>; confirm(id: string, key: string): Promise<R> };
       stubstageShare: { parseImport(t: string): { ok: boolean; file?: unknown; error?: unknown; errors?: unknown } };
     };
     const parsed = g.stubstageShare.parseImport(text);
     if (!parsed.ok) return `parseImport refused the file: ${JSON.stringify(parsed.error ?? parsed.errors ?? parsed)}`;
     const base = (await g.stubstage.read()).value;
     const done = await g.stubstage.importFile(base, parsed.file, {});
-    return done.ok ? null : `importFile failed: ${JSON.stringify(done.error)}`;
-  }, mockFile);
+    if (!done.ok) return `importFile failed: ${JSON.stringify(done.error)}`;
+    for (const { id, key } of confirm) {
+      const sure = await g.stubstage.confirm(id, key);
+      if (!sure.ok) return `confirm of ${id} failed: ${JSON.stringify(sure.error)}`;
+    }
+    return null;
+  }, { text: mockFile, confirm: wanted });
   if (error) throw new Error(error);
   await bed.close();
 }
