@@ -1,0 +1,381 @@
+import { readFileSync } from 'node:fs';
+import { describe, expect, it } from 'vitest';
+import * as v from 'valibot';
+import { MockFileSchema, NOTHING_TO_IMPORT } from './format-entry';
+import { MAX_DEPTH } from './json-text';
+import { HAR_TOO_BIG_MESSAGE, MAX_HAR_BYTES, NOT_HAR_MESSAGE, REMOVED, canMerge, harCues, harToMockFile, harTooBig, readHar, type HarFile, type HarGroup } from './har';
+
+type Rec = any; // eslint-disable-line @typescript-eslint/no-explicit-any
+const fixture = (name: string) => readFileSync(new URL(`./fixtures/${name}`, import.meta.url), 'utf8');
+const read = (text: string): HarFile => {
+  const r = readHar(text);
+  if (!r.ok) throw new Error(JSON.stringify(r.errors));
+  return r.file;
+};
+const errs = (text: string) => {
+  const r = readHar(text);
+  if (r.ok) throw new Error('expected an error');
+  return r.errors;
+};
+const group = (file: HarFile, id: string): HarGroup => {
+  const g = file.groups.find((x) => x.id === id);
+  if (!g) throw new Error(`no group ${id}`);
+  return g;
+};
+/** What the UI and a mock see: everything but the originals kept for "keep". */
+const visible = (x: unknown) => JSON.stringify(x, (k, val: unknown) => (k === 'restore' ? undefined : val));
+let n = 0;
+const newId = () => `id${++n}`;
+
+const JWT = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiI3In0.ZmFrZS1zaWduYXR1cmU';
+const SECRETS = ['abc123', JWT, 'tok_test_abc123', 'hunter2', 's-1'];
+
+interface E {
+  method?: string;
+  url?: string;
+  status?: number;
+  mime?: string;
+  text?: string;
+  encoding?: string;
+  size?: number;
+  headers?: [string, string][];
+  reqHeaders?: [string, string][];
+  at?: number;
+}
+const entry = (e: E) => ({
+  startedDateTime: new Date(Date.UTC(2026, 11, 1, 10, 0, e.at ?? 0)).toISOString(),
+  request: { method: e.method ?? 'GET', url: e.url ?? 'https://a.test/x', httpVersion: 'HTTP/1.1', headers: (e.reqHeaders ?? []).map(([name, value]) => ({ name, value })), cookies: [], queryString: [], headersSize: -1, bodySize: 0 },
+  response: {
+    status: e.status ?? 200,
+    statusText: '',
+    httpVersion: 'HTTP/1.1',
+    headers: (e.headers ?? []).map(([name, value]) => ({ name, value })),
+    cookies: [],
+    content: { size: e.size ?? e.text?.length ?? 10, mimeType: e.mime ?? 'application/json', ...(e.text !== undefined ? { text: e.text } : {}), ...(e.encoding ? { encoding: e.encoding } : {}) },
+    redirectURL: '',
+    headersSize: -1,
+    bodySize: -1,
+  },
+  cache: {},
+  timings: { send: 0, wait: 1, receive: 0 },
+  time: 1,
+});
+const har = (...entries: E[]) => JSON.stringify({ log: { version: '1.2', creator: { name: 'Test', version: '1' }, entries: entries.map(entry) } });
+const one = (e: E) => read(har(e)).groups[0]!;
+const b64 = (s: string) => btoa(String.fromCharCode(...new TextEncoder().encode(s)));
+
+describe('AC-1 reading Chrome and Firefox HAR files', () => {
+  const chrome = read(fixture('chrome.har'));
+  const firefox = read(fixture('firefox.har'));
+
+  it('reads the creator and browser', () => {
+    expect(chrome.creator).toEqual({ name: 'WebInspector', version: '537.36' });
+    expect(chrome.browser).toBe('Chrome');
+    expect(firefox.creator).toEqual({ name: 'Firefox', version: '133.0' });
+    expect(firefox.browser).toBe('Firefox');
+  });
+
+  it('groups by method + path, without origin, query or fragment, calls in time order', () => {
+    expect(chrome.groups.map((g) => g.id)).toEqual(['GET /api/orders/1042', 'POST /api/login', 'GET /logo.png', 'GET /app.js', 'GET /api/ping', 'GET /api/config']);
+    const orders = group(chrome, 'GET /api/orders/1042');
+    expect(orders.method).toBe('GET');
+    expect(orders.path).toBe('/api/orders/1042');
+    expect(orders.calls.map((c) => c.status)).toEqual([200, 200, 503, 200]);
+    expect(orders.calls.map((c) => (c.body && 'json' in c.body ? (c.body.json as Rec).status : null))).toEqual(['preparing', 'preparing', null, 'shipped']);
+    const first = orders.calls[0]!;
+    expect(first.mimeType).toBe('application/json');
+    expect(first.headers).toEqual({ 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', date: 'Tue, 01 Dec 2026 10:00:00 GMT' });
+    expect(first.body).toEqual({ json: { id: 1042, status: 'preparing' } });
+  });
+
+  it('gives the same groups and calls for the same traffic from both browsers (Firefox lists entries out of order)', () => {
+    const shape = (f: HarFile) => f.groups.map((g) => ({ id: g.id, calls: g.calls.map((c) => ({ status: c.status, headers: c.headers, body: c.body, mime: c.mimeType, missing: c.bodyMissing, failed: c.failed })) }));
+    expect(shape(firefox)).toEqual(shape(chrome));
+  });
+
+  it('ignores origin, query and fragment; reads BOM and CRLF text', () => {
+    const text = '﻿' + har({ url: 'https://a.test/x?q=1#frag', text: '{"a":1}', at: 2 }, { url: 'http://b.test:8080/x', text: '{"a":2}', at: 1 }).replace(/,/g, ',\r\n');
+    const file = read(text);
+    expect(file.groups.map((g) => g.id)).toEqual(['GET /x']);
+    expect(file.groups[0]!.calls.map((c) => c.body)).toEqual([{ json: { a: 2 } }, { json: { a: 1 } }]);
+    expect(read(fixture('chrome.har').replace(/\n/g, '\r\n')).groups.length).toBe(6);
+  });
+
+  it('keeps entry order for equal times and uppercases the method', () => {
+    const file = read(har({ method: 'post', text: '1' }, { method: 'POST', text: '2' }));
+    expect(file.groups.map((g) => g.id)).toEqual(['POST /x']);
+    expect(file.groups[0]!.calls.map((c) => c.body)).toEqual([{ json: 1 }, { json: 2 }]);
+  });
+});
+
+describe('AC-2 response bodies', () => {
+  const chrome = read(fixture('chrome.har'));
+
+  it('base64 encoding stays base64', () => {
+    const c = group(chrome, 'GET /logo.png').calls[0]!;
+    expect(c.body).toEqual({ base64: expect.stringMatching(/^iVBORw0KGgo/) });
+    expect(c.mimeType).toBe('image/png');
+  });
+
+  it('JS and text/* become text', () => {
+    expect(group(chrome, 'GET /app.js').calls[0]!.body).toEqual({ text: "console.log('shop');" });
+    expect(group(chrome, 'GET /api/orders/1042').calls[2]!.body).toEqual({ text: 'Service Unavailable' });
+    expect(one({ mime: 'application/xml', text: '<a/>' }).calls[0]!.body).toEqual({ text: '<a/>' });
+    expect(one({ mime: 'image/svg+xml', text: '<svg/>' }).calls[0]!.body).toEqual({ text: '<svg/>' });
+    expect(one({ mime: 'application/x-javascript', text: 'x()' }).calls[0]!.body).toEqual({ text: 'x()' });
+  });
+
+  it('JSON mimes that parse become json; ones that do not become text', () => {
+    expect(one({ mime: 'application/problem+json; charset=utf-8', text: '{"title":"x"}' }).calls[0]!.body).toEqual({ json: { title: 'x' } });
+    expect(one({ mime: 'application/json', text: '{oops' }).calls[0]!.body).toEqual({ text: '{oops' });
+  });
+
+  it('other mimes become base64 of the text', () => {
+    expect(one({ mime: 'application/octet-stream', text: 'héllo' }).calls[0]!.body).toEqual({ base64: b64('héllo') });
+  });
+
+  it('missing content.text: no body and flagged "body not in file"', () => {
+    const c = group(chrome, 'GET /api/config').calls[0]!;
+    expect(c.body).toBeUndefined();
+    expect(c.bodyMissing).toBe(true);
+    const firefox = read(fixture('firefox.har'));
+    expect(group(firefox, 'GET /api/config').calls[0]!.bodyMissing).toBe(true);
+    // An empty body (size 0) is not missing.
+    const empty = one({ status: 204, size: 0 }).calls[0]!;
+    expect(empty.body).toBeUndefined();
+    expect(empty.bodyMissing).toBe(false);
+    expect(group(chrome, 'GET /api/orders/1042').calls[0]!.bodyMissing).toBe(false);
+  });
+});
+
+describe('AC-3 secrets are removed while reading', () => {
+  const chrome = read(fixture('chrome.har'));
+  const firefox = read(fixture('firefox.har'));
+
+  it('no secret value is visible anywhere in the read file', () => {
+    for (const f of [chrome, firefox]) {
+      const text = visible(f);
+      for (const s of SECRETS) expect(text).not.toContain(s);
+    }
+  });
+
+  it('removes sensitive response headers and set-cookie, lists each removal per group', () => {
+    const login = group(chrome, 'POST /api/login');
+    expect(login.calls[0]!.headers['set-cookie']).toBeUndefined();
+    expect(login.calls[0]!.headers['access-control-allow-origin']).toBeUndefined();
+    expect(login.removed.map((r) => [r.name, r.where, r.canKeep])).toEqual([
+      ['cookie', 'request header', false],
+      ['authorization', 'request header', false],
+      ['set-cookie', 'response header', true],
+      ['access-control-allow-origin', 'response header', true],
+      ['accessToken', 'response body at user.accessToken', true],
+      ['session', 'response body at session', true],
+      ['JWT', 'response body at note', true],
+    ]);
+    expect(group(firefox, 'POST /api/login').removed.map((r) => r.id)).toEqual(login.removed.map((r) => r.id));
+    expect(login.calls[0]!.body).toEqual({ json: { user: { id: 7, name: 'Ann', accessToken: REMOVED }, session: REMOVED, remember: true, note: `Bearer ${REMOVED}` } });
+  });
+
+  it('request cookie, authorization and proxy-authorization are never stored', () => {
+    const file = read(har({ text: '1', reqHeaders: [['Cookie', 'req-cookie-value'], ['Authorization', 'Basic req-auth-value'], ['Proxy-Authorization', 'req-proxy-value']] }));
+    const all = JSON.stringify(file);
+    for (const s of ['req-cookie-value', 'req-auth-value', 'req-proxy-value']) expect(all).not.toContain(s);
+    expect(file.groups[0]!.removed.map((r) => r.name)).toEqual(['cookie', 'authorization', 'proxy-authorization']);
+  });
+
+  it('drops content-encoding, content-length, transfer-encoding and connection silently', () => {
+    const g = one({ text: '1', headers: [['Content-Encoding', 'br'], ['Content-Length', '9'], ['Transfer-Encoding', 'chunked'], ['Connection', 'keep-alive'], ['X-Kept', 'yes']] });
+    expect(g.calls[0]!.headers).toEqual({ 'x-kept': 'yes' });
+    expect(g.removed).toEqual([]);
+  });
+
+  it('removes secret-named JSON values at any depth and JWTs in any string, keeps harmless values', () => {
+    const body = { data: { items: [{ api_key: 'k1', name: 'a' }, { nested: { Password: 42, sessionId: { a: 1 } } }] }, authToken: 'x', author: 'Ann', authenticated: true, token: null, secret: '', list: [JWT, 'ok'] };
+    const g = one({ text: JSON.stringify(body) });
+    expect(g.calls[0]!.body).toEqual({
+      json: { data: { items: [{ api_key: REMOVED, name: 'a' }, { nested: { Password: REMOVED, sessionId: REMOVED } }] }, authToken: REMOVED, author: 'Ann', authenticated: true, token: null, secret: '', list: [REMOVED, 'ok'] },
+    });
+    expect(g.removed.map((r) => `${r.name} @ ${r.where}`)).toEqual([
+      'api_key @ response body at data.items[0].api_key',
+      'Password @ response body at data.items[1].nested.Password',
+      'sessionId @ response body at data.items[1].nested.sessionId',
+      'authToken @ response body at authToken',
+      'JWT @ response body at list[0]',
+    ]);
+  });
+
+  it('removes JWTs in text bodies and in UTF-8 base64 bodies, and in header values', () => {
+    expect(one({ mime: 'text/html', text: `<p>${JWT}</p>` }).calls[0]!.body).toEqual({ text: `<p>${REMOVED}</p>` });
+    const g = one({ mime: 'application/json', encoding: 'base64', text: b64(JSON.stringify({ token: 'b64-secret', ok: 1 })) });
+    expect(g.calls[0]!.body).toEqual({ base64: b64(JSON.stringify({ token: REMOVED, ok: 1 })) });
+    expect(g.removed.map((r) => r.name)).toEqual(['token']);
+    const h = one({ text: '1', headers: [['X-Auth-Token', 'hdr-secret'], ['X-Trace', JWT]] });
+    expect(h.calls[0]!.headers).toEqual({});
+    expect(visible(h)).not.toContain('hdr-secret');
+  });
+
+  it('the same removal in several calls is listed once', () => {
+    const file = read(har({ text: '{"token":"a"}', headers: [['Set-Cookie', 'a=1']] }, { text: '{"token":"b"}', headers: [['set-cookie', 'a=2']] }));
+    expect(file.groups[0]!.removed.map((r) => r.name)).toEqual(['set-cookie', 'token']);
+  });
+});
+
+describe('AC-4 converting picked groups to mocks', () => {
+  const chrome = read(fixture('chrome.har'));
+  const all = chrome.groups.map((g) => g.id);
+
+  it('passes MockFileSchema: one mock per group, path param match, cues in order', () => {
+    const out = harToMockFile(chrome, all, { newId, sceneName: 'checkout.har' });
+    expect(v.safeParse(MockFileSchema, out).success).toBe(true);
+    expect(out.mocks).toHaveLength(6);
+    expect(out.scenes).toEqual([{ id: out.mocks[0]!.sceneId, name: 'checkout.har', enabled: true }]);
+    const orders = out.mocks[0]!;
+    expect(orders).toMatchObject({ name: 'GET /api/orders/1042', enabled: false, match: { methods: ['GET'], url: { type: 'param', value: '/api/orders/1042' } } });
+    expect(orders.sequence).toMatchObject({ pick: 'order', after: 'last' });
+    expect(orders.sequence!.cues.map((c) => (c.type === 'response' ? c.status : c.type))).toEqual([200, 200, 503, 200]);
+    expect(orders.sequence!.cues[0]).toEqual({ type: 'response', status: 200, headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', date: 'Tue, 01 Dec 2026 10:00:00 GMT' }, json: { id: 1042, status: 'preparing' } });
+    expect(orders.sequence!.cues[2]).toMatchObject({ text: 'Service Unavailable' });
+    const logo = out.mocks.find((m) => m.name === 'GET /logo.png')!;
+    expect(logo.sequence!.cues[0]).toMatchObject({ base64: expect.any(String) });
+    const config = out.mocks.find((m) => m.name === 'GET /api/config')!;
+    expect(config.sequence!.cues[0]).toEqual({ type: 'response', status: 200, headers: expect.any(Object) });
+  });
+
+  it('only picked groups; no secret ends up in the mocks', () => {
+    const out = harToMockFile(chrome, ['POST /api/login', 'nope'], { newId });
+    expect(out.mocks.map((m) => m.name)).toEqual(['POST /api/login']);
+    const text = JSON.stringify(out);
+    for (const s of SECRETS) expect(text).not.toContain(s);
+    expect(JSON.stringify(harToMockFile(read(fixture('firefox.har')), all, { newId }))).not.toMatch(/abc123|tok_test|eyJhbGci/);
+  });
+
+  it('status 0 / failed call becomes a network-error fault', () => {
+    expect(harCues(group(chrome, 'GET /api/ping'))).toEqual([{ type: 'fault', kind: 'network-error' }]);
+    expect(group(chrome, 'GET /api/ping').calls[0]!.failed).toBe(true);
+    expect(harCues(group(read(fixture('firefox.har')), 'GET /api/ping'))).toEqual([{ type: 'fault', kind: 'network-error' }]);
+  });
+
+  it('1xx and 304 calls are dropped and counted; a group left empty is not offered', () => {
+    expect(chrome.groups.some((g) => g.path === '/api/feed')).toBe(false);
+    expect(chrome.dropped).toBe(1);
+    const file = read(har({ status: 101, text: '' }, { status: 200, text: '1' }, { status: 304 }));
+    expect(file.groups[0]!.calls.map((c) => c.status)).toEqual([200]);
+    expect(file.groups[0]!.dropped).toBe(2);
+    expect(file.dropped).toBe(2);
+  });
+
+  it('a kept item is restored to its original value; the others stay removed', () => {
+    const login = group(chrome, 'POST /api/login');
+    const id = (name: string) => login.removed.find((r) => r.name === name)!.id;
+    const out = harToMockFile(chrome, [login.id], { newId, keep: { [login.id]: [id('set-cookie'), id('accessToken'), id('JWT'), id('cookie')] } });
+    expect(v.safeParse(MockFileSchema, out).success).toBe(true);
+    const cue = out.mocks[0]!.sequence!.cues[0] as Rec;
+    expect(cue.headers['set-cookie']).toBe('sid=abc123; Path=/; HttpOnly');
+    expect(cue.headers['access-control-allow-origin']).toBeUndefined();
+    expect(cue.json).toEqual({ user: { id: 7, name: 'Ann', accessToken: 'tok_test_abc123' }, session: REMOVED, remember: true, note: `Bearer ${JWT}` });
+    // Keeping does not change the read file.
+    expect(visible(chrome)).not.toContain('tok_test_abc123');
+  });
+
+  it('restores kept items in text and base64 bodies', () => {
+    const t = one({ mime: 'text/plain', text: `a ${JWT}` });
+    expect(harCues(t, { keep: [t.removed[0]!.id] })).toEqual([{ type: 'response', status: 200, text: `a ${JWT}` }]);
+    const raw = b64(JSON.stringify({ token: 'b64-secret', ok: 1 }));
+    const g = one({ mime: 'application/json', encoding: 'base64', text: raw });
+    expect(harCues(g, { keep: [g.removed[0]!.id] })[0]).toMatchObject({ base64: b64(JSON.stringify({ token: 'b64-secret', ok: 1 })) });
+  });
+});
+
+describe('AC-5 merge same calls', () => {
+  const chrome = read(fixture('chrome.har'));
+  it('joins neighbouring equal calls with repeat, order unchanged', () => {
+    const orders = group(chrome, 'GET /api/orders/1042');
+    expect(canMerge(orders)).toBe(true);
+    const cues = harCues(orders, { merge: true });
+    expect(cues.map((c) => [c.type === 'response' ? c.status : c.type, c.repeat])).toEqual([[200, 2], [503, undefined], [200, undefined]]);
+    const out = harToMockFile(chrome, [orders.id], { newId, merge: [orders.id] });
+    expect(out.mocks[0]!.sequence!.cues).toHaveLength(3);
+    expect(v.safeParse(MockFileSchema, out).success).toBe(true);
+  });
+  it('does not merge different or non-neighbouring calls', () => {
+    expect(canMerge(group(chrome, 'POST /api/login'))).toBe(false);
+    const g = one({ text: '1' });
+    const file = read(har({ text: '1', at: 0 }, { text: '2', at: 1 }, { text: '1', at: 2 }));
+    expect(canMerge(file.groups[0]!)).toBe(false);
+    expect(harCues(file.groups[0]!, { merge: true })).toHaveLength(3);
+    expect(harCues(g, { merge: true })).toHaveLength(1);
+  });
+  it('merges failed calls in a row too', () => {
+    const file = read(har({ status: 0, at: 0 }, { status: 0, at: 1 }));
+    expect(harCues(file.groups[0]!, { merge: true })).toEqual([{ type: 'fault', kind: 'network-error', repeat: 2 }]);
+  });
+});
+
+describe('AC-6 broken input gives a plain error, never a throw', () => {
+  it('not JSON: message with line and column', () => {
+    const e = errs('{\n  "log": {\n    "entries": [,]\n  }\n}');
+    expect(e[0]).toEqual({ path: 'line 3, column 17', message: "Not valid JSON at line 3, column 17: Unexpected token ','" });
+  });
+  it('JSON without log.entries', () => {
+    for (const t of ['{}', '[]', '{"log":{}}', '{"log":{"entries":{}}}', 'null', '"x"']) expect(errs(t)).toEqual([{ path: '(file)', message: NOT_HAR_MESSAGE }]);
+  });
+  it('empty or no usable entries', () => {
+    for (const t of ['', '  \n', '﻿', '{"log":{"entries":[]}}', har({ status: 304 }), har({ url: 'data:text/plain,hi' })]) expect(errs(t)).toEqual([{ path: '(file)', message: NOTHING_TO_IMPORT }]);
+  });
+  it('over the 100 MB cap names the cap', () => {
+    expect(HAR_TOO_BIG_MESSAGE).toContain('100 MB');
+    expect(harTooBig(MAX_HAR_BYTES)).toBe(false);
+    expect(harTooBig(MAX_HAR_BYTES + 1)).toBe(true);
+    expect(errs(`[${' '.repeat(MAX_HAR_BYTES)}]`)).toEqual([{ path: '(file)', message: HAR_TOO_BIG_MESSAGE }]);
+  });
+  it('__proto__ keys are refused and nothing is polluted', () => {
+    const e = errs('{"log":{"entries":[{"__proto__":{"polluted":1},"request":{"method":"GET","url":"https://a.test/"},"response":{"status":200,"content":{"text":"{\\"__proto__\\":{\\"x\\":1}}","mimeType":"application/json"}}}]}}');
+    expect(e[0]!.message).toBe('A __proto__ key is not allowed');
+    expect(({} as Rec).polluted).toBeUndefined();
+  });
+  it('a __proto__ key inside a body keeps the body as text', () => {
+    const g = one({ text: '{"__proto__":{"x":1}}' });
+    expect(g.calls[0]!.body).toEqual({ text: '{"__proto__":{"x":1}}' });
+    expect(({} as Rec).x).toBeUndefined();
+  });
+  it('nesting over MAX_DEPTH is stopped', () => {
+    const deep = '{"log":{"entries":[],"x":' + '['.repeat(MAX_DEPTH + 5) + ']'.repeat(MAX_DEPTH + 5) + '}}';
+    expect(errs(deep)[0]!.message).toBe('The file is nested too deeply to read');
+    const veryDeep = '['.repeat(200_000) + ']'.repeat(200_000);
+    expect(errs(veryDeep)[0]!.message).toMatch(/nested too deeply|Not valid JSON/);
+  });
+  it('skips and counts entries without a valid http(s) URL or method', () => {
+    const file = read(har({ text: '1' }, { url: 'data:text/plain,x' }, { url: 'not a url' }, { url: 'wss://a.test/s' }, { method: 'G ET' }, { method: '' }));
+    expect(file.groups.map((g) => g.id)).toEqual(['GET /x']);
+    expect(file.skipped).toBe(5);
+    expect(file.entries).toBe(6);
+    const chrome = read(fixture('chrome.har'));
+    expect(chrome.skipped).toBe(1);
+  });
+  it('odd entry shapes are skipped, not thrown', () => {
+    const t = JSON.stringify({ log: { entries: [null, 1, 'x', {}, { request: {} }, { request: { method: 'GET', url: 'https://a.test/' } }, { request: { method: 'GET', url: 'https://a.test/' }, response: { status: '200', content: 5, headers: 'x' } }, JSON.parse(har({ text: '1' })).log.entries[0]] } });
+    const file = read(t);
+    expect(file.groups.map((g) => g.id)).toEqual(['GET /x']);
+    expect(file.skipped).toBe(7);
+  });
+});
+
+describe('AC-7 pure reader with progress', () => {
+  it('reports progress (done, total) up to the end', () => {
+    const calls: [number, number][] = [];
+    const text = har(...Array.from({ length: 250 }, (_, i) => ({ url: `https://a.test/p${i % 3}`, text: String(i), at: i % 60 })));
+    const r = readHar(text, { onProgress: (done, total) => calls.push([done, total]) });
+    expect(r.ok).toBe(true);
+    expect(calls[0]).toEqual([0, 250]);
+    expect(calls.at(-1)).toEqual([250, 250]);
+    expect(calls.length).toBeLessThanOrEqual(110);
+    expect(calls.every(([d], i) => i === 0 || d > calls[i - 1]![0])).toBe(true);
+  });
+  it('the HAR modules use no browser API, network or timers', () => {
+    for (const f of ['har.ts', 'har-read.ts', 'har-mocks.ts', 'json-text.ts']) {
+      const src = readFileSync(new URL(`./${f}`, import.meta.url), 'utf8');
+      expect(src, f).not.toMatch(/\b(browser|chrome)\.|\bfetch\(|XMLHttpRequest|WebSocket|setTimeout|setInterval|requestAnimationFrame|import\(/);
+      expect(src, f).not.toMatch(/from '\.\/(openapi|index|engine|bridge)'/);
+    }
+  });
+});

@@ -1,5 +1,8 @@
 import { parseDocument } from 'yaml';
 import { MAX_ERRORS, type LoadError } from './load';
+import { MAX_DEPTH, TOO_DEEP, jsonParseError, lineCol } from './json-text';
+
+export { MAX_DEPTH };
 import { MAX_IMPORT_BYTES, NOTHING_TO_IMPORT, TOO_BIG_MESSAGE } from './share';
 
 // Reads an OpenAPI 3.0 / 3.1 or Swagger 2.0 file (JSON or YAML) into endpoints with one JSON Schema and one example body per status.
@@ -10,7 +13,6 @@ const isObj = (x: unknown): x is Obj => typeof x === 'object' && x !== null && !
 const own = (o: Obj, k: string): unknown => (Object.hasOwn(o, k) ? o[k] : undefined);
 
 export const SCHEMA_DIALECT = 'https://json-schema.org/draft/2020-12/schema';
-export const MAX_DEPTH = 100;
 const MAX_NODES = 3_000_000;
 const MAX_ALIASES = 50;
 const METHODS = ['get', 'put', 'post', 'delete', 'options', 'head', 'patch', 'trace'] as const;
@@ -59,40 +61,10 @@ export interface ReadOptions {
 }
 
 const fail = (message: string, path = '(file)'): { ok: false; errors: LoadError[] } => ({ ok: false, errors: [{ path, message }] });
-const TOO_DEEP = 'The file is nested too deeply to read';
 
 // --- Text to data ---
 
 type Parsed = { ok: true; data: unknown; syntax: 'JSON' | 'YAML' } | { ok: false; errors: LoadError[] };
-
-function lineCol(text: string, pos: number): { line: number; col: number } {
-  let line = 1;
-  let last = -1;
-  for (let i = 0; i < pos && i < text.length; i++) {
-    if (text.charCodeAt(i) === 10) {
-      line++;
-      last = i;
-    }
-  }
-  return { line, col: pos - last };
-}
-
-/** Where a JSON error is. Engines word it differently: a position, a line and column, or only a piece of the text. */
-function jsonErrorAt(text: string, msg: string): { line: number; col: number } | undefined {
-  const lc = /line (\d+) column (\d+)/.exec(msg);
-  if (lc) return { line: Number(lc[1]), col: Number(lc[2]) };
-  const pos = /position (\d+)/.exec(msg);
-  if (pos) return lineCol(text, Number(pos[1]));
-  if (/end of JSON input/i.test(msg)) return lineCol(text, text.trimEnd().length);
-  const piece = /"([\s\S]*)" is not valid JSON$/.exec(msg)?.[1];
-  if (piece === undefined) return undefined;
-  const lead = piece.startsWith('...');
-  const core = piece.replace(/^\.\.\./, '').replace(/\.\.\.$/, '');
-  const at = text.indexOf(core);
-  if (at < 0) return undefined;
-  // The engine shows up to 10 characters before the error.
-  return lineCol(text, at + (lead ? Math.min(10, core.length - 1) : Math.max(0, core.length - 1)));
-}
 
 /** Checks size, `__proto__` keys, depth and cycles with a stack of its own, so deep data cannot overflow the call stack. */
 function checkShape(root: unknown): LoadError[] {
@@ -145,11 +117,8 @@ function parseText(raw: string): Parsed {
       try {
         data = JSON.parse(text);
       } catch (e) {
-        if (e instanceof RangeError) return fail(TOO_DEEP);
-        const msg = e instanceof Error ? e.message : 'Not valid JSON';
-        const where = jsonErrorAt(text, msg);
-        const reason = msg.replace(/,? ?"[\s\S]*" is not valid JSON$/, '').replace(/\s*\(line.*$/, '').replace(/\s+in JSON at position \d+.*$/, '').replace(/\s+at position \d+.*$/, '');
-        return fail(where ? `Not valid JSON at line ${where.line}, column ${where.col}: ${reason}` : `Not valid JSON: ${reason}`, where ? `line ${where.line}, column ${where.col}` : '(file)');
+        const err = jsonParseError(text, e);
+        return fail(err.message, err.path);
       }
     } else {
       syntax = 'YAML';
