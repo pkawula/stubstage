@@ -48,7 +48,7 @@ test.describe('AC-16: New mock', () => {
     const p = await panelFor(context, worker, rig.url + '/');
     const button = p.getByRole('button', { name: 'New mock' });
     await button.click();
-    await expect(p.getByRole('menuitem')).toHaveText(['Answer it', 'Answer in order', 'Stream an answer', 'Slow it down', 'Make it fail', 'Change what is sent']);
+    await expect(p.getByRole('menuitem')).toHaveText(['Answer it', 'Answer in order', 'Stream an answer', 'Slow it down', 'Make it fail', 'Change what is sent', 'Record this page']);
     await expect(p.getByRole('menuitem').first()).toBeFocused();
     await p.keyboard.press('ArrowUp');
     await expect(p.getByRole('menuitem').last()).toBeFocused();

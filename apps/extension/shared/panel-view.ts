@@ -3,6 +3,8 @@ import { isSupported, websocketReasons } from '@stubstage/core';
 import type { PopupState } from './site';
 import type { StoreError } from './store';
 import { warnView, type WarnView } from './network-view';
+import type { MockCheck } from '@stubstage/core/check';
+import { verdictOf, type Mark } from './api-check';
 import { en } from './text/en';
 
 /** The chip of a mock row: status, number of cues, or the type. `kind` only picks the color; the text always says it too. */
@@ -34,6 +36,8 @@ export interface Row {
   sceneOff: boolean;
   /** It may send requests to another site (gh-55). */
   warn?: WarnView;
+  /** Against the kept API file (issue 26): "Doesn't match", "On purpose" or "Not in API file". None when not checked or fine. */
+  check?: Chip;
   /** The place (in the whole file) the mock goes to for "up" or "down" inside its group; undefined at the ends. */
   up?: number;
   down?: number;
@@ -55,6 +59,28 @@ export interface ListView {
   groups: Group[];
   shown: number;
   total: number;
+  /** An "On purpose" chip shows: the note under the list explains it. */
+  onPurpose: boolean;
+}
+
+/** The kept API file's verdicts (issue 26). */
+export interface ListChecks {
+  checks: ReadonlyMap<string, MockCheck>;
+  marks: readonly Mark[];
+}
+
+/** The API file label of a row (AC-12). */
+export function checkChip(mock: MockDef, api: ListChecks): Chip | undefined {
+  switch (verdictOf(mock, api.checks.get(mock.id), api.marks)) {
+    case 'bad':
+      return { text: en.check.chipBad, kind: 'bad' };
+    case 'purpose':
+      return { text: en.check.chipPurpose, kind: 'n' };
+    case 'missing':
+      return { text: en.check.chipMissing, kind: 'n' };
+    default:
+      return undefined;
+  }
 }
 
 const NO_SCENE = '';
@@ -62,8 +88,11 @@ const NO_SCENE = '';
 /** Name, method and address as one lowercase text for the search. */
 const haystack = (m: MockDef) => `${m.name}\n${(m.match.methods ?? []).join(' ')}\n${m.match.url?.value ?? ''}`.toLowerCase();
 
-/** The Mocks tab as plain data: all mocks in scene groups, then "No scene". `query` is the search (any case). `confirmed`: see `CONFIRM_KEY`. */
-export function listView(file: MockFile, query: string, confirmed: readonly string[] = []): ListView {
+/**
+ * The Mocks tab as plain data: all mocks in scene groups, then "No scene". `query` is the search (any case). `confirmed`: see
+ * `CONFIRM_KEY`. `api`: the checks against the kept API file; none means no labels.
+ */
+export function listView(file: MockFile, query: string, confirmed: readonly string[] = [], api?: ListChecks): ListView {
   const words = query.trim().toLowerCase();
   const sceneIds = new Set(file.scenes.map((s) => s.id));
   const groupOf = (m: MockDef) => (m.sceneId !== undefined && sceneIds.has(m.sceneId) ? m.sceneId : NO_SCENE);
@@ -78,6 +107,7 @@ export function listView(file: MockFile, query: string, confirmed: readonly stri
     const at = list.indexOf(i);
     const scene = file.scenes.find((s) => s.id === m.sceneId);
     const warn = warnView(m, confirmed);
+    const check = api && checkChip(m, api);
     return {
       id: m.id,
       name: m.name,
@@ -89,6 +119,7 @@ export function listView(file: MockFile, query: string, confirmed: readonly stri
       unsupported: !isSupported(m) || websocketReasons(m).length > 0,
       sceneOff: m.enabled && scene?.enabled === false,
       ...(warn ? { warn } : {}),
+      ...(check ? { check } : {}),
       ...(at > 0 ? { up: list[at - 1]! } : {}),
       ...(at < list.length - 1 ? { down: list[at + 1]! } : {}),
     };
@@ -109,7 +140,8 @@ export function listView(file: MockFile, query: string, confirmed: readonly stri
   const groups = [...file.scenes.map((s, i) => make(s.id, s.name, s, i)), ...(members.has(NO_SCENE) ? [make(NO_SCENE, en.common.noScene)] : [])];
   const visible = words === '' ? groups : groups.filter((g) => g.rows.length > 0);
   const shown = groups.reduce((n, g) => n + g.rows.length, 0);
-  return { state: file.mocks.length === 0 && file.scenes.length === 0 ? 'empty' : words !== '' && shown === 0 ? 'nomatch' : 'list', groups: visible, shown, total: file.mocks.length };
+  const onPurpose = visible.some((g) => g.rows.some((r) => r.check?.text === en.check.chipPurpose));
+  return { state: file.mocks.length === 0 && file.scenes.length === 0 ? 'empty' : words !== '' && shown === 0 ? 'nomatch' : 'list', groups: visible, shown, total: file.mocks.length, onPurpose };
 }
 
 // --- the header ---

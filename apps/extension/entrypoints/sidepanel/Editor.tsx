@@ -1,10 +1,14 @@
 import { useEffect, useRef, useState } from 'react';
 import type { MockDef, MockFile } from '@stubstage/core/format';
+import { applyFix, type MockCheck, type Problem } from '@stubstage/core/check';
+import { kindOfMock, markOf, openProblems, sameMark, type KeptFiles, type Mark } from '../../shared/api-check';
+import { checkOne } from '../../shared/api-keep';
 import { conflictOf, cuesOf, describe, isDirty, loaderErrors, parseText, pretty, saveErrors, type Draft, type FieldError, type J } from '../../shared/editor';
 import { warnView } from '../../shared/network-view';
 import { deepEqual, store, type StoreResult } from '../../shared/store';
 import { en } from '../../shared/text/en';
 import { OffSiteWarning } from '../../shared/Warning';
+import { CheckBox, type CheckMode } from './CheckBox';
 import { Form } from './Form';
 import { Leave } from './Leave';
 
@@ -23,10 +27,12 @@ interface Props {
   onLeave(returnTo: string): void;
   /** Confirmed destinations (gh-55). */
   confirmed: readonly string[];
+  /** The kept API files (issue 26; one per kind since issue 25): Save checks the draft against the one of its kind. */
+  files?: KeptFiles;
 }
 
 /** The editor of one mock: the form or the JSON, with checks on save, a draft that survives, and care for changes made elsewhere. */
-export function Editor({ draft, setDraft, file, locked, tabId, played, save, onLeave, confirmed }: Props) {
+export function Editor({ draft, setDraft, file, locked, tabId, played, save, onLeave, confirmed, files }: Props) {
   const scenes = file?.scenes ?? [];
   const [submitted, setSubmitted] = useState(false);
   const [bad, setBadState] = useState<Record<string, string>>({});
@@ -35,6 +41,8 @@ export function Editor({ draft, setDraft, file, locked, tabId, played, save, onL
   const [leaving, setLeaving] = useState(false);
   const [tick, setTick] = useState(0);
   const title = useRef<HTMLHeadingElement>(null);
+  // "Fill body" (issue 27): the seed starts at 1 each time the editor opens, and is never saved.
+  const [seed, setSeed] = useState('1');
   const summary = useRef<HTMLDivElement>(null);
 
   useEffect(() => title.current?.focus(), []);
@@ -42,7 +50,41 @@ export function Editor({ draft, setDraft, file, locked, tabId, played, save, onL
     if (tick > 0) summary.current?.focus();
   }, [tick]);
 
-  const dirty = isDirty(draft);
+  // Checks against the kept API file (issue 26). Marks made here are kept with the mock on save only (AC-14).
+  // `confirm`: the box came from "Save and confirm" (gh-55), so its Save anyway also confirms that destination.
+  const [check, setCheck] = useState<{ mode: CheckMode; mock: MockDef; result: MockCheck; confirm?: string }>();
+  const [pending, setPending] = useState<Mark[]>();
+  const [checkTick, setCheckTick] = useState(0);
+  const checkRef = useRef<HTMLDivElement>(null);
+  const saveRef = useRef<HTMLButtonElement>(null);
+  const [backTick, setBackTick] = useState(0);
+  useEffect(() => {
+    if (backTick > 0) saveRef.current?.focus();
+  }, [backTick]);
+  // A WebSocket mock is checked against the AsyncAPI file, any other against the OpenAPI file (issue 25).
+  const kept = files?.[kindOfMock(draft.mock as unknown as MockDef)];
+  const savedMarks = kept?.marks.filter((m) => m.mock === draft.id) ?? [];
+  const marks = pending ?? savedMarks;
+  // Marks set or undone here and not saved yet are unsaved changes too (Back asks).
+  const marksDirty = pending !== undefined && kept !== undefined && (pending.length !== savedMarks.length || pending.some((m) => !savedMarks.some((x) => sameMark(x, m))));
+  const run = (mock: MockDef) => (kept && files ? checkOne(mock, files) : undefined);
+  // A saved mock opened with problems shows them (once, as soon as the file is known).
+  const [opened, setOpened] = useState(false);
+  if (!opened && kept) {
+    setOpened(true);
+    const mock = draft.mock as unknown as MockDef;
+    const result = draft.isNew || saveErrors(draft.mock, scenes, draft.id).length > 0 ? undefined : run(mock);
+    if (result && result.problems.length > 0) setCheck({ mode: 'open', mock, result });
+  }
+  useEffect(() => {
+    if (checkTick === 0) return;
+    checkRef.current?.focus();
+    checkRef.current?.scrollIntoView?.({ block: 'nearest' });
+  }, [checkTick]);
+  // The file was removed: no box.
+  if (!kept && check) setCheck(undefined);
+
+  const dirty = isDirty(draft) || marksDirty;
   // What this editor is saving now: the saved file may show it before the draft moves its base, and that is not a change made elsewhere.
   const [saving, setSaving] = useState<J>();
   const found = conflictOf(file, draft);
@@ -95,8 +137,8 @@ export function Editor({ draft, setDraft, file, locked, tabId, played, save, onL
     edit((d) => ({ ...d, text: value, mock: p.ok ? p.value : d.mock }));
   };
 
-  /** Checks, then saves. True when saved. */
-  const submit = async (): Promise<boolean> => {
+  /** Checks, then saves. True when saved. `anyway`: saves with problems against the API file left (AC-13). */
+  const submit = async (anyway = false): Promise<boolean> => {
     setSubmitted(true);
     const problems = jsonProblem ? [jsonProblem] : [...saveErrors(draft.mock, scenes, draft.id).map((e) => e.message), ...Object.values(bad)];
     if (problems.length > 0) {
@@ -104,17 +146,53 @@ export function Editor({ draft, setDraft, file, locked, tabId, played, save, onL
       return false;
     }
     const mock = draft.mock as unknown as MockDef;
+    const result = run(mock);
+    if (result && !anyway && openProblems(mock, result, marks).length > 0) {
+      setCheck({ mode: 'save', mock, result });
+      setCheckTick((n) => n + 1);
+      return false;
+    }
     const wasNew = draft.isNew;
     const start = draft.start as unknown as MockDef;
+    const keep = pending;
     setSaving(mock as unknown as J);
-    const ok = await save(() => (wasNew ? store().createMock(mock) : store().updateMock(start, mock)));
+    const ok = await save(() => (wasNew ? store().createMock(mock, undefined, keep) : store().updateMock(start, mock, keep)));
     setSaving(undefined);
     if (ok) {
       setSubmitted(false);
       setNote(en.editor.saved);
       setDraft((old) => (old && old.id === draft.id ? { ...old, isNew: false, start: mock as unknown as J } : old));
+      setPending(undefined);
+      // Saved anyway: the problems stay in view, without Cancel / Save anyway.
+      setCheck(result && result.problems.length > 0 ? { mode: 'open', mock, result } : undefined);
     }
     return ok;
+  };
+
+  /** A fix changes the draft and checks it again (AC-14). */
+  const fix = (p: Problem) => {
+    if (!check || !p.fix) return;
+    // On the draft as it is now, so nothing typed since is lost.
+    const base = draft.mock as unknown as MockDef;
+    if (!base.sequence) return;
+    const cues = base.sequence.cues.map((c, i) => (i === p.cue && c.type === 'response' ? { ...c, json: applyFix(c.json, p.fix!) } : c));
+    const mock = { ...base, sequence: { ...base.sequence, cues } } as MockDef;
+    const result = run(mock);
+    edit((d) => ({ ...d, mock: mock as unknown as J, ...(d.view === 'json' ? { text: pretty(mock as unknown as J) } : {}) }));
+    if (result) setCheck({ ...check, mock, result });
+    setCheckTick((n) => n + 1);
+  };
+  const mark = (p: Problem) => {
+    if (!check) return;
+    const m = markOf(check.mock, p);
+    setPending([...marks.filter((x) => !sameMark(x, m)), m]);
+    setCheckTick((n) => n + 1);
+  };
+  const unmark = (p: Problem) => {
+    if (!check) return;
+    const m = markOf(check.mock, p);
+    setPending(marks.filter((x) => !sameMark(x, m)));
+    setCheckTick((n) => n + 1);
   };
 
   const saveAsNew = async () => {
@@ -176,13 +254,22 @@ export function Editor({ draft, setDraft, file, locked, tabId, played, save, onL
   // An unsaved draft is saved and confirmed in one write (Amendment A2); a clean saved mock is confirmed and switched on.
   const unsaved = dirty || draft.isNew;
   const confirmProblems = warn && unsaved ? (jsonProblem ? [jsonProblem] : saveErrors(draft.mock, scenes, draft.id).map((e) => `${describe(e.path)}: ${e.message}`)) : [];
-  const confirmTo = async (key: string) => {
+  /** `anyway`: saves with problems against the API file left, like Save anyway (AC-13). */
+  const confirmTo = async (key: string, anyway = false) => {
     const mock = { ...draft.mock, enabled: true } as unknown as MockDef;
     const start = draft.start as unknown as MockDef;
+    // Saving here runs the same API check as Save: open problems show the box first (AC-13).
+    const result = unsaved ? run(mock) : undefined;
+    if (result && !anyway && openProblems(mock, result, marks).length > 0) {
+      setCheck({ mode: 'save', mock, result, confirm: key });
+      setCheckTick((n) => n + 1);
+      return;
+    }
+    const keep = pending;
     let next: MockDef | undefined;
     setSaving(mock as unknown as J);
     const ok = await save(async () => {
-      const r = unsaved ? await store().saveAndConfirm(draft.isNew ? undefined : start, mock, key) : await store().confirm(draft.id, key);
+      const r = unsaved ? await store().saveAndConfirm(draft.isNew ? undefined : start, mock, key, keep) : await store().confirm(draft.id, key);
       if (r.ok) next = r.value;
       return r;
     });
@@ -192,6 +279,11 @@ export function Editor({ draft, setDraft, file, locked, tabId, played, save, onL
       setSubmitted(false);
       setNote(unsaved ? en.editor.saved : undefined);
       setDraft((old) => (old && old.id === draft.id ? { ...old, isNew: false, start: done, mock: done, ...(old.view === 'json' ? { text: pretty(done) } : {}) } : old));
+      if (unsaved) {
+        setPending(undefined);
+        // Saved anyway: the problems stay in view, without Cancel / Save anyway.
+        setCheck(result && result.problems.length > 0 ? { mode: 'open', mock: done as MockDef, result } : undefined);
+      }
     }
   };
   const lastPlayed = !dirty && !draft.isNew && played?.id === draft.id ? played.cue : undefined;
@@ -274,26 +366,47 @@ export function Editor({ draft, setDraft, file, locked, tabId, played, save, onL
           )}
         </div>
       ) : (
-        <Form mock={draft.mock} change={change} errors={errors} bad={bad} setBad={setBad} scenes={scenes} played={lastPlayed} />
+        <Form mock={draft.mock} change={change} errors={errors} bad={bad} setBad={setBad} scenes={scenes} played={lastPlayed} fill={kept ? { endpoints: kept.endpoints, seed, setSeed } : undefined} />
       )}
       {hasStream && (
         <p id="pa-why" className="muted hint">
           {playWhy ?? en.editor.playAgainHint}
         </p>
       )}
+      {check && kept && (
+        <CheckBox
+          ref={checkRef}
+          mode={check.mode}
+          name={kept.name}
+          mock={check.mock}
+          result={check.result}
+          marks={marks}
+          busy={saving !== undefined}
+          onFix={fix}
+          onMark={mark}
+          onUndo={unmark}
+          onCancel={() => {
+            setCheck(undefined);
+            setBackTick((n) => n + 1);
+          }}
+          onSave={() => void (check.confirm !== undefined ? confirmTo(check.confirm, true) : submit(true))}
+        />
+      )}
+      {check?.mode !== 'save' && (
       <div className="row bar">
         {hasStream && (
           <button className="secondary" disabled={playWhy !== undefined} aria-describedby="pa-why" onClick={() => void playAgain()}>
             {en.editor.playAgain}
           </button>
         )}
-        <button disabled={locked || conflict !== 'none'} onClick={() => void submit()}>
+        <button ref={saveRef} disabled={locked || conflict !== 'none'} onClick={() => void submit()}>
           {en.common.save}
         </button>
         <button className="secondary" onClick={leave}>
           {draft.isNew ? en.common.cancel : en.editor.back}
         </button>
       </div>
+      )}
       {leaving && (
         <Leave
           onStay={() => setLeaving(false)}

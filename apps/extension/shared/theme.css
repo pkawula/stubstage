@@ -92,7 +92,7 @@ body:has(.popup) { width: fit-content; }
 .row { display: flex; flex-wrap: wrap; gap: 10px; }
 .plain { list-style: none; margin: 0; padding: 0; }
 .field, .filters label, .inline label { display: flex; flex-direction: column; gap: 5px; font-weight: 600; }
-input[type='search'], input[type='text'], input:not([type]), select { min-height: 44px; width: 100%; padding: 0 12px; border: 1px solid var(--muted); border-radius: 8px; background: var(--bg); color: var(--ink); font: inherit; font-weight: 400; }
+input[type='search'], input[type='text'], input[type='number'], input:not([type]), select { min-height: 44px; width: 100%; padding: 0 12px; border: 1px solid var(--muted); border-radius: 8px; background: var(--bg); color: var(--ink); font: inherit; font-weight: 400; }
 input[type='file'] { font: inherit; font-weight: 400; max-width: 100%; }
 input[type='checkbox'] { width: 22px; height: 22px; flex: none; accent-color: var(--btn); }
 .filters { display: flex; flex-direction: column; gap: 10px; }
@@ -187,3 +187,161 @@ dialog.paste .notice p { margin: 0; }
 .chip.warn { white-space: normal; }
 .warn-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
 .notice.warn { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; margin: 0; }
+
+/* Selects (all pages): one chevron at the right edge, same height, border and radius as inputs. The arrow is drawn in the ink color of each theme. */
+:root { --chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath d='M1 1.5l5 5 5-5' fill='none' stroke='%2335102c' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E"); }
+@media (prefers-color-scheme: dark) {
+  :root { --chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath d='M1 1.5l5 5 5-5' fill='none' stroke='%23fff1ec' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E"); }
+}
+select { appearance: none; -webkit-appearance: none; padding-right: 36px; background-image: var(--chevron); background-repeat: no-repeat; background-position: right 12px center; background-size: 12px 8px; text-overflow: ellipsis; cursor: pointer; }
+select:disabled { cursor: default; opacity: 0.6; }
+
+/* Lists with bullets inside a notice keep their bullets inside the box. */
+ul.notice, ol.notice { padding-left: 32px; }
+
+/* File drop areas (mock files and API files) */
+.drop { display: flex; flex-direction: column; align-items: center; gap: 12px; padding: 22px; border: 2px dashed var(--muted); border-radius: 12px; text-align: center; font-weight: 400; transition: background-color 0.1s, border-color 0.1s; }
+.drop.over { border-color: var(--btn); border-style: solid; background: var(--sub); }
+.drop .drop-icon { color: var(--muted); }
+.drop.over .drop-icon { color: var(--btn); }
+.drop > button { min-width: 140px; }
+
+/* The Import tab (#28): the importer fills the tab so a flow's footer sits at the bottom; export follows in the same rhythm. */
+.p-body:has(> .import-tab) { display: flex; flex-direction: column; }
+.import-tab { flex: 1; display: flex; flex-direction: column; gap: 28px; }
+.import-tab > section + section { padding-top: 24px; border-top: 1px solid var(--line); }
+.import-tab > section:last-child { flex: 1; }
+.importer:focus { outline: none; }
+.importer:focus-visible { outline: 3px solid var(--ink); outline-offset: 2px; }
+.importer .flow { flex: 1; }
+.importer > .sheet-foot, .flow > .sheet-foot { margin: auto -16px -16px; z-index: 2; }
+.importer > .sheet-foot:has(> .hint), .flow > .sheet-foot:has(> .hint) { flex-direction: column; align-items: stretch; }
+.sheet-foot .hint { margin: 0; }
+.panel h3.h-section { font-size: 18px; }
+.kinds-list li { display: flex; flex-direction: column; gap: 2px; padding: 10px 0; border-bottom: 1px solid var(--line); }
+.kinds-list .kind-name { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.kinds-list .muted { font-size: 14px; }
+button.wide { width: 100%; }
+.detect { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.detect:empty { display: none; }
+.detect .hint { margin: 0; }
+.excerpt { display: flex; flex-direction: column; gap: 2px; padding: 8px; border: 1px solid var(--line); border-radius: 10px; font: 12px/1.6 var(--mono); }
+.ex-line { display: flex; gap: 8px; padding: 2px 4px; border-radius: 4px; }
+.ex-line .ex-n { flex: none; min-width: 3ch; padding-right: 8px; border-right: 1px solid var(--line); color: var(--muted); text-align: right; }
+.ex-line .ex-text { min-width: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.ex-line.bad { background: var(--bad-bg); color: var(--bad); font-weight: 500; }
+.ex-line.bad .ex-n { color: var(--bad); border-right-color: var(--bad); }
+textarea.paste-box { width: 100%; height: 280px; min-height: 120px; padding: 10px 12px; border: 1px solid var(--muted); border-radius: 8px; background: var(--bg); color: var(--ink); font: 12px/1.6 var(--mono); white-space: pre; overflow: auto; resize: vertical; }
+textarea.paste-box.short { height: 200px; }
+.notice.problem { display: flex; flex-direction: column; gap: 6px; }
+.notice.problem ul { margin: 4px 0 0; padding-left: 20px; }
+.notice.problem .urls { display: flex; flex-direction: column; gap: 4px; margin-top: 4px; padding: 0; }
+.notice.problem .where { display: flex; flex-direction: column; gap: 2px; margin-top: 4px; }
+.notice .mono, .urls .mono, li.mono { font-size: 13px; overflow-wrap: anywhere; }
+.file-card { display: flex; align-items: center; gap: 12px; padding: 6px 6px 6px 12px; border: 1px solid var(--line); border-radius: 10px; }
+.file-card .card-icon { flex: none; color: var(--muted); }
+.file-card .grow { gap: 2px; }
+.file-card .grow .muted { font-size: 14px; }
+/* The file name: the heading focus goes to when a file opens (#92), with the look of plain bold text. */
+.panel .file-card h3.card-title { margin: 0; font: inherit; font-weight: 700; }
+button.ghost { background: transparent; border-color: transparent; color: var(--muted); }
+button.link { min-height: 44px; padding: 0 4px; border: 0; background: transparent; color: var(--btn); font-size: 14px; font-weight: 600; }
+.pick-head { display: flex; align-items: center; gap: 8px; }
+.pick-head > :first-child { margin-right: auto; }
+.pgroup h3 { font-size: 16px; }
+/* An AsyncAPI channel (issue 25): title, then its wss:// address. */
+.ch-head { display: flex; flex-direction: column; gap: 2px; padding-bottom: 4px; }
+.ch-head h3 { margin: 0; }
+.ch-url { font-size: 13px; overflow-wrap: anywhere; }
+.ep { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; min-height: 44px; padding: 6px 0; border-bottom: 1px solid var(--line); font-weight: 400; }
+.ep input[type='checkbox'] { width: 20px; height: 20px; margin: 0; }
+/* Chips stay beside the text while it fits on one line; otherwise they wrap below it (#92). */
+.ep-main { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+/* Never wider than the room beside the checkbox (20 px + 12 px gap), so the text stays on the checkbox's line. */
+.ep input[type='checkbox'] + .ep-main { max-width: calc(100% - 32px); }
+.ep-path { overflow-wrap: anywhere; }
+/* A path breaks only after a "/": each piece is one box; a piece wider than the row still breaks inside (#92). */
+.ep-seg { display: inline-block; max-width: 100%; }
+.ep-name { font-size: 14px; }
+.ep-chips { flex: 0 1 auto; display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; max-width: 100%; margin-left: auto; }
+.stack.tight-s { gap: 8px; }
+
+/* Import a network log (#23): reading progress, picker rows with an open button, the cue preview. */
+.progress { height: 8px; border-radius: 4px; background: var(--sub); overflow: hidden; }
+.progress > div { height: 8px; background: var(--btn); transition: width 0.15s; }
+.progress-text { display: flex; justify-content: space-between; gap: 10px; font-size: 14px; }
+.har-row { display: flex; align-items: center; gap: 4px; border-bottom: 1px solid var(--line); }
+.har-row > .ep { flex: 1; min-width: 0; border-bottom: 0; }
+button.link.back { align-self: flex-start; padding: 0; font-size: 15px; }
+.panel h3.har-title { font-family: var(--mono); font-weight: 400; font-size: 15px; overflow-wrap: anywhere; word-break: break-all; }
+.har-cues { display: flex; flex-direction: column; gap: 8px; }
+.har-cue { display: flex; min-height: 48px; border-radius: 10px; background: var(--sub); }
+.har-cue .num { flex: none; display: flex; align-items: center; justify-content: center; width: 42px; border-right: 2px dashed var(--muted); font-family: var(--display); font-weight: 800; font-size: 18px; }
+.har-cue .what { flex: 1; min-width: 0; display: flex; align-items: center; padding: 6px 12px; overflow-wrap: anywhere; word-break: break-word; }
+.har-cue .what.mono { font-size: 12px; }
+.har-cue .ep-chips { align-items: center; align-self: center; padding-right: 12px; }
+
+/* Checks against the kept API file (issue 26): the card, the row labels, the box in the editor. */
+.mock-top .chips { flex: none; display: flex; flex-direction: column; align-items: flex-end; gap: 4px; }
+.api-card { display: flex; flex-direction: column; gap: 6px; padding: 12px; border-radius: 10px; background: var(--sub); color: var(--ink); }
+.api-head { display: flex; align-items: center; gap: 8px; }
+.api-head > strong { margin-right: auto; overflow-wrap: anywhere; }
+.api-card .hint { margin: 0; }
+.api-actions { display: flex; gap: 8px; margin-top: 4px; }
+.api-actions > button { flex: 1; }
+.check-box { display: flex; flex-direction: column; gap: 10px; }
+.check-box:focus { outline: none; }
+.check-box:focus-visible { outline: 3px solid var(--ink); outline-offset: 2px; }
+.check-head { display: flex; align-items: center; gap: 8px; }
+.check-head > :first-child { min-width: 0; white-space: normal; overflow-wrap: anywhere; }
+.check-head > :last-child { margin-left: auto; flex: none; }
+.check-list { display: flex; flex-direction: column; gap: 10px; }
+.check-item { display: flex; flex-direction: column; gap: 6px; padding: 12px; border-radius: 10px; background: var(--bad-bg); color: var(--bad); }
+.check-item.kept { background: var(--bg); color: var(--ink); border: 1px solid var(--line); }
+.check-title .chip { margin-right: 2px; vertical-align: 1px; }
+.check-field { font-size: 14px; overflow-wrap: anywhere; }
+.check-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 4px; }
+.check-actions > button { background: var(--bg); color: var(--ink); }
+.check-skipped { display: flex; flex-direction: column; gap: 4px; color: var(--muted); font-size: 14px; }
+.check-foot > button { flex: 1; }
+.ep.check-mine .ep-main { font-weight: 600; }
+
+/* "Fill body" in a response cue (issue 27): the button, an in-flow menu of five modes with hints, the seed row and its note. */
+.fill { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+.fill-head { display: flex; align-items: center; gap: 8px; }
+.fill-head > strong { margin-right: auto; }
+button.fill-btn { display: inline-flex; align-items: center; gap: 6px; padding: 0 12px; border-color: var(--btn); background: var(--bg); color: var(--btn); }
+.fill-caret { font-size: 13px; line-height: 1; }
+.fill-menu { display: flex; flex-direction: column; overflow: hidden; border: 1px solid var(--line); border-radius: 10px; background: var(--bg); }
+button.fill-item { display: flex; flex-direction: column; align-items: flex-start; justify-content: center; gap: 2px; min-height: 56px; padding: 6px 12px; line-height: 20px; border: 0; border-bottom: 1px solid var(--line); border-radius: 0; background: transparent; color: var(--ink); text-align: left; font-weight: 400; }
+button.fill-item:last-child { border-bottom: 0; }
+button.fill-item:hover, button.fill-item:focus { background: var(--sub); }
+button.fill-item:focus-visible { outline: 3px solid var(--ink); outline-offset: -3px; }
+button.fill-item[aria-disabled='true'] { cursor: default; opacity: 1; }
+button.fill-item[aria-disabled='true'] > strong { color: var(--muted); font-weight: 600; }
+.fill-hint { color: var(--muted); font-size: 14px; line-height: 18px; }
+.fill-seed { display: flex; align-items: flex-end; gap: 10px; }
+.fill-seed > .field { flex: 0 0 140px; min-width: 0; }
+.fill-seed input { font-family: var(--mono); font-size: 13px; }
+.fill-note { margin: 0; font-size: 14px; }
+.fill-status { margin: 0; color: var(--bad); font-size: 14px; font-weight: 600; }
+.fill-status:empty { position: absolute; width: 1px; height: 1px; overflow: hidden; }
+.fill-seed input[type='number'] { appearance: textfield; -moz-appearance: textfield; }
+.fill-seed input[type='number']::-webkit-inner-spin-button, .fill-seed input[type='number']::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
+
+/* Record this page (#22): the banner above every tab, the recording screens in the Mocks tab. */
+.rec-bar { display: flex; align-items: center; gap: 10px; padding: 10px 16px; background: var(--bad-bg); color: var(--bad); }
+.rec-dot { flex: none; width: 12px; height: 12px; border-radius: 6px; background: var(--btn); }
+.rec-what { flex: 1; min-width: 0; }
+.p-body:has(> .rec) { display: flex; flex-direction: column; }
+.rec, .rec .flow { flex: 1; }
+.rec-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px 10px; }
+.rec-head h2, .rec h2 { margin: 0; }
+.rec h2:focus { outline: none; }
+.rec .notice { margin: 0; }
+.rec .notice.problem { display: flex; flex-direction: column; align-items: flex-start; gap: 10px; }
+.sheet-foot > .row { flex: 1; flex-wrap: nowrap; }
+.sheet-foot > .row > button { flex: 1; }
+.menu-sep { height: 1px; margin: 2px 0; background: var(--line); }
+.menu .menu-why { margin: 0; padding: 0 4px; font-size: 14px; }
+button[aria-disabled='true'] { cursor: default; opacity: 0.6; }

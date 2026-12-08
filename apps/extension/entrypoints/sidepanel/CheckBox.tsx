@@ -1,0 +1,115 @@
+import { useId, type Ref } from 'react';
+import type { MockCheck, Problem } from '@stubstage/core/check';
+import type { MockDef } from '@stubstage/core/format';
+import { isMarked, type Mark } from '../../shared/api-check';
+import { en } from '../../shared/text/en';
+
+/** `open`: a saved mock was opened (no Cancel / Save anyway). `save`: Save was pressed with problems left (AC-13). */
+export type CheckMode = 'open' | 'save';
+
+interface Props {
+  mode: CheckMode;
+  /** The API file name. */
+  name: string;
+  /** The mock the result is for (the cue statuses of the marks). */
+  mock: MockDef;
+  result: MockCheck;
+  marks: readonly Mark[];
+  busy: boolean;
+  onFix(p: Problem): void;
+  onMark(p: Problem): void;
+  onUndo(p: Problem): void;
+  onCancel(): void;
+  onSave(): void;
+  ref?: Ref<HTMLDivElement>;
+}
+
+/** "status must be …": the field in mono, then the words. The status message names the field itself. */
+function Title({ p, id }: { p: Problem; id: string }) {
+  const words = p.message.startsWith(`${p.field} `) ? p.message.slice(p.field.length + 1) : p.message;
+  return (
+    <strong id={id} className="check-title">
+      {p.status !== undefined && (
+        <>
+          <span className="sr-only">{en.check.inCue(p.status)} </span>
+          <span className="chip" aria-hidden="true">
+            {p.status}
+          </span>{' '}
+        </>
+      )}
+      <span className="mono check-field">{p.field}</span> {words}
+    </strong>
+  );
+}
+
+function Item({ p, marked, busy, onFix, onMark, onUndo }: { p: Problem; marked: boolean; busy: boolean; onFix(): void; onMark(): void; onUndo(): void }) {
+  const id = useId();
+  return (
+    <li className={marked ? 'check-item kept' : 'check-item'}>
+      <Title p={p} id={id} />
+      {p.detail && <span>{p.detail}</span>}
+      {marked ? (
+        <span className="check-actions">
+          <span className="chip">{en.check.keptOnPurpose}</span>
+          <button className="secondary" aria-describedby={id} disabled={busy} onClick={onUndo}>
+            {en.check.undo}
+          </button>
+        </span>
+      ) : (
+        <span className="check-actions">
+          {p.fix && (
+            <button className="secondary" aria-describedby={id} disabled={busy} onClick={onFix}>
+              {p.fix.label}
+            </button>
+          )}
+          <button className="secondary" aria-describedby={id} disabled={busy} onClick={onMark}>
+            {en.check.keepOnPurpose}
+          </button>
+        </span>
+      )}
+    </li>
+  );
+}
+
+/** The problems of one mock against the kept API file (AC-13, AC-14): field, words, fix, "Keep on purpose". */
+export function CheckBox({ mode, name, mock, result, marks, busy, onFix, onMark, onUndo, onCancel, onSave, ref }: Props) {
+  const head = useId();
+  const open = result.problems.filter((p) => !isMarked(marks, mock, p)).length;
+  return (
+    <div ref={ref} tabIndex={-1} role={mode === 'save' ? 'alert' : 'group'} aria-labelledby={head} className="check-box">
+      <div className="check-head">
+        <span id={head} className="chip">
+          {en.check.checkedAgainst(name)}
+        </span>
+        <span className={open > 0 ? 'chip bad' : 'chip ok'}>{en.check.problems(open)}</span>
+      </div>
+      <ul className="plain check-list">
+        {result.problems.map((p, i) => (
+          <Item key={`${p.cue}|${p.field}|${p.rule}|${i}`} p={p} marked={isMarked(marks, mock, p)} busy={busy} onFix={() => onFix(p)} onMark={() => onMark(p)} onUndo={() => onUndo(p)} />
+        ))}
+      </ul>
+      {result.notChecked.length > 0 && (
+        <div className="check-skipped">
+          <strong>{en.check.notCheckedTitle}</strong>
+          <ul className="plain">
+            {result.notChecked.map((n, i) => (
+              <li key={i}>
+                <span className="mono">{n.field}</span> {en.check.notCheckedPattern}
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+      {mode === 'save' && (
+        <div className="row bar check-foot">
+          <button className="secondary" disabled={busy} onClick={onCancel}>
+            {en.common.cancel}
+          </button>
+          <button disabled={busy} onClick={onSave}>
+            {open > 0 ? en.check.saveAnyway : en.common.save}
+          </button>
+        </div>
+      )}
+    </div>
+  );
+}
