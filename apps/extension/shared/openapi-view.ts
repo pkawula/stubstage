@@ -1,4 +1,5 @@
 import type { OpenApiEndpoint } from '@stubstage/core/openapi';
+import type { Detected } from '@stubstage/core/detect';
 import { en } from './text/en';
 
 type Problem = { path: string; message: string };
@@ -24,6 +25,41 @@ const wordOf = (p: Problem): string => {
   return m ? en.openapi.syntaxAt(m[1]!, m[2]!, m[3]!, m[4]!) : p.message;
 };
 
+const EMPTY = /^Nothing to import$/;
+const BIG = /^The file is larger than (\d+) MB$/;
+const NOT_HAR = /^This is not a HAR file/;
+const NO_ENDPOINTS = /^No endpoints in this file$/;
+
+/** Special single problems: empty, too big, not a HAR, no endpoints. */
+function special(p: Problem, text: boolean): Explained | undefined {
+  const t = en.importErr;
+  if (EMPTY.test(p.message)) return { title: t.emptyTitle, lines: [t.emptyLine(text)], list: [], fix: t.emptyFix(text) };
+  const big = BIG.exec(p.message);
+  if (big) return { title: t.bigTitle(text), lines: [t.bigLine(big[1]!, big[1] === '100' ? 'a network log' : 'an API or Stubstage file')], list: [], fix: t.bigFix(text) };
+  if (NOT_HAR.test(p.message)) return { title: t.notHarTitle, lines: [t.notHarLine], list: [], fix: t.notHarFix };
+  if (NO_ENDPOINTS.test(p.message)) return { title: t.noEndpointsTitle, lines: [t.noEndpointsLine], list: [], fix: t.noEndpointsFix };
+  return undefined;
+}
+
+/** What to show for a text detection could not send to a reader: unknown, fragment, AsyncAPI, empty, or not valid. Undefined when it can be read. */
+export function explainDetected(d: Detected, text: boolean): Explained | undefined {
+  const t = en.importErr;
+  switch (d.kind) {
+    case 'empty':
+      return { title: t.emptyTitle, lines: [t.emptyLine(text)], list: [], fix: t.emptyFix(text) };
+    case 'unknown':
+      return { title: t.unknownTitle(text), lines: [d.message], list: [], fix: t.unknownFix };
+    case 'fragment':
+      return { title: en.openapi.partTitle, lines: [d.message], list: [], fix: en.openapi.partFix };
+    case 'asyncapi':
+      return { title: t.asyncTitle(d.version), lines: [t.asyncLine], list: [], fix: t.asyncFix };
+    case 'invalid':
+      return explain([{ path: d.where ?? '(file)', message: d.message }], text);
+    default:
+      return undefined;
+  }
+}
+
 /** Reader errors in plain words: no `(file):` prefixes; a pasted schema fragment says what is missing and what to copy instead. */
 export function explain(problems: readonly Problem[], text: boolean): Explained {
   const fix = text ? en.openapi.fixText : en.openapi.fixFile;
@@ -32,6 +68,10 @@ export function explain(problems: readonly Problem[], text: boolean): Explained 
   if (problems.length > 0 && problems.every((p) => MISSING_VERSION.test(p.message) || MISSING_PATHS.test(p.message))) {
     const why = noVersion && noPaths ? en.openapi.partNoBoth : noVersion ? en.openapi.partNoVersion : en.openapi.partNoPaths;
     return { title: en.openapi.partTitle, lines: [why], list: [], fix: en.openapi.partFix };
+  }
+  if (problems.length === 1) {
+    const s = special(problems[0]!, text);
+    if (s) return s;
   }
   const title = text ? en.openapi.unreadText : en.openapi.unreadFile;
   if (problems.length === 1) {
