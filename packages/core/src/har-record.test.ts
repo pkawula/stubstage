@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import * as v from 'valibot';
 import { MockFileSchema } from './format-entry';
+import { chunkOf, sseParser, type SendStep, type SseEvent } from './stream';
 import { websocketReasons } from './match';
 import { MAX_RECORD_BODY, MAX_STREAM_BYTES, MAX_STREAM_STEPS, REMOVED, canMerge, harCues, harToMockFile, readHar, readRecording, type HarFile, type HarGroup, type RecordedCall } from './har';
 
@@ -231,14 +232,67 @@ describe('AC-3 streams become stream cues', () => {
       headers: { 'content-type': 'text/event-stream; charset=utf-8' },
       steps: [
         { do: 'wait', ms: 120 },
-        { do: 'send', text: 'data: a\n\n' },
+        { do: 'send', text: 'a' },
         { do: 'wait', ms: 30 },
-        { do: 'send', text: 'data: b\n\n' },
-        { do: 'send', text: 'data: c\n\n' },
+        { do: 'send', text: 'b' },
+        { do: 'send', text: 'c' },
         { do: 'wait', ms: 50 },
       ],
       end: 'close',
     });
+  });
+
+  it('recorded SSE -> mock -> stream playback gives the same events as the wire (step text is the event data)', () => {
+    const played = (wire: string[]) => {
+      const file = read([call(sse(wire.map((text, i) => ({ at: i + 1, text }))))]);
+      const cue = valid(file.groups[0]!, file).sequence!.cues[0] as Rec;
+      return (cue.steps as Rec[]).filter((x) => x.do === 'send').map((x) => new TextDecoder().decode(chunkOf(x as SendStep, cue.format)));
+    };
+    const events = (text: string) => {
+      const out: (SseEvent & { retry?: number })[] = [];
+      const p = sseParser({ event: (e) => out.push(e), retry: (ms) => out.push({ type: 'retry', data: String(ms), lastEventId: '' }) });
+      p.push(new TextEncoder().encode(text));
+      return out;
+    };
+    // Canonical frames come back byte for byte, event by event (the prod bug played `data: data: {...}` here).
+    const wire = ['data: {"delta":"Hello "}\n\n', 'data: {"delta":"world"}\n\n', 'event: done\nid: 7\nretry: 2000\ndata: line 1\ndata: line 2\n\n', 'data: \n\n'];
+    expect(played(wire)).toEqual(wire);
+    // Chunks split anywhere, comments, CRLF, `data:` without a space, an event with no data: the same events play.
+    const odd = ': ping\r\n\r\nid: 1\n\ndata:x\r\nevent: message\r\n\r\ndata: {"a":\n\n';
+    const split = [odd.slice(0, 5), odd.slice(5, 20), odd.slice(20)];
+    expect(events(played(split).join(''))).toEqual(events(odd));
+    expect(events(odd)).toEqual([
+      { type: 'message', data: 'x', lastEventId: '1' },
+      { type: 'message', data: '{"a":', lastEventId: '1' },
+    ]);
+  });
+
+  it('SSE fields as the browser reads them: BOM, data-less id/retry go to the next event once, empty id kept, bad retry and NUL id ignored', () => {
+    const wire = '\ufeffretry: 500\nid: 4\n\ndata: a\n\nid\ndata: b\n\nretry: 1.5\nid: x\0y\ndata: c\n\nid: 9\nretry: 70\n\nid: 10\ndata: d\n\n';
+    const sends = one(sse([{ at: 1, text: wire }])).calls[0]!.stream!.steps.filter((x) => x.do === 'send');
+    expect(sends).toEqual([
+      { do: 'send', text: 'a', id: '4', retry: 500 },
+      { do: 'send', text: 'b', id: '' },
+      { do: 'send', text: 'c' },
+      { do: 'send', text: 'd', id: '10', retry: 70 },
+    ]);
+  });
+
+  it('SSE step data keeps the secret rules: a token or JWT in the data is removed and comes back when kept', () => {
+    const g = one(sse([{ at: 1, text: 'id: 1\ndata: {"token":' }, { at: 2, text: `"SECRET1"}\n\nid: ${JWT}\ndata: x ${JWT.slice(0, 20)}` }, { at: 3, text: `${JWT.slice(20)}\n\nevent: ${JWT}\ndata: y\n\n` }]));
+    expect(visible(g)).not.toMatch(/SECRET1|eyJhbGci/);
+    const sends = g.calls[0]!.stream!.steps.filter((x) => x.do === 'send');
+    expect(sends).toEqual([
+      { do: 'send', text: `{"token":"${REMOVED}"}`, id: '1' },
+      { do: 'send', text: `x ${REMOVED}`, id: REMOVED },
+      { do: 'send', text: 'y', event: REMOVED },
+    ]);
+    const kept = harCues(g, { keep: g.removed.map((r) => r.id) })[0] as Rec;
+    expect(kept.steps.filter((x: Rec) => x.do === 'send')).toEqual([
+      { do: 'send', text: '{"token":"SECRET1"}', id: '1' },
+      { do: 'send', text: `x ${JWT}`, id: JWT },
+      { do: 'send', text: 'y', event: JWT },
+    ]);
   });
 
   it('rounded gaps do not drift', () => {
@@ -254,11 +308,11 @@ describe('AC-3 streams become stream cues', () => {
   });
 
   it('stream text is cleaned with the body secret rules, and a kept step comes back whole', () => {
-    const g = one(sse([{ at: 1, text: 'data: {"token":"abc123","n":1}\n\n' }, { at: 2, text: `data: ${JWT}\n\n` }, { at: 3, text: '{"api_key":"k-9","q":"' }]));
+    const g = one(sse([{ at: 1, text: 'data: {"token":"abc123","n":1}\n\n' }, { at: 2, text: `data: ${JWT}\n\n` }, { at: 3, text: 'data: {"api_key":"k-9","q":"' }]));
     expect(visible(g)).not.toMatch(/abc123|eyJhbGci|k-9/);
-    expect(g.removed.map((r) => r.id)).toEqual(['response body: token', 'response body: JWT', 'response body: api_key']);
-    const cue = harCues(g, { keep: ['response body: token'] })[0] as Rec;
-    expect(cue.steps[1]).toEqual({ do: 'send', text: 'data: {"token":"abc123","n":1}\n\n' });
+    expect(g.removed.map((r) => r.id)).toEqual(['response body at token: token', 'response body: JWT', 'response body: api_key']);
+    const cue = harCues(g, { keep: ['response body at token: token'] })[0] as Rec;
+    expect(cue.steps[1]).toEqual({ do: 'send', text: '{"token":"abc123","n":1}' });
     expect(visible(cue)).not.toMatch(/eyJhbGci|k-9/);
   });
 
@@ -293,29 +347,43 @@ describe('AC-3 streams become stream cues', () => {
     expect(visible(g)).not.toMatch(/SECRET3|PW1|eyJhbGci|ZmFrZS1zaWduYXR1cmU/);
     expect(steps).toEqual([
       { do: 'wait', ms: 2 },
-      { do: 'send', text: `data: {"token":"${REMOVED}"}\n\n` },
+      { do: 'send', text: `{"token":"${REMOVED}"}` },
       { do: 'wait', ms: 7 },
-      { do: 'send', text: `data: ${REMOVED}\n\n` },
+      { do: 'send', text: REMOVED },
       { do: 'wait', ms: 3 },
-      { do: 'send', text: `data: {"password":"${REMOVED}"` },
+      { do: 'send', text: `{"password":"${REMOVED}"` },
     ]);
-    expect(g.removed.map((r) => r.id)).toEqual(['response body: token', 'response body: JWT', 'response body: password']);
+    expect(g.removed.map((r) => r.id)).toEqual(['response body at token: token', 'response body: JWT', 'response body: password']);
     // Kept, each event comes back whole as received.
     const kept = harCues(g, { keep: g.removed.map((r) => r.id) })[0] as Rec;
-    expect(kept.steps.filter((x: Rec) => x.do === 'send').map((x: Rec) => x.text).join('')).toBe(`data: {"token":"SECRET3"}\n\ndata: ${JWT}\n\ndata: {"password":"PW1`);
+    expect(kept.steps.filter((x: Rec) => x.do === 'send').map((x: Rec) => x.text)).toEqual(['{"token":"SECRET3"}', JWT, '{"password":"PW1']);
   });
 
-  it('SSE events end at any blank line (\\r\\n, \\r); ndjson splits per line and keeps each newline', () => {
+  it('SSE events end at any blank line (\\r\\n, \\r); ndjson splits per line and drops each newline (playback adds it)', () => {
     const ev = one(sse([{ at: 1, text: 'data: a\r\n\r' }, { at: 2, text: '\ndata: b\r\rdata: c' }]));
-    expect(ev.calls[0]!.stream!.steps.filter((x) => x.do === 'send').map((x: Rec) => x.text)).toEqual(['data: a\r\n\r\n', 'data: b\r\r', 'data: c']);
+    expect(ev.calls[0]!.stream!.steps.filter((x) => x.do === 'send').map((x: Rec) => x.text)).toEqual(['a', 'b', 'c']);
     const nd = one({ ...sse([{ at: 1, text: '{"token":"S6"}\n{"auth":{"x":' }, { at: 4, text: '"S7"}}\r\n{"a":1}' }]), headers: [['content-type', 'application/x-ndjson']] });
     expect(nd.calls[0]!.stream!.steps).toEqual([
       { do: 'wait', ms: 1 },
-      { do: 'send', text: `{"token":"${REMOVED}"}\n` },
+      { do: 'send', text: `{"token":"${REMOVED}"}` },
       { do: 'wait', ms: 3 },
-      { do: 'send', text: `{"auth":"${REMOVED}"}\r\n` },
+      { do: 'send', text: `{"auth":"${REMOVED}"}` },
       { do: 'send', text: '{"a":1}' },
     ]);
+  });
+
+  it('recorded ndjson -> mock -> stream playback gives the same lines as the wire (step text is the line)', () => {
+    const played = (wire: string[]) => {
+      const file = read([call({ ...sse(wire.map((text, i) => ({ at: i + 1, text }))), headers: [['content-type', 'application/x-ndjson']] })]);
+      const cue = valid(file.groups[0]!, file).sequence!.cues[0] as Rec;
+      expect(cue.format).toBe('ndjson');
+      return (cue.steps as Rec[]).filter((x) => x.do === 'send').map((x) => new TextDecoder().decode(chunkOf(x as SendStep, cue.format)));
+    };
+    const wire = ['{"delta":"Hello "}\n', '{"delta":"world"}\n', '\n', '{"done":true}\n'];
+    expect(played(wire)).toEqual(wire);
+    // Chunks split anywhere come back as whole lines, the same bytes in all.
+    const text = wire.join('');
+    expect(played([text.slice(0, 7), text.slice(7, 30), text.slice(30)])).toEqual(wire);
   });
 
   it('a plain fetch stream without newlines keeps every chunk and its gap', () => {
@@ -382,7 +450,7 @@ describe('AC-3 streams become stream cues', () => {
     for (let k = 1; k < bytes.length; k++) {
       const g = one({ ...sse([]), stream: { start: T0, parts: [{ at: T0 + 1, base64: btoa(binOf(bytes.subarray(0, k))) }, { at: T0 + 2, base64: btoa(binOf(bytes.subarray(k))) }], end: 'never' } });
       const sends = g.calls[0]!.stream!.steps.filter((x) => x.do === 'send') as Rec[];
-      expect(sends.map((x) => new TextDecoder().decode(Uint8Array.from(atob(x.base64), (c) => c.charCodeAt(0)))), String(k)).toEqual([`data: {"é":"中","token":"${REMOVED}"}\n\n`]);
+      expect(sends.map((x) => x.text), String(k)).toEqual([`{"é":"中","token":"${REMOVED}"}`]);
     }
   });
 
@@ -497,7 +565,7 @@ describe('AC-3 streams become stream cues', () => {
     const many = one(sse(Array.from({ length: 3000 }, (_, i) => ({ at: i, text: 'data: x\n\n' }))));
     expect(many.calls[0]!.stream!.steps.length).toBeLessThanOrEqual(MAX_STREAM_STEPS);
     expect(many.calls[0]!.stream!.cut).toBe(true);
-    const chunk = `${'y'.repeat(300 * 1024 - 2)}\n\n`;
+    const chunk = `data: ${'y'.repeat(300 * 1024 - 8)}\n\n`;
     const big = one(sse(Array.from({ length: 5 }, (_, i) => ({ at: i, text: chunk })), 'close', 10));
     const sends = big.calls[0]!.stream!.steps.filter((s) => s.do === 'send');
     expect(sends).toHaveLength(3);

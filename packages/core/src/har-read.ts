@@ -269,7 +269,7 @@ function cleanBody(text: string, original: HarBody, rm: Removals, loose = false)
     const before = rm.count;
     const value = cleanJson(parsed.value, [], rm);
     if (rm.count === before) return { text, json: { value } };
-    // A stream line or event keeps the white space around it (an ndjson line keeps its newline).
+    // A stream line or event keeps the white space around it.
     const around = loose ? [text.slice(0, text.length - text.trimStart().length), text.slice(text.trimEnd().length)] : ['', ''];
     return { text: around[0] + JSON.stringify(value) + around[1], json: { value } };
   }
@@ -545,9 +545,12 @@ function cleanSteps(stream: HarStream, rm: Removals): HarStream {
     const out = { ...step };
     if (step.text !== undefined) out.text = cleanBody(step.text, { text: step.text }, local, true).text;
     else if (step.base64 !== undefined) out.base64 = cleanBase64Piece(step.base64, local, (t, original, r) => cleanBody(t, original, r, true));
-    if (step.id !== undefined && hasJwt(step.id)) {
+    // The `id` and `event` of an SSE or EventSource step came from the response too.
+    for (const f of ['id', 'event'] as const) {
+      const val = step[f];
+      if (val === undefined || !hasJwt(val)) continue;
       local.add('JWT', 'response body', true);
-      out.id = step.id.replace(JWT, REMOVED);
+      out[f] = val.replace(JWT, REMOVED);
     }
     const all = local.list.map((r) => r.id);
     // The originals of the step's items are replaced by one restore of the whole step per item.
