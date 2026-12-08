@@ -39,8 +39,13 @@ function Panel() {
   // The import (a network log read in a worker, an API file, a mock file) stays here, so it goes on while another tab is shown.
   const imp = useImport(confirmed);
   // A recording of this panel's tab (#22): only in this panel's memory.
-  const rec = useRecording();
+  const rec = useRecording(() => setTab('Mocks'));
   const recording = rec.phase.kind !== 'off';
+  // What happened last (mocks made, tab closed) goes at the next move: another tab, or an editor.
+  const { clearNote } = rec;
+  useEffect(() => {
+    if (tab !== 'Mocks' || draft) clearNote();
+  }, [tab, draft, clearNote]);
   const blocked = recordBlocked(site.state);
   const record = {
     blocked,

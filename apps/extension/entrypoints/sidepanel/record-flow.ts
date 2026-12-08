@@ -22,6 +22,7 @@ export interface Recorder {
   har: HarImport;
   /** What happened last (mocks made, the tab closed), shown in the Mocks tab. */
   note?: string;
+  clearNote(): void;
   start(tabId: number, host: string): void;
   stop(): void;
   /** Drops the recording, caught calls and all. */
@@ -33,11 +34,16 @@ export interface Recorder {
   takeFocus(): boolean;
 }
 
-export function useRecording(): Recorder {
+/** `onAutoStop`: the recording stopped by itself (a cap), so the screen can move to where the pick is. */
+export function useRecording(onAutoStop?: () => void): Recorder {
   const [phase, setPhase] = useState<RecordPhase>({ kind: 'off' });
   const [note, setNote] = useState<string>();
   const rec = useRef<Recording>(undefined);
   const focus = useRef(false);
+  const autoStop = useRef(onAutoStop);
+  useEffect(() => {
+    autoStop.current = onAutoStop;
+  });
   const about = useRef<{ tabId: number; host: string; startedAt: number; title?: string }>(undefined);
   const har = useHarImport({
     onDone: (status) => {
@@ -82,7 +88,11 @@ export function useRecording(): Recorder {
       about.current = { tabId, host, startedAt };
       const r = recordTab(browserRecordApi(), tabId, () => {
         if (rec.current !== r) return;
-        if (r.full) return latestStop.current();
+        if (r.full) {
+          latestStop.current();
+          autoStop.current?.();
+          return;
+        }
         const heads = r.heads();
         setPhase((p) => (p.kind === 'on' ? { ...p, rows: liveRows(heads), count: heads.length } : p));
       });
@@ -111,7 +121,8 @@ export function useRecording(): Recorder {
   }, [start]);
 
   // The recorded tab closed: the recording ends and is dropped.
-  const live = phase.kind === 'on';
+  // Also after Stop with nothing caught: Record again must not target a closed tab.
+  const live = phase.kind === 'on' || phase.kind === 'empty';
   useEffect(() => {
     if (!live) return;
     const gone = (tabId: number) => {
@@ -132,6 +143,8 @@ export function useRecording(): Recorder {
     };
   }, [drop]);
 
+  const clearNote = useCallback(() => setNote(undefined), []);
+
   const create = useCallback((sceneName: string) => har.create(sceneName), [har]);
 
   const takeFocus = useCallback(() => {
@@ -140,5 +153,5 @@ export function useRecording(): Recorder {
     return yes;
   }, []);
 
-  return { phase, har, note, start, stop, discard, again, create, takeFocus };
+  return { phase, har, note, clearNote, start, stop, discard, again, create, takeFocus };
 }

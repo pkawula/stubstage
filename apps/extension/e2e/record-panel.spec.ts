@@ -330,6 +330,21 @@ test.describe('AC-14: closing ends it', () => {
     await expect(panel.getByRole('status').filter({ hasText: 'The recorded tab was closed, so the recording was dropped.' })).toBeVisible();
     await expect(banner(panel)).toHaveCount(0);
     await expect(caught(panel)).toHaveCount(0);
+    // The note goes at the next move: another tab.
+    await panel.getByRole('tab', { name: 'Log' }).click();
+    await panel.getByRole('tab', { name: 'Mocks' }).click();
+    await expect(panel.getByText('The recorded tab was closed, so the recording was dropped.')).toHaveCount(0);
+  });
+
+  test('closing the tab after Stop with nothing caught drops it, no Record again on a gone tab', async ({ context, worker, lab }) => {
+    const { shop, panel } = await setup(context, worker, lab);
+    await startRecording(panel);
+    await banner(panel).getByRole('button', { name: 'Stop and pick requests' }).click();
+    await expect(panel.getByRole('button', { name: 'Record again' })).toBeVisible();
+    await shop.close();
+    await expect(panel.getByText('The recorded tab was closed, so the recording was dropped.')).toBeVisible();
+    await expect(panel.getByRole('button', { name: 'Record again' })).toHaveCount(0);
+    await expect(banner(panel)).toHaveCount(0);
   });
 });
 
