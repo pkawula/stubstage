@@ -205,7 +205,7 @@ export function deref(value: unknown, scope: Scope, path: string, ctx: Ctx): { v
 
 const SCHEMA_MAPS = ['properties', 'patternProperties', 'dependentSchemas', '$defs', 'definitions'];
 const SCHEMA_LISTS = ['prefixItems', 'allOf', 'anyOf', 'oneOf'];
-const SCHEMA_ONE = ['not', 'additionalProperties', 'additionalItems', 'contains', 'if', 'then', 'else', 'propertyNames', 'unevaluatedProperties', 'unevaluatedItems'];
+const SCHEMA_ONE = ['not', 'additionalProperties', 'additionalItems', 'contains', 'if', 'then', 'else', 'propertyNames', 'unevaluatedProperties', 'unevaluatedItems', 'contentSchema'];
 const DROPPED_OLD = ['discriminator', 'xml', 'externalDocs', 'nullable', 'example'];
 
 interface DefJob {

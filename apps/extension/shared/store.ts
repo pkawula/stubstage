@@ -1,6 +1,6 @@
 import { encode } from '@stubstage/core';
 import { API_KEY, CONFIRM_KEY, DATA_KEY, LIVE_KEY } from './keys';
-import { keptSize, MAX_API_BYTES, parseKept, pruneMarks, type KeptApi, type Mark } from './api-check';
+import { kindOfMock, keptSize, MAX_API_BYTES, parseKeptFiles, pruneMarks, type ApiKind, type KeptApi, type KeptFiles, type Mark } from './api-check';
 import { entryOf, neededEntry, parseConfirmed, pruned } from './confirmations';
 import { en } from './text/en';
 import { FORMAT_VERSION, loadMockFile, pageMocks, planImport, type Choices, type ImportPlan, type LoadError, type MockDef, type MockFile, type SceneDef } from '@stubstage/core/format';
@@ -146,28 +146,50 @@ export function createStore(api: StoreApi) {
     });
   }
 
-  /** The stored API file (issue 26) as it is, or undefined when there is none or it cannot be read. */
-  async function readApiRaw(): Promise<{ raw: Record<string, unknown>; kept: KeptApi } | undefined> {
+  /** The stored API files (issue 26; one per kind since issue 25) as they are, or undefined when there is none or they cannot be read. */
+  async function readApiRaw(): Promise<{ raw: Record<string, unknown>; files: KeptFiles } | undefined> {
     try {
       const raw = (await api.storage.get(API_KEY))[API_KEY];
-      const kept = parseKept(raw);
-      return kept ? { raw: raw as Record<string, unknown>, kept } : undefined;
+      const files = parseKeptFiles(raw);
+      return files.openapi || files.asyncapi ? { raw: raw as Record<string, unknown>, files } : undefined;
     } catch {
       return undefined;
     }
   }
 
+  /** The stored value of one kind as it was written (unknown fields kept). */
+  const rawOf = (raw: Record<string, unknown>, files: KeptFiles, kind: ApiKind): Record<string, unknown> | undefined => {
+    if (!files[kind]) return undefined;
+    if (kind === 'asyncapi') return raw.asyncapi as Record<string, unknown>;
+    const top = { ...raw };
+    delete top.asyncapi;
+    return top;
+  };
+  /** The stored value: the OpenAPI file at the top, as issue 26 wrote it, and the AsyncAPI file under `asyncapi`. */
+  const valueOf = (openapi: Record<string, unknown> | undefined, asyncapi: Record<string, unknown> | undefined): Record<string, unknown> | undefined =>
+    openapi || asyncapi ? { ...(openapi ?? {}), ...(asyncapi ? { asyncapi } : {}) } : undefined;
+
   /**
    * The API file write that goes with a data write: marks of deleted mocks are dropped (AC-17), and the saved mock's marks
-   * are set when the editor gives them (AC-14). Nothing when there is no API file or nothing changes.
+   * are set when the editor gives them (AC-14), in the file of the mock's kind. Nothing when there is no API file or nothing changes.
    */
   async function marksAfter(file: MockFile, marks?: MarksOf): Promise<Record<string, unknown>> {
     const got = await readApiRaw();
     if (!got) return {};
     const ids = new Set(file.mocks.map((m) => m.id));
-    let next = pruneMarks(got.kept.marks, ids);
-    if (marks) next = [...next.filter((m) => m.mock !== marks.id), ...(ids.has(marks.id) ? marks.list.filter((m) => m.mock === marks.id) : [])];
-    return deepEqual(next, got.kept.marks) ? {} : { [API_KEY]: { ...got.raw, marks: next } };
+    const saved = marks ? file.mocks.find((m) => m.id === marks.id) : undefined;
+    let changed = false;
+    const parts: Partial<Record<ApiKind, Record<string, unknown>>> = {};
+    for (const kind of ['openapi', 'asyncapi'] as const) {
+      const kept = got.files[kind];
+      const raw = rawOf(got.raw, got.files, kind);
+      if (!kept || !raw) continue;
+      let next = pruneMarks(kept.marks, ids);
+      if (marks) next = [...next.filter((m) => m.mock !== marks.id), ...(saved && kindOfMock(saved) === kind ? marks.list.filter((m) => m.mock === marks.id) : [])];
+      if (!deepEqual(next, kept.marks)) changed = true;
+      parts[kind] = deepEqual(next, kept.marks) ? raw : { ...raw, marks: next };
+    }
+    return changed ? { [API_KEY]: valueOf(parts.openapi, parts.asyncapi) } : {};
   }
 
   /** Makes the page copy match the data: for installs, startups and data saved before the copy existed. Broken data leaves no copy. */
@@ -321,22 +343,27 @@ export function createStore(api: StoreApi) {
         return scenes ? ok({ ...file, scenes }, undefined) : missing(en.common.scene);
       }),
 
-    /** The kept API file (issue 26); undefined when there is none. */
-    readApi: async (): Promise<KeptApi | undefined> => (await readApiRaw())?.kept,
+    /** The kept API file of a kind (issue 26; OpenAPI unless said); undefined when there is none. */
+    readApi: async (kind: ApiKind = 'openapi'): Promise<KeptApi | undefined> => (await readApiRaw())?.files[kind],
 
     /**
-     * Keeps an API file, replacing any kept one (AC-10, AC-15). Marks of mocks that no longer exist are dropped. Over 4 MB or
-     * full storage: a plain error, and nothing is written (AC-17). Given a function, it builds the value from the kept file and
-     * the saved mocks read under the lock, so a mark saved meanwhile (another panel) is not lost; mocks are undefined when unreadable.
+     * Keeps an API file, replacing any kept one of the same kind (AC-10, AC-15; issue 25 AC-15: the other kind stays). Marks of mocks
+     * that no longer exist are dropped. Over 4 MB or full storage: a plain error, and nothing is written (AC-17). Given a function, it
+     * builds the value from the kept file and the saved mocks read under the lock, so a mark saved meanwhile (another panel) is not
+     * lost; mocks are undefined when unreadable.
      */
-    keepApi: (make: KeptApi | ((old: KeptApi | undefined, mocks: readonly MockDef[] | undefined) => KeptApi)) =>
+    keepApi: (make: KeptApi | ((old: KeptApi | undefined, mocks: readonly MockDef[] | undefined) => KeptApi), kind: ApiKind = 'openapi') =>
       lock(async (): Promise<StoreResult<KeptApi>> => {
         const data = await readRaw();
-        const kept = typeof make === 'function' ? make((await readApiRaw())?.kept, data.ok ? data.value.mocks : undefined) : make;
+        const got = await readApiRaw();
+        const kept = typeof make === 'function' ? make(got?.files[kind], data.ok ? data.value.mocks : undefined) : make;
         const value = data.ok ? { ...kept, marks: pruneMarks(kept.marks, new Set(data.value.mocks.map((m) => m.id))) } : kept;
         if (keptSize(value) > MAX_API_BYTES) return fail({ type: 'too-big', message: en.check.tooBig });
+        const other: ApiKind = kind === 'openapi' ? 'asyncapi' : 'openapi';
+        const otherRaw = got ? rawOf(got.raw, got.files, other) : undefined;
+        const stored = kind === 'openapi' ? valueOf(value as unknown as Record<string, unknown>, otherRaw) : valueOf(otherRaw, value as unknown as Record<string, unknown>);
         try {
-          await api.storage.set({ [API_KEY]: value });
+          await api.storage.set({ [API_KEY]: stored });
         } catch (e) {
           const message = messageOf(e);
           return fail(/quota/i.test(message) ? { type: 'storage-full', message: en.store.full } : { type: 'write-failed', message: en.common.couldNotSave(message) });
@@ -344,11 +371,15 @@ export function createStore(api: StoreApi) {
         return { ok: true, value };
       }),
 
-    /** Deletes the kept API file and all its marks (AC-16). Mocks are not touched. */
-    removeApi: () =>
+    /** Deletes the kept API file of a kind and all its marks (AC-16); the other kind stays. Mocks are not touched. */
+    removeApi: (kind: ApiKind = 'openapi') =>
       lock(async (): Promise<StoreResult<void>> => {
         try {
-          await api.storage.remove(API_KEY);
+          const got = await readApiRaw();
+          const other: ApiKind = kind === 'openapi' ? 'asyncapi' : 'openapi';
+          const otherRaw = got ? rawOf(got.raw, got.files, other) : undefined;
+          if (otherRaw) await api.storage.set({ [API_KEY]: other === 'openapi' ? valueOf(otherRaw, undefined) : valueOf(undefined, otherRaw) });
+          else await api.storage.remove(API_KEY);
         } catch (e) {
           return fail({ type: 'write-failed', message: en.common.couldNotSave(messageOf(e)) });
         }

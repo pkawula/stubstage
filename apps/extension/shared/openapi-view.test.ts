@@ -83,7 +83,6 @@ describe('every error has a title, a plain sentence and what to do (AC-4)', () =
     ['too deep', explain(errorsOf('{"a":'.repeat(150) + '1' + '}'.repeat(150)), false)],
     ['unknown', explainDetected(detectImport('hello'), false)!],
     ['fragment (detect)', explainDetected(detectImport('Order:\n  type: object\n'), true)!],
-    ['asyncapi', explainDetected(detectImport('asyncapi: 2.6.0\n'), false)!],
     ['broken paste', explainDetected(detectImport('a: 1\n\tb: 2\n'), true)!],
     ['empty (detect)', explainDetected(detectImport(''), true)!],
     ['har with no usable requests', explain(harErrors('{"log":{"entries":[]}}'), false, 'har')],
@@ -100,7 +99,8 @@ describe('every error has a title, a plain sentence and what to do (AC-4)', () =
     expect(explain([big(10)], false).lines[0]).toBe('It is larger than 10 MB, the most Stubstage reads for an API or Stubstage file.');
     expect(explainDetected(detectImport('hello'), false)!.lines[0]).toBe('Not a file Stubstage knows: no openapi, swagger, asyncapi or log key at the top');
     expect(explainDetected(detectImport('Order:\n  type: object\n'), true)!.lines[0]).toBe('It has a schema called Order, but no openapi line and no paths, so there are no endpoints to mock.');
-    expect(explainDetected(detectImport('asyncapi: 2.6.0\n'), false)!.title).toBe("AsyncAPI 2.6.0 files can't be imported yet");
+    // issue 25: AsyncAPI files go to their reader
+    expect(explainDetected(detectImport('asyncapi: 2.6.0\n'), false)).toBeUndefined();
     expect(explainDetected(detectImport('openapi: 3.0.0\npaths: {}\n'), false)).toBeUndefined();
   });
   it('only blank text is called empty (R-1)', () => {

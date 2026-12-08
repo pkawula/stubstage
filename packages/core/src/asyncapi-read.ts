@@ -23,8 +23,8 @@ export interface AsyncApiMessage {
   shape?: 'not-read';
   /** Name of that schema format, e.g. `Avro`. */
   schemaFormat?: string;
-  /** AsyncAPI 3.x: the answer the operation declares for a message the page sends. */
-  reply?: { body: unknown; sample: boolean };
+  /** AsyncAPI 3.x: the answer the operation declares for a message the page sends (the server sends it, so its `schema` is checked like one). */
+  reply?: { body: unknown; sample: boolean; name?: string; schema?: Obj };
 }
 export interface AsyncApiChannel {
   /** Key of the channel in the file. */
@@ -350,7 +350,7 @@ function read(input: string, options: AsyncApiReadOptions): AsyncApiResult {
         const first = rp && Array.isArray(rp.value.messages) ? rp.value.messages[0] : undefined;
         if (first !== undefined) {
           const rr = readMessage({ path: `${row.src.path}.reply.messages[0]`, raw: first, fallback: 'reply' }, rp!.scope, ctx);
-          if (rr) m.reply = { body: rr.body, sample: rr.sample };
+          if (rr) m.reply = { body: rr.body, sample: rr.sample, name: rr.name, ...(rr.schema ? { schema: rr.schema } : {}) };
         }
       }
       messages.push(m);

@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import type { MockDef, MockFile } from '@stubstage/core/format';
-import { applyFix, checkMock, type MockCheck, type Problem } from '@stubstage/core/check';
-import { markOf, openProblems, sameMark, type KeptApi, type Mark } from '../../shared/api-check';
+import { applyFix, type MockCheck, type Problem } from '@stubstage/core/check';
+import { kindOfMock, markOf, openProblems, sameMark, type KeptFiles, type Mark } from '../../shared/api-check';
+import { checkOne } from '../../shared/api-keep';
 import { conflictOf, cuesOf, describe, isDirty, loaderErrors, parseText, pretty, saveErrors, type Draft, type FieldError, type J } from '../../shared/editor';
 import { warnView } from '../../shared/network-view';
 import { deepEqual, store, type StoreResult } from '../../shared/store';
@@ -26,12 +27,12 @@ interface Props {
   onLeave(returnTo: string): void;
   /** Confirmed destinations (gh-55). */
   confirmed: readonly string[];
-  /** The kept API file (issue 26): Save checks the draft against it. */
-  kept?: KeptApi;
+  /** The kept API files (issue 26; one per kind since issue 25): Save checks the draft against the one of its kind. */
+  files?: KeptFiles;
 }
 
 /** The editor of one mock: the form or the JSON, with checks on save, a draft that survives, and care for changes made elsewhere. */
-export function Editor({ draft, setDraft, file, locked, tabId, played, save, onLeave, confirmed, kept }: Props) {
+export function Editor({ draft, setDraft, file, locked, tabId, played, save, onLeave, confirmed, files }: Props) {
   const scenes = file?.scenes ?? [];
   const [submitted, setSubmitted] = useState(false);
   const [bad, setBadState] = useState<Record<string, string>>({});
@@ -58,11 +59,13 @@ export function Editor({ draft, setDraft, file, locked, tabId, played, save, onL
   useEffect(() => {
     if (backTick > 0) saveRef.current?.focus();
   }, [backTick]);
+  // A WebSocket mock is checked against the AsyncAPI file, any other against the OpenAPI file (issue 25).
+  const kept = files?.[kindOfMock(draft.mock as unknown as MockDef)];
   const savedMarks = kept?.marks.filter((m) => m.mock === draft.id) ?? [];
   const marks = pending ?? savedMarks;
   // Marks set or undone here and not saved yet are unsaved changes too (Back asks).
   const marksDirty = pending !== undefined && kept !== undefined && (pending.length !== savedMarks.length || pending.some((m) => !savedMarks.some((x) => sameMark(x, m))));
-  const run = (mock: MockDef) => (kept ? checkMock(mock, kept.endpoints, en.check) : undefined);
+  const run = (mock: MockDef) => (kept && files ? checkOne(mock, files) : undefined);
   // A saved mock opened with problems shows them (once, as soon as the file is known).
   const [opened, setOpened] = useState(false);
   if (!opened && kept) {

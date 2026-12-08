@@ -30,10 +30,10 @@ export function ProblemBox({ problems, source }: { problems: Problem[]; source: 
   return <ExplainedBox x={explain(problems, source === 'text')} />;
 }
 
-/** An explained problem. `info` is a notice, not an error (AsyncAPI): no alert, no error colour. */
-export function ExplainedBox({ x, info }: { x: Explained; info?: boolean }) {
+/** An explained problem. */
+export function ExplainedBox({ x }: { x: Explained }) {
   return (
-    <div role={info ? 'status' : 'alert'} className={info ? 'notice problem' : 'notice bad problem'}>
+    <div role="alert" className="notice bad problem">
       <strong>{x.title}</strong>
       {x.lines.map((l) => (
         <span key={l}>{l}</span>

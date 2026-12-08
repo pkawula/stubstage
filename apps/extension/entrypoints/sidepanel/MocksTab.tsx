@@ -1,7 +1,7 @@
 import { memo, useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import type { MockFile, SceneDef } from '@stubstage/core/format';
 import type { MockCheck } from '@stubstage/core/check';
-import type { KeptApi } from '../../shared/api-check';
+import { API_KINDS, kindOfMock, type KeptFiles } from '../../shared/api-check';
 import { listView, type Group, type Row } from '../../shared/panel-view';
 import type { StartKind } from '../../shared/editor';
 import { store, type StoreResult } from '../../shared/store';
@@ -28,8 +28,8 @@ interface Props {
   save(run: () => Promise<StoreResult<unknown>>): Promise<boolean>;
   /** Confirmed destinations (gh-55). */
   confirmed: readonly string[];
-  /** The kept API file and every mock checked against it (issue 26). None: no card, no labels. */
-  api?: { kept: KeptApi; checks: ReadonlyMap<string, MockCheck> };
+  /** The kept API files (one per kind, issue 25) and every mock checked against the one of its kind (issue 26). None: no card, no labels. */
+  api?: { files: KeptFiles; checks: ReadonlyMap<string, MockCheck> };
 }
 
 const RowView = memo(function RowView({ row, locked, save, flip, onOpen, ask }: { row: Row; locked: boolean; save: Props['save']; flip(id: string): void; onOpen(id: string): void; ask(a: Ask): void }) {
@@ -142,7 +142,8 @@ function SceneHead({ group, locked, save, ask }: { group: Group; locked: boolean
 
 /** The Mocks tab: search, scene groups with their mocks, and the network rules note. */
 export function MocksTab({ file, locked, query, setQuery, onOpen, onNew, restore, onRestored, save, confirmed, api }: Props) {
-  const marks = api?.kept.marks;
+  const files = api?.files;
+  const marks = useMemo(() => (files ? [...(files.openapi?.marks ?? []), ...(files.asyncapi?.marks ?? [])] : undefined), [files]);
   const checks = api?.checks;
   const view = useMemo(() => (file ? listView(file, query, confirmed, checks && marks ? { checks, marks } : undefined) : undefined), [file, query, confirmed, checks, marks]);
   const heading = useRef<HTMLHeadingElement>(null);
@@ -193,7 +194,11 @@ export function MocksTab({ file, locked, query, setQuery, onOpen, onNew, restore
       <h2 ref={heading} tabIndex={-1}>
         {en.mocks.heading}
       </h2>
-      {api && <ApiCard kept={api.kept} mocks={file?.mocks ?? []} checks={api.checks} onRemoved={() => heading.current?.focus()} />}
+      {api &&
+        API_KINDS.map((kind) => {
+          const kept = api.files[kind];
+          return kept && <ApiCard key={kind} kind={kind} kept={kept} mocks={(file?.mocks ?? []).filter((m) => kindOfMock(m) === kind)} checks={api.checks} onRemoved={() => heading.current?.focus()} />;
+        })}
       {!view ? (
         <div className="row">
           <NewMenu disabled onPick={onNew} />

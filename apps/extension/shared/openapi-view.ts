@@ -48,7 +48,7 @@ function special(p: Problem, text: boolean, by?: ReadBy): Explained | undefined 
   return undefined;
 }
 
-/** What to show for a text detection could not send to a reader: unknown, fragment, AsyncAPI, empty, or not valid. Undefined when it can be read. */
+/** What to show for a text detection could not send to a reader: unknown, fragment, empty, or not valid. Undefined when it can be read. */
 export function explainDetected(d: Detected, text: boolean): Explained | undefined {
   const t = en.importErr;
   switch (d.kind) {
@@ -58,8 +58,6 @@ export function explainDetected(d: Detected, text: boolean): Explained | undefin
       return { title: t.unknownTitle(text), lines: [d.message], list: [], fix: t.unknownFix };
     case 'fragment':
       return { title: en.openapi.partTitle, lines: [d.message], list: [], fix: text ? en.openapi.partFix : en.openapi.partFixFile };
-    case 'asyncapi':
-      return { title: t.asyncTitle(d.version), lines: [t.asyncLine], list: [], fix: t.asyncFix };
     case 'invalid':
       return explain([{ path: d.where ?? '(file)', message: d.message }], text);
     default:

@@ -1,4 +1,4 @@
-import type { ApiEndpoint, MockCheck, Problem } from '@stubstage/core/check';
+import type { ApiChannel, ApiEndpoint, MockCheck, Problem } from '@stubstage/core/check';
 import type { MockDef } from '@stubstage/core/format';
 import { en } from './text/en';
 
@@ -24,6 +24,8 @@ export interface KeptApi {
   /** When it was kept or replaced (ms since 1970). */
   updated: number;
   endpoints: ApiEndpoint[];
+  /** AsyncAPI only (issue 25): the WebSocket channels and the shapes the server sends. `endpoints` is empty then. */
+  channels?: ApiChannel[];
   /** Parts on other sites that were not loaded, so they are not checked. */
   notLoaded: number;
   marks: Mark[];
@@ -35,6 +37,7 @@ type Obj = Record<string, unknown>;
 const isObj = (x: unknown): x is Obj => typeof x === 'object' && x !== null && !Array.isArray(x);
 const isMark = (x: unknown): x is Mark => isObj(x) && typeof x.mock === 'string' && typeof x.status === 'number' && typeof x.field === 'string';
 const isEndpoint = (x: unknown): x is ApiEndpoint => isObj(x) && typeof x.method === 'string' && typeof x.path === 'string' && Array.isArray(x.responses);
+const isChannel = (x: unknown): x is ApiChannel => isObj(x) && typeof x.path === 'string' && Array.isArray(x.messages) && x.messages.every((m) => isObj(m) && typeof m.name === 'string');
 
 /** The stored value, or undefined when there is none or it cannot be used (then there is no API file). */
 export function parseKept(value: unknown): KeptApi | undefined {
@@ -44,11 +47,39 @@ export function parseKept(value: unknown): KeptApi | undefined {
     format: typeof value.format === 'string' ? value.format : '',
     updated: value.updated,
     endpoints: value.endpoints,
+    ...(Array.isArray(value.channels) && value.channels.every(isChannel) ? { channels: value.channels } : {}),
     notLoaded: typeof value.notLoaded === 'number' ? value.notLoaded : 0,
     marks: Array.isArray(value.marks) ? value.marks.filter(isMark) : [],
     newly: Array.isArray(value.newly) ? value.newly.filter((x): x is string => typeof x === 'string') : [],
   };
 }
+
+/** The two kinds of kept file (issue 25): one OpenAPI and one AsyncAPI file can be kept side by side. */
+export type ApiKind = 'openapi' | 'asyncapi';
+export interface KeptFiles {
+  openapi?: KeptApi;
+  asyncapi?: KeptApi;
+}
+export const API_KINDS: readonly ApiKind[] = ['openapi', 'asyncapi'];
+
+/**
+ * The stored value holds the OpenAPI file at the top (as issue 26 wrote it) and the AsyncAPI file under `asyncapi`.
+ * Either may be missing.
+ */
+export function parseKeptFiles(value: unknown): KeptFiles {
+  const out: KeptFiles = {};
+  const openapi = parseKept(value);
+  if (openapi) out.openapi = openapi;
+  const asyncapi = isObj(value) ? parseKept(value.asyncapi) : undefined;
+  if (asyncapi?.channels) out.asyncapi = asyncapi;
+  return out;
+}
+
+/** A mock with a WebSocket cue is checked against the AsyncAPI file, every other one against the OpenAPI file. */
+export const kindOfMock = (mock: MockDef): ApiKind => {
+  const cues: unknown = (mock as { sequence?: { cues?: unknown } } | undefined)?.sequence?.cues;
+  return Array.isArray(cues) && cues.some((c) => isObj(c) && c.type === 'stream' && c.kind === 'websocket') ? 'asyncapi' : 'openapi';
+};
 
 /** Bytes of the stored value. */
 export const keptSize = (kept: KeptApi): number => new TextEncoder().encode(JSON.stringify(kept)).length;

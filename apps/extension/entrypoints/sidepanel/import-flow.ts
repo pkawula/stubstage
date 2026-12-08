@@ -8,13 +8,14 @@ import { useMockImport, type MockImport } from '../../shared/Share';
 import { en } from '../../shared/text/en';
 import { useHarImport, type HarImport } from './har-import';
 import { useOpenApiImport, type OpenApiImport } from './openapi-import';
+import { useAsyncApiImport, type AsyncApiImport } from './asyncapi-import';
 import type { Source } from './import-parts';
 
 // The import screen (#28): one entry for every file. The type comes from the content; the matching flow (#24 API file,
-// #23 network log, #13 mock file) opens. The state lives in the panel, so a flow survives a tab switch. File and pasted
+// #23 network log, #13 mock file, #25 AsyncAPI file) opens. The state lives in the panel, so a flow survives a tab switch. File and pasted
 // text are only held here, in memory; nothing is written to storage before the user imports.
 
-export type ImportView = 'start' | 'paste' | 'error' | 'openapi' | 'har' | 'mocks';
+export type ImportView = 'start' | 'paste' | 'error' | 'openapi' | 'asyncapi' | 'har' | 'mocks';
 
 /** Where the text came from: the card of the error view. */
 export interface Origin {
@@ -30,8 +31,6 @@ export interface Origin {
 /** The error box shown in the error view (a file) or the paste view (text). */
 export interface Shown {
   x: Explained;
-  /** A notice, not an error (AsyncAPI). */
-  info: boolean;
   line?: number;
 }
 
@@ -49,6 +48,7 @@ export interface Importer {
   done?: string;
   har: HarImport;
   api: OpenApiImport;
+  asyncApi: AsyncApiImport;
   mocks: MockImport;
   openFile(f: File | undefined, count: number): void;
   /** Text from the paste box (`box`) or from ⌘V (`clip`). */
@@ -83,7 +83,7 @@ export function useImport(confirmed: string[]): Importer {
   };
   const failWith = (errors: readonly { path: string; message: string }[], by?: ReadBy) => {
     const o = originRef.current;
-    show({ x: explain(errors, isText(o), by), info: false, line: isText(o) ? undefined : errorLine(errors) }, o);
+    show({ x: explain(errors, isText(o), by), line: isText(o) ? undefined : errorLine(errors) }, o);
   };
 
   const har = useHarImport({
@@ -104,7 +104,7 @@ export function useImport(confirmed: string[]): Importer {
             const next = { ...o, d };
             originRef.current = next;
             setOrigin(next);
-            show({ x: { title: t.bigTitle(false), lines: [t.tooBigForApi], list: [], fix: t.bigFix(false) }, info: false }, next);
+            show({ x: { title: t.bigTitle(false), lines: [t.tooBigForApi], list: [], fix: t.bigFix(false) } }, next);
           });
         return;
       }
@@ -113,6 +113,7 @@ export function useImport(confirmed: string[]): Importer {
     onDone: (status) => finish(status),
   });
   const api = useOpenApiImport();
+  const asyncApi = useAsyncApiImport();
   const mocks = useMockImport(confirmed);
 
   /** Drops every open flow and error (not the paste box). */
@@ -120,6 +121,7 @@ export function useImport(confirmed: string[]): Importer {
     gen.current++;
     har.clear();
     api.clear();
+    asyncApi.clear();
     mocks.reset();
     mocks.setDone(undefined);
     setShown(undefined);
@@ -142,6 +144,11 @@ export function useImport(confirmed: string[]): Importer {
         if (errors) return failWith(errors);
         return setView('openapi');
       }
+      case 'asyncapi': {
+        const errors = asyncApi.start(body, o.name);
+        if (errors) return failWith(errors);
+        return setView('asyncapi');
+      }
       case 'har':
         fileRef.current = file;
         setView('har');
@@ -156,7 +163,7 @@ export function useImport(confirmed: string[]): Importer {
       default: {
         const x = explainDetected(d, o.source === 'text')!;
         const at = d.kind === 'invalid' && d.where && o.source === 'file' ? errorLine([{ path: d.where, message: d.message }]) : undefined;
-        return show({ x, info: d.kind === 'asyncapi', line: at }, next);
+        return show({ x, line: at }, next);
       }
     }
   };
@@ -177,7 +184,7 @@ export function useImport(confirmed: string[]): Importer {
     const my = gen.current;
     void f.text().then(
       (body) => my === gen.current && void route(body, o, f),
-      () => my === gen.current && show({ x: explain([{ path: '(file)', message: en.har.workerFailed }], false), info: false }, o),
+      () => my === gen.current && show({ x: explain([{ path: '(file)', message: en.har.workerFailed }], false) }, o),
     );
   };
 
@@ -230,5 +237,5 @@ export function useImport(confirmed: string[]): Importer {
   // A HAR read that was stopped (or a flow that ended) shows the start again.
   const shownView: ImportView = view === 'har' && har.phase.kind === 'empty' ? 'start' : view;
 
-  return { view: shownView, origin, shown, text, big, note, done, har, api, mocks, openFile, readText, openPaste, setText, clear, finish, fail: (errors) => failWith(errors) };
+  return { view: shownView, origin, shown, text, big, note, done, har, api, asyncApi, mocks, openFile, readText, openPaste, setText, clear, finish, fail: (errors) => failWith(errors) };
 }

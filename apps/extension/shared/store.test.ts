@@ -351,3 +351,48 @@ describe('the kept API file (issue 26, AC-10, AC-14 to AC-17)', () => {
     expect(data.get(API_KEY)).toBe('broken');
   });
 });
+
+describe('one kept file per kind (issue 25, AC-15)', () => {
+  const open = (over: Partial<KeptApi> = {}): KeptApi => ({ name: 'orders.yaml', format: 'OpenAPI 3.1', updated: 1, endpoints: [{ method: 'GET', path: '/a', responses: [{ status: 200 }] }], notLoaded: 0, marks: [], newly: [], ...over });
+  const async = (over: Partial<KeptApi> = {}): KeptApi => ({ name: 'live.yaml', format: 'AsyncAPI 3.0.0', updated: 2, endpoints: [], channels: [{ path: '/live', messages: [{ name: 'tick', schema: { type: 'object' } }] }], notLoaded: 0, marks: [], newly: [], ...over });
+  const ws = (id: string): MockDef => mock(id, { match: { url: { type: 'param', value: '/live' } }, sequence: { pick: 'call', cues: [{ type: 'stream', kind: 'websocket', steps: [{ do: 'send', text: '{}' }], end: 'never' }] } });
+  const mark = (m: string, field = 'steps[0]') => ({ mock: m, status: 0, field });
+
+  it('OpenAPI and AsyncAPI files coexist; replace and remove act per kind; the OpenAPI value stays where issue 26 put it', async () => {
+    const { store, data } = fake({ version: 1, mocks: [mock('a'), ws('w')], scenes: [] });
+    await must(store.keepApi(open()));
+    await must(store.keepApi(async(), 'asyncapi'));
+    expect(data.get(API_KEY)).toEqual({ ...open(), asyncapi: async() });
+    expect(await store.readApi()).toEqual(open());
+    expect(await store.readApi('asyncapi')).toEqual(async());
+    // replace one kind: the other stays
+    await must(store.keepApi(async({ name: 'v2.yaml' }), 'asyncapi'));
+    await must(store.keepApi(open({ name: 'o2.yaml' })));
+    expect(await store.readApi()).toMatchObject({ name: 'o2.yaml' });
+    expect(await store.readApi('asyncapi')).toMatchObject({ name: 'v2.yaml' });
+    // remove one kind: the other stays
+    await must(store.removeApi());
+    expect(await store.readApi()).toBeUndefined();
+    expect(data.get(API_KEY)).toEqual({ asyncapi: async({ name: 'v2.yaml' }) });
+    await must(store.keepApi(open()));
+    await must(store.removeApi('asyncapi'));
+    expect(data.get(API_KEY)).toEqual(open());
+    await must(store.removeApi());
+    expect(data.has(API_KEY)).toBe(false);
+  });
+
+  it('marks of a saved mock go to the file of its kind; deletes prune both', async () => {
+    const { store, data } = fake({ version: 1, mocks: [mock('a'), ws('w')], scenes: [] });
+    await must(store.keepApi(open({ marks: [{ mock: 'a', status: 200, field: 'x' }] })));
+    await must(store.keepApi(async(), 'asyncapi'));
+    await must(store.updateMock(ws('w'), { ...ws('w'), name: 'W' }, [mark('w')]));
+    const value = data.get(API_KEY) as KeptApi & { asyncapi: KeptApi };
+    expect(value.asyncapi.marks).toEqual([mark('w')]);
+    expect(value.marks).toEqual([{ mock: 'a', status: 200, field: 'x' }]);
+    await must(store.deleteMock('w'));
+    await must(store.deleteMock('a'));
+    const after = data.get(API_KEY) as KeptApi & { asyncapi: KeptApi };
+    expect(after.asyncapi.marks).toEqual([]);
+    expect(after.marks).toEqual([]);
+  });
+});
