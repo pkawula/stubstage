@@ -1,61 +1,11 @@
 import { groupEntries, secretSpans, type EntryExtra, type HarResult, type HarStep, type HarStream } from './har-read';
+import { MAX_RECORD_BODY, MAX_STREAM_BYTES, MAX_STREAM_STEPS, type RecordedCall } from './record';
 
 // Reads calls recorded on a page into the same groups as a HAR file: each call becomes a HAR-shaped entry and goes
 // through the HAR entry reader, so grouping and secret removal are the HAR rules. Pure: no browser API, network or timers.
 
-/** Bytes of one recorded body kept; the rest is cut. */
-export const MAX_RECORD_BODY = 1024 * 1024;
-/** Bytes of `send` payload kept per recorded stream. */
-export const MAX_STREAM_BYTES = 1024 * 1024;
-/** Steps kept per recorded stream. */
-export const MAX_STREAM_STEPS = 2000;
+export { MAX_RECORD_BODY, MAX_STREAM_BYTES, MAX_STREAM_STEPS, type RecordedCall, type RecordedPart, type RecordedStream } from './record';
 export const RECORDING_UNREADABLE = 'The recording cannot be read';
-
-/** One chunk (fetch), event (EventSource) or server message (socket). `at`: ms since the epoch. */
-export interface RecordedPart {
-  at: number;
-  text?: string;
-  base64?: string;
-  /** EventSource event type. */
-  event?: string;
-  /** EventSource last event id. */
-  id?: string;
-}
-
-export interface RecordedStream {
-  /** When the response started (ms since the epoch): the first wait counts from here. */
-  start: number;
-  parts: RecordedPart[];
-  /** `never`: still open at Stop. */
-  end: 'close' | 'error' | 'never';
-  endAt?: number;
-  /** Socket close code and reason, as observed. */
-  code?: number;
-  reason?: string;
-}
-
-/** One call answered by the real server, as the page saw it. Request header values and bodies are never recorded. */
-export interface RecordedCall {
-  kind: 'fetch' | 'xhr' | 'eventsource' | 'websocket';
-  method: string;
-  url: string;
-  /** ms since the epoch. */
-  start: number;
-  /** 0 for a call that failed. EventSource and socket: 200 (or 101) once open, 0 when they failed before. */
-  status: number;
-  statusText?: string;
-  headers: [string, string][];
-  /** Names only. */
-  requestHeaderNames: string[];
-  body?: { text: string } | { base64: string };
-  /** Original body size in bytes, when known. */
-  size?: number;
-  /** The body was already cut before it got here. */
-  cut?: boolean;
-  /** The page script could not read the body (opaque, XHR document). */
-  bodyMissing?: boolean;
-  stream?: RecordedStream;
-}
 
 type Obj = Record<string, unknown>;
 const isObj = (x: unknown): x is Obj => typeof x === 'object' && x !== null && !Array.isArray(x);

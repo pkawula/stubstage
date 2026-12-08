@@ -2,6 +2,7 @@ import type { CueDef } from './format';
 import { sleep, until, type Engine, type Track } from './engine';
 import { stepNotes } from './stream';
 import { textMatches, type RequestSample } from './match';
+import { b64 } from './capture';
 
 type Stream = Extract<CueDef, { type: 'stream' }>;
 type Payload = { text?: string; base64?: string };
@@ -11,11 +12,6 @@ type Plan = CueDef | undefined;
 const STOP = Symbol('stop');
 const TOKEN = /^[!#$%&'*+\-.^_`|~0-9A-Za-z]+$/;
 
-const b64 = (bytes: Uint8Array): string => {
-  let s = '';
-  for (let i = 0; i < bytes.length; i += 8192) s += String.fromCharCode(...bytes.subarray(i, i + 8192));
-  return btoa(s);
-};
 const utf8 = (s: string): number => new TextEncoder().encode(s).length;
 type Bin = { buffer?: ArrayBuffer; byteOffset?: number; byteLength: number };
 const bin = (d: Bin): Uint8Array => new Uint8Array(d.buffer ?? (d as ArrayBuffer), d.byteOffset, d.byteLength);
@@ -37,6 +33,8 @@ export function patchWebSocket(target: Page, engine: Engine): void {
   if (!N) return;
   const st = setTimeout;
   const socks = new WeakMap<object, Sock>();
+  /** Stops recording a real socket the page holds itself, when the page closes it (then no end is recorded). */
+  const recs = new WeakMap<object, () => void>();
 
   class Sock {
     readyState = 0;
@@ -51,6 +49,9 @@ export function patchWebSocket(target: Page, engine: Engine): void {
     private w: (() => void) | undefined;
     private q: Promise<string>[] = [];
     private h: Record<string, ((e: Event) => void) | null> = {};
+    /** The real server answers this socket (who: real): it is recorded. */
+    real = false;
+    private r: (() => void) | undefined;
 
     constructor(
       private me: EventTarget,
@@ -133,6 +134,7 @@ export function patchWebSocket(target: Page, engine: Engine): void {
         return void this.end(1006, '', true).catch(() => {});
       }
       this.n = n;
+      if (this.real) this.r = engine.rec?.socket(n, this.url);
       n.binaryType = this.binaryType;
       n.addEventListener('open', () => {
         if (this.x || this.readyState !== 0) return;
@@ -244,6 +246,7 @@ export function patchWebSocket(target: Page, engine: Engine): void {
       if (rs > 1) return;
       this.ac.abort(STOP);
       this.track.done('aborted'); // does nothing when a choice was already logged
+      this.r?.();
       this.readyState = 2;
       if (this.n) {
         this.n.close(code, reason);
@@ -263,7 +266,7 @@ export function patchWebSocket(target: Page, engine: Engine): void {
   }
 
   /** The cue a new socket plays, undefined when it goes to the real server. A tab counter makes it a promise. */
-  function decide(sample: RequestSample, track: Track, signal: AbortSignal): Plan | Promise<Plan> {
+  function decide(sample: RequestSample, track: Track, signal: AbortSignal, real: () => void): Plan | Promise<Plan> {
     if (engine.missing) {
       engine.missed(sample.method, sample.url);
       track.done('missed', { reason: 'The mocks had not arrived in time' });
@@ -272,11 +275,13 @@ export function patchWebSocket(target: Page, engine: Engine): void {
     const mock = engine.empty ? undefined : engine.findSocket(sample);
     if (!mock) {
       track.done('real');
+      real();
       return undefined;
     }
     const pick = (cue: CueDef | undefined): Plan => {
       if (!cue) track.done('missed', { mock, reason: 'The tab counter did not answer in time' });
       else track.done(cue.type === 'real' ? 'real' : 'mock', { mock, cue });
+      if (cue?.type === 'real') real();
       return cue?.type === 'real' ? undefined : cue;
     };
     const cue = engine.next(mock, sample, signal, track);
@@ -310,12 +315,21 @@ export function patchWebSocket(target: Page, engine: Engine): void {
     const track = engine.track('GET', info.url, 'websocket');
     const ac = new AbortController();
     const open = engine.open;
-    const first = open ? decide(sample, track, ac.signal) : undefined;
-    if (open && first === undefined) return make();
+    // Who answers may be decided later (a tab counter, the mocks still on their way): the socket made then is recorded.
+    const made: { sock?: Sock } = {};
+    let real = false;
+    const mark = () => void (made.sock ? (made.sock.real = true) : (real = true));
+    const first = open ? decide(sample, track, ac.signal, mark) : undefined;
+    if (open && first === undefined) {
+      const ws = make();
+      const stop = real ? engine.rec?.socket(ws as WebSocket, info.url) : undefined;
+      if (stop) recs.set(ws, stop);
+      return ws;
+    }
     const self = Reflect.construct(EventTarget, [], nt) as EventTarget;
-    const sock = new Sock(self, info.url, args, info.asked, track, ac);
+    const sock = (made.sock = new Sock(self, info.url, args, info.asked, track, ac));
     socks.set(self, sock);
-    void sock.go(open ? first : until(engine.ready, ac.signal).then(() => decide(sample, track, ac.signal)));
+    void sock.go(open ? first : until(engine.ready, ac.signal).then(() => decide(sample, track, ac.signal, mark)));
     return self;
   };
 
@@ -338,6 +352,7 @@ export function patchWebSocket(target: Page, engine: Engine): void {
     else if (typeof value === 'function') {
       d.value = function (this: object, ...a: unknown[]) {
         const s = socks.get(this) as unknown as Record<string, (...a: unknown[]) => unknown> | undefined;
+        if (k === 'close') recs.get(this)?.();
         return s ? s[k as string]!(...a) : value.apply(this, a);
       };
     }

@@ -1,9 +1,11 @@
-import { ACK, channel, decode, decodeLog, decodeMissed, decodeTick, encode, forOrigin, HELLO, isSecret, MISSED, SECRET } from '@stubstage/core';
+import { ACK, channel, decode, decodeLog, decodeMissed, decodeRecord, decodeTick, encode, forOrigin, HELLO, isSecret, MISSED, SECRET } from '@stubstage/core';
 import { LIVE_KEY, OFF_KEY } from '../shared/keys';
 
 /** Carries mocks from extension storage to the page script, over a link only the two scripts know (docs/ARCHITECTURE.md). */
 /** A batch is sent when it reaches this size (one more entry of at most 4 KB still keeps it under 64 KB). */
 const LOG_BATCH = 48 * 1024;
+/** A recording batch is sent when it reaches this many characters (each message is at most 2 MB). */
+const RECORD_BATCH = 4 * 1024 * 1024;
 
 export default defineContentScript({
   registration: 'runtime',
@@ -83,6 +85,41 @@ export default defineContentScript({
       }
     };
     addEventListener('pagehide', flush);
+    // Recording (issue 22): only the side panel that records this tab says on. The page script is told; its messages go to
+    // the panel in batches (the worker does not keep them). A batch the panel does not take back turns recording off here.
+    let recording: boolean | undefined;
+    let told = false;
+    let recBatch: unknown[] = [];
+    let recSize = 0;
+    let recTimer: ReturnType<typeof setTimeout> | undefined;
+    const tell = () => names && recording !== undefined && emit(names.recording, JSON.stringify({ on: recording }));
+    const setRecording = (on: boolean) => {
+      recording = on;
+      if (!on) {
+        recBatch = [];
+        recSize = 0;
+      }
+      tell();
+    };
+    const recFlush = () => {
+      clearTimeout(recTimer);
+      recTimer = undefined;
+      if (recBatch.length === 0) return;
+      const items = recBatch;
+      recBatch = [];
+      recSize = 0;
+      const lost = () => recording && setRecording(false);
+      try {
+        browser.runtime.sendMessage({ type: 'recorded', items }).then((r: { on?: unknown } | undefined) => r?.on === true || lost(), lost);
+      } catch {
+        lost();
+      }
+    };
+    addEventListener('pagehide', recFlush);
+    browser.runtime.sendMessage({ type: 'recordAsk' }).then(
+      (r: { on?: unknown } | undefined) => told || setRecording(r?.on === true),
+      () => told || setRecording(false),
+    );
     // The handshake: the first secret is taken, a later one is ignored. Then the link uses names that contain it.
     hear(SECRET, (secret) => {
       if (names || !isSecret(secret)) return;
@@ -100,6 +137,15 @@ export default defineContentScript({
         );
       });
       hear(names.missed, (d) => decodeMissed(d) && missed());
+      hear(names.record, (d) => {
+        const item = recording && decodeRecord(d);
+        if (!item) return;
+        recBatch.push(item);
+        recSize += (d as string).length;
+        if (recSize >= RECORD_BATCH) recFlush();
+        else recTimer ??= setTimeout(recFlush, 100);
+      });
+      tell();
       hear(names.log, (d) => {
         const got = decodeLog(d);
         if (!got) return;
@@ -115,9 +161,15 @@ export default defineContentScript({
     emit(HELLO);
     // The extension asks this tab's frames to start their page counters again.
     browser.runtime.onMessage.addListener((message: unknown, sender) => {
-      const m = message as { type?: unknown; mock?: unknown } | null;
+      const m = message as { type?: unknown; mock?: unknown; on?: unknown } | null;
       const keys = typeof m === 'object' && m !== null ? Object.keys(m) : [];
-      if (sender.id !== browser.runtime.id || !names || m?.type !== 'restart' || !keys.every((k) => k === 'type' || k === 'mock')) return;
+      if (sender.id !== browser.runtime.id) return;
+      // The panel starts or stops recording this tab (every frame).
+      if (m?.type === 'record' && typeof m.on === 'boolean' && keys.every((k) => k === 'type' || k === 'on')) {
+        told = true;
+        return void setRecording(m.on);
+      }
+      if (!names || m?.type !== 'restart' || !keys.every((k) => k === 'type' || k === 'mock')) return;
       if (m.mock !== undefined && typeof m.mock !== 'string') return;
       emit(names.restart, JSON.stringify(m.mock === undefined ? {} : { mock: m.mock }));
     });

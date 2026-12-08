@@ -40,7 +40,7 @@ The page can see and fake every DOM event and can replace any built-in after loa
 
 **Keys must never be where the bridge can read.** The bridge reads all of `storage.local` (`stubstage:live` is the one key it uses, but the extension API does not limit it), so a hacked browser process could read everything there. That is accepted for mocks. Keys, when built, must live where content scripts cannot read (`storage.session` or the background only) and must never be put into the page copy.
 
-**Limits.** 4 KB per page message (a log entry too); a `log` message of at most 64 KB and 2,000 items; 1 `missed` per load toward the worker; 1,000 counters per tab; hash of 11 characters per counter value; 400 ms per counter storage step and per page-copy read in the worker; 1 s page wait for a counter (gh-7-11); `page.js` 200,000 bytes and `bridge.js` 15,000 bytes.
+**Limits.** 4 KB per page message (a log entry too); a `log` message of at most 64 KB and 2,000 items; 1 `missed` per load toward the worker; 1,000 counters per tab; hash of 11 characters per counter value; 400 ms per counter storage step and per page-copy read in the worker; 1 s page wait for a counter (gh-7-11); `page.js` 205,000 bytes and `bridge.js` 15,000 bytes.
 
 ## Popup, on and off, badge (issues 13 and 14)
 
@@ -131,7 +131,7 @@ Rules reach the page script a moment after it starts. Until then every `fetch` w
 
 ## Test build
 
-Size limits (tests in `e2e/no-eval.spec.ts`, run by `pnpm test:e2e`, which builds both modes): `page.js` at most 200,000 bytes (about 150,000 of it is the regex library; 181,849 now), `bridge.js` at most 15,000 bytes (7,221 now); the no-eval scan covers the production and the test build.
+Size limits (tests in `e2e/no-eval.spec.ts`, run by `pnpm test:e2e`, which builds both modes): `page.js` at most 205,000 bytes (raised for recording capture, #22; about 150,000 of it is the regex library; 201,859 now), `bridge.js` at most 15,000 bytes (7,221 now); the no-eval scan covers the production and the test build.
 
 The test build (`--mode e2e`) adds a `testbed.html` page that exposes the store, so browser tests can act as two panels, storage fault switches in the bridge, start marks (`performance.mark`) and the secret as a mark name in the scripts, and a log of worker messages. These let tests prove the start order and that no secret reaches the worker. Other builds contain neither. Every browser test seeds its own mocks into storage. For the request log it also has: a switch a test sets before the page starts (`window.__ssLogOff`) that turns the log off, to measure what it costs; fault switches in the worker (`stubstageLogFault`: `throw` or `hang`) and a timer of the log tasks (`stubstageLogStats`); `?tab=<id>` on the side panel page, so a test can open it as a tab; and a mark in the bridge that says whether it could read session storage.
 

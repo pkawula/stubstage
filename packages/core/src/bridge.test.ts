@@ -48,7 +48,7 @@ describe('page messages toward the extension (AC-12)', () => {
     expect(isSecret(SECRET)).toBe(true);
     for (const s of ['', 'x', SECRET + '0', SECRET.toUpperCase(), 5, undefined]) expect(isSecret(s)).toBe(false);
     for (const name of Object.values(channel(SECRET))) expect(name).toContain(SECRET);
-    expect(new Set(Object.values(channel(SECRET))).size).toBe(6);
+    expect(new Set(Object.values(channel(SECRET))).size).toBe(8);
   });
 });
 

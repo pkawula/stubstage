@@ -3,6 +3,7 @@ import { createEngine, until, WAIT, type Engine, type EngineOptions, type Track 
 import { cueParts } from './answer';
 import type { RequestSample } from './match';
 import { patchJson, replacement, type BodyChangeDef } from './patch';
+import { signInNames } from './capture';
 
 type Target = { XMLHttpRequest?: typeof XMLHttpRequest; location?: { href: string } };
 type Body = XMLHttpRequestBodyInit | Document | null | undefined;
@@ -16,6 +17,14 @@ const PHRASES: Record<number, string> = {
   422: 'Unprocessable Entity', 429: 'Too Many Requests', 500: 'Internal Server Error', 502: 'Bad Gateway', 503: 'Service Unavailable', 504: 'Gateway Timeout',
 };
 const HIDDEN = new Set(['set-cookie', 'set-cookie2']);
+/** The events that end a request (for the recorder). */
+const ENDS = ['load', 'error', 'timeout', 'abort'];
+/** Header lines as name and value pairs. */
+const headerList = (raw: string): [string, string][] =>
+  raw.split('\r\n').flatMap((line) => {
+    const at = line.indexOf(':');
+    return at > 0 ? [[line.slice(0, at).trim(), line.slice(at + 1).trim()] as [string, string]] : [];
+  });
 
 /** An answer, as a page sees it: real (read through a hidden request) or from a cue. */
 interface Res {
@@ -118,6 +127,8 @@ export function patchXhr(target: Target, engine: Engine): void {
     #upBody = false;
     #size = 0;
     #track: Track | undefined;
+    /** A request the real server answers while recording may be on: when it started and the sign-in header names. */
+    #rec: { start: number; url: string; names: string[] } | undefined;
 
     constructor() {
       super();
@@ -136,6 +147,7 @@ export function patchXhr(target: Target, engine: Engine): void {
     override open(...args: [string, string | URL, boolean?, (string | null)?, (string | null)?]): void {
       const was = this.#ours ? this.#v : -1;
       this.#settle();
+      if (this.#rec) this.#unwatch();
       const next = new Headers();
       super.open(...(args as [string, string | URL, boolean, string | null, string | null]));
       this.#ours = false;
@@ -184,6 +196,7 @@ export function patchXhr(target: Target, engine: Engine): void {
       const sample = this.#sample();
       if (engine.open && engine.empty) {
         if (sample && engine.logging) engine.track(sample.method, sample.url, 'xhr').done('real');
+        if (sample) this.#record(sample);
         return super.send(body);
       }
       if (!sample) return super.send(body);
@@ -231,6 +244,7 @@ export function patchXhr(target: Target, engine: Engine): void {
         await until(engine.ready, signal);
         if (engine.empty) {
           track.done('real');
+          this.#record(sample, this.#started);
           return this.#handOff(snap.body, ctl);
         }
         if (engine.missing) {
@@ -241,6 +255,7 @@ export function patchXhr(target: Target, engine: Engine): void {
         const mock = await engine.find(sample, snap.text, signal, track);
         if (!mock) {
           track.done('real');
+          this.#record(sample, this.#started);
           return this.#handOff(snap.body, ctl);
         }
         if (signal.aborted) return track.done('aborted'); // no cue is used
@@ -252,6 +267,7 @@ export function patchXhr(target: Target, engine: Engine): void {
         if (signal.aborted) return track.done('aborted');
         track.done(cue.type === 'real' || cue.type === 'stream' ? 'real' : 'mock', { mock, cue });
         if (cue.type === 'real' || cue.type === 'stream') {
+          this.#record(sample, this.#started);
           await engine.wait(cue, signal);
           return await this.#real(mock, snap, sample, ctl);
         }
@@ -350,11 +366,7 @@ export function patchXhr(target: Target, engine: Engine): void {
     }
 
     #fromHidden(h: XMLHttpRequest, fallback: string): Res {
-      const headers = new Headers();
-      for (const line of h.getAllResponseHeaders().split('\r\n')) {
-        const at = line.indexOf(':');
-        if (at > 0) headers.append(line.slice(0, at).trim(), line.slice(at + 1).trim());
-      }
+      const headers = new Headers(headerList(h.getAllResponseHeaders()));
       return { status: h.status, headers, bytes: new Uint8Array(h.response as ArrayBuffer), url: h.responseURL || fallback };
     }
 
@@ -455,11 +467,13 @@ export function patchXhr(target: Target, engine: Engine): void {
       const hit = engine.findNow(sample, snap.now, track);
       if (!hit) {
         track.done('real');
+        this.#record(sample);
         return super.send(body);
       }
       const { mock, cue } = hit;
       track.done(cue.type === 'real' || cue.type === 'stream' ? 'real' : 'mock', { mock, cue });
       if (cue.type === 'real' || cue.type === 'stream') {
+        this.#record(sample);
         const change = mock.request?.body;
         let send: Body = snap.body;
         if (change && (this.#method === 'GET' || this.#method === 'HEAD')) engine.note(mock.id, `Request body not changed: ${this.#method} has no body`, track);
@@ -511,6 +525,33 @@ export function patchXhr(target: Target, engine: Engine): void {
       this.#v = 4;
       throw new DOMException(`Failed to execute 'send' on 'XMLHttpRequest': Failed to load '${this.#url}'.`, 'NetworkError');
     }
+
+    // --- recording (issue 22) ---
+    /** The real server answers: the end of this request is reported to the recorder. Nothing while recording is off. */
+    #record(sample: RequestSample, start = Date.now()): void {
+      if (!engine.rec || engine.rec.off) return;
+      this.#rec = { start, url: sample.url, names: signInNames(this.#req.keys()) };
+      for (const t of ENDS) this.addEventListener(t, this.#seen);
+    }
+    #unwatch(): void {
+      this.#rec = undefined;
+      for (const t of ENDS) this.removeEventListener(t, this.#seen);
+    }
+    /** What the page got, read through this object's own getters (an aborted request is not recorded). */
+    #seen = (e: Event): void => {
+      const info = this.#rec;
+      this.#unwatch();
+      if (!info || e.type === 'abort') return;
+      try {
+        const ok = e.type === 'load';
+        const type = getNative(this, 'responseType');
+        const r: unknown = !ok ? undefined : type === '' || type === 'text' ? this.responseText : type === 'document' ? null : this.response;
+        const head = { kind: 'xhr' as const, method: this.#method, url: info.url, start: info.start, status: ok ? this.status : 0, headers: ok ? headerList(this.getAllResponseHeaders()) : [], requestHeaderNames: info.names };
+        engine.rec?.done(head, type === 'json' && ok ? (r === null ? null : JSON.stringify(r)) : (r as string | ArrayBuffer | Blob | null | undefined));
+      } catch {
+        // not recorded
+      }
+    };
 
     // --- what the page reads ---
     override get readyState(): number {
