@@ -1,25 +1,10 @@
-import { useEffect, useRef, useState, type ClipboardEvent } from 'react';
-import { tooBig, TOO_BIG_MESSAGE } from '@stubstage/core/format';
-import { readOpenApi, toMockFile, type OpenApiEndpoint, type OpenApiFile } from '@stubstage/core/openapi';
-import { DropFile } from '../../shared/DropFile';
-import { fetchRemote, groupEndpoints } from '../../shared/openapi-remote';
+import type { OpenApiEndpoint } from '@stubstage/core/openapi';
+import { groupEndpoints } from '../../shared/openapi-remote';
 import { extraName, remoteUsers } from '../../shared/openapi-view';
-import { chipClass, CloseIcon, FileIcon, ProblemBox, type Problem, type Source } from './import-parts';
-import { store } from '../../shared/store';
+import { chipClass, CloseIcon, ExplainedBox, FileIcon, type Problem } from './import-parts';
+import type { OpenApiImport } from './openapi-import';
 import { en } from '../../shared/text/en';
 
-interface Loaded {
-  /** File name, or "Pasted text". */
-  name: string;
-  text: string;
-  file: OpenApiFile;
-  /** Remote `$ref`s waiting for a choice. */
-  asking: boolean;
-  failed: { url: string; reason: string }[];
-}
-
-const allIds = (f: OpenApiFile) => new Set(f.endpoints.map((e) => e.id));
-const isMac = () => /Mac|iPhone|iPad/.test(navigator.platform);
 function Row({ e, picked, onToggle }: { e: OpenApiEndpoint; picked: boolean; onToggle: (on: boolean) => void }) {
   const extra = extraName(e);
   return (
@@ -46,154 +31,50 @@ function Row({ e, picked, onToggle }: { e: OpenApiEndpoint; picked: boolean; onT
   );
 }
 
-/** "Import an API file": an OpenAPI / Swagger file or pasted text, then a picker of endpoints that become mocks (switched off, in a new scene). */
-export function ImportOpenApi() {
-  const [loaded, setLoaded] = useState<Loaded>();
-  const [picked, setPicked] = useState<Set<string>>(new Set());
-  const [problems, setProblems] = useState<Problem[]>([]);
-  const [source, setSource] = useState<Source>('file');
-  const [text, setText] = useState('');
-  const [pasting, setPasting] = useState(false);
-  const [busy, setBusy] = useState(false);
-  const [done, setDone] = useState<string>();
-  const input = useRef<HTMLInputElement>(null);
-  const box = useRef<HTMLTextAreaElement>(null);
-  const section = useRef<HTMLElement>(null);
-  /** Set by "Paste file text": the box takes focus once it shows. */
-  const focusBox = useRef(false);
-
-  useEffect(() => {
-    if (focusBox.current && pasting) box.current?.focus();
-    focusBox.current = false;
-  }, [pasting]);
-
-  const start = (src: string, from: Source, name: string) => {
-    setDone(undefined);
-    setLoaded(undefined);
-    setSource(from);
-    const r = readOpenApi(src);
-    if (!r.ok) return setProblems(r.errors);
-    setProblems([]);
-    setPicked(allIds(r.file));
-    setLoaded({ name, text: src, file: r.file, asking: r.file.remoteRefs.length > 0, failed: [] });
-  };
-
-  const openFile = async (f: File | undefined) => {
-    setDone(undefined);
-    setLoaded(undefined);
-    setSource('file');
-    if (!f) return setProblems([]);
-    if (tooBig(f.size)) return setProblems([{ path: en.share.pathFile, message: TOO_BIG_MESSAGE }]);
-    start(await f.text(), 'file', f.name);
-  };
-
-  /** ⌘V / Ctrl+V while the section has focus: read the pasted text (a text field keeps its own paste). */
-  const onPaste = (e: ClipboardEvent<HTMLElement>) => {
-    if (loaded || busy) return;
-    if (e.target instanceof HTMLElement && e.target.closest('textarea, input')) return;
-    const got = e.clipboardData.getData('text');
-    if (got.trim() === '') return;
-    e.preventDefault();
-    setText(got);
-    setPasting(true);
-    start(got, 'text', en.openapi.pasted);
-  };
-
-  const clear = () => {
-    setLoaded(undefined);
-    setProblems([]);
-    setDone(undefined);
-    setText('');
-    setPasting(false);
-    if (input.current) input.current.value = '';
-    section.current?.focus();
-  };
-
-  const skip = () => loaded && setLoaded({ ...loaded, asking: false });
-
+/** An API file (#24): the file card, the remote-ref question, the endpoint picker and "Import N endpoints". State: `useOpenApiImport`. */
+export function ImportOpenApi({
+  api,
+  onClear,
+  onFail,
+  onDone,
+}: {
+  api: OpenApiImport;
+  onClear: () => void;
+  onFail: (p: Problem[]) => void;
+  onDone: (s: string) => void;
+}) {
+  const { loaded, picked, busy } = api;
   const load = async () => {
-    if (!loaded) return;
-    setBusy(true);
-    const got = await fetchRemote(loaded.file.remoteRefs);
-    const r = readOpenApi(loaded.text, { remote: got.texts });
-    setBusy(false);
-    if (!r.ok) return (setProblems(r.errors), setLoaded(undefined));
-    setPicked(allIds(r.file));
-    setLoaded({ ...loaded, file: r.file, asking: false, failed: got.failed });
+    const errors = await api.load();
+    if (errors) onFail(errors);
   };
-
-  const toggle = (ids: string[], on: boolean) => {
-    const next = new Set(picked);
-    for (const id of ids) {
-      if (on) next.add(id);
-      else next.delete(id);
-    }
-    setPicked(next);
-  };
-
   const create = async () => {
-    if (!loaded) return;
-    const incoming = toMockFile(loaded.file, [...picked]);
-    const current = await store().read();
-    if (!current.ok) return setProblems([{ path: en.share.pathFile, message: en.openapi.saved }]);
-    const r = await store().importFile(current.value, incoming, {});
-    if (!r.ok) return setProblems([{ path: en.share.pathFile, message: r.error.message }]);
-    clear();
-    setDone(en.openapi.created(incoming.mocks.length, loaded.file.title));
+    const done = await api.create();
+    if (done) onDone(done);
   };
-
+  const toggle = api.toggle;
+  const allIds = (f: NonNullable<typeof loaded>['file']) => f.endpoints.map((e) => e.id);
   const file = loaded?.file;
   const asking = !!loaded?.asking;
   const users = file && asking ? remoteUsers(file.endpoints) : [];
   const allOn = !!file && file.endpoints.every((e) => picked.has(e.id));
+  const skip = api.skip;
+  const clear = onClear;
+  if (!loaded || !file) return null;
   return (
-    <section ref={section} aria-labelledby="openapi-title" className="stack openapi" tabIndex={-1} onPaste={onPaste}>
-      <h2 id="openapi-title">{en.openapi.heading}</h2>
-      {!loaded && (
-        <>
-          <p className="muted">{en.openapi.intro}</p>
-          <DropFile label={en.openapi.file} prompt={en.openapi.drop} accept=".json,.yaml,.yml" inputRef={input} onFile={(f) => void openFile(f)} />
-          {pasting ? (
-            <div className="field">
-              <label htmlFor="openapi-text">{en.openapi.pasteLabel}</label>
-              <textarea id="openapi-text" ref={box} className="paste-box" rows={10} spellCheck={false} value={text} aria-invalid={problems.length > 0 && source === 'text' ? true : undefined} onChange={(e) => setText(e.target.value)} />
-              <div className="row">
-                <button disabled={text.trim() === ''} onClick={() => start(text, 'text', en.openapi.pasted)}>
-                  {en.openapi.read}
-                </button>
-              </div>
-            </div>
-          ) : (
-            <div className="row">
-              <button
-                className="secondary"
-                onClick={() => {
-                  focusBox.current = true;
-                  setPasting(true);
-                }}
-              >
-                {en.openapi.pasteOpen}
-              </button>
-            </div>
-          )}
-          <p className="muted hint">{en.openapi.pasteHint(isMac())}</p>
-        </>
-      )}
-      {problems.length > 0 && <ProblemBox problems={problems} source={source} />}
-      {loaded && file && (
-        <div className="file-card">
-          <FileIcon />
-          <span className="grow" role="status">
-            <strong>{loaded.name}</strong>
-            <span className="muted">{en.openapi.about(file.title, file.version)}</span>
-            <span className="muted">{en.openapi.facts(file.format, file.syntax, asking ? undefined : file.endpoints.length)}</span>
-          </span>
-          <button className="icon ghost" aria-label={en.openapi.remove} onClick={clear}>
-            <CloseIcon />
-          </button>
-        </div>
-      )}
-      {loaded && file && asking && (
+    <div className="stack flow">
+      <div className="file-card">
+        <FileIcon />
+        <span className="grow" role="status">
+          <strong>{loaded.name}</strong>
+          <span className="muted">{en.openapi.about(file.title, file.version)}</span>
+          <span className="muted">{en.openapi.facts(file.format, file.syntax, asking ? undefined : file.endpoints.length)}</span>
+        </span>
+        <button className="icon ghost" aria-label={en.openapi.remove} onClick={clear}>
+          <CloseIcon />
+        </button>
+      </div>
+      {asking && (
         <>
           <div className="notice bad problem" role="group" aria-labelledby="openapi-remote">
             <strong id="openapi-remote">{en.openapi.remoteTitle(file.remoteRefs.length)}</strong>
@@ -232,7 +113,7 @@ export function ImportOpenApi() {
           )}
         </>
       )}
-      {loaded && file && !asking && (
+      {!asking && (
         <>
           {loaded.failed.length > 0 && (
             <div className="notice">
@@ -260,7 +141,7 @@ export function ImportOpenApi() {
           )}
           <div className="pick-head">
             <strong>{en.openapi.pickTitle}</strong>
-            <button className="link" onClick={() => toggle([...allIds(file)], !allOn)}>
+            <button className="link" onClick={() => toggle(allIds(file), !allOn)}>
               {allOn ? en.openapi.none : en.openapi.all}
             </button>
           </div>
@@ -288,12 +169,9 @@ export function ImportOpenApi() {
           <p className="muted hint">{en.openapi.pickerHelp}</p>
         </>
       )}
-      {done && (
-        <p role="status" className="notice ok">
-          {done}
-        </p>
-      )}
-      {loaded && asking && (
+      {/* Saving failed: the file itself is fine. */}
+      {api.failure && <ExplainedBox x={{ title: en.openapi.notSavedTitle, lines: [api.failure], list: [], fix: en.openapi.notSavedFix }} />}
+      {asking ? (
         <div className="p-foot sheet-foot">
           <button className="secondary" disabled={busy} onClick={skip}>
             {en.openapi.skip}
@@ -302,8 +180,7 @@ export function ImportOpenApi() {
             {busy ? en.openapi.loading : en.openapi.load}
           </button>
         </div>
-      )}
-      {loaded && !asking && (
+      ) : (
         <div className="p-foot sheet-foot">
           {picked.size === 0 && (
             <p id="openapi-pick-one" className="muted hint">
@@ -315,6 +192,6 @@ export function ImportOpenApi() {
           </button>
         </div>
       )}
-    </section>
+    </div>
   );
 }

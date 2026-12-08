@@ -25,8 +25,6 @@ export interface HarImport {
   open?: string;
   /** The preview of the open group (cleaned calls only). */
   preview?: HarPreview;
-  /** The status after a create. */
-  done?: string;
   /** A create that failed. */
   failure?: string;
   busy: boolean;
@@ -43,7 +41,17 @@ export interface HarImport {
 
 const EMPTY: HarPhase = { kind: 'empty' };
 
-export function useHarImport(): HarImport {
+/** Told when a read fails or a create is done (the import screen shows both, #28). */
+export interface HarEvents {
+  onFailed?(errors: LoadError[]): void;
+  onDone?(status: string): void;
+}
+
+export function useHarImport(events: HarEvents = {}): HarImport {
+  const on = useRef(events);
+  useEffect(() => {
+    on.current = events;
+  });
   const [phase, setPhase] = useState<HarPhase>(EMPTY);
   const [picked, setPicked] = useState<ReadonlySet<string>>(new Set());
   const [filter, setFilter] = useState('');
@@ -51,7 +59,6 @@ export function useHarImport(): HarImport {
   const [merge, setMerge] = useState<ReadonlySet<string>>(new Set());
   const [open, setOpen] = useState<string>();
   const [preview, setPreview] = useState<HarPreview>();
-  const [done, setDone] = useState<string>();
   const [failure, setFailure] = useState<string>();
   const [busy, setBusy] = useState(false);
   const worker = useRef<Worker | undefined>(undefined);
@@ -88,9 +95,12 @@ export function useHarImport(): HarImport {
   const openFile = (f: File | undefined) => {
     stop();
     reset();
-    setDone(undefined);
     if (!f) return setPhase(EMPTY);
-    if (harTooBig(f.size)) return setPhase({ kind: 'failed', errors: [{ path: '(file)', message: HAR_TOO_BIG_MESSAGE }] });
+    if (harTooBig(f.size)) {
+      const errors = [{ path: '(file)', message: HAR_TOO_BIG_MESSAGE }];
+      setPhase({ kind: 'failed', errors });
+      return on.current.onFailed?.(errors);
+    }
     const w = new Worker(new URL('./har.worker.ts', import.meta.url), { type: 'module' });
     worker.current = w;
     const base = { name: f.name, size: f.size };
@@ -104,6 +114,7 @@ export function useHarImport(): HarImport {
       else if (m.type === 'failed') {
         stop();
         setPhase({ kind: 'failed', errors: m.errors });
+        on.current.onFailed?.(m.errors);
       } else if (m.type === 'preview') {
         if (m.id === asked.current) setPreview(m.preview);
       } else if (m.type === 'built') {
@@ -115,7 +126,9 @@ export function useHarImport(): HarImport {
       e.preventDefault();
       if (worker.current !== w) return;
       stop();
-      setPhase({ kind: 'failed', errors: [{ path: '(file)', message: en.har.workerFailed }] });
+      const errors = [{ path: '(file)', message: en.har.workerFailed }];
+      setPhase({ kind: 'failed', errors });
+      on.current.onFailed?.(errors);
     };
     send({ type: 'read', file: f });
   };
@@ -176,11 +189,12 @@ export function useHarImport(): HarImport {
       const r = await store().importFile(current.value, incoming, {});
       if (!r.ok) return setFailure(r.error.message);
       clear();
-      setDone(en.har.created(incoming.mocks.length, phase.name));
+      const status = en.har.created(incoming.mocks.length, phase.name);
+      on.current.onDone?.(status);
     } finally {
       setBusy(false);
     }
   };
 
-  return { phase, picked, filter, keep, merge, open, preview: open ? preview : undefined, done, failure, busy, openFile, clear, setFilter, toggle, openGroup, setKept, setMerged, create };
+  return { phase, picked, filter, keep, merge, open, preview: open ? preview : undefined, failure, busy, openFile, clear, setFilter, toggle, openGroup, setKept, setMerged, create };
 }

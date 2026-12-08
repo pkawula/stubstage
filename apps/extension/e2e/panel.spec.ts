@@ -346,10 +346,10 @@ test.describe('AC-14: messages for loading, failures, broken and newer data', ()
       await expect(p.getByRole('button', { name: 'Add scene' })).toBeDisabled();
       await expect(p.getByRole('checkbox')).toHaveCount(0);
       await tab(p, 'Import').click();
-      await expect(p.getByLabel('Import a mock file')).toBeDisabled();
+      await expect(p.getByLabel('Import a file (.har, .json, .yaml, .yml)')).toBeDisabled();
       await expect(p.getByRole('alert')).toContainText(text);
       // an import file cannot be pushed in either
-      await p.getByLabel('Import a mock file').setInputFiles({ name: 'x.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(file([m('z')]))) }, { timeout: 500 }).catch(() => {});
+      await p.getByLabel('Import a file (.har, .json, .yaml, .yml)').setInputFiles({ name: 'x.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(file([m('z')]))) }, { timeout: 500 }).catch(() => {});
       await p.waitForTimeout(300);
       expect(await worker.evaluate(async () => JSON.stringify((await chrome.storage.local.get('stubstage:data'))['stubstage:data']))).toBe(before);
     });
@@ -379,16 +379,22 @@ test.describe('AC-15: log, import and restart', () => {
     await expect(p.getByRole('link', { name: 'Export all' })).toBeVisible();
     await expect(p.getByRole('link', { name: 'Export mock a' })).toBeVisible();
     const incoming = file([m('b', { name: 'From a file' })]);
-    await p.getByLabel('Import a mock file').setInputFiles({ name: 'in.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(incoming)) });
+    await p.getByLabel('Import a file (.har, .json, .yaml, .yml)').setInputFiles({ name: 'in.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(incoming)) });
     await expect(p.getByRole('heading', { name: 'Preview' })).toBeVisible();
     await p.getByRole('button', { name: 'Confirm import' }).click();
     await expect(p.getByRole('status')).toContainText('Imported: 1 added');
     expect((await data(worker)).mocks.map((x) => x.name)).toEqual(['a', 'From a file']);
-    // a HAR file is not a Stubstage file
-    await p.getByLabel('Import a mock file').setInputFiles({ name: 'x.har', mimeType: 'application/json', buffer: Buffer.from('{"log":{"entries":[]}}') });
-    await expect(p.getByRole('alert')).toBeVisible();
-    await expect(p.getByRole('alert').getByText(/HAR|OpenAPI|AsyncAPI|Postman/)).toHaveCount(0);
-    expect((await data(worker)).mocks).toHaveLength(2);
+    // files that are not Stubstage, API or HAR files (or have nothing in them) are refused: an alert, nothing imported
+    for (const [name, text] of [
+      ['x.json', '{"hello":"world"}'],
+      ['x.har', '{"log":{"entries":[]}}'],
+    ] as const) {
+      await p.getByLabel('Import a file (.har, .json, .yaml, .yml)').setInputFiles({ name, mimeType: 'application/json', buffer: Buffer.from(text) });
+      await expect(p.getByRole('alert')).toBeVisible();
+      await expect(p.getByRole('alert')).not.toContainText(/\(file\)|Error:/);
+      await expect(p.getByRole('button', { name: /^Confirm import|^Import \d/ })).toHaveCount(0);
+      expect((await data(worker)).mocks).toHaveLength(2);
+    }
   });
 
   test('"Start all from cue 1" restarts the counters of the current tab only', async ({ context, worker, rig }) => {

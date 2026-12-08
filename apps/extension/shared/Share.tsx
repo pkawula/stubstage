@@ -51,46 +51,65 @@ interface Opened {
   base: MockFile;
 }
 
-/** Export and import of mock files (Stubstage files only), in the Import tab and on the settings page. */
-export function Share() {
-  const [file, setFile] = useState<MockFile>();
-  /** Why the saved mocks cannot be used: nothing is imported then, and nothing is written. */
-  const [blocked, setBlocked] = useState<string>();
-  const [problems, setProblems] = useState<{ path: string; message: string }[]>([]);
+type Problem = { path: string; message: string };
+
+/** What a mock-file import holds while it is open: the file read, the choice per item, and what came of it. */
+export interface MockImport {
+  opened?: Opened;
+  choices: Choices;
+  problems: Problem[];
+  done?: string;
+  /** A confirm that failed (the preview stays). */
+  failure?: string;
+  preview?: ReturnType<typeof previewImport>;
+  plan?: ReturnType<typeof planImport>;
+  /** Mocks that come in switched off until their destination is confirmed. */
+  waiting: number;
+  confirmed: string[];
+  /** Reads a mock file's text. Gives the problems when it cannot be imported. */
+  openText(text: string): Promise<Problem[] | undefined>;
+  setChoice(key: string, c: Choice): void;
+  /** Imports with the choices. Gives the status line when done. */
+  confirm(): Promise<string | undefined>;
+  reset(): void;
+  setProblems(p: Problem[]): void;
+  setDone(s: string | undefined): void;
+}
+
+export function useMockImport(confirmed: string[]): MockImport {
+  const [problems, setProblems] = useState<Problem[]>([]);
   const [opened, setOpened] = useState<Opened>();
   const [choices, setChoices] = useState<Choices>({});
   const [done, setDone] = useState<string>();
-  const input = useRef<HTMLInputElement>(null);
-  const links = useDownloads(file);
-  const confirmed = useConfirmed();
+  const [failure, setFailure] = useState<string>();
+  // The latest open: one that answers after a newer open or a reset changes nothing.
+  const gen = useRef(0);
 
-  const load = useCallback(() => void store().read().then((r) => (setFile(r.ok ? r.value : undefined), setBlocked(r.ok ? undefined : problemOf(r.error).text))), []);
-  useEffect(() => {
-    load();
-    const onChange = (_: unknown, area: string) => area === 'local' && load();
-    browser.storage.onChanged.addListener(onChange);
-    return () => browser.storage.onChanged.removeListener(onChange);
-  }, [load]);
-
-  const reset = () => {
+  const reset = useCallback(() => {
+    gen.current++;
     setOpened(undefined);
     setChoices({});
     setProblems([]);
-    if (input.current) input.current.value = '';
-  };
+    setFailure(undefined);
+  }, []);
 
-  const open = async (picked: File | undefined) => {
+  const openText = async (text: string): Promise<Problem[] | undefined> => {
+    const my = ++gen.current;
     setDone(undefined);
     setOpened(undefined);
     setChoices({});
-    if (!picked) return setProblems([]);
-    if (tooBig(picked.size)) return setProblems([{ path: en.share.pathFile, message: TOO_BIG_MESSAGE }]);
-    const parsed = parseImport(await picked.text());
-    if (!parsed.ok) return setProblems(parsed.errors);
+    setFailure(undefined);
+    const parsed = parseImport(text);
+    if (!parsed.ok) return (setProblems(parsed.errors), parsed.errors);
     const current = await store().read();
-    if (!current.ok) return setProblems([{ path: en.share.pathSaved, message: current.error.message }]);
+    if (my !== gen.current) return undefined;
+    if (!current.ok) {
+      const p = [{ path: en.share.pathSaved, message: current.error.message }];
+      return (setProblems(p), p);
+    }
     setProblems([]);
     setOpened({ incoming: parsed.file, base: current.value });
+    return undefined;
   };
 
   const preview = useMemo(() => (opened ? previewImport(opened.base, opened.incoming) : undefined), [opened]);
@@ -98,27 +117,41 @@ export function Share() {
   // Mocks that come in switched off until their destination is confirmed (gh-55, D3): the store works out the same list.
   const waiting = useMemo(() => (opened && plan ? heldAfterImport(opened.base, plan.file, confirmed).length : 0), [opened, plan, confirmed]);
 
-  const confirm = async () => {
-    if (!opened) return;
+  const confirm = async (): Promise<string | undefined> => {
+    if (!opened) return undefined;
     const r = await store().importFile(opened.base, opened.incoming, choices);
-    if (!r.ok) return setProblems([{ path: en.share.pathImport, message: r.error.message }]);
+    if (!r.ok) {
+      setProblems([{ path: en.share.pathImport, message: r.error.message }]);
+      setFailure(r.error.message);
+      return undefined;
+    }
     const c = r.value.counts;
-    setDone(en.share.imported(c.added, c.replaced, c.copied, c.skipped));
     reset();
-    load();
+    const status = en.share.imported(c.added, c.replaced, c.copied, c.skipped);
+    setDone(status);
+    return status;
   };
 
-  const row = (item: NonNullable<typeof preview>['mocks'][number]) => {
+  const setChoice = (key: string, c: Choice) => setChoices((old) => ({ ...old, [key]: c }));
+
+  return { opened, choices, problems, done, failure, preview, plan, waiting, confirmed, openText, setChoice, confirm, reset, setProblems, setDone };
+}
+
+/** The rows of the preview: one choice per item, the off-site warning, network changes and notes. */
+export function MockPreview({ m }: { m: MockImport }) {
+  const { opened, preview, plan, choices, confirmed } = m;
+  if (!preview) return null;
+  const row = (item: (typeof preview)['mocks'][number]) => {
     const options = choicesFor(item.status);
     const chosen: Choice = choices[item.key] && options.includes(choices[item.key]!) ? choices[item.key]! : options[0]!;
-    const incoming = item.kind === 'mock' ? opened?.incoming.mocks.find((m) => m.id === item.id) : undefined;
+    const incoming = item.kind === 'mock' ? opened?.incoming.mocks.find((x) => x.id === item.id) : undefined;
     // A copy gets a new id, so it is never confirmed yet.
     const warn = incoming && warnView(incoming, chosen === 'copy' ? [] : confirmed);
     const warnId = `import-warn-${item.key.replace(/[^A-Za-z0-9_-]/g, '_')}`;
     return (
       <li key={item.key} className="mock">
         <strong>{item.name}</strong> <span className="muted">({item.kind}, {item.enabled ? en.share.rowOn : en.share.rowOff}, {item.status})</span>
-        <select aria-label={en.share.choice(item.kind, item.name)} aria-describedby={warn ? warnId : undefined} value={chosen} disabled={options.length === 1} onChange={(e) => setChoices({ ...choices, [item.key]: e.target.value as Choice })}>
+        <select aria-label={en.share.choice(item.kind, item.name)} aria-describedby={warn ? warnId : undefined} value={chosen} disabled={options.length === 1} onChange={(e) => m.setChoice(item.key, e.target.value as Choice)}>
           {options.map((o) => (
             <option key={o} value={o}>
               {o === 'copy' ? en.share.addAsCopy : o}
@@ -139,15 +172,19 @@ export function Share() {
       </li>
     );
   };
-
   return (
-    <section aria-labelledby="share-title" className="stack">
-      <h2 id="share-title">{en.share.heading}</h2>
-      {blocked && (
-        <p role="alert" className="notice bad">
-          {blocked}
-        </p>
-      )}
+    <>
+      <h3>{en.share.preview}</h3>
+      <ul className="plain">{[...preview.scenes, ...preview.mocks].map(row)}</ul>
+    </>
+  );
+}
+
+/** The export warning and one download link per scene and mock. */
+export function ExportLinks({ file }: { file: MockFile | undefined }) {
+  const links = useDownloads(file);
+  return (
+    <>
       <p className="notice">{EXPORT_WARNING}</p>
       <ul className="plain">
         {links.map((d) => (
@@ -158,31 +195,80 @@ export function Share() {
           </li>
         ))}
       </ul>
+    </>
+  );
+}
+
+/** Export and import of mock files (Stubstage files only), on the settings page. */
+export function Share() {
+  const [file, setFile] = useState<MockFile>();
+  /** Why the saved mocks cannot be used: nothing is imported then, and nothing is written. */
+  const [blocked, setBlocked] = useState<string>();
+  const input = useRef<HTMLInputElement>(null);
+  const confirmed = useConfirmed();
+  const m = useMockImport(confirmed);
+
+  const load = useCallback(() => void store().read().then((r) => (setFile(r.ok ? r.value : undefined), setBlocked(r.ok ? undefined : problemOf(r.error).text))), []);
+  useEffect(() => {
+    load();
+    const onChange = (_: unknown, area: string) => area === 'local' && load();
+    browser.storage.onChanged.addListener(onChange);
+    return () => browser.storage.onChanged.removeListener(onChange);
+  }, [load]);
+
+  const reset = () => {
+    m.reset();
+    if (input.current) input.current.value = '';
+  };
+
+  const open = async (picked: File | undefined) => {
+    m.setDone(undefined);
+    m.reset();
+    if (!picked) return;
+    if (tooBig(picked.size)) return m.setProblems([{ path: en.share.pathFile, message: TOO_BIG_MESSAGE }]);
+    await m.openText(await picked.text());
+  };
+
+  const confirm = async () => {
+    if (await m.confirm()) {
+      if (input.current) input.current.value = '';
+      load();
+    }
+  };
+
+  return (
+    <section aria-labelledby="share-title" className="stack">
+      <h2 id="share-title">{en.share.heading}</h2>
+      {blocked && (
+        <p role="alert" className="notice bad">
+          {blocked}
+        </p>
+      )}
+      <ExportLinks file={file} />
       <DropFile label={en.share.importFile} prompt={en.share.drop} accept=".json,application/json" disabled={blocked !== undefined} inputRef={input} onFile={(f) => void open(f)} />
-      {problems.length > 0 && (
+      {m.problems.length > 0 && (
         <ul role="alert" className="notice bad">
-          {problems.slice(0, 50).map((p, i) => (
+          {m.problems.slice(0, 50).map((p, i) => (
             <li key={i}>
               {p.path}: {p.message}
             </li>
           ))}
         </ul>
       )}
-      {preview && (
+      {m.preview && (
         <div className="stack">
-          <h3>{en.share.preview}</h3>
-          <ul className="plain">{[...preview.scenes, ...preview.mocks].map(row)}</ul>
+          <MockPreview m={m} />
           <div className="row">
-            <button onClick={() => void confirm()}>{en.offsite.importButton(waiting)}</button>
+            <button onClick={() => void confirm()}>{en.offsite.importButton(m.waiting)}</button>
             <button className="secondary" onClick={reset}>
               {en.common.cancel}
             </button>
           </div>
         </div>
       )}
-      {done && (
+      {m.done && (
         <p role="status" className="notice ok">
-          {done}
+          {m.done}
         </p>
       )}
     </section>

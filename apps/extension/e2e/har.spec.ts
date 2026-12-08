@@ -6,7 +6,7 @@ import { expect } from '@playwright/test';
 import { bigHar } from './har-big';
 import { cue, mock, open, reply, test } from './rig';
 
-// #23 chunk b: the "Import a network log" section of the Import tab (AC-8 to AC-15).
+// #23 chunk b: a network log in the Import tab (AC-8 to AC-15). Since #28 it opens from the one import screen.
 const base = (worker: Worker) => worker.url().replace(/[^/]*$/, 'sidepanel.html');
 const tabOf = (worker: Worker, url: string) => worker.evaluate(async (u) => (await chrome.tabs.query({})).find((t) => t.url?.startsWith(u))!.id!, url);
 async function importTab(context: BrowserContext, worker: Worker, url: string): Promise<Page> {
@@ -58,24 +58,25 @@ const HAR = harOf([
   { method: 'POST', url: 'https://shop.test/api/cart', status: 201, text: '{"ok":true}', at: 8 },
 ]);
 
-const section = (p: Page) => p.getByRole('region', { name: 'Import a network log' });
+const section = (p: Page) => p.getByRole('region', { name: 'Import a file' });
+const DROP = 'Drop a HAR, OpenAPI, AsyncAPI or Stubstage file';
 type Section = ReturnType<typeof section>;
 const card = (s: Section) => s.locator('.file-card');
-const input = (s: Section) => s.getByLabel('Network log (.har, .json)');
+const input = (s: Section) => s.getByLabel('Import a file (.har, .json, .yaml, .yml)');
 async function choose(s: Section, text = HAR, name = 'checkout.har') {
   await input(s).setInputFiles({ name, mimeType: 'application/json', buffer: Buffer.from(text) });
 }
 const row = (s: Section, name: string) => s.getByRole('list', { name: 'Pick requests to mock' }).getByRole('listitem').filter({ has: s.page().getByRole('checkbox', { name, exact: true }) });
 
 test.describe('AC-8, AC-10: the section and the picker', () => {
-  test('the section sits below the API section; a file gives a card and a picker with nothing picked', async ({ context, worker, rig }) => {
+  test('one import screen takes it; a file gives a card and a picker with nothing picked', async ({ context, worker, rig }) => {
     await open(context, worker, rig, []);
     const p = await importTab(context, worker, rig.url + '/');
     const s = section(p);
     const sections = p.locator('.import-tab > section > h2');
-    await expect(sections).toHaveText(['Share mocks', 'Import an API file', 'Import a network log']);
-    await expect(input(s)).toHaveAttribute('accept', '.har,.json');
-    await expect(s.getByRole('group', { name: 'Drop a HAR file' })).toBeVisible();
+    await expect(sections).toHaveText(['Import a file', 'Export mocks']);
+    await expect(input(s)).toHaveAttribute('accept', '.har,.json,.yaml,.yml');
+    await expect(s.getByRole('group', { name: DROP })).toBeVisible();
     await choose(s);
     await expect(card(s)).toContainText('checkout.har');
     await expect(card(s)).toContainText(/^checkout\.har\d+ KB · HAR from Chrome · 5 requests$/);
@@ -123,7 +124,7 @@ test.describe('AC-8, AC-10: the section and the picker', () => {
     await open(context, worker, rig, []);
     const p = await importTab(context, worker, rig.url + '/');
     const s = section(p);
-    const area = s.getByRole('group', { name: 'Drop a HAR file' });
+    const area = s.getByRole('group', { name: DROP });
     const dt = await p.evaluateHandle((t) => {
       const d = new DataTransfer();
       d.items.add(new File([t], 'dropped.har', { type: '' }));
@@ -234,7 +235,7 @@ test.describe('AC-12, AC-13: create, and nothing leaves the computer', () => {
     await s.getByRole('button', { name: 'Import 3 requests' }).click();
     await expect(s.getByRole('status').filter({ hasText: 'Created 3 mocks in the scene "checkout.har", switched off.' })).toBeVisible();
     await expect(card(s)).toHaveCount(0);
-    await expect(s.getByRole('group', { name: 'Drop a HAR file' })).toBeVisible();
+    await expect(s.getByRole('group', { name: DROP })).toBeVisible();
     context.off('request', watch);
 
     const d = await data(worker);
@@ -280,10 +281,10 @@ test.describe('AC-12, AC-13: create, and nothing leaves the computer', () => {
 });
 
 test.describe('AC-14: broken files', () => {
-  for (const [name, text, words] of [
-    ['not JSON', '{"log": ', /Line 1, column \d+ is not valid JSON/],
-    ['no log.entries', '{"log": {}}', 'This is not a HAR file: no log.entries'],
-    ['no usable entries', harOf([]), 'Nothing to import'],
+  for (const [name, text, title, words] of [
+    ['not JSON', '{"log": ', 'This file could not be read', /Line 1, column \d+ is not valid JSON/],
+    ['no log.entries', '{"log": {}}', 'This is not a HAR file', 'It has no log with entries, so there are no requests to read.'],
+    ['no usable entries', harOf([]), 'There are no requests to mock', 'It has no requests Stubstage can mock (only failed or non-HTTP calls, or none at all).'],
   ] as const) {
     test(`${name}: a plain alert, nothing created, another file can be chosen`, async ({ context, worker, rig }) => {
       await open(context, worker, rig, []);
@@ -291,7 +292,7 @@ test.describe('AC-14: broken files', () => {
       const s = section(p);
       await choose(s, text, 'bad.har');
       const alert = s.getByRole('alert');
-      await expect(alert.locator('strong')).toHaveText('This file could not be read');
+      await expect(alert.locator('strong')).toHaveText(title);
       await expect(alert).toContainText(words);
       await expect(alert).not.toContainText('(file)');
       await expect(s.getByRole('button', { name: /^Import \d/ })).toHaveCount(0);
@@ -379,7 +380,7 @@ test.describe('AC-9: a 50 MB file', () => {
     await s.getByRole('button', { name: 'Stop reading' }).click();
     await closed;
     await expect(card(s)).toHaveCount(0);
-    await expect(s.getByRole('group', { name: 'Drop a HAR file' })).toBeVisible();
+    await expect(s.getByRole('group', { name: DROP })).toBeVisible();
     await expect(s.getByRole('progressbar')).toHaveCount(0);
     expect(p.workers()).toEqual([]);
   });

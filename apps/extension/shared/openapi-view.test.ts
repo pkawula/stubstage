@@ -1,7 +1,20 @@
 import { describe, expect, it } from 'vitest';
 import { readOpenApi } from '@stubstage/core/openapi';
 import { detectImport } from '@stubstage/core/detect';
+import { parseImport } from '@stubstage/core/format';
+import { readHar } from '@stubstage/core/har';
 import { explain, explainDetected, extraName, fileNameOf, remoteUsers } from './openapi-view';
+
+const harErrors = (text: string) => {
+  const r = readHar(text);
+  if (r.ok) throw new Error('expected errors');
+  return r.errors;
+};
+const stubErrors = (text: string) => {
+  const r = parseImport(text);
+  if (r.ok) throw new Error('expected errors');
+  return r.errors;
+};
 
 const errorsOf = (text: string) => {
   const r = readOpenApi(text);
@@ -73,6 +86,8 @@ describe('every error has a title, a plain sentence and what to do (AC-4)', () =
     ['asyncapi', explainDetected(detectImport('asyncapi: 2.6.0\n'), false)!],
     ['broken paste', explainDetected(detectImport('a: 1\n\tb: 2\n'), true)!],
     ['empty (detect)', explainDetected(detectImport(''), true)!],
+    ['har with no usable requests', explain(harErrors('{"log":{"entries":[]}}'), false, 'har')],
+    ['stubstage file with no mocks', explain(stubErrors('{"version":1,"mocks":[],"scenes":[]}'), false, 'stubstage')],
   ];
   it.each(cases)('%s', (_n, e) => {
     expect(e.title.length).toBeGreaterThan(0);
@@ -87,6 +102,16 @@ describe('every error has a title, a plain sentence and what to do (AC-4)', () =
     expect(explainDetected(detectImport('Order:\n  type: object\n'), true)!.lines[0]).toBe('It has a schema called Order, but no openapi line and no paths, so there are no endpoints to mock.');
     expect(explainDetected(detectImport('asyncapi: 2.6.0\n'), false)!.title).toBe("AsyncAPI 2.6.0 files can't be imported yet");
     expect(explainDetected(detectImport('openapi: 3.0.0\npaths: {}\n'), false)).toBeUndefined();
+  });
+  it('only blank text is called empty (R-1)', () => {
+    const har = explain(harErrors('{"log":{"entries":[]}}'), false, 'har');
+    expect(har.title).toBe('There are no requests to mock');
+    expect(har.lines).toEqual(['It has no requests Stubstage can mock (only failed or non-HTTP calls, or none at all).']);
+    const stub = explain(stubErrors('{"version":1,"mocks":[],"scenes":[]}'), true, 'stubstage');
+    expect(stub.title).toBe('There are no mocks in this file');
+    expect(stub.lines).toEqual(['It is a Stubstage file, but it has no mocks and no scenes.']);
+    expect(JSON.stringify([har, stub])).not.toMatch(/empty|nothing to read/i);
+    expect(explain(harErrors('  '), false).lines).toEqual(['The file is empty.']);
   });
   it('fragment fix follows the text/file flag', () => {
     const d = detectImport('openapi: 3.0.0\ninfo:\n  title: x\n');

@@ -30,10 +30,17 @@ const BIG = /^The file is larger than (\d+) MB$/;
 const NOT_HAR = /^This is not a HAR file/;
 const NO_ENDPOINTS = /^No endpoints in this file$/;
 
+/** Which reader gave the problems. "Nothing to import" means a blank text for every reader, but also a HAR with no usable request or a Stubstage file with no mocks. */
+export type ReadBy = 'har' | 'stubstage';
+
 /** Special single problems: empty, too big, not a HAR, no endpoints. */
-function special(p: Problem, text: boolean): Explained | undefined {
+function special(p: Problem, text: boolean, by?: ReadBy): Explained | undefined {
   const t = en.importErr;
-  if (EMPTY.test(p.message)) return { title: t.emptyTitle, lines: [t.emptyLine(text)], list: [], fix: t.emptyFix(text) };
+  if (EMPTY.test(p.message)) {
+    if (by === 'har') return { title: t.noRequestsTitle, lines: [t.noRequestsLine], list: [], fix: t.noRequestsFix };
+    if (by === 'stubstage') return { title: t.noMocksTitle, lines: [t.noMocksLine], list: [], fix: t.noMocksFix };
+    return { title: t.emptyTitle, lines: [t.emptyLine(text)], list: [], fix: t.emptyFix(text) };
+  }
   const big = BIG.exec(p.message);
   if (big) return { title: t.bigTitle(text), lines: [t.bigLine(big[1]!, big[1] === '100' ? 'a network log' : 'an API or Stubstage file')], list: [], fix: t.bigFix(text) };
   if (NOT_HAR.test(p.message)) return { title: t.notHarTitle, lines: [t.notHarLine], list: [], fix: t.notHarFix };
@@ -60,8 +67,9 @@ export function explainDetected(d: Detected, text: boolean): Explained | undefin
   }
 }
 
-/** Reader errors in plain words: no `(file):` prefixes; a pasted schema fragment says what is missing and what to copy instead. */
-export function explain(problems: readonly Problem[], text: boolean): Explained {
+/** Reader errors in plain words: no `(file):` prefixes; a pasted schema fragment says what is missing and what to copy instead.
+ * `by`: the reader, when the text was not blank (detection catches blank text first). */
+export function explain(problems: readonly Problem[], text: boolean, by?: ReadBy): Explained {
   const fix = text ? en.openapi.fixText : en.openapi.fixFile;
   const noVersion = problems.some((p) => MISSING_VERSION.test(p.message));
   const noPaths = problems.some((p) => MISSING_PATHS.test(p.message));
@@ -70,7 +78,7 @@ export function explain(problems: readonly Problem[], text: boolean): Explained 
     return { title: en.openapi.partTitle, lines: [why], list: [], fix: en.openapi.partFix };
   }
   if (problems.length === 1) {
-    const s = special(problems[0]!, text);
+    const s = special(problems[0]!, text, by);
     if (s) return s;
   }
   const title = text ? en.openapi.unreadText : en.openapi.unreadFile;

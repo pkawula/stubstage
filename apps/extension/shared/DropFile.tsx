@@ -8,13 +8,16 @@ interface Props {
   prompt: string;
   accept: string;
   disabled?: boolean;
-  onFile: (file: File | undefined) => void;
+  /** Shows the label to screen readers only (the drop area words say the same). */
+  hideLabel?: boolean;
+  /** `count` is how many files were dropped at once; only the first is passed. */
+  onFile: (file: File | undefined, count: number) => void;
   inputRef?: RefObject<HTMLInputElement | null>;
   children?: ReactNode;
 }
 
 /** A drop area with a "Choose file" button. The real `<input type=file>` stays (with its label) for screen readers and tests; the button opens it. */
-export function DropFile({ label, prompt, accept, disabled, onFile, inputRef, children }: Props) {
+export function DropFile({ label, prompt, accept, disabled, hideLabel, onFile, inputRef, children }: Props) {
   const id = useId();
   const own = useRef<HTMLInputElement>(null);
   const input = inputRef ?? own;
@@ -22,7 +25,9 @@ export function DropFile({ label, prompt, accept, disabled, onFile, inputRef, ch
   const promptId = `${id}-prompt`;
   return (
     <div className="field">
-      <label htmlFor={id}>{label}</label>
+      <label htmlFor={id} className={hideLabel ? 'sr-only' : undefined}>
+        {label}
+      </label>
       <div
         role="group"
         aria-labelledby={promptId}
@@ -39,7 +44,7 @@ export function DropFile({ label, prompt, accept, disabled, onFile, inputRef, ch
         onDrop={(e) => {
           e.preventDefault();
           setOver(false);
-          if (!disabled) onFile(e.dataTransfer.files[0]);
+          if (!disabled) onFile(e.dataTransfer.files[0], e.dataTransfer.files.length);
         }}
       >
         <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" className="drop-icon">
@@ -62,7 +67,7 @@ export function DropFile({ label, prompt, accept, disabled, onFile, inputRef, ch
           onChange={(e) => {
             const f = e.target.files?.[0];
             e.target.value = '';
-            onFile(f);
+            onFile(f, f ? 1 : 0);
           }}
         />
         {children}

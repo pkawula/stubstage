@@ -3,7 +3,7 @@ import { stored, type Page, type Worker } from './fixtures';
 import { expect } from '@playwright/test';
 import { open, test } from './rig';
 
-// #24 chunk b: the "Import an API file" section of the Import tab (AC-9 to AC-13).
+// #24 chunk b: an API file in the Import tab (AC-9 to AC-13). Since #28 it opens from the one import screen.
 const base = (worker: Worker) => worker.url().replace(/[^/]*$/, 'sidepanel.html');
 const tabOf = (worker: Worker, url: string) => worker.evaluate(async (u) => (await chrome.tabs.query({})).find((t) => t.url?.startsWith(u))!.id!, url);
 async function importTab(context: BrowserContext, worker: Worker, url: string): Promise<Page> {
@@ -43,7 +43,9 @@ paths:
       responses:
         '200': { description: ok, content: { application/json: { schema: { $ref: 'https://remote.test/a.json#/Thing' } } } }
 `;
-const section = (p: Page) => p.getByRole('region', { name: 'Import an API file' });
+const section = (p: Page) => p.getByRole('region', { name: 'Import a file' });
+const FILE = 'Import a file (.har, .json, .yaml, .yml)';
+const DROP = 'Drop a HAR, OpenAPI, AsyncAPI or Stubstage file';
 type Section = ReturnType<typeof section>;
 /** "Paste file text" opens the box (if it is not open yet), then the text is read. */
 async function paste(s: Section, text: string) {
@@ -71,8 +73,8 @@ test.describe('AC-9, AC-10, AC-11: pick and create', () => {
     await open(context, worker, rig, [{ id: 'a', name: 'old', enabled: true, match: { methods: ['GET'], url: { type: 'exact', value: '/api/a' } }, sequence: { pick: 'order', cues: [{ type: 'response', status: 200 }] } }]);
     const p = await importTab(context, worker, rig.url + '/');
     const s = section(p);
-    await expect(s.getByLabel('API file (.json, .yaml, .yml)')).toHaveAttribute('accept', '.json,.yaml,.yml');
-    await s.getByLabel('API file (.json, .yaml, .yml)').setInputFiles({ name: 'api.yaml', mimeType: 'text/yaml', buffer: Buffer.from(API) });
+    await expect(s.getByLabel(FILE)).toHaveAttribute('accept', '.har,.json,.yaml,.yml');
+    await s.getByLabel(FILE).setInputFiles({ name: 'api.yaml', mimeType: 'text/yaml', buffer: Buffer.from(API) });
     // the file card: name, title and version, format and count
     await expect(card(s)).toContainText('api.yaml');
     await expect(card(s)).toContainText('Pets API 2.3.0');
@@ -99,7 +101,7 @@ test.describe('AC-9, AC-10, AC-11: pick and create', () => {
     await expect(s.getByRole('status').filter({ hasText: 'Created 2 mocks' })).toContainText('Pets API');
     // back to the start, with the drop area again
     await expect(card(s)).toHaveCount(0);
-    await expect(s.getByRole('group', { name: 'Drop an OpenAPI or Swagger file' })).toBeVisible();
+    await expect(s.getByRole('group', { name: DROP })).toBeVisible();
     const d = await data(worker);
     expect(d.mocks.map((m) => m.name)).toEqual(['old', 'List pets', 'getPet']);
     expect(d.mocks[0]!.enabled).toBe(true);
@@ -150,7 +152,7 @@ test.describe('AC-9, AC-10, AC-11: pick and create', () => {
     await expect(card(s)).toHaveCount(0);
     await expect(s.getByRole('checkbox')).toHaveCount(0);
     await expect(s.getByRole('button', { name: /^Import \d/ })).toHaveCount(0);
-    await expect(s.getByRole('group', { name: 'Drop an OpenAPI or Swagger file' })).toBeVisible();
+    await expect(s.getByRole('group', { name: DROP })).toBeVisible();
     await expect(s.getByRole('button', { name: 'Paste file text' })).toBeVisible();
     await expect(s).toBeFocused();
     expect((await data(worker))?.mocks ?? []).toEqual([]);
@@ -185,16 +187,16 @@ test.describe('Design: drop areas, paste anywhere, selects', () => {
     await open(context, worker, rig, []);
     const p = await importTab(context, worker, rig.url + '/');
     const s = section(p);
-    await drop(p, s.getByRole('group', { name: 'Drop an OpenAPI or Swagger file' }), 'dropped.yaml', API);
+    await drop(p, s.getByRole('group', { name: DROP }), 'dropped.yaml', API);
     await expect(card(s)).toContainText('dropped.yaml');
     await expect(s.getByRole('checkbox')).toHaveCount(3);
   });
 
-  test('dropping a mock file on its drop area opens the preview', async ({ context, worker, rig }) => {
+  test('dropping a mock file on the same drop area opens the preview', async ({ context, worker, rig }) => {
     await open(context, worker, rig, []);
     const p = await importTab(context, worker, rig.url + '/');
     const incoming = { version: 1, scenes: [], mocks: [{ id: 'd', name: 'Dropped', enabled: true, match: { methods: ['GET'], url: { type: 'exact', value: '/d' } }, sequence: { pick: 'order', cues: [{ type: 'response', status: 200 }] } }] };
-    await drop(p, p.getByRole('group', { name: 'Drop a Stubstage mock file' }), 'mocks.json', JSON.stringify(incoming));
+    await drop(p, p.getByRole('group', { name: DROP }), 'mocks.json', JSON.stringify(incoming));
     await expect(p.getByRole('heading', { name: 'Preview' })).toBeVisible();
     await expect(p.getByRole('listitem').filter({ hasText: 'Dropped' })).toBeVisible();
   });
@@ -209,11 +211,11 @@ test.describe('Design: drop areas, paste anywhere, selects', () => {
     await expect(card(s)).toContainText('chosen.yaml');
   });
 
-  test('pasting file text while the section has focus reads it', async ({ context, worker, rig }) => {
+  test('pasting file text while the import has focus reads it', async ({ context, worker, rig }) => {
     await open(context, worker, rig, []);
     const p = await importTab(context, worker, rig.url + '/');
     const s = section(p);
-    await expect(s.getByText(/^Or press (⌘V|Ctrl\+V) anywhere in this section$/)).toBeVisible();
+    await expect(s.getByText(/^Or press (⌘V|Ctrl\+V) anywhere in this tab\./)).toBeVisible();
     await s.getByRole('button', { name: 'Paste file text' }).focus();
     await p.evaluate((t) => {
       const dt = new DataTransfer();
@@ -255,10 +257,12 @@ test.describe('AC-13: broken files', () => {
     await open(context, worker, rig, []);
     const p = await importTab(context, worker, rig.url + '/');
     const s = section(p);
-    const input = s.getByLabel('API file (.json, .yaml, .yml)');
+    const input = s.getByLabel(FILE);
     await input.setInputFiles({ name: 'bad.json', mimeType: 'application/json', buffer: Buffer.from('') });
-    await expect(s.getByRole('alert')).toContainText('This file could not be read');
-    await expect(s.getByRole('alert')).toContainText('Nothing to import');
+    await expect(s.getByRole('alert')).toContainText('There is nothing to read');
+    await expect(s.getByRole('alert')).toContainText('The file is empty.');
+    await input.setInputFiles({ name: 'bad.yaml', mimeType: 'text/yaml', buffer: Buffer.from('openapi: 3.0.0\ninfo: {}\npaths: {}\n') });
+    await expect(s.getByRole('alert')).toContainText('There are no endpoints in this file');
     await expect(s.getByRole('alert')).not.toContainText('(file)');
     await input.setInputFiles({ name: 'ok.yaml', mimeType: 'text/yaml', buffer: Buffer.from(API) });
     await expect(s.getByRole('alert')).toHaveCount(0);
@@ -270,9 +274,9 @@ test.describe('AC-13: broken files', () => {
     await open(context, worker, rig, []);
     const p = await importTab(context, worker, rig.url + '/');
     const s = section(p);
-    const input = s.getByLabel('API file (.json, .yaml, .yml)');
+    const input = s.getByLabel(FILE);
     await input.setInputFiles({ name: 'bad.json', mimeType: 'application/json', buffer: Buffer.from('') });
-    await expect(s.getByRole('alert')).toContainText('Nothing to import');
+    await expect(s.getByRole('alert')).toContainText('There is nothing to read');
     await expect(input).toHaveValue('');
     expect(await input.evaluate((el: HTMLInputElement) => el.files?.length)).toBe(0);
   });

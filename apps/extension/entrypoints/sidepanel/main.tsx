@@ -1,9 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { createRoot } from 'react-dom/client';
-import { Share } from '../../shared/Share';
-import { ImportOpenApi } from './ImportOpenApi';
-import { ImportHar } from './ImportHar';
-import { useHarImport } from './har-import';
+import { ImportTab } from './ImportTab';
+import { useImport } from './import-flow';
 import { en } from '../../shared/text/en';
 import { useConfirmed } from '../../shared/Warning';
 import { isDirty, startMock, type J, type StartKind } from '../../shared/editor';
@@ -35,8 +33,8 @@ function Panel() {
   const [failure, setFailure] = useState<string>();
   const [note, setNote] = useState<{ tab: number | undefined; text: string }>();
   const tabs = useRef<HTMLDivElement>(null);
-  // A network log is read in a worker; its state stays here so the read goes on while another tab is shown.
-  const har = useHarImport();
+  // The import (a network log read in a worker, an API file, a mock file) stays here, so it goes on while another tab is shown.
+  const imp = useImport(confirmed);
 
   const locked = data.status === 'problem' && data.problem.locked;
   const file = data.status === 'ready' ? data.file : undefined;
@@ -176,11 +174,7 @@ function Panel() {
         )}
         {tab === 'Log' && <LogTab tabId={target.tabId} file={file} onCreated={onCreated} />}
         {tab === 'Import' && (
-          <div className="import-tab">
-            <Share />
-            <ImportOpenApi />
-            <ImportHar har={har} />
-          </div>
+          <ImportTab imp={imp} file={file} blocked={data.status === 'problem' ? data.problem.text : undefined} />
         )}
       </div>
       {footer && (
