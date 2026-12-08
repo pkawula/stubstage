@@ -122,6 +122,30 @@ function yamlTop(text: string): Top {
   return { keys, complete };
 }
 
+/** A small `{...}` text that is not JSON but is a YAML flow mapping, like `{openapi: 3.0.0, paths: {}}`. */
+function yamlFlowTop(text: string): Top | undefined {
+  if (text.length > SNIFF_CHARS) return undefined;
+  try {
+    JSON.parse(text);
+    return undefined;
+  } catch {
+    // not JSON: try YAML
+  }
+  try {
+    const doc = parseDocument(text, { schema: 'core', prettyErrors: false });
+    if (doc.errors.length > 0) return undefined;
+    const data = doc.toJS({ maxAliasCount: 50 }) as unknown;
+    if (typeof data !== 'object' || data === null || Array.isArray(data)) return undefined;
+    const keys = new Map<string, string>();
+    for (const [k, v] of Object.entries(data)) keys.set(k, typeof v === 'string' || typeof v === 'number' ? String(v) : '');
+    // Only when it names a known key; otherwise a broken JSON text keeps its "Not valid JSON at line N" message.
+    if (!['openapi', 'swagger', 'asyncapi', 'paths', 'log'].some((k) => keys.has(k))) return undefined;
+    return { keys, complete: true };
+  } catch {
+    return undefined;
+  }
+}
+
 const SCHEMA_KEYS = ['components', 'schemas', 'definitions', 'type', 'properties', 'allOf', 'oneOf', 'anyOf', 'info', 'servers', 'tags', 'parameters', 'responses', 'requestBody', '$ref', 'required', 'enum', 'items'];
 const looksLikeSchema = (x: unknown): boolean =>
   typeof x === 'object' && x !== null && !Array.isArray(x) && ['type', 'properties', '$ref', 'allOf', 'oneOf', 'anyOf', 'enum', 'items'].some((k) => Object.hasOwn(x, k));
@@ -140,8 +164,10 @@ function schemaName(data: Record<string, unknown>): string | undefined {
   return undefined;
 }
 
+const joinWords = (w: string[]): string => (w.length < 2 ? (w[0] ?? '') : `${w.slice(0, -1).join(', ')} and ${w[w.length - 1]}`);
+
 function fragmentMessage(found: string[], missing: ('openapi' | 'paths')[], name: string | undefined): string {
-  const has = name ? `a schema called ${name}` : found.length > 0 ? `${found.map((k) => `"${k}"`).join(', ')} at the top` : 'some text';
+  const has = name ? `a schema called ${name}` : found.length > 0 ? `${joinWords(found)} at the top` : 'some text';
   const none = missing.length === 2 ? 'no openapi line and no paths' : missing[0] === 'paths' ? 'no paths' : 'no openapi line';
   return missing.length === 2 && !name && found.length === 0 ? `It has ${none}, so there are no endpoints to mock.` : `It has ${has}, but ${none}, so there are no endpoints to mock.`;
 }
@@ -187,12 +213,19 @@ function classify(data: unknown, syntax: Syntax): Detected {
 export function detectImport(raw: string): Detected {
   const text = raw.charCodeAt(0) === 0xfeff ? raw.slice(1) : raw;
   let start = 0;
-  while (start < text.length && WS.test(text[start]!)) start++;
+  const cap = Math.min(text.length, SNIFF_CHARS);
+  while (start < cap && WS.test(text[start]!)) start++;
   if (start === text.length) return { kind: 'empty' };
+  if (start === cap) return { kind: 'unknown', message: UNKNOWN_MESSAGE }; // a huge blank prefix: nothing to sniff
   const first = text[start];
   if (first === '[') return { kind: 'unknown', message: UNKNOWN_MESSAGE };
-  const syntax: Syntax = first === '{' ? 'JSON' : 'YAML';
-  const top = syntax === 'JSON' ? jsonTop(text, start) : yamlTop(text);
+  let syntax: Syntax = first === '{' ? 'JSON' : 'YAML';
+  let top: Top;
+  const flow = first === '{' ? yamlFlowTop(text) : undefined;
+  if (flow) {
+    syntax = 'YAML';
+    top = flow;
+  } else top = syntax === 'JSON' ? jsonTop(text, start) : yamlTop(text);
   const k = top.keys;
   const val = (key: string) => k.get(key) ?? '';
 

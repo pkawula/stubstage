@@ -88,6 +88,14 @@ describe('every error has a title, a plain sentence and what to do (AC-4)', () =
     expect(explainDetected(detectImport('asyncapi: 2.6.0\n'), false)!.title).toBe("AsyncAPI 2.6.0 files can't be imported yet");
     expect(explainDetected(detectImport('openapi: 3.0.0\npaths: {}\n'), false)).toBeUndefined();
   });
+  it('fragment fix follows the text/file flag', () => {
+    const d = detectImport('openapi: 3.0.0\ninfo:\n  title: x\n');
+    expect(explainDetected(d, true)!.fix).toMatch(/^Copy the whole file/);
+    const f = explainDetected(d, false)!.fix;
+    expect(f).not.toMatch(/Copy the whole file/);
+    expect(f).toMatch(/^Choose the whole file/);
+    expect(explainDetected(d, false)!.lines[0]).toBe('It has openapi and info at the top, but no paths, so there are no endpoints to mock.');
+  });
   it('syntax errors name the line', () => {
     expect(explain(errorsOf('openapi: 3.0.0\npaths:\n\t/a: 1\n'), false).lines[0]).toMatch(/^Line 3, column \d+ is not valid YAML/);
     expect(explainDetected(detectImport('{"a": 1,\n "b": }'), true)!.lines[0]).toMatch(/^Line 2, column \d+ is not valid JSON/);

@@ -50,7 +50,7 @@ export function explainDetected(d: Detected, text: boolean): Explained | undefin
     case 'unknown':
       return { title: t.unknownTitle(text), lines: [d.message], list: [], fix: t.unknownFix };
     case 'fragment':
-      return { title: en.openapi.partTitle, lines: [d.message], list: [], fix: en.openapi.partFix };
+      return { title: en.openapi.partTitle, lines: [d.message], list: [], fix: text ? en.openapi.partFix : en.openapi.partFixFile };
     case 'asyncapi':
       return { title: t.asyncTitle(d.version), lines: [t.asyncLine], list: [], fix: t.asyncFix };
     case 'invalid':

@@ -91,7 +91,7 @@ describe('fragments (AC-3)', () => {
     const r = detectImport('openapi: 3.0.0\ninfo:\n  title: x\n');
     expect(r).toMatchObject({ kind: 'fragment', missing: ['paths'] });
     expect((r as { message: string }).message).toContain('but no paths');
-    expect((r as { message: string }).message).toContain('"openapi"');
+    expect((r as { message: string }).message).toBe('It has openapi and info at the top, but no paths, so there are no endpoints to mock.');
   });
   it('a broken small text says where, in plain words', () => {
     const r = detectImport('{"a": 1,\n "b": }');
@@ -100,5 +100,24 @@ describe('fragments (AC-3)', () => {
     const y = detectImport('a: 1\n\tb: 2\n');
     expect(y).toMatchObject({ kind: 'invalid', syntax: 'YAML' });
     expect(JSON.stringify(y)).not.toMatch(/BAD_INDENT|YAMLParseError|TAB_AS_INDENT/);
+  });
+});
+
+describe('detectImport review nits', () => {
+  it('a YAML flow mapping is openapi, not invalid JSON', () => {
+    expect(detectImport('{openapi: 3.0.0, paths: {}}')).toEqual({ kind: 'openapi', syntax: 'YAML', swagger: false, version: '3.0.0' });
+    expect(detectImport('{openapi: 3.0.0, info: {title: x}}')).toMatchObject({ kind: 'fragment', missing: ['paths'] });
+    expect(detectImport('{"a": 1,\n "b": }').kind).toBe('invalid');
+  });
+  it('a huge blank prefix is answered fast', () => {
+    detectImport(' ');
+    const big = ' '.repeat(10 * 1024 * 1024);
+    const t = performance.now();
+    const r = detectImport(big + '{"openapi":"3.0.0","paths":{}}');
+    expect(performance.now() - t).toBeLessThan(50);
+    expect(r.kind).toBe('unknown');
+    const t2 = performance.now();
+    expect(['empty', 'unknown']).toContain(detectImport(big).kind);
+    expect(performance.now() - t2).toBeLessThan(50);
   });
 });

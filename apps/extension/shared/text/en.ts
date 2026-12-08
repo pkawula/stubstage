@@ -316,6 +316,7 @@ const en = {
     partNoBoth: 'It has no openapi line and no paths, so there are no endpoints to mock.',
     partNoVersion: 'It has no openapi (or swagger) line, so Stubstage cannot tell what kind of file it is.',
     partNoPaths: 'It has no paths, so there are no endpoints to mock.',
+    partFixFile: 'Choose the whole file. On docs pages, look for a Download or Copy OpenAPI button.',
     partFix: 'Copy the whole file. On docs pages, look for a Download or Copy OpenAPI button.',
   },
   importErr: {
