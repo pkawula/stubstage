@@ -16,8 +16,6 @@ const { cases } = readIndex(lab.dir); // sync: the tests are defined while this 
 // listed; every other case in the index gets a test with no change here.
 const KNOWN_FAILURES: Record<string, string> = {
   'headers/replace-url': 'replaceUrl is not applied to the real request, https://github.com/pkawula/stubstage/issues/70',
-  'cookies/samesite-other-host': 'SameSite=None cookie of the other host is not sent back, https://github.com/pkawula/stubstage/issues/71',
-  'cors/cors-credentials': 'SameSite=None cookie of the other host is not sent back, https://github.com/pkawula/stubstage/issues/71',
 };
 const stale = Object.keys(KNOWN_FAILURES).filter((k) => !cases.some((c) => `${c.section}/${c.id}` === k));
 if (stale.length) throw new Error(`KNOWN_FAILURES in lab.spec.ts lists cases that are not in the lab index: ${stale.join(', ')}. Remove them.`);
@@ -141,6 +139,15 @@ for (const c of cases) {
     // own IP so a long run is not refused (429); requests with the sandbox cookie are not counted anyway.
     const ip = `10.1.${Math.floor(n / 250)}.${(n % 250) + 1}`;
     await page.route(`${base}/api/**`, (route) => route.continue({ headers: { ...route.request().headers(), 'cf-connecting-ip': ip } }));
+    // Astro's origin check (on by default) answers 403 "Cross-site POST form submissions are forbidden" to a cross-origin POST
+    // with no body and no content-type, and the lab sends that to the other host. A content-type that is not a form type
+    // passes it. Set here, after the browser's CORS decision, so the call is not turned into a preflighted one.
+    await page.route(`http://two.localhost:${new URL(base).port}/api/**`, (route) => {
+      const r = route.request();
+      const headers: Record<string, string> = { ...r.headers(), 'cf-connecting-ip': ip };
+      if (r.method() === 'POST' && !headers['content-type']) headers['content-type'] = 'application/json';
+      return route.continue({ headers });
+    });
     await page.goto(`${base}${c.path}`);
     // Run does nothing until the page's island is hydrated.
     await page.waitForFunction(() => document.querySelectorAll('astro-island[ssr]').length === 0);
