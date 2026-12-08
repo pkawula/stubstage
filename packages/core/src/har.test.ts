@@ -312,6 +312,30 @@ describe('AC-3 secrets in JSON under any mime, odd JSON, URLs and keys', () => {
     expect(cue.headers.location).toContain(REMOVED);
   });
 
+  it('a secret URL param value is removed whole: up to the next &, # or > or the end, not cut at , or ;', () => {
+    const link = '<https://a.test/p?token=leak-l1,leak-l2&page=2>; rel="next", <https://a.test/p?page=1&code=leak-l3;leak-l4>; rel="prev"';
+    const g = noLeak(
+      {
+        status: 302,
+        text: '',
+        headers: [
+          ['Location', '/cb?token=abc,leak-c1&state=s1'],
+          ['Content-Location', '/cb?code=abc;leak-s1#x=1'],
+          ['Link', link],
+        ],
+      },
+      'leak-',
+    );
+    expect(g.calls[0]!.headers).toEqual({
+      location: `/cb?token=${REMOVED}&state=s1`,
+      'content-location': `/cb?code=${REMOVED}#x=1`,
+      link: `<https://a.test/p?token=${REMOVED}&page=2>; rel="next", <https://a.test/p?page=1&code=${REMOVED}>; rel="prev"`,
+    });
+    const keep = ['response header: location', 'response header: content-location', 'response header: link'];
+    const cue = harCues(g, { keep })[0] as Rec;
+    expect(cue.headers).toMatchObject({ location: '/cb?token=abc,leak-c1&state=s1', 'content-location': '/cb?code=abc;leak-s1#x=1', link });
+  });
+
   it('a JWT in the URL path becomes a :jwt param in the group, mock name and match', () => {
     const file = read(har({ url: `https://a.test/reset/${JWT}/confirm`, text: '1' }, { url: `https://a.test/reset/eyJhbGciOiJub25lIn0.eyJzdWIiOiI4In0.c2ln/confirm`, text: '2', at: 1 }));
     expect(file.groups.map((x) => x.id)).toEqual(['GET /reset/:jwt/confirm']);

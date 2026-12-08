@@ -125,8 +125,11 @@ function shapeErrors(root: unknown, max: number): LoadError[] {
 
 /** JSON keys and header names that hold secrets. `auth` but not `author`. */
 const SECRET_KEY = /token|secret|passw(?:or)?d|pwd|api[-_ ]?key|private[-_ ]?key|credential|session|auth(?!or)|cookie|csrf|xsrf|signature/i;
-/** Query or fragment parameters in header values (`location`, `link`, …) that hold secrets: OAuth codes and tokens. */
-const URL_PARAM = /([?&#])([^=&#\s"'<>,;]+)=([^&#\s"'<>,;]+)/g;
+/**
+ * Query or fragment parameters in header values (`location`, `link`, …) that hold secrets: OAuth codes and tokens.
+ * The value runs to the next `&`, `#`, `>` (end of a `<url>` in `link`) or the end, so `token=a,b` or `token=a;b` is removed whole.
+ */
+const URL_PARAM = /([?&#])([^=&#\s"'<>,;]+)=([^&#>]+)/g;
 const isSecretParam = (name: string) => SECRET_KEY.test(name) || /^(code|otp)$/i.test(name);
 const JWT = /eyJ[A-Za-z0-9_-]{2,}\.[A-Za-z0-9_-]{2,}\.[A-Za-z0-9_-]*/g;
 const hasJwt = (s: string) => s.search(JWT) >= 0;
