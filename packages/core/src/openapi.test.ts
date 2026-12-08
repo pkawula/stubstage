@@ -232,6 +232,12 @@ describe('AC-6 errors', () => {
     const y = errs('openapi: 3.0.0\npaths:\n  - a\n b: [');
     expect(y[0]!.message).toMatch(/Not valid YAML at line \d+, column \d+/);
   });
+  it('words V8 cut snippets of invalid JSON with line and column and a short reason', () => {
+    // V8: `Unexpected token 'x', ..."aaaaaaa": xbbbbbbbbb"... is not valid JSON` (cut on both sides).
+    expect(errs('{\n  "openapi": "3.0.0",\n  "aaaaaaaaaaaa": xbbbbbbbbbbbbbbbbbbbbbbbbb}')[0]).toEqual({ path: 'line 3, column 19', message: "Not valid JSON at line 3, column 19: Unexpected token 'x'" });
+    // Cut on the left only: `..."aaaaaaa": x}" is not valid JSON`.
+    expect(errs('{"aaaaaaaaaaaaaaaaaaa": x}')[0]).toEqual({ path: 'line 1, column 25', message: "Not valid JSON at line 1, column 25: Unexpected token 'x'" });
+  });
   it('says empty, too big', () => {
     expect(errs('  \n')).toEqual([{ path: '(file)', message: NOTHING_TO_IMPORT }]);
     expect(errs('﻿')[0]!.message).toBe(NOTHING_TO_IMPORT);
