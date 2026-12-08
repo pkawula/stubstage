@@ -2,6 +2,8 @@ import { useCallback, useEffect, useRef, useState, type KeyboardEvent } from 're
 import { createRoot } from 'react-dom/client';
 import { Share } from '../../shared/Share';
 import { ImportOpenApi } from './ImportOpenApi';
+import { ImportHar } from './ImportHar';
+import { useHarImport } from './har-import';
 import { en } from '../../shared/text/en';
 import { useConfirmed } from '../../shared/Warning';
 import { isDirty, startMock, type J, type StartKind } from '../../shared/editor';
@@ -33,6 +35,8 @@ function Panel() {
   const [failure, setFailure] = useState<string>();
   const [note, setNote] = useState<{ tab: number | undefined; text: string }>();
   const tabs = useRef<HTMLDivElement>(null);
+  // A network log is read in a worker; its state stays here so the read goes on while another tab is shown.
+  const har = useHarImport();
 
   const locked = data.status === 'problem' && data.problem.locked;
   const file = data.status === 'ready' ? data.file : undefined;
@@ -175,6 +179,7 @@ function Panel() {
           <div className="import-tab">
             <Share />
             <ImportOpenApi />
+            <ImportHar har={har} />
           </div>
         )}
       </div>

@@ -3,12 +3,11 @@ import { tooBig, TOO_BIG_MESSAGE } from '@stubstage/core/format';
 import { readOpenApi, toMockFile, type OpenApiEndpoint, type OpenApiFile } from '@stubstage/core/openapi';
 import { DropFile } from '../../shared/DropFile';
 import { fetchRemote, groupEndpoints } from '../../shared/openapi-remote';
-import { explain, extraName, remoteUsers } from '../../shared/openapi-view';
+import { extraName, remoteUsers } from '../../shared/openapi-view';
+import { chipClass, CloseIcon, FileIcon, ProblemBox, type Problem, type Source } from './import-parts';
 import { store } from '../../shared/store';
 import { en } from '../../shared/text/en';
 
-type Problem = { path: string; message: string };
-type Source = 'file' | 'text';
 interface Loaded {
   /** File name, or "Pasted text". */
   name: string;
@@ -21,60 +20,6 @@ interface Loaded {
 
 const allIds = (f: OpenApiFile) => new Set(f.endpoints.map((e) => e.id));
 const isMac = () => /Mac|iPhone|iPad/.test(navigator.platform);
-const chipClass = (s: number) => (s < 300 ? 'chip ok' : s >= 400 ? 'chip bad' : 'chip');
-
-function FileIcon() {
-  return (
-    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round" aria-hidden="true" className="card-icon">
-      <path d="M6 3h8l4 4v14H6z" />
-      <path d="M14 3v4h4" />
-    </svg>
-  );
-}
-
-function CloseIcon() {
-  return (
-    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
-      <path d="M6 6l12 12M18 6L6 18" />
-    </svg>
-  );
-}
-
-/** The error box: a title, why, what to do; several problems as a short list inside the box. */
-function ProblemBox({ problems, source }: { problems: Problem[]; source: Source }) {
-  const x = explain(problems, source === 'text');
-  return (
-    <div role="alert" className="notice bad problem">
-      <strong>{x.title}</strong>
-      {x.lines.map((l) => (
-        <span key={l}>{l}</span>
-      ))}
-      {x.where && (
-        <span className="where">
-          <span className="strong">{en.openapi.where}</span>
-          <span className="mono">{x.where}</span>
-        </span>
-      )}
-      {x.list.length > 0 && (
-        <ul>
-          {x.list.map((p, i) => (
-            <li key={i}>
-              {p.message}
-              {p.where && (
-                <>
-                  {' '}
-                  <span className="mono">{p.where}</span>
-                </>
-              )}
-            </li>
-          ))}
-        </ul>
-      )}
-      <span>{x.fix}</span>
-    </div>
-  );
-}
-
 function Row({ e, picked, onToggle }: { e: OpenApiEndpoint; picked: boolean; onToggle: (on: boolean) => void }) {
   const extra = extraName(e);
   return (
