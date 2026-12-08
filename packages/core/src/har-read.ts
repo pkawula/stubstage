@@ -1,3 +1,4 @@
+import type { CueDef } from './format';
 import { MAX_ERRORS, type LoadError } from './load';
 import { MAX_DEPTH, TOO_DEEP, jsonParseError } from './json-text';
 import { isSensitiveHeader } from './network';
@@ -43,8 +44,24 @@ export type HarRestore =
   | { id: string; kind: 'json'; path: (string | number)[]; value: unknown }
   /** The value of the `index`th `name=value` pair of a form-encoded text or base64 body. */
   | { id: string; kind: 'form'; index: number; name: string; value: string }
-  /** The whole body. */
-  | { id: string; kind: 'body'; body: HarBody };
+  /** The whole body. With `all`, only when every id in it is kept (one item must not bring back another). */
+  | { id: string; kind: 'body'; body: HarBody; all?: string[] }
+  /** The whole `index`th step of a stream, only when every id in `all` is kept. */
+  | { id: string; kind: 'step'; index: number; step: HarStep; all: string[] };
+
+export type HarStep = Extract<CueDef, { type: 'stream' }>['steps'][number];
+
+/** A recorded stream: fetch body chunks, EventSource events or socket messages, with the measured waits. */
+export interface HarStream {
+  kind: 'fetch' | 'eventsource' | 'websocket';
+  /** Kind fetch only. */
+  format?: 'sse' | 'ndjson' | 'plain';
+  /** Cleaned like a body. */
+  steps: HarStep[];
+  end: 'close' | 'error' | 'never';
+  /** True when the stream went over its cap and later steps are not kept. */
+  cut?: true;
+}
 
 export interface HarCall {
   startedDateTime: string;
@@ -63,6 +80,10 @@ export interface HarCall {
   /** Ids of the group's `removed` items found in this call. */
   removed: string[];
   restore: HarRestore[];
+  /** Recorded only: the body went over its cap and only its start is kept. `size`: original bytes, when known. */
+  cut?: { size?: number };
+  /** Recorded only: a streamed response; it has no `body`. */
+  stream?: HarStream;
 }
 
 export interface HarGroup {
@@ -152,6 +173,12 @@ class Removals {
     if (!this.list.some((r) => r.id === id)) this.list.push({ id, name, where, canKeep });
     if (restore) this.restore.push(restore(id));
   }
+  /** Adds the removals of `other`, each restore changed by `patch`. */
+  merge(other: Removals, patch: (r: HarRestore) => HarRestore): void {
+    this.count += other.count;
+    for (const r of other.list) if (!this.list.some((x) => x.id === r.id)) this.list.push(r);
+    for (const r of other.restore) this.restore.push(patch(r));
+  }
 }
 
 const holds = (x: unknown) => (typeof x === 'string' && x !== '') || typeof x === 'number' || (typeof x === 'object' && x !== null);
@@ -226,7 +253,7 @@ function bodyJson(text: string): { value: unknown; safe: boolean } | undefined {
  * something was removed (`json` is the cleaned data). JSON too odd to rebuild (`__proto__`, too deep) holding a secret key
  * is removed whole. Other text: JWTs.
  */
-function cleanBody(text: string, original: HarBody, rm: Removals): { text: string; json?: { value: unknown } } {
+function cleanBody(text: string, original: HarBody, rm: Removals, loose = false): { text: string; json?: { value: unknown } } {
   const parsed = bodyJson(text);
   if (parsed?.safe) {
     const before = rm.count;
@@ -238,8 +265,56 @@ function cleanBody(text: string, original: HarBody, rm: Removals): { text: strin
     rm.add(keys.join(', '), 'response body', true, (id) => ({ id, kind: 'body', body: original }));
     return { text: REMOVED };
   }
-  const form = cleanForm(text, rm);
+  // Loose (a cut body, a stream step): JSON that does not parse whole may still hold `"key": value` pairs.
+  const scanned = loose && !parsed ? scrubJsonText(text, original, rm) : text;
+  const form = cleanForm(scanned, rm);
   return { text: cleanText(form, original, rm) };
+}
+
+/** Value of a secret-named key in JSON text that may be cut or split: a string (to its end or the end of the text), number or object/array. */
+const JSON_KEY = /"((?:[^"\\\n]|\\.)*)"\s*:\s*/g;
+function jsonValueEnd(text: string, at: number): number {
+  const c = text[at];
+  if (c === '"') {
+    for (let i = at + 1; i < text.length; i++) {
+      if (text[i] === '\\') i++;
+      else if (text[i] === '"') return i + 1;
+    }
+    return text.length;
+  }
+  if (c === '{' || c === '[') {
+    let depth = 0;
+    for (let i = at; i < text.length; i++) {
+      const x = text[i];
+      if (x === '"') i = jsonValueEnd(text, i) - 1;
+      else if (x === '{' || x === '[') depth++;
+      else if ((x === '}' || x === ']') && --depth === 0) return i + 1;
+    }
+    return text.length;
+  }
+  const m = /^-?[0-9][0-9.eE+-]*/.exec(text.slice(at, at + 64));
+  return m ? at + m[0].length : at;
+}
+function scrubJsonText(text: string, original: HarBody, rm: Removals): string {
+  const keys = new Set<string>();
+  let out = '';
+  let from = 0;
+  JSON_KEY.lastIndex = 0;
+  for (let m = JSON_KEY.exec(text); m; m = JSON_KEY.exec(text)) {
+    const start = JSON_KEY.lastIndex;
+    const key = m[1]!;
+    if (!SECRET_KEY.test(key)) continue;
+    const end = jsonValueEnd(text, start);
+    // Null, booleans and empty strings hold nothing (as in `holds`).
+    if (end === start || text.slice(start, end) === '""') continue;
+    keys.add(key.replace(JWT, REMOVED));
+    out += `${text.slice(from, start)}"${REMOVED}"`;
+    from = end;
+    JSON_KEY.lastIndex = end;
+  }
+  if (keys.size === 0) return text;
+  rm.add([...keys].join(', '), 'response body', true, (id) => ({ id, kind: 'body', body: original }));
+  return out + text.slice(from);
 }
 
 /** Form-encoded text (`a=1&b=2`, e.g. an OAuth token response): secret-named params' values become REMOVED. */
@@ -280,7 +355,20 @@ export function base64ToUtf8(b64: string): string | undefined {
 }
 const BASE64 = /^[A-Za-z0-9+/]*={0,2}$/;
 
-function readBody(content: Obj, mime: string, rm: Removals): { body?: HarBody; missing: boolean } {
+/**
+ * Loose cleaning of one piece of text (a cut body, a stream step). A whole-body restore comes back only when every
+ * item removed from this text is kept, so keeping one item never brings back another.
+ */
+function cleanPiece(text: string, original: HarBody, rm: Removals): { text: string; json?: { value: unknown } } {
+  const local = new Removals();
+  const out = cleanBody(text, original, local, true);
+  const all = local.list.map((r) => r.id);
+  rm.merge(local, (r) => (r.kind === 'body' ? { ...r, all } : r));
+  return out;
+}
+
+function readBody(content: Obj, mime: string, rm: Removals, cut = false): { body?: HarBody; missing: boolean } {
+  const clean = (t: string, original: HarBody) => (cut ? cleanPiece(t, original, rm) : cleanBody(t, original, rm));
   const text = str(own(content, 'text'));
   if (text === undefined) return { missing: own(content, 'size') !== 0 };
   if (own(content, 'encoding') === 'base64') {
@@ -289,16 +377,17 @@ function readBody(content: Obj, mime: string, rm: Removals): { body?: HarBody; m
     const decoded = base64ToUtf8(b64);
     if (decoded === undefined) return { body: { base64: b64 }, missing: false };
     // Text inside base64 is checked for secrets too; the body stays base64.
-    const cleaned = cleanBody(decoded, { base64: b64 }, rm).text;
+    const cleaned = clean(decoded, { base64: b64 }).text;
     return { body: { base64: cleaned === decoded ? b64 : utf8ToBase64(cleaned) }, missing: false };
   }
   if (isJsonMime(mime)) {
-    const cleaned = cleanBody(text, { text }, rm);
-    return { body: cleaned.json ? { json: cleaned.json.value } : { text: cleaned.text }, missing: false };
+    const cleaned = clean(text, { text });
+    // A cut JSON body is kept as text, even when its start happens to parse.
+    return { body: cleaned.json && !cut ? { json: cleaned.json.value } : { text: cleaned.text }, missing: false };
   }
-  if (isTextMime(mime)) return { body: { text: cleanBody(text, { text }, rm).text }, missing: false };
+  if (isTextMime(mime)) return { body: { text: clean(text, { text }).text }, missing: false };
   const original = utf8ToBase64(text);
-  const cleaned = cleanBody(text, { base64: original }, rm).text;
+  const cleaned = clean(text, { base64: original }).text;
   return { body: { base64: cleaned === text ? original : utf8ToBase64(cleaned) }, missing: false };
 }
 
@@ -353,7 +442,38 @@ const mimeOf = (m: string) => (m.split(';')[0] ?? '').trim().toLowerCase();
 
 type Read = { kind: 'skip' } | { kind: 'drop'; key: string; method: string; path: string } | { kind: 'call'; key: string; method: string; path: string; call: HarCall; removals: HarRemoval[] };
 
-function readEntry(entry: unknown): Read {
+/** What a recorded call adds to its HAR-shaped entry. `stream.steps` are not cleaned yet. */
+export interface EntryExtra {
+  cut?: { size?: number };
+  stream?: HarStream;
+}
+
+/** Stream steps cleaned with the body rules. A kept item brings back its whole step, only when every item of that step is kept. */
+function cleanSteps(stream: HarStream, rm: Removals): HarStream {
+  const steps = stream.steps.map((step, index): HarStep => {
+    if (step.do !== 'send') return step;
+    const local = new Removals();
+    const out = { ...step };
+    if (step.text !== undefined) out.text = cleanBody(step.text, { text: step.text }, local, true).text;
+    else if (step.base64 !== undefined) {
+      const decoded = base64ToUtf8(step.base64);
+      const cleaned = decoded === undefined ? undefined : cleanBody(decoded, { base64: step.base64 }, local, true).text;
+      if (cleaned !== undefined && cleaned !== decoded) out.base64 = utf8ToBase64(cleaned);
+    }
+    if (step.id !== undefined && hasJwt(step.id)) {
+      local.add('JWT', 'response body', true);
+      out.id = step.id.replace(JWT, REMOVED);
+    }
+    const all = local.list.map((r) => r.id);
+    // The originals of the step's items are replaced by one restore of the whole step per item.
+    local.restore = local.list.map((r) => ({ id: r.id, kind: 'step', index, step, all }));
+    rm.merge(local, (r) => r);
+    return out;
+  });
+  return { ...stream, steps };
+}
+
+function readEntry(entry: unknown, extra?: EntryExtra): Read {
   if (!isObj(entry)) return { kind: 'skip' };
   const request = own(entry, 'request');
   const response = own(entry, 'response');
@@ -372,7 +492,8 @@ function readEntry(entry: unknown): Read {
   // A JWT in the path would reach the mock name and URL: its segment becomes a `:jwt` param that matches any token.
   const segments = url.pathname.split('/');
   const path = segments.map((s) => (hasJwt(s) ? ':jwt' : s)).join('/');
-  const key = `${method} ${path}`;
+  // A socket gets its own group: its mock must hold only socket cues.
+  const key = extra?.stream?.kind === 'websocket' ? `WS ${path}` : `${method} ${path}`;
   if ((status >= 100 && status < 200) || status === 304) return { kind: 'drop', key, method, path };
 
   const rm = new Removals();
@@ -400,9 +521,13 @@ function readEntry(entry: unknown): Read {
     const content = own(response, 'content');
     const mime = mimeOf(isObj(content) ? (str(own(content, 'mimeType')) ?? '') : '') || mimeOf(call.headers['content-type'] ?? '');
     call.mimeType = mime === 'x-unknown' ? '' : mime;
-    const read = isObj(content) ? readBody(content, call.mimeType, rm) : { missing: true };
-    if (read.body) call.body = read.body;
-    call.bodyMissing = read.missing;
+    if (extra?.stream) call.stream = cleanSteps(extra.stream, rm);
+    else {
+      const read = isObj(content) ? readBody(content, call.mimeType, rm, extra?.cut !== undefined) : { missing: true };
+      if (read.body) call.body = read.body;
+      call.bodyMissing = read.missing;
+    }
+    if (extra?.cut) call.cut = { ...extra.cut };
   }
   call.removed = rm.list.map((r) => r.id);
   call.restore = rm.restore;
@@ -440,7 +565,14 @@ function readText(raw: string, options: HarReadOptions): HarResult {
   const creator = { name: (isObj(creatorRaw) && str(own(creatorRaw, 'name'))) || '', version: (isObj(creatorRaw) && str(own(creatorRaw, 'version'))) || '' };
   const browserRaw = own(log, 'browser');
   const browser = (isObj(browserRaw) && str(own(browserRaw, 'name'))) || (creator.name === 'WebInspector' ? 'Chrome' : creator.name) || undefined;
+  return groupEntries(entries, { creator, ...(browser ? { browser } : {}) }, options);
+}
 
+/**
+ * Reads HAR-shaped entries (a file's, or recorded calls made into entries) into groups. `extras[i]` belongs to `entries[i]`.
+ * Never throws on odd entries: they are skipped.
+ */
+export function groupEntries(entries: readonly unknown[], head: Pick<HarFile, 'creator' | 'browser'>, options: HarReadOptions = {}, extras: readonly (EntryExtra | undefined)[] = []): HarResult {
   const total = entries.length;
   const step = Math.max(1, Math.ceil(total / 100));
   options.onProgress?.(0, total);
@@ -450,7 +582,7 @@ function readText(raw: string, options: HarReadOptions): HarResult {
   let dropped = 0;
   let lastTime = 0;
   entries.forEach((entry, at) => {
-    const r = readEntry(entry);
+    const r = readEntry(entry, extras[at]);
     if (r.kind === 'skip') skipped++;
     else {
       let slot = slots.get(r.key);
@@ -479,5 +611,5 @@ function readText(raw: string, options: HarReadOptions): HarResult {
   }
   if (groups.length === 0) return fail(NOTHING_TO_IMPORT);
   groups.sort((a, b) => byTime(a.first, b.first));
-  return { ok: true, file: { creator, ...(browser ? { browser } : {}), groups: groups.map((g) => g.group), entries: total, skipped, dropped } };
+  return { ok: true, file: { ...head, groups: groups.map((g) => g.group), entries: total, skipped, dropped } };
 }

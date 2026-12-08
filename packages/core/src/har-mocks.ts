@@ -1,6 +1,6 @@
 import type { CueDef, MockDef, MockFile } from './format';
 import { FORMAT_VERSION } from './format';
-import { base64ToUtf8, utf8ToBase64, type HarBody, type HarCall, type HarFile, type HarGroup } from './har-read';
+import { base64ToUtf8, utf8ToBase64, type HarBody, type HarCall, type HarFile, type HarGroup, type HarStream } from './har-read';
 
 // Turns picked HAR groups into a Stubstage mock file. Pure: ids come from `newId` (random by default).
 
@@ -52,7 +52,7 @@ function restored(call: HarCall, keep: ReadonlySet<string>): { headers: Record<s
   for (const r of call.restore) {
     if (!keep.has(r.id)) continue;
     if (r.kind === 'header') headers[r.name] = r.value;
-    else if (r.kind === 'body') body = r.body;
+    else if (r.kind === 'body' && (r.all ?? []).every((id) => keep.has(id))) body = r.body;
   }
   if (json.length > 0 && body) {
     const raw = 'json' in body ? undefined : 'text' in body ? body.text : base64ToUtf8(body.base64);
@@ -73,8 +73,21 @@ function restored(call: HarCall, keep: ReadonlySet<string>): { headers: Record<s
   return body ? { headers, body } : { headers };
 }
 
+/** A recorded stream as a `stream` cue; a step comes back whole when all its removed items are kept. */
+function streamCue(call: HarCall, stream: HarStream, keep: ReadonlySet<string>): CueDef {
+  const steps = [...stream.steps];
+  for (const r of call.restore) if (r.kind === 'step' && keep.has(r.id) && r.all.every((id) => keep.has(id)) && r.index < steps.length) steps[r.index] = r.step;
+  const cue: CueDef = { type: 'stream', kind: stream.kind, steps, end: stream.end };
+  if (stream.kind === 'fetch') {
+    const { headers } = restored(call, keep);
+    Object.assign(cue, { format: stream.format ?? 'plain', status: call.status }, Object.keys(headers).length > 0 ? { headers } : {});
+  }
+  return cue;
+}
+
 function cueOf(call: HarCall, keep: ReadonlySet<string>): CueDef {
   if (call.failed) return { type: 'fault', kind: 'network-error' };
+  if (call.stream) return streamCue(call, call.stream, keep);
   const { headers, body } = restored(call, keep);
   const cue: Extract<CueDef, { type: 'response' }> = { type: 'response', status: call.status };
   if (Object.keys(headers).length > 0) cue.headers = headers;

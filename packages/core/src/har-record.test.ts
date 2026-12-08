@@ -1,0 +1,340 @@
+import { readFileSync } from 'node:fs';
+import { describe, expect, it } from 'vitest';
+import * as v from 'valibot';
+import { MockFileSchema } from './format-entry';
+import { websocketReasons } from './match';
+import { MAX_RECORD_BODY, MAX_STREAM_BYTES, MAX_STREAM_STEPS, REMOVED, canMerge, harCues, harToMockFile, readHar, readRecording, type HarFile, type HarGroup, type RecordedCall } from './har';
+
+type Rec = any; // eslint-disable-line @typescript-eslint/no-explicit-any
+const visible = (x: unknown) => JSON.stringify(x, (k, val: unknown) => (k === 'restore' ? undefined : val));
+let n = 0;
+const newId = () => `id${++n}`;
+const JWT = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiI3In0.ZmFrZS1zaWduYXR1cmU';
+const b64 = (s: string) => btoa(String.fromCharCode(...new TextEncoder().encode(s)));
+const T0 = Date.UTC(2026, 11, 1, 10, 0, 0);
+
+const call = (c: Partial<RecordedCall> = {}): RecordedCall => ({
+  kind: 'fetch',
+  method: 'GET',
+  url: 'https://a.test/x',
+  start: T0,
+  status: 200,
+  headers: [['content-type', 'application/json']],
+  requestHeaderNames: [],
+  body: { text: '1' },
+  ...c,
+});
+const read = (calls: RecordedCall[]): HarFile => {
+  const r = readRecording(calls);
+  if (!r.ok) throw new Error(JSON.stringify(r.errors));
+  return r.file;
+};
+const one = (c: Partial<RecordedCall>): HarGroup => read([call(c)]).groups[0]!;
+const cueOf = (c: Partial<RecordedCall>, keep?: string[]): Rec => {
+  const g = one(c);
+  return harCues(g, { keep: keep ?? [] })[0];
+};
+const asMock = (g: HarGroup, file: HarFile) => harToMockFile(file, [g.id], { newId });
+
+describe('AC-1 recorded calls read like HAR entries', () => {
+  // The same traffic as a HAR file and as recorded calls.
+  const traffic = [
+    { method: 'POST', url: `https://a.test/api/${JWT}/login?x=1`, at: 2, status: 200, mime: 'application/json', text: JSON.stringify({ user: { accessToken: 'tok_abc123' }, ok: true }), headers: [['Content-Type', 'application/json'], ['Set-Cookie', 'sid=abc123'], ['X-Trace', 'ok'], ['Content-Length', '9']] as [string, string][], req: [['Cookie', 'c=1'], ['Authorization', 'Bearer x']] as [string, string][] },
+    { method: 'get', url: 'https://a.test/api/orders', at: 1, status: 200, mime: 'text/plain', text: `hi ${JWT}`, headers: [['Content-Type', 'text/plain']] as [string, string][], req: [] as [string, string][] },
+    { method: 'GET', url: 'https://b.test/api/orders#f', at: 3, status: 503, mime: 'text/plain', text: 'down', headers: [['content-type', 'text/plain']] as [string, string][], req: [] as [string, string][] },
+    { method: 'GET', url: 'https://a.test/api/orders', at: 4, status: 304, mime: '', text: '', headers: [] as [string, string][], req: [] as [string, string][] },
+    { method: 'GET', url: 'https://a.test/api/ping', at: 5, status: 0, mime: '', text: '', headers: [] as [string, string][], req: [] as [string, string][] },
+  ];
+  const harText = JSON.stringify({
+    log: {
+      creator: { name: 'T', version: '1' },
+      entries: traffic.map((t) => ({
+        startedDateTime: new Date(T0 + t.at * 1000).toISOString(),
+        request: { method: t.method, url: t.url, headers: t.req.map(([name, value]) => ({ name, value })), cookies: [] },
+        response: { status: t.status, statusText: '', headers: t.headers.map(([name, value]) => ({ name, value })), cookies: [], content: { size: t.text.length, mimeType: t.mime, text: t.text } },
+      })),
+    },
+  });
+  const calls: RecordedCall[] = traffic.map((t) => ({
+    kind: 'fetch',
+    method: t.method,
+    url: t.url,
+    start: T0 + t.at * 1000,
+    status: t.status,
+    headers: t.headers,
+    requestHeaderNames: t.req.map(([name]) => name),
+    body: { text: t.text },
+  }));
+
+  it('an equivalent HAR entry and recorded call give equal groups', () => {
+    const fromHar = readHar(harText);
+    if (!fromHar.ok) throw new Error('har');
+    const file = read(calls);
+    expect(file.groups).toEqual(fromHar.file.groups);
+    expect(file.dropped).toBe(1);
+    expect(file.entries).toBe(5);
+    expect(file.groups.map((g) => g.id)).toEqual(['GET /api/orders', 'POST /api/:jwt/login', 'GET /api/ping']);
+  });
+
+  it('removes secrets with the HAR rules; request header values are never needed', () => {
+    const file = read(calls);
+    for (const s of ['abc123', JWT, 'tok_abc123']) expect(visible(file)).not.toContain(s);
+    const login = file.groups.find((g) => g.method === 'POST')!;
+    expect(login.removed.map((r) => `${r.name} @ ${r.where}`)).toEqual(['JWT @ request path', 'cookie @ request header', 'authorization @ request header', 'set-cookie @ response header', 'accessToken @ response body at user.accessToken']);
+    expect(login.calls[0]!.headers).toEqual({ 'content-type': 'application/json', 'x-trace': 'ok' });
+  });
+
+  it('status 0 is a failed call; 1xx and 304 are dropped', () => {
+    const file = read(calls);
+    expect(harCues(file.groups.find((g) => g.path === '/api/ping')!)).toEqual([{ type: 'fault', kind: 'network-error' }]);
+    expect(file.groups[0]!.dropped).toBe(1);
+  });
+
+  it('a body the page cannot read is "body not in file"; no calls is the usual empty error', () => {
+    expect(one({ body: undefined, bodyMissing: true }).calls[0]).toMatchObject({ bodyMissing: true });
+    expect(one({ body: undefined }).calls[0]).toMatchObject({ bodyMissing: false });
+    expect(one({ body: { base64: b64('\u0000ÿ') }, headers: [['content-type', 'image/png']] }).calls[0]!.body).toEqual({ base64: b64('\u0000ÿ') });
+    expect(readRecording([]).ok).toBe(false);
+  });
+
+  it('odd input is skipped, never thrown', () => {
+    const file = read([call(), { ...call(), url: 'javascript:1' }, { ...call(), method: '' }, null as unknown as RecordedCall, { ...call(), stream: { start: 'x', parts: 'y' } as unknown as RecordedCall['stream'] }]);
+    expect(file.skipped).toBe(3);
+    expect(file.groups[0]!.calls).toHaveLength(2);
+  });
+});
+
+describe('AC-2 body cap', () => {
+  it('keeps the first 1 MB, flags cut with the original size, still removes secrets', () => {
+    const text = `${JWT} ${'a'.repeat(MAX_RECORD_BODY)}`;
+    const c = one({ headers: [['content-type', 'text/plain']], body: { text } }).calls[0]!;
+    expect(c.cut).toEqual({ size: text.length });
+    expect(new TextEncoder().encode((c.body as Rec).text).length).toBeLessThanOrEqual(MAX_RECORD_BODY);
+    expect(visible(c)).not.toContain(JWT);
+  });
+
+  it('cuts at a character boundary', () => {
+    const text = 'é'.repeat(MAX_RECORD_BODY);
+    const kept = (one({ headers: [['content-type', 'text/plain']], body: { text } }).calls[0]!.body as Rec).text as string;
+    expect(kept).toBe('é'.repeat(MAX_RECORD_BODY / 2));
+  });
+
+  it('a cut JSON body is kept as text with secret keys removed, and can be kept', () => {
+    const text = `{"user":{"token":"abc123","n":1},"api_key":"k-999","session":{"a":"s-1"},"ok":true,"secret":"","list":[${'1,'.repeat(MAX_RECORD_BODY)}1]}`;
+    const g = one({ body: { text } });
+    const c = g.calls[0]!;
+    expect(c.body).toHaveProperty('text');
+    expect(c.cut).toEqual({ size: text.length });
+    for (const s of ['abc123', 'k-999', 's-1']) expect(visible(c)).not.toContain(s);
+    expect((c.body as Rec).text.startsWith(`{"user":{"token":"${REMOVED}","n":1},"api_key":"${REMOVED}","session":"${REMOVED}","ok":true,"secret":""`)).toBe(true);
+    expect(g.removed.map((r) => r.id)).toEqual(['response body: token, api_key, session']);
+    const kept = harCues(g, { keep: [g.removed[0]!.id] })[0] as Rec;
+    expect(kept.text).toContain('abc123');
+  });
+
+  it('keeping one item of a cut body or a stream step never brings back another', () => {
+    const text = `{"token":"abc123","note":"${JWT}","pad":"${'z'.repeat(MAX_RECORD_BODY)}`;
+    const g = one({ body: { text } });
+    const ids = g.removed.map((r) => r.id);
+    expect(ids).toEqual(['response body: token', 'response body: JWT']);
+    expect(visible(harCues(g, { keep: [ids[0]!] }))).not.toMatch(/abc123|eyJhbGci/);
+    expect(visible(harCues(g, { keep: [ids[1]!] }))).not.toMatch(/abc123|eyJhbGci/);
+    expect(visible(harCues(g, { keep: ids }))).toMatch(/abc123[\s\S]*eyJhbGci/);
+    const s = one({ headers: [['content-type', 'text/event-stream']], body: undefined, stream: { start: T0, parts: [{ at: T0, text: `data: {"token":"abc123","n":"${JWT}"}\n\n` }], end: 'close' } });
+    const sids = s.removed.map((r) => r.id);
+    expect(sids).toHaveLength(2);
+    expect(visible(harCues(s, { keep: [sids[0]!] }))).not.toMatch(/abc123|eyJhbGci/);
+    expect(visible(harCues(s, { keep: sids }))).toMatch(/abc123/);
+  });
+
+  it('a cut JSON body that happens to parse is still text', () => {
+    expect(one({ body: { text: '123' }, cut: true, size: 9999 }).calls[0]).toMatchObject({ body: { text: '123' }, cut: { size: 9999 } });
+  });
+
+  it('a secret value cut in the middle is removed', () => {
+    const text = `${'x'.repeat(MAX_RECORD_BODY - 12)}{"token":"abc123abc123abc123"}`;
+    const c = one({ headers: [['content-type', 'text/plain']], body: { text } }).calls[0]!;
+    expect((c.body as Rec).text.endsWith(`{"token":"${REMOVED}"`)).toBe(true);
+  });
+
+  it('cuts base64 bodies by bytes; small bodies are not flagged', () => {
+    const big = new Uint8Array(MAX_RECORD_BODY + 5).fill(255);
+    let bin = '';
+    for (let i = 0; i < big.length; i += 0x8000) bin += String.fromCharCode(...big.subarray(i, i + 0x8000));
+    const c = one({ headers: [['content-type', 'image/png']], body: { base64: btoa(bin) } }).calls[0]!;
+    expect(atob((c.body as Rec).base64).length).toBe(MAX_RECORD_BODY);
+    expect(c.cut).toEqual({ size: MAX_RECORD_BODY + 5 });
+    expect(one({}).calls[0]!.cut).toBeUndefined();
+    expect(one({ cut: true }).calls[0]!.cut).toEqual({});
+  });
+});
+
+describe('AC-3 streams become stream cues', () => {
+  const sse = (parts: { at: number; text: string }[], end: 'close' | 'error' | 'never' = 'close', endAt?: number): Partial<RecordedCall> => ({
+    headers: [['content-type', 'text/event-stream; charset=utf-8']],
+    body: undefined,
+    stream: { start: T0 + 50, parts: parts.map((p) => ({ at: T0 + 50 + p.at, text: p.text })), end, ...(endAt !== undefined ? { endAt: T0 + 50 + endAt } : {}) },
+  });
+  const valid = (g: HarGroup, file: HarFile) => {
+    const out = asMock(g, file);
+    expect(v.safeParse(MockFileSchema, out).success).toBe(true);
+    expect(websocketReasons(out.mocks[0]!)).toEqual([]);
+    return out.mocks[0]!;
+  };
+
+  it('a fetch SSE stream: send steps in order with measured gaps from response start', () => {
+    const file = read([call(sse([{ at: 120.4, text: 'data: a\n\n' }, { at: 150.2, text: 'data: b\n\n' }, { at: 150.4, text: 'data: c\n\n' }], 'close', 200))]);
+    const g = file.groups[0]!;
+    expect(g.calls[0]!.stream?.steps.length).toBe(6);
+    const m = valid(g, file);
+    expect(m.sequence!.cues[0]).toEqual({
+      type: 'stream',
+      kind: 'fetch',
+      format: 'sse',
+      status: 200,
+      headers: { 'content-type': 'text/event-stream; charset=utf-8' },
+      steps: [
+        { do: 'wait', ms: 120 },
+        { do: 'send', text: 'data: a\n\n' },
+        { do: 'wait', ms: 30 },
+        { do: 'send', text: 'data: b\n\n' },
+        { do: 'send', text: 'data: c\n\n' },
+        { do: 'wait', ms: 50 },
+      ],
+      end: 'close',
+    });
+  });
+
+  it('rounded gaps do not drift', () => {
+    const parts = Array.from({ length: 10 }, (_, i) => ({ at: (i + 1) * 10.4, text: `data: ${i}\n\n` }));
+    const steps = (cueOf(sse(parts, 'never')) as Rec).steps as Rec[];
+    const total = steps.filter((s) => s.do === 'wait').reduce((a, s) => a + s.ms, 0);
+    expect(total).toBe(104);
+  });
+
+  it('ndjson and jsonl mimes are ndjson; other streamed fetch is plain', () => {
+    for (const mime of ['application/x-ndjson', 'application/jsonl', 'application/x-jsonl']) expect(cueOf({ ...sse([]), headers: [['content-type', mime]] })).toMatchObject({ format: 'ndjson' });
+    expect(cueOf({ ...sse([]), headers: [['content-type', 'text/plain']] })).toMatchObject({ format: 'plain' });
+  });
+
+  it('stream text is cleaned with the body secret rules, and a kept step comes back whole', () => {
+    const g = one(sse([{ at: 1, text: 'data: {"token":"abc123","n":1}\n\n' }, { at: 2, text: `data: ${JWT}\n\n` }, { at: 3, text: '{"api_key":"k-9","q":"' }]));
+    expect(visible(g)).not.toMatch(/abc123|eyJhbGci|k-9/);
+    expect(g.removed.map((r) => r.id)).toEqual(['response body: token', 'response body: JWT', 'response body: api_key']);
+    const cue = harCues(g, { keep: ['response body: token'] })[0] as Rec;
+    expect(cue.steps[1]).toEqual({ do: 'send', text: 'data: {"token":"abc123","n":1}\n\n' });
+    expect(visible(cue)).not.toMatch(/eyJhbGci|k-9/);
+  });
+
+  it('an EventSource: events with type and id, end never when still open', () => {
+    const file = read([
+      call({
+        kind: 'eventsource',
+        headers: [],
+        body: undefined,
+        stream: { start: T0, parts: [{ at: T0 + 10, text: 'hi', event: 'message' }, { at: T0 + 25, text: '{"secret":"s-1"}', event: 'note', id: '7' }], end: 'never' },
+      }),
+    ]);
+    const m = valid(file.groups[0]!, file);
+    expect(m.sequence!.cues[0]).toEqual({
+      type: 'stream',
+      kind: 'eventsource',
+      steps: [{ do: 'wait', ms: 10 }, { do: 'send', text: 'hi' }, { do: 'wait', ms: 15 }, { do: 'send', text: `{"secret":"${REMOVED}"}`, event: 'note', id: '7' }],
+      end: 'never',
+    });
+  });
+
+  it('a socket: text and binary messages, observed close code; its own group and a valid mock', () => {
+    const file = read([
+      call({ url: 'https://a.test/chat', start: T0 }),
+      call({
+        kind: 'websocket',
+        url: 'wss://a.test/chat?room=1',
+        start: T0 + 1,
+        status: 101,
+        headers: [],
+        body: undefined,
+        stream: { start: T0 + 1, parts: [{ at: T0 + 5, text: '{"token":"abc123"}' }, { at: T0 + 9, base64: b64(JWT) }, { at: T0 + 10, base64: btoa('\u0000ÿ') }], end: 'close', code: 4001, reason: 'bye' },
+      }),
+    ]);
+    expect(file.groups.map((g) => g.id)).toEqual(['GET /chat', 'WS /chat']);
+    const g = file.groups[1]!;
+    expect(visible(g)).not.toMatch(/abc123|eyJhbGci/);
+    const m = valid(g, file);
+    expect(m.match).toEqual({ methods: ['GET'], url: { type: 'param', value: '/chat' } });
+    expect(m.sequence!.cues[0]).toEqual({
+      type: 'stream',
+      kind: 'websocket',
+      steps: [
+        { do: 'wait', ms: 4 },
+        { do: 'send', text: `{"token":"${REMOVED}"}` },
+        { do: 'wait', ms: 4 },
+        { do: 'send', base64: b64(REMOVED) },
+        { do: 'wait', ms: 1 },
+        { do: 'send', base64: btoa('\u0000ÿ') },
+        { do: 'close', code: 4001, reason: 'bye' },
+      ],
+      end: 'close',
+    });
+  });
+
+  it('a socket closed with 1006 or an error ends as observed; a socket that never opened is a network error', () => {
+    const ws = (end: 'close' | 'error', code?: number): Partial<RecordedCall> => ({ kind: 'websocket', url: 'ws://a.test/s', status: 101, headers: [], body: undefined, stream: { start: T0, parts: [], end, ...(code ? { code } : {}) } });
+    expect(cueOf(ws('close', 1006))).toEqual({ type: 'stream', kind: 'websocket', steps: [], end: 'close' });
+    expect(cueOf(ws('error'))).toEqual({ type: 'stream', kind: 'websocket', steps: [], end: 'error' });
+    const failed = read([call({ ...ws('error'), status: 0 })]);
+    expect(harCues(failed.groups[0]!)).toEqual([{ type: 'fault', kind: 'network-error' }]);
+    expect(websocketReasons(asMock(failed.groups[0]!, failed).mocks[0]!)).toEqual([]);
+  });
+
+  it('a stream over 2000 steps or 1 MB stops there and is flagged cut', () => {
+    const many = one(sse(Array.from({ length: 3000 }, (_, i) => ({ at: i, text: 'x' }))));
+    expect(many.calls[0]!.stream!.steps.length).toBeLessThanOrEqual(MAX_STREAM_STEPS);
+    expect(many.calls[0]!.stream!.cut).toBe(true);
+    const chunk = 'y'.repeat(300 * 1024);
+    const big = one(sse(Array.from({ length: 5 }, (_, i) => ({ at: i, text: chunk })), 'close', 10));
+    const sends = big.calls[0]!.stream!.steps.filter((s) => s.do === 'send');
+    expect(sends).toHaveLength(3);
+    expect(sends.length * chunk.length).toBeLessThanOrEqual(MAX_STREAM_BYTES);
+    expect(big.calls[0]!.stream!.cut).toBe(true);
+    expect(one(sse([{ at: 1, text: 'x' }])).calls[0]!.stream!.cut).toBeUndefined();
+  });
+});
+
+describe('AC-4 repeated calls become a sequence', () => {
+  const file = read([
+    call({ start: T0 + 30, body: { text: '{"n":2,"token":"t-2"}' } }),
+    call({ start: T0 + 10, body: { text: '{"n":1,"token":"t-1"}' } }),
+    call({ start: T0 + 20, body: { text: '{"n":1,"token":"t-1"}' } }),
+  ]);
+  const g = file.groups[0]!;
+
+  it('one mock, one cue per call in time order, pick order, after last', () => {
+    const out = harToMockFile(file, [g.id], { newId, sceneName: 'a.test, recorded 8 Dec' });
+    expect(v.safeParse(MockFileSchema, out).success).toBe(true);
+    expect(out.mocks).toHaveLength(1);
+    expect(out.mocks[0]!.sequence).toMatchObject({ pick: 'order', after: 'last' });
+    expect(out.mocks[0]!.sequence!.cues.map((c: Rec) => c.json.n)).toEqual([1, 1, 2]);
+    expect(out.scenes[0]!.name).toBe('a.test, recorded 8 Dec');
+  });
+
+  it('merge, keep and the removed list work as for HAR', () => {
+    expect(canMerge(g)).toBe(true);
+    expect(harCues(g, { merge: true }).map((c) => c.repeat)).toEqual([2, undefined]);
+    expect(g.removed.map((r) => r.id)).toEqual(['response body at token: token']);
+    expect(visible(file)).not.toMatch(/t-1|t-2/);
+    const kept = harCues(g, { keep: [g.removed[0]!.id] }) as Rec[];
+    expect(kept.map((c) => c.json.token)).toEqual(['t-1', 't-1', 't-2']);
+    const streams = read([call({ ...{ headers: [['content-type', 'text/event-stream']], body: undefined }, stream: { start: T0, parts: [{ at: T0 + 5, text: 'data: 1\n\n' }], end: 'close' } }), call({ start: T0 + 100, headers: [['content-type', 'text/event-stream']], body: undefined, stream: { start: T0 + 100, parts: [{ at: T0 + 105, text: 'data: 1\n\n' }], end: 'close' } })]);
+    expect(harCues(streams.groups[0]!, { merge: true })).toHaveLength(1);
+  });
+
+  it('the recording modules use no browser API, network or timers, and the page script does not import them', () => {
+    for (const f of ['har-record.ts', 'har-read.ts', 'har-mocks.ts']) {
+      const src = readFileSync(new URL(`./${f}`, import.meta.url), 'utf8');
+      expect(src, f).not.toMatch(/\b(browser|chrome)\.|\bfetch\(|XMLHttpRequest|WebSocket|setTimeout|setInterval|requestAnimationFrame|import\(/);
+    }
+    const index = readFileSync(new URL('./index.ts', import.meta.url), 'utf8');
+    expect(index).not.toMatch(/\.\/har/);
+  });
+});
