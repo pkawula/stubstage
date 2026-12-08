@@ -447,6 +447,7 @@ test.describe('#92 AC-12: a recorded socket keeps one name', () => {
     await startRecording(panel);
     await shop.evaluate(() => (window as unknown as { sock(): Promise<void> }).sock());
     await expect(caught(panel).getByRole('listitem')).toHaveCount(1);
+    await expect(caught(panel).locator('.ep-path')).toHaveText(['WS /api/live']);
     await panel.getByRole('button', { name: 'Stop and pick', exact: true }).click();
     await expect(picker(panel).locator('.ep-path')).toHaveText(['WS /api/live']);
     await expect(picker(panel).getByRole('checkbox')).toHaveAccessibleName(/WS \/api\/live/);

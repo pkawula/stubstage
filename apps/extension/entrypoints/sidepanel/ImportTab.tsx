@@ -24,12 +24,12 @@ function Card({ name, facts, label, onClear }: { name: string; facts: string; la
   return (
     <div className="file-card">
       <FileIcon />
-      <span className="grow">
+      <div className="grow">
         <h3 className="card-title" tabIndex={-1}>
           {name}
         </h3>
         <span className="muted">{facts}</span>
-      </span>
+      </div>
       <button className="icon ghost" aria-label={label ?? en.openapi.remove} onClick={onClear}>
         <CloseIcon />
       </button>

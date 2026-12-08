@@ -442,6 +442,13 @@ test.describe('#92 AC-9: long paths at 420 px', () => {
     // chips: below a long path, beside a short one; always inside the row
     const box = async (i: number, sel: string) => (await rows.nth(i).locator(sel).boundingBox())!;
     for (const i of [0, 2, 4]) expect((await box(i, '.ep-chips')).y, `row ${i}`).toBeGreaterThanOrEqual((await box(i, '.ep-path')).y + (await box(i, '.ep-path')).height - 1);
+    // the path always starts beside its checkbox, on the checkbox's line (review R-1)
+    for (let i = 0; i < 5; i++) {
+      const cb = (await rows.nth(i).getByRole('checkbox').boundingBox())!;
+      const path = await box(i, '.ep-path');
+      expect(path.x, `row ${i} path right of the checkbox`).toBeGreaterThanOrEqual(cb.x + cb.width);
+      expect(path.y, `row ${i} path on the checkbox's line`).toBeLessThan(cb.y + cb.height);
+    }
     const short = await box(3, '.ep-chips');
     const shortPath = await box(3, '.ep-path');
     expect(short.y).toBeLessThan(shortPath.y + shortPath.height);

@@ -842,6 +842,18 @@ describe('#92 AC-7 raw stream steps get the loose secret scan', () => {
     expect(rawOf(kept.steps.filter((x: Rec) => x.do === 'send')[1]).startsWith('data: {"password":"PW-8"')).toBe(true);
   });
 
+  it('#92 N-2: a JWT in the id of a data-less event before an event cut at the cap is removed from the raw head and listed', () => {
+    const big = `data: ${'x'.repeat(MAX_STREAM_BYTES)}\n\n`;
+    const g = one(sse([{ at: 1, text: 'data: a\n\n' }, { at: 2, text: `id: ${JWT}\n\n` + big }]));
+    expect(g.calls[0]!.stream!.cut).toBe(true);
+    expect(visible(g)).not.toContain('eyJhbGci');
+    const sends = g.calls[0]!.stream!.steps.filter((x) => x.do === 'send') as Rec[];
+    expect(rawOf(sends[1]).startsWith(`id: ${REMOVED}\n\ndata: xxx`)).toBe(true);
+    expect(g.removed.map((r) => r.id)).toEqual(['response body: JWT']);
+    const kept = harCues(g, { keep: ['response body: JWT'] })[0] as Rec;
+    expect(rawOf(kept.steps.filter((x: Rec) => x.do === 'send')[1]).startsWith(`id: ${JWT}\n\ndata: xxx`)).toBe(true);
+  });
+
   it('a JSON secret in a CRLF or unfinished ndjson line is removed and listed', () => {
     const g = one({ headers: [['content-type', 'application/x-ndjson']], body: undefined, stream: { start: T0, parts: [{ at: T0 + 1, text: '{"token":"T-1"}\r\n{"secret":"T-2","n":' }], end: 'close' } });
     expect(visible(g)).not.toMatch(/T-1|T-2/);

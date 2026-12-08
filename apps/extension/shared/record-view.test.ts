@@ -36,7 +36,7 @@ describe('liveRows (AC-10)', () => {
       ['GET /api/cart', '1 call', ['ok:200']],
       ['POST /api/payment', '1 call · body 2.4 MB, cut at 1 MB', ['bad:402']],
       ['GET /api/ping', '1 call', ['bad:Failed']],
-      ['GET /ws', 'Stream · 0 steps so far, timing kept', ['n:Stream']],
+      ['WS /ws', 'Stream · 0 steps so far, timing kept', ['n:Stream']],
     ]);
   });
 

@@ -443,3 +443,22 @@ test.describe('#92 AC-13: the AsyncAPI card shows the API title and version like
     for (const info of ["{ title: Shop events, version: '2.1' }"]) expect(seen[`asyncapi ${info}`]!.look).toEqual(seen[`openapi ${info}`]!.look);
   });
 });
+
+test.describe('#92 review R-1: a long message name stays beside its checkbox', () => {
+  test('at 420 px the name starts right of the checkbox, on its line; the chips go below; nothing scrolls sideways', async ({ context, worker, rig }) => {
+    await open(context, worker, rig, []);
+    const p = await importTab(context, worker, rig.url + '/');
+    const name = 'stockLevelChangedForEveryWarehouseAndEveryRegionalDistributionCentre';
+    await choose(p, 'long.yaml', `asyncapi: 2.6.0\ninfo: { title: Long, version: '1' }\nchannels:\n  /feed:\n    subscribe:\n      message: { name: ${name}, payload: { type: object } }\n`);
+    const row = channel(p, '/feed').locator('label.ep').first();
+    await expect(row).toContainText(name);
+    const cb = (await row.getByRole('checkbox').boundingBox())!;
+    const text = (await row.locator('.ep-path').boundingBox())!;
+    const chips = (await row.locator('.ep-chips').boundingBox())!;
+    expect(text.x).toBeGreaterThanOrEqual(cb.x + cb.width);
+    expect(text.y).toBeLessThan(cb.y + cb.height);
+    expect(chips.y).toBeGreaterThanOrEqual(text.y + text.height - 1);
+    expect(await row.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+    await fits(p);
+  });
+});

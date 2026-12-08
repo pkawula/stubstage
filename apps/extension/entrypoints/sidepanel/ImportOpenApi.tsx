@@ -81,13 +81,13 @@ export function ImportOpenApi({
     <div ref={root} className="stack flow">
       <div className="file-card">
         <FileIcon />
-        <span className="grow" role="status">
+        <div className="grow" role="status">
           <h3 className="card-title" tabIndex={-1}>
             {loaded.name}
           </h3>
           <span className="muted">{en.openapi.about(file.title, file.version)}</span>
           <span className="muted">{en.openapi.facts(file.format, file.syntax, asking ? undefined : file.endpoints.length)}</span>
-        </span>
+        </div>
         <button className="icon ghost" aria-label={en.openapi.remove} onClick={clear}>
           <CloseIcon />
         </button>

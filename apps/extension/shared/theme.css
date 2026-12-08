@@ -257,6 +257,8 @@ button.link { min-height: 44px; padding: 0 4px; border: 0; background: transpare
 .ep input[type='checkbox'] { width: 20px; height: 20px; margin: 0; }
 /* Chips stay beside the text while it fits on one line; otherwise they wrap below it (#92). */
 .ep-main { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+/* Never wider than the room beside the checkbox (20 px + 12 px gap), so the text stays on the checkbox's line. */
+.ep input[type='checkbox'] + .ep-main { max-width: calc(100% - 32px); }
 .ep-path { overflow-wrap: anywhere; }
 /* A path breaks only after a "/": each piece is one box; a piece wider than the row still breaks inside (#92). */
 .ep-seg { display: inline-block; max-width: 100%; }

@@ -100,12 +100,12 @@ export function ImportHar({ har, onClear }: { har: HarImport; onClear: () => voi
       {card && (
         <div className="file-card">
           <FileIcon />
-          <span className="grow">
+          <div className="grow">
             <h3 className="card-title" tabIndex={-1}>
               {card.name}
             </h3>
             <span className="muted">{card.facts}</span>
-          </span>
+          </div>
           <button className="icon ghost" aria-label={en.openapi.remove} onClick={clear}>
             <CloseIcon />
           </button>
