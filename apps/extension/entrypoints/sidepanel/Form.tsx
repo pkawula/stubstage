@@ -29,7 +29,7 @@ function Body({ holder, label, required, cue }: { holder: Path; label: string; r
   return (
     <>
       {schema && fill && cue !== undefined && (
-        <FillMenu title={label} schema={schema} seed={fill.seed} setSeed={fill.setSeed} onPick={(item) => update((m) => applyFill(m, cue, item.result.bodies))} />
+        <FillMenu title={label} schema={schema} seed={fill.seed} setSeed={fill.setSeed} onPick={(item) => update((m) => applyFill(m, cue, item.result.bodies))} body={isRecord(value) ? value.json : undefined} />
       )}
       <Pick path={[...holder, 'body-kind']} label={en.form.bodyKind(label)} value={kind} options={options} onChange={(k) => reshape(holder, withBody(isRecord(value) ? value : {}, k as BodyKind))} />
       {kind === 'json' && <JsonBox path={[...holder, 'json']} label={en.form.bodyJson(label)} />}

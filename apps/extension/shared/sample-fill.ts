@@ -1,4 +1,4 @@
-import { linkMock, type ApiEndpoint } from '@stubstage/core/check';
+import { linkMock, listedResponse, type ApiEndpoint } from '@stubstage/core/check';
 import type { MockDef } from '@stubstage/core/format';
 import { MAX_SEED, sample, type SampleMode, type SampleResult, type Unfilled } from '@stubstage/core/sample';
 import { isRecord, withBody, type J } from './editor';
@@ -26,9 +26,7 @@ export function fillSchema(mock: J, endpoints: readonly ApiEndpoint[], cue: numb
     return undefined;
   }
   if (!endpoint) return undefined;
-  const status = c.status;
-  const listed = endpoint.responses.find((r) => r.status === status) ?? endpoint.ranges?.find((r) => r.status === Math.floor(status / 100) * 100) ?? endpoint.default;
-  return listed?.schema;
+  return listedResponse(endpoint, c.status)?.schema;
 }
 
 export interface FillItem {
@@ -62,13 +60,30 @@ export function fillItems(schema: unknown, seed: number): FillItem[] {
   });
 }
 
+type Range = { from?: number; to?: number };
+const isRange = (r: unknown): r is Range => isRecord(r);
+
+/**
+ * `calls`/`time` of copy `k` of `n` of cue `old`, so that with pick `call`/`time` each copy answers in turn: `call` gives one call
+ * each from the cue's first call (1), `time` one second each from the cue's start (0). The last copy keeps the cue's end.
+ * Other picks (order, random) ignore the two, so the copies keep what the cue had.
+ */
+function ranges(old: Obj, pick: unknown, k: number, n: number): Obj {
+  const key = pick === 'call' ? 'calls' : pick === 'time' ? 'time' : undefined;
+  if (!key) return {};
+  const was = isRange(old[key]) ? old[key] : {};
+  const start = (was.from ?? (key === 'calls' ? 1 : 0)) + k * (key === 'calls' ? 1 : 1000);
+  const end = k === n - 1 ? was.to : start + (key === 'calls' ? 0 : 999);
+  return { [key]: { from: start, ...(end === undefined ? {} : { to: end }) } };
+}
+
 /** The draft with cue `cue` given `bodies`: one body replaces its body (as JSON); several replace the cue with one copy per body. */
 export function applyFill(mock: J, cue: number, bodies: readonly unknown[]): J {
   const seq = mock.sequence;
   if (bodies.length === 0 || !isRecord(seq) || !Array.isArray(seq.cues)) return mock;
   const old: unknown = seq.cues[cue];
   if (!isRecord(old)) return mock;
-  const filled = bodies.map((body) => ({ ...withBody(old, 'none'), json: body }) as J);
+  const filled = bodies.map((body, k) => ({ ...withBody(old, 'none'), ...(bodies.length > 1 ? ranges(old, seq.pick, k, bodies.length) : {}), json: body }) as J);
   const cues = [...seq.cues.slice(0, cue), ...filled, ...seq.cues.slice(cue + 1)];
   return { ...mock, sequence: { ...seq, cues } };
 }

@@ -11,15 +11,18 @@ interface Props {
   seed: string;
   setSeed(seed: string): void;
   onPick(item: FillItem): void;
+  /** The cue's JSON body now: the status line is about the body a pick wrote, and goes when this one changes (edit, delete, move). */
+  body: unknown;
 }
 
 /**
  * "Fill body ▾" (issue 27): a menu of five ways to fill the body from the kept API file, the seed under it, and a status line
  * naming the fields it could not fill. Arrows move in the menu, Enter picks, Escape closes and focus goes back to the button.
  */
-export function FillMenu({ title, schema, seed, setSeed, onPick }: Props) {
+export function FillMenu({ title, schema, seed, setSeed, onPick, body }: Props) {
   const [open, setOpen] = useState(false);
-  const [status, setStatus] = useState('');
+  const [filled, setFilled] = useState<{ text: string; body: string } | undefined>();
+  const status = filled && filled.body === JSON.stringify(body) ? filled.text : '';
   const button = useRef<HTMLButtonElement>(null);
   const wrap = useRef<HTMLDivElement>(null);
   const list = useRef<HTMLDivElement>(null);
@@ -36,14 +39,23 @@ export function FillMenu({ title, schema, seed, setSeed, onPick }: Props) {
   useEffect(() => {
     if (open) all()[0]?.focus();
   }, [open]);
-  // A click outside closes it.
+  // A click outside, or Tab moving focus out of it, closes it.
   useEffect(() => {
     if (!open) return;
     const away = (e: Event) => {
       if (!wrap.current?.contains(e.target as Node)) setOpen(false);
     };
+    const out = (e: FocusEvent) => {
+      const to = e.relatedTarget as Node | null;
+      if (to && !wrap.current?.contains(to)) setOpen(false);
+    };
     document.addEventListener('pointerdown', away);
-    return () => document.removeEventListener('pointerdown', away);
+    const el = wrap.current;
+    el?.addEventListener('focusout', out);
+    return () => {
+      document.removeEventListener('pointerdown', away);
+      el?.removeEventListener('focusout', out);
+    };
   }, [open]);
 
   const close = () => {
@@ -76,7 +88,8 @@ export function FillMenu({ title, schema, seed, setSeed, onPick }: Props) {
   const pick = (item: FillItem) => {
     if (item.disabled) return;
     onPick(item);
-    setStatus(unfilledText(item.result.unfilled) ?? '');
+    const text = unfilledText(item.result.unfilled);
+    setFilled(text ? { text, body: JSON.stringify(item.result.bodies[0]) } : undefined);
     close();
   };
 

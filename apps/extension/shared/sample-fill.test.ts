@@ -95,6 +95,26 @@ describe('applyFill: the draft after a pick (AC-13)', () => {
     expect(cues.slice(1, 4).map((c) => (c.json as { status: string }).status)).toEqual(['preparing', 'shipped', 'delivered']);
     for (const c of cues.slice(1, 4)) expect({ ...c, json: undefined }).toEqual({ type: 'response', status: 200, headers: { x: '1' }, delay: 300, json: undefined });
   });
+  it('pick call: each copy gets its own call, from the cue first call; the last keeps the cue end', () => {
+    const m = mock([resp(200, { calls: { from: 2, to: 9 } })]);
+    (m.sequence as J).pick = 'call';
+    const cues = (applyFill(m, 0, [{ a: 1 }, { a: 2 }, { a: 3 }]).sequence as { cues: J[] }).cues;
+    expect(cues.map((c) => c.calls)).toEqual([{ from: 2, to: 2 }, { from: 3, to: 3 }, { from: 4, to: 9 }]);
+    const none = (applyFill({ ...m, sequence: { pick: 'call', cues: [resp(200)] } }, 0, [1, 2]).sequence as { cues: J[] }).cues;
+    expect(none.map((c) => c.calls)).toEqual([{ from: 1, to: 1 }, { from: 2 }]);
+  });
+  it('pick time: each copy gets a second, from the cue start; the last is open-ended unless the cue had an end', () => {
+    const m = { ...mock([resp(200)]), sequence: { pick: 'time', cues: [resp(200)] } };
+    const cues = (applyFill(m, 0, [1, 2, 3]).sequence as { cues: J[] }).cues;
+    expect(cues.map((c) => c.time)).toEqual([{ from: 0, to: 999 }, { from: 1000, to: 1999 }, { from: 2000 }]);
+  });
+  it('pick order or random: the copies keep the cue fields as they were', () => {
+    for (const pick of ['order', 'random']) {
+      const m = { ...mock([resp(200)]), sequence: { pick, cues: [resp(200, { calls: { from: 2 }, weight: 3 })] } };
+      const cues = (applyFill(m, 0, [1, 2]).sequence as { cues: J[] }).cues;
+      for (const c of cues) expect(c).toMatchObject({ calls: { from: 2 }, weight: 3 });
+    }
+  });
   it('every mode fills bodies that pass the #26 check', () => {
     for (const [i, item] of fillItems(ORDER, 7).entries()) {
       const next = applyFill(mock([resp(200)]), 0, item.result.bodies) as unknown as MockDef;

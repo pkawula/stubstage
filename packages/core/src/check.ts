@@ -511,6 +511,11 @@ function checkBody(schema: Obj, body: unknown, example: unknown, text: CheckText
 
 // --- The check ---
 
+/** What the API file lists for `status` of `endpoint`: the exact status, else its range (5XX), else the default. */
+export function listedResponse(endpoint: ApiEndpoint, status: number) {
+  return endpoint.responses.find((r) => r.status === status) ?? endpoint.ranges?.find((r) => r.status === Math.floor(status / 100) * 100) ?? endpoint.default;
+}
+
 /** Checks one mock. `endpoints` come from `apiEndpoints`. */
 export function checkMock(mock: MockDef, endpoints: readonly ApiEndpoint[], text: CheckText): MockCheck {
   const base = { mockId: mock.id, problems: [] as Problem[], notChecked: [] as NotChecked[] };
@@ -525,7 +530,7 @@ export function checkMock(mock: MockDef, endpoints: readonly ApiEndpoint[], text
   cues.forEach((cue, index) => {
     if (cue.type !== 'response') return;
     const tag = multi ? { status: cue.status } : {};
-    const listed = endpoint.responses.find((r) => r.status === cue.status) ?? endpoint.ranges?.find((r) => r.status === Math.floor(cue.status / 100) * 100) ?? endpoint.default;
+    const listed = listedResponse(endpoint, cue.status);
     if (!listed) {
       problems.push({ cue: index, ...tag, field: 'status', rule: 'status', message: text.statusNotListed(cue.status, endpoint.responses.map((r) => r.status)) });
       return;

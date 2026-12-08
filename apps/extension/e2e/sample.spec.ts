@@ -269,6 +269,28 @@ test.describe('AC-13, AC-14: picking a mode', () => {
     await axe(p, 'unfilled');
     await shot(p, 'unfilled');
   });
+
+  test('the status line goes when the body is edited, and does not move to another cue', async ({ context, worker, rig }) => {
+    const two = [mk('sku', 'Sku', '/api/sku', [{ type: 'response', status: 200, json: {} }, { type: 'response', status: 200, json: { sku: 'ABC' } }], 'exact')];
+    await open(context, worker, rig, two);
+    await keep(worker, KEPT);
+    const p = await panel(context, worker, rig.url + '/');
+    await p.getByRole('button', { name: 'Open Sku' }).click();
+    const c1 = cue(p, 1);
+    await fillBtn(c1).click();
+    await item(p, 'Valid example').click();
+    await expect(c1.getByRole('status')).toHaveText('Could not fill: sku (pattern)');
+    // moving the cue down: cue 1 is now the other one, with no status
+    await c1.getByRole('button', { name: /down/i }).click();
+    await expect(cue(p, 1).getByRole('status')).toHaveText('');
+    await expect(cue(p, 2).getByRole('status')).toHaveText('');
+    // a body edit clears it
+    await fillBtn(cue(p, 1)).click();
+    await item(p, 'Valid example').click();
+    await expect(cue(p, 1).getByRole('status')).toHaveText('Could not fill: sku (pattern)');
+    await body(cue(p, 1)).fill('{"sku":"ABC"}');
+    await expect(cue(p, 1).getByRole('status')).toHaveText('');
+  });
 });
 
 test.describe('AC-15: keyboard', () => {
@@ -310,6 +332,20 @@ test.describe('AC-15: keyboard', () => {
     await expect(p.getByRole('menu')).toHaveCount(0);
     await expect(fillBtn(c1)).toBeFocused();
     expect(Object.keys(await bodyOf(c1)).sort()).toEqual(['id', 'status', 'total']);
+  });
+
+  test('Tab past New seed closes the menu', async ({ context, worker, rig }) => {
+    await open(context, worker, rig, MOCKS);
+    await keep(worker, KEPT);
+    const p = await panel(context, worker, rig.url + '/');
+    await p.getByRole('button', { name: 'Open Order' }).click();
+    const c1 = cue(p, 1);
+    await fillBtn(c1).focus();
+    await p.keyboard.press('Enter');
+    await expect(p.getByRole('menu')).toHaveCount(1);
+    await c1.getByRole('button', { name: 'New seed' }).focus();
+    await p.keyboard.press('Tab');
+    await expect(p.getByRole('menu')).toHaveCount(0);
   });
 });
 
