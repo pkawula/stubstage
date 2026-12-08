@@ -250,7 +250,7 @@ describe('AC-6 errors', () => {
     expect(errs('[1]')[0]!.message).toMatch(/object/);
   });
   it('names unsupported versions', () => {
-    expect(errs('{"openapi":"3.2.0","paths":{}}')[0]!.message).toContain('3.2.0');
+    expect(errs('{"openapi":"3.3.0","paths":{}}')[0]!.message).toContain('3.3.0');
     expect(errs('{"swagger":"1.2","paths":{}}')[0]!.message).toContain('1.2');
     expect(errs('{"openapi":"1.0","paths":{}}')[0]!.message).toContain('1.0');
   });

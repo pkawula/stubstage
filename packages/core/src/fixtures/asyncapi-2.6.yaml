@@ -1,0 +1,72 @@
+asyncapi: 2.6.0
+info:
+  title: Chat Gateway
+  version: 1.4.0
+servers:
+  live:
+    url: '{region}.chat.example.test/ws'
+    protocol: wss
+    variables:
+      region:
+        default: eu
+  broker:
+    url: mqtt://broker.example.test:1883
+    protocol: mqtt
+channels:
+  /chat/{room}:
+    servers: [live]
+    parameters:
+      room:
+        schema: { type: string }
+    subscribe:
+      operationId: onChat
+      message:
+        oneOf:
+          - $ref: '#/components/messages/ChatMessage'
+          - name: Presence
+            payload:
+              type: object
+              required: [user, state]
+              properties:
+                user: { type: string }
+                state: { type: string, enum: [online, away] }
+    publish:
+      message:
+        $ref: '#/components/messages/SendChat'
+  /orders:
+    servers: [live]
+    subscribe:
+      message:
+        name: OrderEvent
+        schemaFormat: application/vnd.apache.avro;version=1.9.0
+        payload:
+          type: record
+          name: Order
+          fields: [{ name: id, type: string }]
+  sensors/temp:
+    servers: [broker]
+    subscribe:
+      message:
+        payload: { type: number }
+components:
+  messages:
+    ChatMessage:
+      name: ChatMessage
+      payload:
+        $ref: '#/components/schemas/Chat'
+      examples:
+        - payload: { room: lobby, text: hello }
+    SendChat:
+      title: Send chat
+      payload:
+        type: object
+        required: [text]
+        properties:
+          text: { type: string }
+  schemas:
+    Chat:
+      type: object
+      required: [room, text]
+      properties:
+        room: { type: string }
+        text: { type: string }
