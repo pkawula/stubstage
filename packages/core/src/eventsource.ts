@@ -38,6 +38,8 @@ export function patchEventSource(target: Target, engine: Engine): void {
     #real: EventSource | undefined;
     #types = new Set(FORWARDED);
     #init: EventSourceInit | undefined;
+    /** The recorder's view of the real connection (only while recording may be on). */
+    #rec: ((e: Event) => void) | undefined;
 
     constructor(url: string | URL, init?: EventSourceInit) {
       super();
@@ -64,6 +66,7 @@ export function patchEventSource(target: Target, engine: Engine): void {
       return this.#real ? this.#real.readyState : this.#state;
     }
     close(): void {
+      this.#rec = undefined; // closed by the page: no end is recorded
       this.#ctl.abort();
       this.#state = 2;
       this.#real?.close();
@@ -83,13 +86,15 @@ export function patchEventSource(target: Target, engine: Engine): void {
       this.#emit(new Ev(type));
     }
     #relay = (e: Event): void => {
+      this.#rec?.(e);
       this.#emit(e instanceof Msg ? new Msg(e.type, { data: e.data, origin: e.origin, lastEventId: e.lastEventId }) : new Ev(e.type));
     };
 
     /** The page gets a real connection; its events are passed on as ours. */
-    #goReal(): void {
+    #goReal(record: boolean): void {
       if (this.#ctl.signal.aborted) return;
       const real = (this.#real = new Base(this.#url, this.#init));
+      if (record) this.#rec = engine.rec?.source(this.#url, real);
       for (const t of this.#types) real.addEventListener(t, this.#relay);
     }
 
@@ -99,7 +104,7 @@ export function patchEventSource(target: Target, engine: Engine): void {
       const sample: RequestSample = { method: 'GET', url: this.#url, headers: { accept: 'text/event-stream', ...(this.#id ? { 'last-event-id': this.#id } : {}) } };
       if (target.location?.href !== undefined) sample.pageUrl = target.location.href;
       const track = engine.track('GET', this.#url, 'eventsource');
-      const real = () => this.#goReal();
+      const real = (record = true) => this.#goReal(record);
       try {
         if (!engine.open) {
           await new Promise<void>((resolve, reject) => {
@@ -115,7 +120,7 @@ export function patchEventSource(target: Target, engine: Engine): void {
         if (engine.missing) {
           engine.missed('GET', this.#url);
           track.done('missed', { reason: 'The mocks had not arrived in time' });
-          return real();
+          return real(false);
         }
         const mock = await engine.find(sample, undefined, signal, undefined, 'eventsource');
         if (!mock) {
@@ -126,7 +131,7 @@ export function patchEventSource(target: Target, engine: Engine): void {
         const cue = await engine.next(mock, sample, signal, track);
         if (!cue) {
           track.done('missed', { mock, reason: 'The tab counter did not answer in time' });
-          return real();
+          return real(false);
         }
         if (cue.type === 'stream' && cue.kind !== 'eventsource') {
           track.done('real', { mock, cue });

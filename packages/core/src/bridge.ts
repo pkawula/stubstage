@@ -1,6 +1,7 @@
 import type { MockDef } from './format';
 import type { Tally } from './mock';
 import { LOG_KEYS } from './log';
+import { checkRecord, RECORD_LIMIT, type RecordItem } from './record';
 
 /**
  * How the page script (MAIN world) and the bridge (ISOLATED world) talk. The page can see and fake DOM events, so:
@@ -22,7 +23,10 @@ export const LIMIT = 4096;
 const SECRET_FORMAT = /^[0-9a-f]{32}$/;
 export const isSecret = (value: unknown): value is string => typeof value === 'string' && SECRET_FORMAT.test(value);
 
-/** The event names of one page load. `mocks`, `restart` and `ticked` go to the page; `tick`, `missed` and `log` come from it. */
+/**
+ * The event names of one page load. `mocks`, `restart`, `ticked` and `recording` go to the page; `tick`, `missed`, `log`
+ * and `record` come from it. `record` has its own size limit (`RECORD_LIMIT`), not `LIMIT`.
+ */
 export const channel = (secret: string) => ({
   mocks: `stubstage:${secret}:mocks`,
   restart: `stubstage:${secret}:restart`,
@@ -30,6 +34,8 @@ export const channel = (secret: string) => ({
   tick: `stubstage:${secret}:tick`,
   missed: `stubstage:${secret}:missed`,
   log: `stubstage:${secret}:log`,
+  record: `stubstage:${secret}:record`,
+  recording: `stubstage:${secret}:recording`,
 });
 
 /** JSON text of a plain object with exactly the allowed keys (none of them `__proto__`), within `LIMIT` bytes. Says its size too. */
@@ -63,6 +69,22 @@ export function decodeLog(detail: unknown): { item: Record<string, unknown>; byt
   return got && { item: got.value, bytes: got.bytes };
 }
 
+/** A checked RECORD message (one part of a page recording), within `RECORD_LIMIT` characters. */
+export function decodeRecord(detail: unknown): RecordItem | undefined {
+  if (typeof detail !== 'string' || detail.length > RECORD_LIMIT) return undefined;
+  try {
+    return checkRecord(JSON.parse(detail));
+  } catch {
+    return undefined;
+  }
+}
+
+/** A checked RECORDING message: `{ on }`, a boolean. */
+export function decodeRecording(detail: unknown): boolean | undefined {
+  const on = parse(detail, ['on'])?.on;
+  return typeof on === 'boolean' ? on : undefined;
+}
+
 /** A checked MISSED message: nothing but `{}`. */
 export const decodeMissed = (detail: unknown): boolean => parse(detail, []) !== undefined;
 
@@ -90,7 +112,7 @@ export function decodeTicked(detail: unknown): { id: number; tally?: Tally } | u
  * Page side of the link. Takes its own copies of the functions it needs before any page script runs (this must be
  * called at `document_start`). The secret is only ever passed as an event name to those copies.
  */
-export function connectPage(doc: Document, on: { mocks(detail: unknown): void; restart(detail: unknown): void }) {
+export function connectPage(doc: Document, on: { mocks(detail: unknown): void; restart(detail: unknown): void; recording?(detail: unknown): void }) {
   const apply = Reflect.apply;
   const Event_ = CustomEvent;
   const dispatch = EventTarget.prototype.dispatchEvent;
@@ -114,6 +136,7 @@ export function connectPage(doc: Document, on: { mocks(detail: unknown): void; r
   });
   hear(names.mocks, on.mocks);
   hear(names.restart, on.restart);
+  if (on.recording) hear(names.recording, on.recording);
 
   let next = 0;
   const waiting = new Map<number, (t: Tally | undefined) => void>();
@@ -145,6 +168,15 @@ export function connectPage(doc: Document, on: { mocks(detail: unknown): void; r
         emit(names.log, stringify(item));
       } catch {
         // the log never makes a request fail
+      }
+    },
+    /** Reports a recording message to the bridge, like `log`: never throws, never waits. */
+    record: (item: RecordItem) => {
+      if (!agreed) return;
+      try {
+        emit(names.record, stringify(item));
+      } catch {
+        // recording never makes a request fail
       }
     },
   };

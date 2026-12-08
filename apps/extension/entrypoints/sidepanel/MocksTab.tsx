@@ -10,7 +10,7 @@ import { OffSiteWarning } from '../../shared/Warning';
 import { ApiCard } from './ApiCard';
 import { Confirm } from './Confirm';
 import { Network } from './Network';
-import { NewMenu } from './NewMenu';
+import { NewMenu, type RecordItem } from './NewMenu';
 
 type Ask = { kind: 'mock'; id: string; name: string } | { kind: 'scene'; id: string; name: string };
 interface Props {
@@ -30,6 +30,8 @@ interface Props {
   confirmed: readonly string[];
   /** The kept API files (one per kind, issue 25) and every mock checked against the one of its kind (issue 26). None: no card, no labels. */
   api?: { files: KeptFiles; checks: ReadonlyMap<string, MockCheck> };
+  /** "Record this page" in the New menu (#22). */
+  record?: RecordItem;
 }
 
 const RowView = memo(function RowView({ row, locked, save, flip, onOpen, ask }: { row: Row; locked: boolean; save: Props['save']; flip(id: string): void; onOpen(id: string): void; ask(a: Ask): void }) {
@@ -141,7 +143,7 @@ function SceneHead({ group, locked, save, ask }: { group: Group; locked: boolean
 }
 
 /** The Mocks tab: search, scene groups with their mocks, and the network rules note. */
-export function MocksTab({ file, locked, query, setQuery, onOpen, onNew, restore, onRestored, save, confirmed, api }: Props) {
+export function MocksTab({ file, locked, query, setQuery, onOpen, onNew, restore, onRestored, save, confirmed, api, record }: Props) {
   const files = api?.files;
   const marks = useMemo(() => (files ? [...(files.openapi?.marks ?? []), ...(files.asyncapi?.marks ?? [])] : undefined), [files]);
   const checks = api?.checks;
@@ -209,7 +211,7 @@ export function MocksTab({ file, locked, query, setQuery, onOpen, onNew, restore
       ) : view.state === 'empty' ? (
         <div className="empty">
           <p>{en.mocks.empty}</p>
-          <NewMenu disabled={locked} onPick={onNew} />
+          <NewMenu disabled={locked} onPick={onNew} record={record} />
         </div>
       ) : (
         <>

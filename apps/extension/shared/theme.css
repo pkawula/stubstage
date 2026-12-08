@@ -310,7 +310,7 @@ button.fill-item { display: flex; flex-direction: column; align-items: flex-star
 button.fill-item:last-child { border-bottom: 0; }
 button.fill-item:hover, button.fill-item:focus { background: var(--sub); }
 button.fill-item:focus-visible { outline: 3px solid var(--ink); outline-offset: -3px; }
-button.fill-item[aria-disabled='true'] { cursor: default; }
+button.fill-item[aria-disabled='true'] { cursor: default; opacity: 1; }
 button.fill-item[aria-disabled='true'] > strong { color: var(--muted); font-weight: 600; }
 .fill-hint { color: var(--muted); font-size: 14px; }
 .fill-seed { display: flex; align-items: flex-end; gap: 10px; }
@@ -321,3 +321,20 @@ button.fill-item[aria-disabled='true'] > strong { color: var(--muted); font-weig
 .fill-status:empty { position: absolute; width: 1px; height: 1px; overflow: hidden; }
 .fill-seed input[type='number'] { appearance: textfield; -moz-appearance: textfield; }
 .fill-seed input[type='number']::-webkit-inner-spin-button, .fill-seed input[type='number']::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
+
+/* Record this page (#22): the banner above every tab, the recording screens in the Mocks tab. */
+.rec-bar { display: flex; align-items: center; gap: 10px; padding: 10px 16px; background: var(--bad-bg); color: var(--bad); }
+.rec-dot { flex: none; width: 12px; height: 12px; border-radius: 6px; background: var(--btn); }
+.rec-what { flex: 1; min-width: 0; }
+.p-body:has(> .rec) { display: flex; flex-direction: column; }
+.rec, .rec .flow { flex: 1; }
+.rec-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px 10px; }
+.rec-head h2, .rec h2 { margin: 0; }
+.rec h2:focus { outline: none; }
+.rec .notice { margin: 0; }
+.rec .notice.problem { display: flex; flex-direction: column; align-items: flex-start; gap: 10px; }
+.sheet-foot > .row { flex: 1; flex-wrap: nowrap; }
+.sheet-foot > .row > button { flex: 1; }
+.menu-sep { height: 1px; margin: 2px 0; background: var(--line); }
+.menu .menu-why { margin: 0; padding: 0 4px; font-size: 14px; }
+button[aria-disabled='true'] { cursor: default; opacity: 0.6; }

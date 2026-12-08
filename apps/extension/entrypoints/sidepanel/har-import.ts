@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { HAR_TOO_BIG_MESSAGE, harTooBig } from '@stubstage/core/har';
+import type { RecordedCall } from '@stubstage/core/har';
 import type { LoadError, MockFile } from '@stubstage/core/format';
 import type { HarIn, HarOut, HarPreview, HarSummary } from '../../shared/har-session';
 import { store } from '../../shared/store';
@@ -29,6 +30,8 @@ export interface HarImport {
   failure?: string;
   busy: boolean;
   openFile(f: File | undefined): void;
+  /** A recording of the panel (#22), read in the same worker; every group starts picked. The caller drops its copy. */
+  openCalls(calls: RecordedCall[], name: string): void;
   /** Stops a read, or drops the read file: back to the start. */
   clear(): void;
   setFilter(s: string): void;
@@ -36,7 +39,8 @@ export interface HarImport {
   openGroup(id: string | undefined): void;
   setKept(group: string, id: string, on: boolean): void;
   setMerged(group: string, on: boolean): void;
-  create(): Promise<void>;
+  /** `sceneName` defaults to the file name. */
+  create(sceneName?: string): Promise<void>;
 }
 
 const EMPTY: HarPhase = { kind: 'empty' };
@@ -101,16 +105,29 @@ export function useHarImport(events: HarEvents = {}): HarImport {
       setPhase({ kind: 'failed', errors });
       return on.current.onFailed?.(errors);
     }
+    start({ name: f.name, size: f.size }, { type: 'read', file: f }, false);
+  };
+
+  const openCalls = (calls: RecordedCall[], name: string) => {
+    stop();
+    reset();
+    start({ name, size: 0 }, { type: 'record', calls }, true);
+  };
+
+  /** A new worker reads `first`; `pickAll` picks every group once read (a recording). */
+  const start = (base: { name: string; size: number }, first: HarIn, pickAll: boolean) => {
     const w = new Worker(new URL('./har.worker.ts', import.meta.url), { type: 'module' });
     worker.current = w;
-    const base = { name: f.name, size: f.size };
     setPhase({ kind: 'reading', ...base, done: 0 });
     w.onmessage = (e: MessageEvent<HarOut>) => {
       if (worker.current !== w) return;
       const m = e.data;
       if (m.type === 'about') setPhase((p) => (p.kind === 'reading' ? { ...p, browser: m.browser } : p));
       else if (m.type === 'progress') setPhase((p) => (p.kind === 'reading' ? { ...p, done: m.done, total: m.total } : p));
-      else if (m.type === 'read') setPhase({ kind: 'ready', ...base, summary: m.summary });
+      else if (m.type === 'read') {
+        setPhase({ kind: 'ready', ...base, summary: m.summary });
+        if (pickAll) setPicked(new Set(m.summary.groups.map((g) => g.id)));
+      }
       else if (m.type === 'failed') {
         stop();
         setPhase({ kind: 'failed', errors: m.errors });
@@ -130,7 +147,7 @@ export function useHarImport(events: HarEvents = {}): HarImport {
       setPhase({ kind: 'failed', errors });
       on.current.onFailed?.(errors);
     };
-    send({ type: 'read', file: f });
+    send(first);
   };
 
   // The preview follows the open group and its choices.
@@ -173,15 +190,16 @@ export function useHarImport(events: HarEvents = {}): HarImport {
       return next;
     });
 
-  const create = async () => {
+  const create = async (sceneName?: string) => {
     if (phase.kind !== 'ready' || picked.size === 0 || !worker.current) return;
     setBusy(true);
     setFailure(undefined);
+    const scene = sceneName?.trim() || phase.name;
     try {
       const id = ++asked.current;
       const incoming = await new Promise<MockFile | undefined>((resolve) => {
         waiting.current.set(id, resolve);
-        send({ type: 'build', id, picked: [...picked], keep, merge: [...merge], sceneName: phase.name });
+        send({ type: 'build', id, picked: [...picked], keep, merge: [...merge], sceneName: scene });
       });
       if (!incoming) return;
       const current = await store().read();
@@ -189,12 +207,12 @@ export function useHarImport(events: HarEvents = {}): HarImport {
       const r = await store().importFile(current.value, incoming, {});
       if (!r.ok) return setFailure(r.error.message);
       clear();
-      const status = en.har.created(incoming.mocks.length, phase.name);
+      const status = en.har.created(incoming.mocks.length, scene);
       on.current.onDone?.(status);
     } finally {
       setBusy(false);
     }
   };
 
-  return { phase, picked, filter, keep, merge, open, preview: open ? preview : undefined, failure, busy, openFile, clear, setFilter, toggle, openGroup, setKept, setMerged, create };
+  return { phase, picked, filter, keep, merge, open, preview: open ? preview : undefined, failure, busy, openFile, openCalls, clear, setFilter, toggle, openGroup, setKept, setMerged, create };
 }

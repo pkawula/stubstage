@@ -15,6 +15,9 @@ import { checksOfFiles } from '../../shared/api-keep';
 import { NewMenu } from './NewMenu';
 import { LogTab } from './LogTab';
 import { MocksTab } from './MocksTab';
+import { RecordBanner, RecordScreen } from './RecordView';
+import { useRecording } from './record-flow';
+import { recordBlocked } from '../../shared/record-view';
 import '../../shared/theme.css';
 
 const TABS = ['Mocks', 'Log', 'Import'] as const;
@@ -36,6 +39,29 @@ function Panel() {
   const tabs = useRef<HTMLDivElement>(null);
   // The import (a network log read in a worker, an API file, a mock file) stays here, so it goes on while another tab is shown.
   const imp = useImport(confirmed);
+  // A recording of this panel's tab (#22): only in this panel's memory.
+  const rec = useRecording(() => setTab('Mocks'));
+  const recording = rec.phase.kind !== 'off';
+  // What happened last (mocks made, tab closed) goes at the next move: another tab, or an editor.
+  const { clearNote } = rec;
+  useEffect(() => {
+    if (tab !== 'Mocks' || draft) clearNote();
+  }, [tab, draft, clearNote]);
+  const blocked = recordBlocked(site.state);
+  const record = {
+    blocked,
+    onStart: () => {
+      const s = site.state;
+      if (blocked || target.tabId === undefined || (s?.kind !== 'allowed' && s?.kind !== 'wider')) return;
+      rec.start(target.tabId, s.site.host);
+    },
+  };
+  // A recording left (discarded, made into mocks, its tab closed): focus goes back to New mock.
+  const wasRecording = useRef(false);
+  useEffect(() => {
+    if (wasRecording.current && !recording) setBack('new');
+    wasRecording.current = recording;
+  }, [recording]);
 
   const locked = data.status === 'problem' && data.problem.locked;
   const file = data.status === 'ready' ? data.file : undefined;
@@ -119,7 +145,7 @@ function Panel() {
     tabs.current?.querySelectorAll<HTMLElement>('[role=tab]')[next]?.focus();
   };
 
-  const footer = tab === 'Mocks' && !draft && file && (file.mocks.length > 0 || file.scenes.length > 0);
+  const footer = tab === 'Mocks' && !draft && !recording && file && (file.mocks.length > 0 || file.scenes.length > 0);
 
   return (
     <div className="panel">
@@ -131,6 +157,16 @@ function Panel() {
           </button>
         ))}
       </div>
+      {rec.phase.kind === 'on' && (
+        <RecordBanner
+          host={rec.phase.host}
+          startedAt={rec.phase.startedAt}
+          onStop={() => {
+            rec.stop();
+            setTab('Mocks');
+          }}
+        />
+      )}
       <div role="tabpanel" id="tabpanel" aria-labelledby={`tab-${tab}`} className="p-body">
         {tab === 'Mocks' && (
           <>
@@ -170,8 +206,17 @@ function Panel() {
                   setQuery('');
                 }}
               />
-            ) : data.status === 'loading' ? null : (
-              <MocksTab file={file} locked={locked || !file} query={query} setQuery={setQuery} onOpen={onOpen} onNew={onNew} restore={back} onRestored={onRestored} save={save} confirmed={confirmed} api={api} />
+            ) : data.status === 'loading' ? null : recording ? (
+              <RecordScreen rec={rec} />
+            ) : (
+              <>
+                {rec.note && (
+                  <p role="status" className="notice ok">
+                    {rec.note}
+                  </p>
+                )}
+                <MocksTab file={file} locked={locked || !file} query={query} setQuery={setQuery} onOpen={onOpen} onNew={onNew} restore={back} onRestored={onRestored} save={save} confirmed={confirmed} api={api} record={record} />
+              </>
             )}
             {note && note.tab === target.tabId && (
               <p role="status" className="notice ok">
@@ -190,7 +235,7 @@ function Panel() {
           <button className="secondary" disabled={target.tabId === undefined} onClick={() => void restart()}>
             {en.panel.startAll}
           </button>
-          <NewMenu up disabled={locked} onPick={onNew} />
+          <NewMenu up disabled={locked} onPick={onNew} record={record} />
         </div>
       )}
     </div>

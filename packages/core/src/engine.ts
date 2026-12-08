@@ -2,6 +2,8 @@ import type { CueDef, MockDef } from './format';
 import { isActive, isSupported, isWebSocketMock, matches, websocketReasons, type RequestSample } from './match';
 import { pickCue, type Tally } from './mock';
 import { cut, maskUrl, MAX_NOTE, MAX_TEXT, safeNote, type LogKind, type LogNote, type LogPost, type Who } from './log';
+import { createRecorder } from './capture';
+import type { RecordItem } from './record';
 
 export const GATE_TIMEOUT_MS = 300;
 /** Longest wait one timer can take; longer delays are waited in pieces. */
@@ -29,6 +31,8 @@ export interface EngineOptions {
    * in it is swallowed, so a request never fails or waits because of the log. Without it nothing is tracked.
    */
   onLog?: (item: LogPost | LogNote) => void;
+  /** Recording (issue 22): messages about calls the real server answered, while recording is on. Without it nothing is recorded. */
+  onRecord?: (item: RecordItem) => void;
 }
 
 /** What the log is told about one request. `done` once (when it is decided who answers); notes any time after. */
@@ -68,7 +72,7 @@ export function sleep(ms: number, signal?: AbortSignal): Promise<void> {
 }
 
 /** What fetch and XHR share: the 300 ms gate, the mocks, the matcher and the cue counters. */
-export function createEngine({ timeoutMs = GATE_TIMEOUT_MS, onMissed, onNote, onLog, random = Math.random, now = Date.now, tab, tabTimeoutMs = TAB_TIMEOUT_MS }: EngineOptions = {}) {
+export function createEngine({ timeoutMs = GATE_TIMEOUT_MS, onMissed, onNote, onLog, onRecord, random = Math.random, now = Date.now, tab, tabTimeoutMs = TAB_TIMEOUT_MS }: EngineOptions = {}) {
   /** Page counters per mock (one per `counterBy` value). A mock that changed or was removed starts again. */
   type Counter = { calls: number; first: number };
   type Entry = { sig: string; counters: Map<string, Counter> };
@@ -151,6 +155,8 @@ export function createEngine({ timeoutMs = GATE_TIMEOUT_MS, onMissed, onNote, on
   };
 
   return {
+    /** The recorder of calls the real server answers (only with `onRecord`). */
+    rec: onRecord ? createRecorder(onRecord, now) : undefined,
     /** Resolves when the mocks arrived or the 300 ms passed. */
     ready,
     get open() {

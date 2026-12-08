@@ -1,0 +1,294 @@
+import { groupEntries, secretSpans, type EntryExtra, type HarResult, type HarStep, type HarStream } from './har-read';
+import { MAX_RECORD_BODY, MAX_STREAM_BYTES, MAX_STREAM_STEPS, type RecordedCall } from './record';
+
+// Reads calls recorded on a page into the same groups as a HAR file: each call becomes a HAR-shaped entry and goes
+// through the HAR entry reader, so grouping and secret removal are the HAR rules. Pure: no browser API, network or timers.
+
+export { MAX_RECORD_BODY, MAX_STREAM_BYTES, MAX_STREAM_STEPS, type RecordedCall, type RecordedPart, type RecordedStream } from './record';
+export const RECORDING_UNREADABLE = 'The recording cannot be read';
+
+type Obj = Record<string, unknown>;
+const isObj = (x: unknown): x is Obj => typeof x === 'object' && x !== null && !Array.isArray(x);
+const num = (x: unknown): number | undefined => (typeof x === 'number' && Number.isFinite(x) ? x : undefined);
+const str = (x: unknown): string | undefined => (typeof x === 'string' ? x : undefined);
+const utf8Bytes = (s: string) => (s.length * 3 <= MAX_RECORD_BODY ? undefined : new TextEncoder().encode(s));
+const utf8Length = (s: string) => new TextEncoder().encode(s).length;
+const base64Length = (b64: string) => Math.floor((b64.length * 3) / 4) - (b64.endsWith('==') ? 2 : b64.endsWith('=') ? 1 : 0);
+
+/** The body within the cap; `cut` with the original size when it went over (or was cut before). */
+function capBody(c: Obj): { content: Obj; cut?: { size?: number } } {
+  const body = c.body;
+  const given = num(c.size);
+  const before = c.cut === true ? { cut: given === undefined ? {} : { size: given } } : {};
+  if (isObj(body) && typeof body.text === 'string') {
+    const text = body.text;
+    const bytes = utf8Bytes(text);
+    if (!bytes || bytes.length <= MAX_RECORD_BODY) return { content: { size: bytes?.length ?? utf8Length(text), mimeType: '', text }, ...before };
+    // Cut at a character boundary: never in the middle of a UTF-8 sequence.
+    let end = MAX_RECORD_BODY;
+    while (end > 0 && (bytes[end]! & 0xc0) === 0x80) end--;
+    const kept = new TextDecoder().decode(bytes.subarray(0, end));
+    return { content: { size: end, mimeType: '', text: kept }, cut: { size: Math.max(given ?? 0, bytes.length) } };
+  }
+  if (isObj(body) && typeof body.base64 === 'string') {
+    const b64 = body.base64.replace(/\s+/g, '');
+    const bytes = base64Length(b64);
+    if (bytes <= MAX_RECORD_BODY) return { content: { size: bytes, mimeType: '', text: b64, encoding: 'base64' }, ...before };
+    try {
+      const bin = atob(b64);
+      // Backed off to a UTF-8 character boundary, as for text (at most 3 bytes; binary data loses at most those).
+      let end = MAX_RECORD_BODY;
+      while (end > MAX_RECORD_BODY - 3 && (bin.charCodeAt(end) & 0xc0) === 0x80) end--;
+      const kept = btoa(bin.slice(0, end));
+      return { content: { size: end, mimeType: '', text: kept, encoding: 'base64' }, cut: { size: Math.max(given ?? 0, bytes) } };
+    } catch {
+      return { content: { mimeType: '' } }; // not base64: "body not in file"
+    }
+  }
+  return { content: c.bodyMissing === true ? { mimeType: '' } : { size: 0, mimeType: '' }, ...before };
+}
+
+const mimeOf = (headers: [string, string][]) => (headers.find(([n]) => n.toLowerCase() === 'content-type')?.[1].split(';')[0] ?? '').trim().toLowerCase();
+const formatOf = (mime: string): HarStream['format'] => (mime === 'text/event-stream' ? 'sse' : /^application\/(x-)?(ndjson|jsonl|jsonlines)$/.test(mime) ? 'ndjson' : 'plain');
+const ENDS = new Set(['close', 'error', 'never']);
+/** Close codes never sent in a close frame (no status, abnormal, TLS): the socket just ends as `close`. */
+const NO_SEND = new Set([1004, 1005, 1006, 1015]);
+
+type Piece = { at?: number; text?: string; base64?: string; event?: string; id?: string };
+
+const binOf = (bytes: Uint8Array) => {
+  let bin = '';
+  for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+  return bin;
+};
+function bytesOf(b64: string): Uint8Array | undefined {
+  try {
+    const bin = atob(b64.replace(/\s+/g, ''));
+    const out = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+    return out;
+  } catch {
+    return undefined;
+  }
+}
+
+/** Ends (exclusive) of whole SSE events (a blank line) or ndjson lines in `len` codes read by `code`. */
+function frameEnds(len: number, code: (i: number) => number, sse: boolean): number[] {
+  const ends: number[] = [];
+  let line = 0;
+  for (let i = 0; i < len; i++) {
+    const c = code(i);
+    if (c !== 10 && c !== 13) {
+      line++;
+      continue;
+    }
+    if (c === 13 && i + 1 < len && code(i + 1) === 10) i++;
+    if (!sse || line === 0) ends.push(i + 1);
+    line = 0;
+  }
+  return ends;
+}
+
+/**
+ * Fetch chunks split anywhere (inside a key, a value, a UTF-8 character), so SSE and ndjson chunks are joined and cut
+ * again into whole events / lines before cleaning. Each one arrives with the chunk that completes it; an unfinished
+ * last one is kept as it is. Text stays text; any base64 chunk makes every piece base64 (bytes kept as received).
+ */
+function regroup(parts: Piece[], sse: boolean): Piece[] {
+  const partEnds: number[] = [];
+  let len = 0;
+  let code: (i: number) => number;
+  let slice: (a: number, b: number) => Piece;
+  if (parts.every((p) => p.text !== undefined)) {
+    for (const p of parts) partEnds.push((len += p.text!.length));
+    const full = parts.map((p) => p.text!).join('');
+    code = (i) => full.charCodeAt(i);
+    slice = (a, b) => ({ text: full.slice(a, b) });
+  } else {
+    const chunks = parts.map((p) => (p.text !== undefined ? new TextEncoder().encode(p.text) : (bytesOf(p.base64!) ?? new Uint8Array())));
+    for (const c of chunks) partEnds.push((len += c.length));
+    const full = new Uint8Array(len);
+    chunks.forEach((c, i) => full.set(c, (partEnds[i] ?? 0) - c.length));
+    code = (i) => full[i]!;
+    slice = (a, b) => ({ base64: btoa(binOf(full.subarray(a, b))) });
+  }
+  const ends = frameEnds(len, code, sse);
+  if (ends.at(-1) !== len && len > 0) ends.push(len);
+  const out: Piece[] = [];
+  let k = 0;
+  let from = 0;
+  for (const end of ends) {
+    while (k < partEnds.length - 1 && partEnds[k]! < end) k++;
+    out.push({ ...slice(from, end), at: parts[k]!.at });
+    from = end;
+  }
+  return out;
+}
+
+/**
+ * A plain fetch stream keeps its chunks (their timing is the point, e.g. a text stream without newlines). Secrets are
+ * looked for in the joined text, and only the chunks one spans are joined into one piece, at the time of the last.
+ * Bytes that are not UTF-8 text are left as they are.
+ */
+function joinSecretChunks(parts: Piece[]): Piece[] {
+  const ends: number[] = [];
+  let len = 0;
+  let text: string;
+  /** Position in the chunks of a character position of `text`. */
+  let pos: (i: number) => number = (i) => i;
+  if (parts.every((p) => p.text !== undefined)) {
+    for (const p of parts) ends.push((len += p.text!.length));
+    text = parts.map((p) => p.text!).join('');
+  } else {
+    const chunks = parts.map((p) => (p.text !== undefined ? new TextEncoder().encode(p.text) : (bytesOf(p.base64!) ?? new Uint8Array())));
+    for (const c of chunks) ends.push((len += c.length));
+    const full = new Uint8Array(len);
+    chunks.forEach((c, i) => full.set(c, ends[i]! - c.length));
+    try {
+      text = new TextDecoder('utf-8', { fatal: true }).decode(full);
+    } catch {
+      return parts;
+    }
+    const at = new Uint32Array(text.length + 1);
+    for (let i = 0, b = 0; i <= text.length; i++) {
+      at[i] = b;
+      const c = text.charCodeAt(i);
+      b += c < 0x80 ? 1 : c < 0x800 ? 2 : c >= 0xd800 && c < 0xdc00 ? 4 : c >= 0xdc00 && c < 0xe000 ? 0 : 3;
+    }
+    pos = (i) => at[i]!;
+  }
+  /** joined[i]: chunk i is joined with chunk i + 1. */
+  const joined = new Array<boolean>(parts.length).fill(false);
+  for (const [a, b] of secretSpans(text)) {
+    if (b <= a) continue;
+    const from = ends.findIndex((e) => e > pos(a));
+    let to = ends.findIndex((e) => e >= pos(b));
+    if (to < 0) to = parts.length - 1;
+    for (let i = from; i < to; i++) joined[i] = true;
+  }
+  const out: Piece[] = [];
+  for (let i = 0; i < parts.length; i++) {
+    let j = i;
+    while (joined[j]) j++;
+    if (j === i) out.push(parts[i]!);
+    else {
+      const group = parts.slice(i, j + 1);
+      out.push(
+        group.every((p) => p.text !== undefined)
+          ? { text: group.map((p) => p.text!).join(''), at: parts[j]!.at }
+          : { base64: btoa(binOf(new Uint8Array(group.flatMap((p) => [...(p.text !== undefined ? new TextEncoder().encode(p.text) : (bytesOf(p.base64!) ?? []))])))), at: parts[j]!.at },
+      );
+    }
+    i = j;
+  }
+  return out;
+}
+
+/** The first `max` bytes of a piece, cut at a UTF-8 character boundary. */
+function cutPiece(p: Piece, max: number): Piece {
+  if (p.text !== undefined) {
+    const bytes = new TextEncoder().encode(p.text);
+    let end = max;
+    while (end > 0 && (bytes[end]! & 0xc0) === 0x80) end--;
+    return { ...p, text: new TextDecoder().decode(bytes.subarray(0, end)) };
+  }
+  const bytes = bytesOf(p.base64!) ?? new Uint8Array();
+  let end = Math.min(max, bytes.length);
+  while (end > 0 && end < bytes.length && (bytes[end]! & 0xc0) === 0x80) end--;
+  return { ...p, base64: btoa(binOf(bytes.subarray(0, end))) };
+}
+
+/** Parts as `send` steps with the measured gaps as `wait` steps (rounded on the running total, so they do not drift). */
+function streamOf(raw: Obj, kind: HarStream['kind'], callStart: number, headers: [string, string][]): HarStream {
+  const start = num(raw.start) ?? callStart;
+  const end = (typeof raw.end === 'string' && ENDS.has(raw.end) ? raw.end : 'never') as HarStream['end'];
+  const format = kind === 'fetch' ? formatOf(mimeOf(headers)) : undefined;
+  let pieces: Piece[] = [];
+  for (const p of Array.isArray(raw.parts) ? (raw.parts as unknown[]) : []) {
+    if (!isObj(p)) continue;
+    const text = str(p.text);
+    const base64 = text === undefined ? str(p.base64) : undefined;
+    if (text === undefined && base64 === undefined) continue;
+    pieces.push({ at: num(p.at), ...(text !== undefined ? { text } : { base64 }), ...(kind === 'eventsource' ? { event: str(p.event), id: str(p.id) } : {}) });
+  }
+  // SSE by event, ndjson by line; plain keeps its chunks, joining only those a secret spans.
+  const grouped = format !== undefined;
+  if (format === 'sse' || format === 'ndjson') pieces = regroup(pieces, format === 'sse');
+  else if (format === 'plain') pieces = joinSecretChunks(pieces);
+  const steps: HarStep[] = [];
+  let prev = 0;
+  let bytes = 0;
+  let cut = false;
+  for (let p of pieces) {
+    const size = p.text !== undefined ? utf8Length(p.text) : base64Length(p.base64!);
+    const t = p.at === undefined ? prev : Math.max(prev, Math.round(p.at - start));
+    const need = t > prev ? 2 : 1;
+    if (steps.length + need > MAX_STREAM_STEPS) {
+      cut = true;
+      break;
+    }
+    if (bytes + size > MAX_STREAM_BYTES) {
+      cut = true;
+      // One event or line over the whole cap: its start is kept (cleaned like a cut body).
+      if (!grouped || size <= MAX_STREAM_BYTES || bytes >= MAX_STREAM_BYTES) break;
+      p = cutPiece(p, MAX_STREAM_BYTES - bytes);
+    }
+    if (t > prev) steps.push({ do: 'wait', ms: t - prev });
+    prev = t;
+    const send: HarStep = p.text !== undefined ? { do: 'send', text: p.text } : { do: 'send', base64: p.base64! };
+    if (p.event && p.event !== 'message') send.event = p.event;
+    if (p.id) send.id = p.id;
+    steps.push(send);
+    bytes += size;
+    if (cut) break;
+  }
+  if (!cut && end !== 'never') {
+    const endAt = num(raw.endAt);
+    const t = endAt === undefined ? prev : Math.round(endAt - start);
+    if (t > prev && steps.length < MAX_STREAM_STEPS) steps.push({ do: 'wait', ms: t - prev });
+    const code = num(raw.code);
+    const reason = str(raw.reason);
+    if (kind === 'websocket' && end === 'close' && code !== undefined && Number.isInteger(code) && code >= 1000 && code <= 4999 && !NO_SEND.has(code) && steps.length < MAX_STREAM_STEPS) {
+      steps.push({ do: 'close', code, ...(reason ? { reason } : {}) });
+    }
+  }
+  return { kind, ...(format ? { format } : {}), steps, end, ...(cut ? { cut: true as const } : {}) };
+}
+
+/** A recorded call as a HAR entry (request headers by name only) and what the entry cannot hold. */
+function toEntry(c: unknown): { entry: unknown; extra?: EntryExtra } {
+  if (!isObj(c)) return { entry: null };
+  const kind = c.kind;
+  const headers = (Array.isArray(c.headers) ? (c.headers as unknown[]) : []).filter((h): h is [string, string] => Array.isArray(h) && typeof h[0] === 'string' && typeof h[1] === 'string');
+  const names = (Array.isArray(c.requestHeaderNames) ? (c.requestHeaderNames as unknown[]) : []).filter((n): n is string => typeof n === 'string');
+  const start = num(c.start);
+  const url = str(c.url)?.replace(/^ws(s?):/i, 'http$1:');
+  const isSocket = kind === 'websocket';
+  const status = isSocket && c.status === 101 ? 200 : c.status;
+  const streamKind: HarStream['kind'] | undefined = !isObj(c.stream) ? undefined : isSocket ? 'websocket' : kind === 'eventsource' ? 'eventsource' : kind === 'fetch' ? 'fetch' : undefined;
+  const capped = streamKind ? { content: { size: 0, mimeType: '' } } : capBody(c);
+  const entry = {
+    startedDateTime: start === undefined ? '' : new Date(start).toISOString(),
+    request: { method: c.method, url, headers: names.map((name) => ({ name, value: '' })) },
+    response: { status, statusText: str(c.statusText) ?? '', headers: headers.map(([name, value]) => ({ name, value })), content: capped.content },
+  };
+  const extra: EntryExtra = {};
+  if (capped.cut) extra.cut = capped.cut;
+  if (streamKind) extra.stream = streamOf(c.stream as Obj, streamKind, start ?? 0, headers);
+  return { entry, extra };
+}
+
+/** Reads recorded calls into HAR groups (same shape and rules as `readHar`). All or nothing; never throws. */
+export function readRecording(calls: readonly RecordedCall[]): HarResult {
+  try {
+    const read = (calls as readonly unknown[]).map(toEntry);
+    return groupEntries(
+      read.map((r) => r.entry),
+      { creator: { name: 'Stubstage', version: '' } },
+      {},
+      read.map((r) => r.extra),
+    );
+  } catch {
+    return { ok: false, errors: [{ path: '(file)', message: RECORDING_UNREADABLE }] };
+  }
+}

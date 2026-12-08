@@ -1,10 +1,17 @@
-import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
+import { useEffect, useId, useRef, useState, type KeyboardEvent } from 'react';
 import { STARTS, type StartKind } from '../../shared/editor';
 import { en } from '../../shared/text/en';
 
-/** "New mock" with its five ways to start. A menu: arrows move, Escape closes, and focus goes back to the button. */
-export function NewMenu({ disabled, onPick, up }: { disabled?: boolean; onPick(kind: StartKind): void; /** The menu opens above the button (a bar at the bottom). */ up?: boolean }) {
+/** "Record this page" (#22): `blocked` says why it cannot start here. */
+export interface RecordItem {
+  blocked?: string;
+  onStart(): void;
+}
+
+/** "New mock" with its ways to start, and "Record this page". A menu: arrows move, Escape closes, and focus goes back to the button. */
+export function NewMenu({ disabled, onPick, up, record }: { disabled?: boolean; onPick(kind: StartKind): void; /** The menu opens above the button (a bar at the bottom). */ up?: boolean; record?: RecordItem }) {
   const [open, setOpen] = useState(false);
+  const why = useId();
   const button = useRef<HTMLButtonElement>(null);
   const list = useRef<HTMLDivElement>(null);
   const items = () => [...(list.current?.querySelectorAll<HTMLElement>('[role=menuitem]') ?? [])];
@@ -62,6 +69,30 @@ export function NewMenu({ disabled, onPick, up }: { disabled?: boolean; onPick(k
               {s.label}
             </button>
           ))}
+          {record && (
+            <>
+              <div role="separator" className="menu-sep" />
+              {/* Still focusable when it cannot start, so its reason can be read. */}
+              <button
+                role="menuitem"
+                className="secondary"
+                aria-disabled={record.blocked ? true : undefined}
+                aria-describedby={record.blocked ? why : undefined}
+                onClick={() => {
+                  if (record.blocked) return;
+                  setOpen(false);
+                  record.onStart();
+                }}
+              >
+                {en.record.start}
+              </button>
+              {record.blocked && (
+                <p id={why} className="muted hint menu-why">
+                  {record.blocked}
+                </p>
+              )}
+            </>
+          )}
         </div>
       )}
     </div>

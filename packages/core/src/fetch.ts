@@ -4,6 +4,7 @@ import type { RequestSample } from './match';
 import { cueParts, NO_BODY } from './answer';
 import { chunkOf, playSteps, stepNotes } from './stream';
 import { patchJson, replacement, type BodyChangeDef } from './patch';
+import { signInNames } from './capture';
 
 export { GATE_TIMEOUT_MS } from './engine';
 
@@ -178,6 +179,27 @@ export function patchFetch(target: { fetch: typeof fetch; location?: { href: str
   const realFetch = target.fetch;
   const pass = (input: RequestInfo | URL, init?: RequestInit) => realFetch.call(target, input, init);
   const passCall = (call: Call) => pass(...call.send);
+  const rec = engine.rec;
+  /** A call the real server answers, for the recorder: the page's own promise while recording is off. */
+  const recCall = (p: Promise<Response>, call: Call) => (rec && !rec.off ? rec.fetch(p, call.sample.method, call.sample.url, signInNames(Object.keys(call.sample.headers ?? {})), call.signal) : p);
+  function recorded(p: Promise<Response>, got: ReturnType<typeof plain>, init?: RequestInit): Promise<Response> {
+    if (!rec || rec.off || !got) return p;
+    try {
+      const headers = init?.headers !== undefined ? new Headers(init.headers) : got[2]?.headers;
+      return rec.fetch(p, got[0], got[1], headers ? signInNames(headers.keys()) : [], init?.signal ?? got[2]?.signal);
+    } catch {
+      return p;
+    }
+  }
+  /** Method, address and Request of a call nothing is done to (read once, the request is not touched); undefined when unreadable. */
+  function plain(input: RequestInfo | URL, init?: RequestInit): [string, string, Request | undefined] | undefined {
+    try {
+      const req = input instanceof Request ? input : undefined;
+      return [init?.method ?? req?.method ?? 'GET', req ? req.url : new URL(String(input), typeof document === 'undefined' ? undefined : document.baseURI).href, req];
+    } catch {
+      return undefined; // the real fetch reports the problem
+    }
+  }
 
   /** The request after the mock's `request` changes (or as it is). Only for the real server. */
   async function changedRequest(call: Call, mock: MockDef): Promise<[RequestInfo | URL, RequestInit | undefined]> {
@@ -270,7 +292,7 @@ export function patchFetch(target: { fetch: typeof fetch; location?: { href: str
       const mock = await engine.find(sample, call.body, signal);
       if (!mock) {
         track.done('real');
-        return passCall(call);
+        return recCall(passCall(call), call);
       }
       if (signal?.aborted) throw signal.reason; // no cue is used
       const cue = await engine.next(mock, sample, signal, track);
@@ -282,36 +304,34 @@ export function patchFetch(target: { fetch: typeof fetch; location?: { href: str
         // A cue made for another request type: this call goes to the real server.
         track.done('real', { mock, cue });
         engine.note(mock.id, `stream cue kind ${cue.kind} plays only for ${cue.kind === 'eventsource' ? 'EventSource' : 'WebSocket'}`, track);
-        return await real(call, mock);
+        return await recCall(real(call, mock), call);
       }
       track.done(cue.type === 'real' ? 'real' : 'mock', { mock, cue });
       await engine.wait(cue, signal);
       if (signal?.aborted) throw signal.reason;
-      return play(call, mock, cue);
+      return cue.type === 'real' ? recCall(real(call, mock), call) : play(call, mock, cue);
     } catch (e) {
       track.done('aborted'); // does nothing when a choice was already logged
       throw e;
     }
   }
 
-  /** The log entry of a request nothing is done to (no mocks): method and address are read once, the request is not touched. */
-  function untouched(input: RequestInfo | URL, init: RequestInit | undefined, who: 'real' | 'aborted' = 'real'): void {
-    if (!engine.logging) return;
-    try {
-      const req = input instanceof Request ? input : undefined;
-      const url = req ? req.url : new URL(String(input), typeof document === 'undefined' ? undefined : document.baseURI).href;
-      engine.track(init?.method ?? req?.method ?? 'GET', url, 'fetch').done(who);
-    } catch {
-      // not logged; the real fetch reports the problem
-    }
+  /**
+   * The log entry of a request nothing is done to (no mocks): method and address are read once (also for the recorder,
+   * which gets them back), the request is not touched.
+   */
+  function untouched(input: RequestInfo | URL, init: RequestInit | undefined, who: 'real' | 'aborted' = 'real'): ReturnType<typeof plain> {
+    const got = (engine.logging || rec) && plain(input, init);
+    if (got && engine.logging) engine.track(got[0], got[1], 'fetch').done(who);
+    return got || undefined;
   }
 
   target.fetch = function fetch(input: RequestInfo | URL, init?: RequestInit): Promise<Response> {
     if (engine.open) {
       // Nothing to match: do not touch the request at all.
       if (engine.empty) {
-        untouched(input, init);
-        return pass(input, init);
+        const got = untouched(input, init);
+        return recorded(pass(input, init), got, init);
       }
       const call = describe(input, init, target.location?.href, engine.needsBody, engine);
       return call ? handle(call) : pass(input, init);
@@ -345,7 +365,7 @@ export function patchFetch(target: { fetch: typeof fetch; location?: { href: str
         if (signal?.aborted) return;
         if (engine.empty || !call) {
           call?.track.done('real');
-          resolve(pass(request));
+          resolve(recorded(pass(request), plain(request)));
         } else resolve(handle(call));
       });
     });

@@ -165,3 +165,62 @@ describe('helpers', () => {
     expect(snippetOf({ text: 'x'.repeat(500) }).endsWith('…')).toBe(true);
   });
 });
+
+// Issue 22c: a recording goes through the same session (the panel's own worker), from calls instead of a file.
+describe('record: a recording read in the session', () => {
+  const rec = (url: string, over: object = {}) => ({ kind: 'fetch', method: 'GET', url, start: 1_000, status: 200, headers: [['content-type', 'application/json']], requestHeaderNames: [], body: { text: '{"ok":1}' }, ...over }) as never;
+  const CALLS = [
+    rec('https://shop.test/api/orders/1', { requestHeaderNames: ['authorization'], headers: [['content-type', 'application/json'], ['set-cookie', 'sid=SECRET-cookie-1']], body: { text: '{"token":"SECRET-token-3"}' } }),
+    rec('https://shop.test/api/orders/1', { start: 1_100 }),
+    rec('https://shop.test/api/chat', { method: 'POST', start: 1_200, body: undefined, headers: [['content-type', 'text/event-stream']], stream: { start: 1_200, parts: [{ at: 1_210, text: 'data: a\n\n' }, { at: 1_260, text: `data: ${JWT}\n\n` }], end: 'close', endAt: 1_300 } }),
+    rec('https://shop.test/api/payment', { method: 'POST', start: 1_300, status: 402, cut: true, size: 2_500_000, body: { text: '{"a":"' + 'x'.repeat(100) } }),
+  ];
+  async function recorded() {
+    const out: HarOut[] = [];
+    const s = createHarSession((m) => out.push(m));
+    await s.handle({ type: 'record', calls: CALLS });
+    return { s, out };
+  }
+
+  it('posts a summary (no about, no progress) with steps and cut facts, and no secret', async () => {
+    const { out } = await recorded();
+    expect(out.map((m) => m.type)).toEqual(['read']);
+    const { summary } = last(out, 'read');
+    expect(summary.entries).toBe(4);
+    expect(summary.groups.map((g) => [g.id, g.calls, g.steps, g.cut, g.streamCut])).toEqual([
+      ['GET /api/orders/1', 2, undefined, undefined, undefined],
+      ['POST /api/chat', 1, 2, undefined, undefined],
+      ['POST /api/payment', 1, undefined, { size: 2_500_000 }, undefined],
+    ]);
+    noSecret(out);
+  });
+
+  it('previews a stream cue with its steps; with kept items ticked the preview still shows cleaned text only', async () => {
+    const { s, out } = await recorded();
+    await s.handle({ type: 'preview', id: 1, group: 'POST /api/chat', keep: [], merge: false });
+    expect(last(out, 'preview').preview.cues).toEqual([{ status: 200, failed: false, missing: false, snippet: '', statusText: '', repeat: 1, steps: 2 }]);
+    const { summary } = last(out, 'read');
+    const keepAll = (id: string) => summary.groups.find((g) => g.id === id)!.removed.filter((r) => r.canKeep).map((r) => r.id);
+    await s.handle({ type: 'preview', id: 2, group: 'GET /api/orders/1', keep: keepAll('GET /api/orders/1'), merge: false });
+    await s.handle({ type: 'preview', id: 3, group: 'POST /api/chat', keep: keepAll('POST /api/chat'), merge: false });
+    noSecret(out);
+  });
+
+  it('builds the picked groups; only kept originals come back', async () => {
+    const { s, out } = await recorded();
+    const { summary } = last(out, 'read');
+    const cookie = summary.groups[0]!.removed.find((r) => r.name === 'set-cookie')!.id;
+    await s.handle({ type: 'build', id: 4, picked: summary.groups.map((g) => g.id), keep: { 'GET /api/orders/1': [cookie] }, merge: [], sceneName: 'Shop, recorded 8 Dec' });
+    const built = last(out, 'built').file;
+    expect(loadMockFile(built).ok).toBe(true);
+    expect(built.scenes.map((x) => x.name)).toEqual(['Shop, recorded 8 Dec']);
+    expect(built.mocks.map((m) => [m.name, m.enabled])).toEqual([
+      ['GET /api/orders/1', false],
+      ['POST /api/chat', false],
+      ['POST /api/payment', false],
+    ]);
+    const text = JSON.stringify(built);
+    expect(text).toContain('SECRET-cookie-1');
+    for (const secret of ['SECRET-token-3', JWT]) expect(text).not.toContain(secret);
+  });
+});
