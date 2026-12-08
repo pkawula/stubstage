@@ -171,10 +171,12 @@ test.describe('AC-11: the preview', () => {
     await expect(s.getByRole('heading', { name: 'Removed from this request' })).toBeVisible();
     const removed = s.getByRole('list', { name: 'Removed from this request' });
     await expect(removed.getByRole('checkbox')).toHaveCount(4);
-    await expect(s.getByRole('checkbox', { name: 'Keep authorization (request header)' })).toBeDisabled();
-    await expect(s.getByRole('checkbox', { name: 'Keep set-cookie (response header)' })).toBeEnabled();
+    await expect(s.getByRole('checkbox', { name: 'Keep Authorization (request header)' })).toBeDisabled();
+    await expect(s.getByRole('checkbox', { name: 'Keep Set-Cookie (response header)' })).toBeEnabled();
     await expect(s.getByRole('checkbox', { name: 'Keep token (response body at token)' })).toBeEnabled();
     await expect(removed.locator('.chip').first()).toHaveText('Removed');
+    // header names shown as browsers write them (display only)
+    await expect(removed.locator('.ep-path')).toHaveText(['Cookie', 'Authorization', 'Set-Cookie', 'token']);
     await expect(s.getByText('Tick one to keep it. It is saved in the mock as it is.')).toBeVisible();
     // merge: calls 1 and 2 are the same
     const merge = s.getByRole('button', { name: 'Merge same calls' });
@@ -224,7 +226,7 @@ test.describe('AC-12, AC-13: create, and nothing leaves the computer', () => {
     const s = section(p);
     await choose(s);
     await s.getByRole('button', { name: 'See the calls of GET /api/orders/1042' }).click();
-    await s.getByRole('checkbox', { name: 'Keep set-cookie (response header)' }).check();
+    await s.getByRole('checkbox', { name: 'Keep Set-Cookie (response header)' }).check();
     await s.getByRole('button', { name: 'Merge same calls' }).click();
     await s.getByRole('button', { name: 'Use this request' }).click();
     await s.getByRole('checkbox', { name: 'GET /api/me', exact: true }).check();
@@ -309,14 +311,14 @@ test.describe('AC-9: a 50 MB file', () => {
     await open(context, worker, rig, [mock('a', '/api/a', cue(reply()))]);
     const p = await importTab(context, worker, rig.url + '/');
     const s = section(p);
-    // Watch the main thread and the reading view from the start.
+    // Watch the main thread and the reading view from the start of the read (not the panel's own load: no `buffered`).
     await p.evaluate(() => {
       const w = window as unknown as { longest: number; seen: string[] };
       w.longest = 0;
       w.seen = [];
       new PerformanceObserver((list) => {
         for (const e of list.getEntries()) w.longest = Math.max(w.longest, e.duration);
-      }).observe({ type: 'longtask', buffered: true });
+      }).observe({ type: 'longtask' });
       new MutationObserver(() => {
         const el = document.querySelector('.progress-text');
         const t = el ? [...el.children].map((c) => c.textContent).join('|') : undefined;

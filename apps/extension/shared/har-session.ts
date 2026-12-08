@@ -1,5 +1,6 @@
 import { canMerge, harCues, harToMockFile, readHar, type HarBody, type HarFile, type HarGroup, type HarRemoval } from '@stubstage/core/har';
 import type { LoadError, MockFile } from '@stubstage/core/format';
+import { en } from './text/en';
 
 // The worker side of the HAR import (#23). The read file, with the originals of removed secrets (`call.restore`), stays here
 // for the life of the worker. The panel only gets summaries and previews made from the cleaned calls; a `built` mock file
@@ -99,25 +100,35 @@ function previewOf(g: HarGroup, keep: readonly string[], merge: boolean): HarPre
 export function createHarSession(post: (m: HarOut) => void) {
   let file: HarFile | undefined;
   return {
+    /** Never rejects: a message that throws (the file can no longer be read, a bug) posts `failed`, so the next one still runs. */
     async handle(m: HarIn): Promise<void> {
-      if (m.type === 'read') {
+      try {
+        await run(m);
+      } catch {
         file = undefined;
-        post({ type: 'about', browser: sniffBrowser(await m.file.slice(0, 64 * 1024).text()) });
-        const r = readHar(await m.file.text(), { onProgress: (done, total) => post({ type: 'progress', done, total }) });
-        if (!r.ok) return post({ type: 'failed', errors: r.errors });
-        file = r.file;
-        return post({ type: 'read', summary: { ...(r.file.browser ? { browser: r.file.browser } : {}), entries: r.file.entries, skipped: r.file.skipped, dropped: r.file.dropped, groups: r.file.groups.map(summaryOf) } });
+        post({ type: 'failed', errors: [{ path: '(file)', message: en.har.workerFailed }] });
       }
-      if (!file) return;
-      if (m.type === 'preview') {
-        const g = file.groups.find((x) => x.id === m.group);
-        if (g) post({ type: 'preview', id: m.id, preview: previewOf(g, m.keep, m.merge) });
-        return;
-      }
-      // Kept items only for picked groups; the converter puts back nothing that is not keepable.
-      const picked = new Set(m.picked);
-      const keep = Object.fromEntries(Object.entries(m.keep).filter(([g]) => picked.has(g)));
-      post({ type: 'built', id: m.id, file: harToMockFile(file, m.picked, { keep, merge: m.merge, sceneName: m.sceneName }) });
     },
   };
+
+  async function run(m: HarIn): Promise<void> {
+    if (m.type === 'read') {
+      file = undefined;
+      post({ type: 'about', browser: sniffBrowser(await m.file.slice(0, 64 * 1024).text()) });
+      const r = readHar(await m.file.text(), { onProgress: (done, total) => post({ type: 'progress', done, total }) });
+      if (!r.ok) return post({ type: 'failed', errors: r.errors });
+      file = r.file;
+      return post({ type: 'read', summary: { ...(r.file.browser ? { browser: r.file.browser } : {}), entries: r.file.entries, skipped: r.file.skipped, dropped: r.file.dropped, groups: r.file.groups.map(summaryOf) } });
+    }
+    if (!file) return;
+    if (m.type === 'preview') {
+      const g = file.groups.find((x) => x.id === m.group);
+      if (g) post({ type: 'preview', id: m.id, preview: previewOf(g, m.keep, m.merge) });
+      return;
+    }
+    // Kept items only for picked groups; the converter puts back nothing that is not keepable.
+    const picked = new Set(m.picked);
+    const keep = Object.fromEntries(Object.entries(m.keep).filter(([g]) => picked.has(g)));
+    post({ type: 'built', id: m.id, file: harToMockFile(file, m.picked, { keep, merge: m.merge, sceneName: m.sceneName }) });
+  }
 }

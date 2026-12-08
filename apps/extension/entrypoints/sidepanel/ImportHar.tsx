@@ -5,6 +5,10 @@ import { en } from '../../shared/text/en';
 import { chipClass, CloseIcon, FileIcon, ProblemBox } from './import-parts';
 import type { HarImport } from './har-import';
 
+/** How a removed item is shown: header names as browsers write them (`Set-Cookie`); JSON keys and `JWT` as they are. Display only. */
+const removedLabel = (r: Pick<HarGroupSummary['removed'][number], 'name' | 'where'>): string =>
+  r.where.endsWith('header') ? r.name.replace(/(^|-)([a-z])/g, (_, dash: string, c: string) => dash + c.toUpperCase()) : r.name;
+
 const MAX_CHIPS = 4;
 
 function Chevron() {
@@ -207,9 +211,9 @@ export function ImportHar({ har }: { har: HarImport }) {
                 {group.removed.map((r) => (
                   <li key={r.id}>
                     <label className="ep">
-                      <input type="checkbox" disabled={!r.canKeep} checked={kept.includes(r.id)} onChange={(e) => har.setKept(group.id, r.id, e.target.checked)} aria-label={en.har.keep(r.name, r.where)} />
+                      <input type="checkbox" disabled={!r.canKeep} checked={kept.includes(r.id)} onChange={(e) => har.setKept(group.id, r.id, e.target.checked)} aria-label={en.har.keep(removedLabel(r), r.where)} />
                       <span className="ep-main">
-                        <span className="mono ep-path">{r.name}</span>
+                        <span className="mono ep-path">{removedLabel(r)}</span>
                         <span className="muted ep-name">{r.where}</span>
                       </span>
                       <span className="ep-chips">

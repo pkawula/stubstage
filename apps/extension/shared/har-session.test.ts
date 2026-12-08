@@ -72,6 +72,19 @@ describe('read: what crosses to the panel', () => {
   });
 });
 
+describe('a message that throws', () => {
+  it('posts a plain failed message instead of rejecting, and the next message still runs', async () => {
+    const out: HarOut[] = [];
+    const s = createHarSession((m) => out.push(m));
+    // The file moved after it was picked: reading it throws (NotReadableError in a browser).
+    const gone = { slice: () => new Blob(['']), text: () => Promise.reject(new Error('NotReadableError')) } as unknown as Blob;
+    await expect(s.handle({ type: 'read', file: gone })).resolves.toBeUndefined();
+    expect(last(out, 'failed').errors).toEqual([{ path: '(file)', message: 'The file could not be read in this panel' }]);
+    await s.handle({ type: 'read', file: new File([HAR], 'shop.har') });
+    expect(last(out, 'read').summary.groups).toHaveLength(3);
+  });
+});
+
 describe('preview (AC-11, AC-5)', () => {
   it('one row per cue with status and a short body, and whether calls can be merged', async () => {
     const { s, out } = await session();
