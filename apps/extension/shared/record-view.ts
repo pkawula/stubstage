@@ -45,7 +45,8 @@ export function liveRows(heads: readonly CallHead[]): RecordRow[] {
     const path = maskPath(url.pathname);
     const key = h.kind === 'websocket' ? `WS ${path}` : `${method} ${path}`;
     let slot = slots.get(key);
-    if (!slot) slots.set(key, (slot = { label: `${method} ${path}`, calls: 0, statuses: [], failed: false }));
+    // A socket is named as its pick row and mock are: `WS /path` (#92).
+    if (!slot) slots.set(key, (slot = { label: key, calls: 0, statuses: [], failed: false }));
     slot.calls++;
     if (h.status === 0) slot.failed = true;
     else if (!slot.statuses.includes(h.status)) slot.statuses.push(h.status);

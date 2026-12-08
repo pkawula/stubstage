@@ -886,6 +886,8 @@ export function sample(schema: unknown, mode: SampleMode, seed = 1): SampleResul
       case 'minmax': {
         const lo = run(schema, { ...base, extreme: 'min' }, s);
         const hi = run(schema, { ...base, extreme: 'max' }, s);
+        // No bound anywhere (or bounds that meet): both bodies are the same, so the mode has nothing to show.
+        if (JSON.stringify(lo.value) === JSON.stringify(hi.value)) return none;
         return { available: true, bodies: [lo.value, hi.value], unfilled: joinUnfilled(lo.unfilled, hi.unfilled) };
       }
       case 'enum': {

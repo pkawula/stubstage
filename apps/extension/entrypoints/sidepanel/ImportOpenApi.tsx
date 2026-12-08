@@ -1,7 +1,8 @@
+import { useEffect, useRef } from 'react';
 import type { OpenApiEndpoint } from '@stubstage/core/openapi';
 import { groupEndpoints } from '../../shared/openapi-remote';
 import { extraName, remoteUsers } from '../../shared/openapi-view';
-import { chipClass, CloseIcon, ExplainedBox, FileIcon, type Problem } from './import-parts';
+import { chipClass, CloseIcon, ExplainedBox, FileIcon, PathText, type Problem } from './import-parts';
 import type { OpenApiImport } from './openapi-import';
 import { en } from '../../shared/text/en';
 
@@ -14,9 +15,7 @@ function Row({ e, picked, onToggle }: { e: OpenApiEndpoint; picked: boolean; onT
       <label className="ep">
         <input type="checkbox" checked={picked} onChange={(ev) => onToggle(ev.target.checked)} aria-label={en.openapi.pick(e.method, e.path)} />
         <span className="ep-main">
-          <span className="mono ep-path">
-            {e.method} {e.path}
-          </span>
+          <PathText method={e.method} path={e.path} />
           {extra && <span className="muted ep-name">{extra}</span>}
         </span>
         {(e.statuses.length > 0 || stream) && (
@@ -47,7 +46,18 @@ export function ImportOpenApi({
   onDone: (s: string) => void;
 }) {
   const { loaded, picked, busy } = api;
+  const root = useRef<HTMLDivElement>(null);
+  // "Skip them" / "Load them" go away with the question: focus goes to the first endpoint, else the Import button, else the card (#92).
+  const answered = useRef(false);
+  const asking = !!loaded?.asking;
+  useEffect(() => {
+    if (asking || !answered.current) return;
+    answered.current = false;
+    const r = root.current;
+    (r?.querySelector<HTMLElement>('.pgroup input[type="checkbox"]') ?? r?.querySelector<HTMLElement>('.sheet-foot button:not(:disabled)') ?? r?.querySelector<HTMLElement>('h3.card-title'))?.focus();
+  }, [asking]);
   const load = async () => {
+    answered.current = true;
     const errors = await api.load();
     if (errors) onFail(errors);
   };
@@ -58,22 +68,26 @@ export function ImportOpenApi({
   const toggle = api.toggle;
   const allIds = (f: NonNullable<typeof loaded>['file']) => f.endpoints.map((e) => e.id);
   const file = loaded?.file;
-  const asking = !!loaded?.asking;
   const users = file && asking ? remoteUsers(file.endpoints) : [];
   const allOn = !!file && file.endpoints.every((e) => picked.has(e.id));
-  const skip = api.skip;
+  const skip = () => {
+    answered.current = true;
+    api.skip();
+  };
   const none = picked.size === 0 && !api.check;
   const clear = onClear;
   if (!loaded || !file) return null;
   return (
-    <div className="stack flow">
+    <div ref={root} className="stack flow">
       <div className="file-card">
         <FileIcon />
-        <span className="grow" role="status">
-          <strong>{loaded.name}</strong>
+        <div className="grow" role="status">
+          <h3 className="card-title" tabIndex={-1}>
+            {loaded.name}
+          </h3>
           <span className="muted">{en.openapi.about(file.title, file.version)}</span>
           <span className="muted">{en.openapi.facts(file.format, file.syntax, asking ? undefined : file.endpoints.length)}</span>
-        </span>
+        </div>
         <button className="icon ghost" aria-label={en.openapi.remove} onClick={clear}>
           <CloseIcon />
         </button>
@@ -99,9 +113,7 @@ export function ImportOpenApi({
                 {users.map((u) => (
                   <li key={u.endpoint.id} className="ep">
                     <span className="ep-main">
-                      <span className="mono ep-path">
-                        {u.endpoint.method} {u.endpoint.path}
-                      </span>
+                      <PathText method={u.endpoint.method} path={u.endpoint.path} />
                     </span>
                     <span className="ep-chips">
                       {u.files.map((f) => (

@@ -16,15 +16,20 @@ const isMac = () => /Mac|iPhone|iPad/.test(navigator.platform);
 /** How long typing must stop before the paste chip is worked out again. */
 const SETTLE_MS = 300;
 
+/** The heading focus goes to when a view opens with no control in place of the one used: the file card's name, else the view's heading. */
+const flowHeading = (top: HTMLElement | null): HTMLElement | null => top?.querySelector<HTMLElement>('h3.card-title, h3.h-section') ?? null;
+
 /** The file card: icon, name, facts and the × that goes back to the start. */
 function Card({ name, facts, label, onClear }: { name: string; facts: string; label?: string; onClear: () => void }) {
   return (
     <div className="file-card">
       <FileIcon />
-      <span className="grow">
-        <strong>{name}</strong>
+      <div className="grow">
+        <h3 className="card-title" tabIndex={-1}>
+          {name}
+        </h3>
         <span className="muted">{facts}</span>
-      </span>
+      </div>
       <button className="icon ghost" aria-label={label ?? en.openapi.remove} onClick={onClear}>
         <CloseIcon />
       </button>
@@ -115,7 +120,7 @@ function Paste({ imp, box, top, blocked, onChoose }: { imp: Importer; box: RefOb
   // Read text turns into "Choose a file instead" when the text fails: focus goes to the text, so a second Enter does not open the file chooser.
   const reading = useRef(false);
   useEffect(() => {
-    if (shown && reading.current) (box.current ?? top.current)?.focus();
+    if (shown && reading.current) (box.current ?? flowHeading(top.current) ?? top.current)?.focus();
     reading.current = false;
   }, [shown, box, top]);
   const read = () => {
@@ -136,7 +141,9 @@ function Paste({ imp, box, top, blocked, onChoose }: { imp: Importer; box: RefOb
   };
   return (
     <>
-      <h3 className="h-section">{en.importer.pasteOpen}</h3>
+      <h3 className="h-section" tabIndex={-1}>
+        {en.importer.pasteOpen}
+      </h3>
       {big ? (
         <>
           <Card name={en.importer.pasted} facts={en.importer.facts(big.size, imp.origin?.d && looksLike(imp.origin.d))} label={en.importer.removePasted} onClear={imp.clear} />
@@ -270,12 +277,14 @@ export function ImportTab({ imp, file, blocked }: { imp: Importer; file: MockFil
   const focusBox = useRef(false);
   const last = useRef(view);
 
-  // Focus follows the view: into the paste box when it was asked for, else to the top of the import, so the keyboard goes on from there.
+  // Focus follows the view (#92): to the control that took the place of the one used (the drop area's button, the paste
+  // box), else to the heading of what opened (the file card's name, the paste heading), so the keyboard goes on from there.
   useEffect(() => {
     if (last.current === view) return;
     last.current = view;
-    if (view === 'paste' && focusBox.current) box.current?.focus();
-    else section.current?.focus();
+    const top = section.current;
+    const target = view === 'paste' && focusBox.current ? box.current : view === 'start' ? top?.querySelector<HTMLElement>('.drop button:not(:disabled)') : flowHeading(top);
+    (target ?? top)?.focus();
     focusBox.current = false;
   }, [view]);
 

@@ -59,9 +59,21 @@ describe('fillItems: the five modes and their hints (AC-11)', () => {
   });
   it('modes with nothing to do are disabled with a reason', () => {
     const items = fillItems(PLAIN, 1);
-    expect(items.map((i) => i.disabled ?? false)).toEqual([false, true, true, false, false]);
+    expect(items.map((i) => i.disabled ?? false)).toEqual([false, true, true, true, false]);
     expect(items[1]!.hint).toBe(en.sample.noNull);
     expect(items[2]!.hint).toBe(en.sample.noEnum);
+    expect(items[3]!.hint).toBe(en.sample.noBounds);
+    expect(en.sample.noBounds).toBe('No field in this answer has a min or max');
+  });
+  it('#92 AC-15 N-1: when the generator fails, Smallest and largest says there is nothing to fill, not that there are no bounds', () => {
+    const bad = {
+      get type(): string {
+        throw new Error('boom');
+      },
+    };
+    const items = fillItems(bad, 1);
+    expect(items[3]!.disabled).toBe(true);
+    expect(items[3]!.hint).toBe(en.sample.none);
   });
   it('a long list of values is cut in the hint', () => {
     const many = { type: 'object', properties: { size: { enum: ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h', 1] } } };

@@ -163,6 +163,11 @@ export const maskPath = (pathname: string): string =>
     .join('/');
 /** The body is already decoded in the file: these would be wrong in a mock. */
 const TRANSPORT = new Set(['content-encoding', 'content-length', 'transfer-encoding', 'connection']);
+/** Set per response (time, request ids, traces, CDN cache state): a mock would replay stale values. Dropped silently. */
+const VOLATILE = new Set([
+  'date', 'age', 'cf-ray', 'cf-cache-status', 'report-to', 'nel', 'alt-svc', 'server-timing', 'x-request-id', 'x-correlation-id', 'x-amzn-requestid', 'x-amzn-trace-id', 'x-amz-request-id',
+  'x-amz-id-2', 'x-amz-cf-id', 'x-amz-cf-pop', 'x-cache', 'x-served-by', 'x-timer', 'via', 'traceparent', 'tracestate', 'x-cloud-trace-context', 'x-vercel-id', 'x-vercel-cache', 'x-runtime',
+]);
 const TOKEN = /^[!#$%&'*+.^_`|~0-9a-z-]+$/;
 
 const pathText = (path: (string | number)[]) => path.reduce<string>((out, k) => (typeof k === 'number' ? `${out}[${k}]` : out ? `${out}.${k}` : k), '');
@@ -501,7 +506,7 @@ function readHeaders(response: Obj, rm: Removals, keepable = true): Record<strin
   }
   const out: Record<string, string> = {};
   for (const [name, values] of merged) {
-    if (TRANSPORT.has(name)) continue;
+    if (TRANSPORT.has(name) || VOLATILE.has(name)) continue;
     const value = values.join(', ');
     // One restore per set-cookie line: joined with ", " they could not be told apart (Expires dates hold commas).
     const keep = (v: string) => (keepable ? (id: string): HarRestore => ({ id, kind: 'header', name, value: v }) : undefined);

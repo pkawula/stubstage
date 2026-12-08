@@ -111,7 +111,7 @@ test.describe('AC-5: the empty state', () => {
     await expect(s.getByRole('heading', { name: 'What you can import' })).toBeVisible();
     await expect(s.getByRole('list', { name: 'What you can import' }).getByRole('listitem')).toHaveText([
       /^HAR.*A network log saved from Chrome or Firefox$/,
-      /^OpenAPI 3\.0, 3\.1 or Swagger 2\.0.*JSON or YAML/,
+      /^OpenAPI 3\.x or Swagger 2\.0.*JSON or YAML/,
       /^AsyncAPI\s*WebSocket messages and their shape$/,
       /^Stubstage file.*Mocks exported from Stubstage$/,
     ]);
@@ -146,8 +146,8 @@ test.describe('AC-5: the empty state', () => {
     await p.locator('input[type=file]').setInputFiles({ name: 'api.yaml', mimeType: 'text/yaml', buffer: Buffer.from(API) });
     await expect(card(p)).toContainText('api.yaml');
     await importer(p).getByRole('button', { name: 'Remove file' }).click();
-    await expect(importer(p)).toBeFocused();
-    await p.keyboard.press('Tab');
+    // #92 AC-10: focus goes to the control that took the card's place, the drop area's button
+    await expect(dropArea(p).getByRole('button', { name: 'Choose file' })).toBeFocused();
     await p.keyboard.press('Tab');
     await expect(importer(p).getByRole('button', { name: 'Paste file text' })).toBeFocused();
   });
@@ -484,5 +484,58 @@ test.describe('saved mocks that cannot be used', () => {
     await expect(alert).toContainText('The saved mocks cannot be used now, so nothing was created');
     await expect(alert).toContainText('Nothing was changed. Import again once this is fixed.');
     await expect(s.getByText('This file could not be read')).toHaveCount(0);
+  });
+});
+
+test.describe('#92 AC-10: focus after Read text and Remove file', () => {
+  /** Where focus is, for a keyboard user: 'ring' when it is on an element with :focus-visible and a real outline. */
+  const ringed = (p: Page) =>
+    p.evaluate(() => {
+      const el = document.activeElement as HTMLElement | null;
+      if (!el || el === document.body) return 'body';
+      const cs = getComputedStyle(el);
+      return el.matches(':focus-visible') && cs.outlineStyle !== 'none' && parseFloat(cs.outlineWidth) >= 2 ? 'ring' : `no ring on ${el.outerHTML.slice(0, 80)}`;
+    });
+  test('keyboard only: Read text -> the file heading; Remove file -> Choose file; never the body', async ({ context, worker, rig }) => {
+    await open(context, worker, rig, []);
+    const p = await importTab(context, worker, rig.url + '/');
+    await p.setViewportSize({ width: 420, height: 860 });
+    const s = importer(p);
+    await s.getByRole('button', { name: 'Paste file text' }).focus();
+    await p.keyboard.press('Enter');
+    await expect(s.getByLabel('File text')).toBeFocused();
+    await p.keyboard.insertText(API);
+    await s.getByRole('button', { name: 'Read text' }).focus();
+    await p.keyboard.press('Enter');
+    const title = card(p).getByRole('heading', { name: 'Pasted text' });
+    await expect(title).toBeFocused();
+    await expect(title).toHaveAttribute('tabindex', '-1');
+    expect(await ringed(p)).toBe('ring');
+    // the card name keeps its look
+    await expect(title).toHaveCSS('font-size', '15px');
+    await expect(title).toHaveCSS('font-weight', '700');
+    await p.keyboard.press('Tab');
+    await expect(card(p).getByRole('button', { name: 'Remove file' })).toBeFocused();
+    await p.keyboard.press('Enter');
+    await expect(dropArea(p).getByRole('button', { name: 'Choose file' })).toBeFocused();
+    expect(await ringed(p)).toBe('ring');
+    // a file read from the drop area: its card heading
+    await choose(p, 'api.yaml', API);
+    await expect(card(p).getByRole('heading', { name: 'api.yaml' })).toBeFocused();
+    await card(p).getByRole('button', { name: 'Remove file' }).focus();
+    await p.keyboard.press('Enter');
+    await expect(dropArea(p).getByRole('button', { name: 'Choose file' })).toBeFocused();
+    // a HAR and a Stubstage file: the same
+    await choose(p, 'shop.har', har());
+    await expect(card(p).getByRole('heading', { name: 'shop.har' })).toBeFocused();
+    await card(p).getByRole('button', { name: 'Remove file' }).focus();
+    await p.keyboard.press('Enter');
+    await expect(dropArea(p).getByRole('button', { name: 'Choose file' })).toBeFocused();
+    await choose(p, 'mocks.json', JSON.stringify(STUB));
+    await expect(card(p).getByRole('heading', { name: 'mocks.json' })).toBeFocused();
+    await card(p).getByRole('button', { name: 'Remove file' }).focus();
+    await p.keyboard.press('Enter');
+    await expect(dropArea(p).getByRole('button', { name: 'Choose file' })).toBeFocused();
+    expect(await ringed(p)).toBe('ring');
   });
 });

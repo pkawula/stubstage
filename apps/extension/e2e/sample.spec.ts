@@ -161,6 +161,8 @@ test.describe('AC-11, AC-12: the button, the menu and the seed', () => {
     await expect(item(p, 'Empty values')).toHaveAccessibleName(/No field in this answer can be null$/);
     await expect(item(p, 'Each enum value')).toHaveAttribute('aria-disabled', 'true');
     await expect(item(p, 'Each enum value')).toHaveAccessibleName(/No field in this answer has a list of values$/);
+    await expect(item(p, 'Smallest and largest')).toHaveAttribute('aria-disabled', 'true');
+    await expect(item(p, 'Smallest and largest')).toHaveAccessibleName(/No field in this answer has a min or max$/);
     // picking a disabled mode does nothing
     await item(p, 'Empty values').click({ force: true });
     await expect(p.getByRole('menu')).toBeVisible();
@@ -364,6 +366,41 @@ test.describe('AC-9: offline', () => {
       await expect(editor(p).getByText('Unsaved changes')).toBeVisible();
     } finally {
       await context.setOffline(false);
+    }
+  });
+});
+
+test.describe('#92 AC-14: menu rows', () => {
+  test('every row is 56 px tall in light and dark, its text inside it', async ({ context, worker, rig }) => {
+    await open(context, worker, rig, MOCKS);
+    await keep(worker, KEPT);
+    const p = await panel(context, worker, rig.url + '/');
+    for (const name of ['Order', 'Flat']) {
+      await p.getByRole('button', { name: `Open ${name}` }).click();
+      await fillBtn(cue(p, 1)).click();
+      const items = cue(p, 1).getByRole('menu', { name: 'Fill body' }).getByRole('menuitem');
+      await expect(items).toHaveCount(5);
+      for (const scheme of ['light', 'dark'] as const) {
+        await p.emulateMedia({ colorScheme: scheme });
+        const rows = await items.evaluateAll((els) =>
+          els.map((el) => {
+            const box = el.getBoundingClientRect();
+            const inside = [...el.children].every((c) => {
+              const b = c.getBoundingClientRect();
+              return b.height > 0 && b.top >= box.top - 0.5 && b.bottom <= box.bottom + 0.5 && b.right <= box.right + 0.5 && c.scrollWidth <= Math.ceil(b.width) + 1;
+            });
+            return { height: box.height, inside, fits: el.scrollHeight <= el.clientHeight + 1, lines: [...el.children].map((c) => Math.round(c.getBoundingClientRect().height)) };
+          }),
+        );
+        for (const [i, r] of rows.entries()) {
+          expect(Math.abs(r.height - 56), `${name} ${scheme} row ${i}: ${r.height}`).toBeLessThanOrEqual(1);
+          expect(r.inside, `${name} ${scheme} row ${i} text inside`).toBe(true);
+          expect(r.fits, `${name} ${scheme} row ${i} not clipped`).toBe(true);
+        }
+      }
+      await p.emulateMedia({ colorScheme: 'light' });
+      await p.keyboard.press('Escape');
+      await p.getByRole('button', { name: 'Back to the list' }).click();
     }
   });
 });

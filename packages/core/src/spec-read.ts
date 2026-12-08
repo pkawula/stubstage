@@ -120,6 +120,8 @@ export interface Ctx {
   dialect: 'oas30' | 'oas31' | 'swagger2';
   /** OpenAPI 3.2: media types with `itemSchema` are streams. */
   streams?: boolean;
+  /** AsyncAPI: `contentSchema` is walked (its `$ref`s resolved), as for OpenAPI 3.2. */
+  contentSchema?: boolean;
 }
 
 export const decode = (s: string) => {
@@ -262,8 +264,8 @@ export function convertSchema(raw: unknown, scope: Scope, path: string, ctx: Ctx
       } else if (SCHEMA_LISTS.includes(k) && Array.isArray(v)) out[k] = v.map((s, i) => conv(s, sc, `${join(at, k)}[${i}]`, `${ptr}/${k}/${i}`));
       else if (k === 'items' && Array.isArray(v)) out.prefixItems = v.map((s, i) => conv(s, sc, `${join(at, k)}[${i}]`, `${ptr}/prefixItems/${i}`));
       else if (k === 'items') out[k] = conv(v, sc, join(at, k), `${ptr}/items`);
-      // `contentSchema` is walked for OpenAPI 3.2 only (SSE data); older files keep it as written.
-      else if (SCHEMA_ONE.includes(k) && (k !== 'contentSchema' || ctx.streams) && (isObj(v) || typeof v === 'boolean')) {
+      // `contentSchema` is walked for OpenAPI 3.2 (SSE data) and AsyncAPI; older OpenAPI files keep it as written.
+      else if (SCHEMA_ONE.includes(k) && (k !== 'contentSchema' || ctx.streams || ctx.contentSchema) && (isObj(v) || typeof v === 'boolean')) {
         if (old && k === 'additionalProperties' && v === false) strict.push(ptr);
         out[k] = conv(v, sc, join(at, k), `${ptr}/${k}`);
       }

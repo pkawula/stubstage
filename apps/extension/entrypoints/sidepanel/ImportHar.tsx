@@ -1,7 +1,7 @@
 import { useEffect, useRef, type ReactNode, type RefObject } from 'react';
 import type { HarCueRow, HarGroupSummary } from '../../shared/har-session';
 import { en } from '../../shared/text/en';
-import { chipClass, CloseIcon, FileIcon } from './import-parts';
+import { chipClass, CloseIcon, FileIcon, PathText } from './import-parts';
 import type { HarImport } from './har-import';
 
 /** How a removed item is shown: header names as browsers write them (`Set-Cookie`); JSON keys and `JWT` as they are. Display only. */
@@ -41,9 +41,7 @@ export function HarRow({ g, picked, onToggle, onOpen, sub, chips }: { g: HarGrou
       <label className="ep">
         <input type="checkbox" checked={picked} onChange={(e) => onToggle(e.target.checked)} aria-label={en.har.pick(g.method, g.path)} />
         <span className="ep-main">
-          <span className="mono ep-path">
-            {g.method} {g.path}
-          </span>
+          <PathText method={g.method} path={g.path} />
           <span className="muted ep-name">{sub ?? en.har.calls(g.calls)}</span>
         </span>
         {chips ?? <Chips g={g} />}
@@ -102,10 +100,12 @@ export function ImportHar({ har, onClear }: { har: HarImport; onClear: () => voi
       {card && (
         <div className="file-card">
           <FileIcon />
-          <span className="grow">
-            <strong>{card.name}</strong>
+          <div className="grow">
+            <h3 className="card-title" tabIndex={-1}>
+              {card.name}
+            </h3>
             <span className="muted">{card.facts}</span>
-          </span>
+          </div>
           <button className="icon ghost" aria-label={en.openapi.remove} onClick={clear}>
             <CloseIcon />
           </button>

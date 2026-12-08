@@ -8,6 +8,24 @@ export type Source = 'file' | 'text';
 
 export const chipClass = (s: number) => (s < 300 ? 'chip ok' : s >= 400 ? 'chip bad' : 'chip');
 
+/**
+ * `METHOD /path` that wraps only after a `/` (#92): each piece up to and with its `/` is one box, the method goes with the
+ * first. The text is unchanged (the pieces are only boxes around it).
+ */
+export function PathText({ method, path }: { method: string; path: string }) {
+  const pieces = path.split(/(?<=\/)/);
+  pieces[0] = `${method} ${pieces[0] ?? ''}`;
+  return (
+    <span className="mono ep-path">
+      {pieces.map((p, i) => (
+        <span key={i} className="ep-seg">
+          {p}
+        </span>
+      ))}
+    </span>
+  );
+}
+
 export function FileIcon() {
   return (
     <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round" aria-hidden="true" className="card-icon">

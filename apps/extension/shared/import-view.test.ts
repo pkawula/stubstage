@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { detectImport } from '@stubstage/core/detect';
-import { byteSize, chipOf, detectText, errorLine, excerpt, looksLike, shortVersion, PASTE_BOX_MAX } from './import-view';
+import { byteSize, chipOf, detectText, errorLine, excerpt, looksLike, shortVersion, uniqueScenes, PASTE_BOX_MAX } from './import-view';
 
 describe('detectText (AC-13: binary and empty)', () => {
   it('a binary text is unknown, not a YAML error', () => {
@@ -70,5 +70,26 @@ describe('paste rules (AC-8)', () => {
     expect(PASTE_BOX_MAX).toBe(1024 * 1024);
     expect(byteSize('abc')).toBe(3);
     expect(byteSize('ż')).toBe(2);
+  });
+});
+
+describe('#92 AC-11 uniqueScenes: an import never makes a second scene with a name already taken', () => {
+  const file = (...names: string[]) => ({ version: 1, mocks: [{ id: 'm', name: 'm', enabled: false, sceneId: 's0', match: { url: { type: 'exact' as const, value: '/a' } } }], scenes: names.map((name, i) => ({ id: `s${i}`, name, enabled: true })) });
+  it('a free name stays; a taken one gets (2), (3)…; trimmed, case-sensitive', () => {
+    expect(uniqueScenes(file('Shop API'), []).scenes.map((s) => s.name)).toEqual(['Shop API']);
+    expect(uniqueScenes(file('Shop API'), [{ name: 'Shop API' }]).scenes.map((s) => s.name)).toEqual(['Shop API (2)']);
+    expect(uniqueScenes(file('Shop API'), [{ name: ' Shop API ' }, { name: 'Shop API (2)' }]).scenes.map((s) => s.name)).toEqual(['Shop API (3)']);
+    expect(uniqueScenes(file(' Shop API '), [{ name: 'Shop API' }]).scenes.map((s) => s.name)).toEqual(['Shop API (2)']);
+    expect(uniqueScenes(file('shop api'), [{ name: 'Shop API' }]).scenes.map((s) => s.name)).toEqual(['shop api']);
+  });
+  it('several new scenes do not take each other\'s names; ids, mocks and other fields are kept', () => {
+    const f = file('A', 'A');
+    const out = uniqueScenes(f, [{ name: 'A' }]);
+    expect(out.scenes).toEqual([
+      { id: 's0', name: 'A (2)', enabled: true },
+      { id: 's1', name: 'A (3)', enabled: true },
+    ]);
+    expect(out.mocks).toBe(f.mocks);
+    expect(f.scenes[0]!.name).toBe('A');
   });
 });

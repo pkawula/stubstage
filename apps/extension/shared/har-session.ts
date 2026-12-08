@@ -89,8 +89,10 @@ export function sniffBrowser(head: string): string | undefined {
 /** What the panel may see of a group: no calls, so no bodies, headers or originals. */
 function summaryOf(g: HarGroup): HarGroupSummary {
   const statuses = [...new Set(g.calls.filter((c) => !c.failed).map((c) => c.status))].sort((a, b) => a - b);
-  const out: HarGroupSummary = { id: g.id, method: g.method, path: g.path, calls: g.calls.length, statuses, failed: g.calls.some((c) => c.failed), removed: g.removed.map((r) => ({ ...r })), dropped: g.dropped };
   const stream = g.calls.find((c) => c.stream)?.stream;
+  // A socket (its own group, #22) is shown as the mock it makes is named: `WS /path`, not the GET of its handshake.
+  const method = stream?.kind === 'websocket' ? 'WS' : g.method;
+  const out: HarGroupSummary = { id: g.id, method, path: g.path, calls: g.calls.length, statuses, failed: g.calls.some((c) => c.failed), removed: g.removed.map((r) => ({ ...r })), dropped: g.dropped };
   if (stream) {
     out.steps = sends(stream.steps);
     if (stream.cut) out.streamCut = true;

@@ -1,5 +1,6 @@
-import { groupEntries, secretSpans, type EntryExtra, type HarResult, type HarStep, type HarStream } from './har-read';
+import { groupEntries, secretSpans, utf8ToBase64, type EntryExtra, type HarResult, type HarStep, type HarStream } from './har-read';
 import { MAX_RECORD_BODY, MAX_STREAM_BYTES, MAX_STREAM_STEPS, type RecordedCall } from './record';
+import { chunkOf, type SendStep } from './stream';
 
 // Reads calls recorded on a page into the same groups as a HAR file: each call becomes a HAR-shaped entry and goes
 // through the HAR entry reader, so grouping and secret removal are the HAR rules. Pure: no browser API, network or timers.
@@ -54,7 +55,11 @@ const ENDS = new Set(['close', 'error', 'never']);
 /** Close codes never sent in a close frame (no status, abnormal, TLS): the socket just ends as `close`. */
 const NO_SEND = new Set([1004, 1005, 1006, 1015]);
 
-type Piece = { at?: number; text?: string; base64?: string; event?: string; id?: string; retry?: number };
+/**
+ * `open`: the unfinished last event or line. `src`: the recorded text of the event or line a text step was read from.
+ * `pre`: the recorded bytes of the data-less events whose `id`/`retry` a text step carries (sent first when the step is cut).
+ */
+type Piece = { at?: number; text?: string; base64?: string; event?: string; id?: string; retry?: number; open?: boolean; src?: string; pre?: Uint8Array };
 
 const binOf = (bytes: Uint8Array) => {
   let bin = '';
@@ -92,7 +97,7 @@ function frameEnds(len: number, code: (i: number) => number, sse: boolean): numb
 /**
  * Fetch chunks split anywhere (inside a key, a value, a UTF-8 character), so SSE and ndjson chunks are joined and cut
  * again into whole events / lines before cleaning. Each one arrives with the chunk that completes it; an unfinished
- * last one is kept as it is. Text stays text; any base64 chunk makes every piece base64 (bytes kept as received).
+ * last one is kept as it is, marked `open`. Text stays text; any base64 chunk makes every piece base64 (bytes kept as received).
  */
 function regroup(parts: Piece[], sse: boolean): Piece[] {
   const partEnds: number[] = [];
@@ -113,14 +118,29 @@ function regroup(parts: Piece[], sse: boolean): Piece[] {
     slice = (a, b) => ({ base64: btoa(binOf(full.subarray(a, b))) });
   }
   const ends = frameEnds(len, code, sse);
-  if (ends.at(-1) !== len && len > 0) ends.push(len);
+  const open = len > 0 && ends.at(-1) !== len;
+  if (open) ends.push(len);
   const out: Piece[] = [];
   let k = 0;
   let from = 0;
   for (const end of ends) {
     while (k < partEnds.length - 1 && partEnds[k]! < end) k++;
-    out.push({ ...slice(from, end), at: parts[k]!.at });
+    out.push({ ...slice(from, end), at: parts[k]!.at, ...(open && end === len ? { open: true } : {}) });
     from = end;
+  }
+  return out;
+}
+
+/** A piece as one raw step of the bytes it was recorded as: playback sends them as they are. */
+const rawPiece = (p: Piece): Piece => ({ at: p.at, base64: p.base64 ?? utf8ToBase64(p.text ?? '') });
+/** The bytes a piece was recorded as. */
+const rawBytes = (p: Piece): Uint8Array => (p.base64 !== undefined ? (bytesOf(p.base64) ?? new Uint8Array()) : new TextEncoder().encode(p.src ?? p.text ?? ''));
+function joinBytes(list: Uint8Array[]): Uint8Array {
+  const out = new Uint8Array(list.reduce((n, b) => n + b.length, 0));
+  let at = 0;
+  for (const b of list) {
+    out.set(b, at);
+    at += b.length;
   }
   return out;
 }
@@ -129,26 +149,39 @@ function regroup(parts: Piece[], sse: boolean): Piece[] {
  * Whole SSE events as steps in the meaning of a `send` with `format: sse`: `text` is the event's data (its `data` lines
  * joined with \n), with its `event`, `id` and `retry`, so playback frames it again as it came. Comments and unknown
  * fields are dropped. An event with no data dispatches nothing: it gives no step, and its `id` and `retry` go to the
- * next event that has no own. An unfinished last event is read as if it ended. Bytes that are not UTF-8 stay raw base64.
+ * next event that has no own; when no event with data follows, it goes out raw, so the page still gets its id and retry.
+ * An unfinished last event goes out raw too (a browser dispatches nothing for it). Bytes that are not UTF-8 stay raw base64.
  */
 function sseSteps(pieces: Piece[]): Piece[] {
   const out: Piece[] = [];
   let carry: { id?: string; retry?: number } = {};
+  /** Data-less events with an own `id` or `retry` since the last event with data. */
+  let pending: Piece[] = [];
+  let open: Piece | undefined;
   pieces.forEach((p, n) => {
+    if (p.open) {
+      open = p;
+      return;
+    }
     let text = p.text;
     if (text === undefined) {
       try {
         text = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(bytesOf(p.base64!) ?? new Uint8Array());
       } catch {
-        out.push(p);
+        // The page now has the pending id and retry from their own bytes: the next event does not send them again.
+        out.push(...pending.map(rawPiece), p);
+        pending = [];
+        carry = {};
         return;
       }
     }
+    const src = text;
     if (n === 0 && text[0] === '\ufeff') text = text.slice(1);
     const data: string[] = [];
     let event: string | undefined;
     let id = carry.id;
     let retry = carry.retry;
+    let own = false;
     for (const line of text.split(/\r\n|\r|\n/)) {
       if (line === '' || line[0] === ':') continue;
       const at = line.indexOf(':');
@@ -157,17 +190,25 @@ function sseSteps(pieces: Piece[]): Piece[] {
       if (value[0] === ' ') value = value.slice(1);
       if (name === 'data') data.push(value);
       else if (name === 'event') event = value;
-      else if (name === 'id' && !value.includes('\0')) id = value;
-      else if (name === 'retry' && /^\d+$/.test(value)) retry = Number(value);
+      else if (name === 'id' && !value.includes('\0')) {
+        id = value;
+        own = true;
+      } else if (name === 'retry' && /^\d+$/.test(value)) {
+        retry = Number(value);
+        own = true;
+      }
     }
     if (data.length === 0) {
       carry = { id, retry };
+      if (own) pending.push(p);
       return;
     }
+    const pre = pending.length > 0 ? joinBytes(pending.map(rawBytes)) : undefined;
     carry = {};
-    out.push({ at: p.at, text: data.join('\n'), ...(event !== undefined ? { event } : {}), ...(id !== undefined ? { id } : {}), ...(retry !== undefined ? { retry } : {}) });
+    pending = [];
+    out.push({ at: p.at, text: data.join('\n'), ...(event !== undefined ? { event } : {}), ...(id !== undefined ? { id } : {}), ...(retry !== undefined ? { retry } : {}), src, ...(pre ? { pre } : {}) });
   });
-  return out;
+  return [...out, ...pending.map(rawPiece), ...(open ? [rawPiece(open)] : [])];
 }
 
 /**
@@ -229,18 +270,16 @@ function joinSecretChunks(parts: Piece[]): Piece[] {
   return out;
 }
 
-/** The first `max` bytes of a piece, cut at a UTF-8 character boundary. */
-function cutPiece(p: Piece, max: number): Piece {
-  if (p.text !== undefined) {
-    const bytes = new TextEncoder().encode(p.text);
-    let end = max;
-    while (end > 0 && (bytes[end]! & 0xc0) === 0x80) end--;
-    return { ...p, text: new TextDecoder().decode(bytes.subarray(0, end)) };
-  }
-  const bytes = bytesOf(p.base64!) ?? new Uint8Array();
+/**
+ * The first `max` bytes of the event or line a piece was recorded as (after the data-less events it carries the id and
+ * retry of), backed off to a UTF-8 character boundary (at most 3 bytes, so binary data loses at most those). Undefined
+ * when nothing is left.
+ */
+function rawHead(p: Piece, max: number): Uint8Array | undefined {
+  const bytes = p.pre ? joinBytes([p.pre, rawBytes(p)]) : rawBytes(p);
   let end = Math.min(max, bytes.length);
-  while (end > 0 && end < bytes.length && (bytes[end]! & 0xc0) === 0x80) end--;
-  return { ...p, base64: btoa(binOf(bytes.subarray(0, end))) };
+  while (end > 0 && end > max - 3 && end < bytes.length && (bytes[end]! & 0xc0) === 0x80) end--;
+  return end > 0 ? bytes.subarray(0, end) : undefined;
 }
 
 /** Parts as `send` steps with the measured gaps as `wait` steps (rounded on the running total, so they do not drift). */
@@ -259,34 +298,38 @@ function streamOf(raw: Obj, kind: HarStream['kind'], callStart: number, headers:
   // SSE by event (as its data, see `sseSteps`), ndjson by line; plain keeps its chunks, joining only those a secret spans.
   const grouped = format !== undefined;
   if (format === 'sse') pieces = sseSteps(regroup(pieces, true));
-  // An ndjson line as its text without the newline: playback adds one (`chunkOf`). Raw base64 goes out as it came.
-  else if (format === 'ndjson') pieces = regroup(pieces, false).map((p) => (p.text === undefined ? p : { ...p, text: p.text.replace(/(\r\n|\r|\n)$/, '') }));
+  // An ndjson line ended by LF as its text without the LF: playback adds one (`chunkOf`). A line ended by CRLF or CR,
+  // or the unfinished last one, goes out raw, so playback sends the same bytes. Raw base64 goes out as it came.
+  else if (format === 'ndjson') pieces = regroup(pieces, false).map((p) => (p.text === undefined ? p : !p.open && /(^|[^\r])\n$/.test(p.text) ? { at: p.at, text: p.text.slice(0, -1), src: p.text } : rawPiece(p)));
   else if (format === 'plain') pieces = joinSecretChunks(pieces);
   const steps: HarStep[] = [];
   let prev = 0;
   let bytes = 0;
   let cut = false;
-  for (let p of pieces) {
-    const size = p.text !== undefined ? utf8Length(p.text) : base64Length(p.base64!);
+  for (const p of pieces) {
     const t = p.at === undefined ? prev : Math.max(prev, Math.round(p.at - start));
     const need = t > prev ? 2 : 1;
     if (steps.length + need > MAX_STREAM_STEPS) {
       cut = true;
       break;
     }
-    if (bytes + size > MAX_STREAM_BYTES) {
-      cut = true;
-      // One event or line over the whole cap: its start is kept (cleaned like a cut body).
-      if (!grouped || size <= MAX_STREAM_BYTES || bytes >= MAX_STREAM_BYTES) break;
-      p = cutPiece(p, MAX_STREAM_BYTES - bytes);
-    }
-    if (t > prev) steps.push({ do: 'wait', ms: t - prev });
-    prev = t;
-    const send: HarStep = p.text !== undefined ? { do: 'send', text: p.text } : { do: 'send', base64: p.base64! };
+    let send: HarStep = p.text !== undefined ? { do: 'send', text: p.text } : { do: 'send', base64: p.base64! };
     if (p.event && p.event !== 'message') send.event = p.event;
     // An SSE `id:` with no value resets the last event id, so it is kept.
     if (p.id || (format === 'sse' && p.id !== undefined)) send.id = p.id;
     if (p.retry !== undefined) send.retry = p.retry;
+    // The bytes playback sends for the step (framed as an SSE event or an ndjson line), before secrets are removed.
+    let size = send.base64 !== undefined ? base64Length(send.base64) : chunkOf(send as SendStep, format).length;
+    if (bytes + size > MAX_STREAM_BYTES) {
+      cut = true;
+      // The event or line over the budget keeps its start as recorded, up to the cap (cleaned like a cut body).
+      const head = grouped ? rawHead(p, MAX_STREAM_BYTES - bytes) : undefined;
+      if (!head) break;
+      send = { do: 'send', base64: btoa(binOf(head)) };
+      size = head.length;
+    }
+    if (t > prev) steps.push({ do: 'wait', ms: t - prev });
+    prev = t;
     steps.push(send);
     bytes += size;
     if (cut) break;

@@ -297,3 +297,28 @@ describe('AC-8 entries', () => {
     expect(pkg.exports['.']).toBe('./src/index.ts');
   });
 });
+
+describe('#92 AC-2: contentSchema refs in a payload resolve, as for OpenAPI 3.2', () => {
+  const X = { type: 'object', required: ['n'], properties: { n: { type: 'integer' } } };
+  const payload = (target: string) => ({ type: 'object', properties: { body: { type: 'string', contentMediaType: 'application/json', contentSchema: { $ref: `#/components/schemas/${target}` } }, other: { $ref: `#/components/schemas/${target}` } } });
+  const v2 = (target: string, prop = payload(target)) => j({ asyncapi: '2.6.0', info: {}, channels: { '/a': { subscribe: { message: { payload: prop } } } }, components: { schemas: { X } } });
+  const v3 = (target: string, prop = payload(target)) =>
+    j({ asyncapi: '3.0.0', info: {}, channels: { c: { address: '/c', messages: { m: { payload: prop } } } }, operations: { o: { action: 'send', channel: { $ref: '#/channels/c' } } }, components: { schemas: { X } } });
+  it('2.x and 3.x: the ref points into $defs, like any other ref of the payload', () => {
+    for (const doc of [v2('X'), v3('X')]) {
+      const s = read(doc).channels[0]!.messages[0]!.schema as Rec;
+      expect(s.properties.body.contentSchema).toEqual(s.properties.other);
+      expect(s.properties.body.contentSchema.$ref).toMatch(/^#\/\$defs\//);
+      expect(s.$defs[s.properties.body.contentSchema.$ref.slice('#/$defs/'.length)]).toEqual(X);
+    }
+  });
+  it('a missing target is reported like a missing $ref elsewhere in the payload', () => {
+    const only = (prop: unknown) => prop as ReturnType<typeof payload>;
+    for (const make of [v2, v3]) {
+      const viaContent = errs(make('Nope', only({ type: 'object', properties: { body: { type: 'string', contentSchema: { $ref: '#/components/schemas/Nope' } } } })));
+      const viaProp = errs(make('Nope', only({ type: 'object', properties: { body: { $ref: '#/components/schemas/Nope' } } })));
+      expect(viaContent.map((e) => e.message)).toEqual(viaProp.map((e) => e.message));
+      expect(viaContent[0]!.message).toContain('#/components/schemas/Nope');
+    }
+  });
+});

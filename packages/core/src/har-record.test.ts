@@ -351,24 +351,24 @@ describe('AC-3 streams become stream cues', () => {
       { do: 'wait', ms: 7 },
       { do: 'send', text: REMOVED },
       { do: 'wait', ms: 3 },
-      { do: 'send', text: `{"password":"${REMOVED}"` },
+      { do: 'send', base64: b64(`data: {"password":"${REMOVED}"`) },
     ]);
     expect(g.removed.map((r) => r.id)).toEqual(['response body at token: token', 'response body: JWT', 'response body: password']);
     // Kept, each event comes back whole as received.
     const kept = harCues(g, { keep: g.removed.map((r) => r.id) })[0] as Rec;
-    expect(kept.steps.filter((x: Rec) => x.do === 'send').map((x: Rec) => x.text)).toEqual(['{"token":"SECRET3"}', JWT, '{"password":"PW1']);
+    expect(kept.steps.filter((x: Rec) => x.do === 'send').map((x: Rec) => x.text ?? atob(x.base64))).toEqual(['{"token":"SECRET3"}', JWT, 'data: {"password":"PW1']);
   });
 
   it('SSE events end at any blank line (\\r\\n, \\r); ndjson splits per line and drops each newline (playback adds it)', () => {
     const ev = one(sse([{ at: 1, text: 'data: a\r\n\r' }, { at: 2, text: '\ndata: b\r\rdata: c' }]));
-    expect(ev.calls[0]!.stream!.steps.filter((x) => x.do === 'send').map((x: Rec) => x.text)).toEqual(['a', 'b', 'c']);
+    expect(ev.calls[0]!.stream!.steps.filter((x) => x.do === 'send').map((x: Rec) => x.text ?? atob(x.base64))).toEqual(['a', 'b', 'data: c']);
     const nd = one({ ...sse([{ at: 1, text: '{"token":"S6"}\n{"auth":{"x":' }, { at: 4, text: '"S7"}}\r\n{"a":1}' }]), headers: [['content-type', 'application/x-ndjson']] });
     expect(nd.calls[0]!.stream!.steps).toEqual([
       { do: 'wait', ms: 1 },
       { do: 'send', text: `{"token":"${REMOVED}"}` },
       { do: 'wait', ms: 3 },
-      { do: 'send', text: `{"auth":"${REMOVED}"}` },
-      { do: 'send', text: '{"a":1}' },
+      { do: 'send', base64: b64(`{"auth":"${REMOVED}"}\r\n`) },
+      { do: 'send', base64: b64('{"a":1}') },
     ]);
   });
 
@@ -462,8 +462,9 @@ describe('AC-3 streams become stream cues', () => {
     const sends = st.steps.filter((x) => x.do === 'send') as Rec[];
     expect(sends).toHaveLength(2);
     expect(visible(g)).not.toMatch(/SECRET5|eyJhbGci/);
-    expect(sends[1].text).toMatch(/é$/);
-    expect(new TextEncoder().encode(sends[1].text).length).toBeLessThanOrEqual(MAX_STREAM_BYTES);
+    const cutRaw = new TextDecoder('utf-8', { fatal: true }).decode(Uint8Array.from(atob(sends[1].base64), (x) => x.charCodeAt(0)));
+    expect(cutRaw).toMatch(/^data: \{"token":"\[removed\]".*é$/);
+    expect(9 + new TextEncoder().encode(cutRaw).length).toBeLessThanOrEqual(MAX_STREAM_BYTES);
     const nd = one({ ...sse([]), headers: [['content-type', 'application/x-ndjson']], stream: { start: T0, parts: [{ at: T0, base64: b64Big(`{"pad":"${'中'.repeat(MAX_STREAM_BYTES / 2)}"}\n`) }], end: 'close' } });
     expect(nd.calls[0]!.stream!.cut).toBe(true);
     const raw = atob((nd.calls[0]!.stream!.steps.find((x) => x.do === 'send') as Rec).base64);
@@ -568,8 +569,8 @@ describe('AC-3 streams become stream cues', () => {
     const chunk = `data: ${'y'.repeat(300 * 1024 - 8)}\n\n`;
     const big = one(sse(Array.from({ length: 5 }, (_, i) => ({ at: i, text: chunk })), 'close', 10));
     const sends = big.calls[0]!.stream!.steps.filter((s) => s.do === 'send');
-    expect(sends).toHaveLength(3);
-    expect(sends.length * chunk.length).toBeLessThanOrEqual(MAX_STREAM_BYTES);
+    expect(sends).toHaveLength(4);
+    expect(sends.reduce((a, x) => a + chunkOf(x as SendStep, 'sse').length, 0)).toBe(MAX_STREAM_BYTES);
     expect(big.calls[0]!.stream!.cut).toBe(true);
     expect(one(sse([{ at: 1, text: 'x' }])).calls[0]!.stream!.cut).toBeUndefined();
   });
@@ -610,5 +611,254 @@ describe('AC-4 repeated calls become a sequence', () => {
     }
     const index = readFileSync(new URL('./index.ts', import.meta.url), 'utf8');
     expect(index).not.toMatch(/\.\/har/);
+  });
+});
+
+describe('#92 AC-3 per-response headers are not replayed', () => {
+  const VOLATILE = ['date', 'age', 'cf-ray', 'cf-cache-status', 'report-to', 'nel', 'alt-svc', 'server-timing', 'x-request-id', 'x-correlation-id', 'x-amzn-requestid', 'x-amzn-trace-id', 'x-amz-request-id', 'x-amz-id-2', 'x-amz-cf-id', 'x-amz-cf-pop', 'x-cache', 'x-served-by', 'x-timer', 'via', 'traceparent', 'tracestate', 'x-cloud-trace-context', 'x-vercel-id', 'x-vercel-cache', 'x-runtime'];
+  const mixed = (n: string) => n.replace(/(^|-)([a-z])/g, (_, d: string, c: string) => d + c.toUpperCase());
+  const KEPT: [string, string][] = [
+    ['Content-Type', 'application/json'],
+    ['Expires', 'Wed, 21 Oct 2026 07:28:00 GMT'],
+    ['Last-Modified', 'Tue, 01 Dec 2026 10:00:00 GMT'],
+    ['ETag', 'W/"abc"'],
+    ['Cache-Control', 'no-store'],
+    ['X-Custom', 'yes'],
+    ['X-Request-Ids', 'not on the list'],
+  ];
+  const headers: [string, string][] = [...VOLATILE.flatMap((n, i): [string, string][] => [[i % 2 ? n.toUpperCase() : mixed(n), `v-${i}`]]), ...KEPT, ['Set-Cookie', 'sid=S1']];
+  const want = Object.fromEntries(KEPT.map(([n, v]) => [n.toLowerCase(), v]));
+
+  it('a recorded call: the listed headers are dropped silently, others kept as they were, secrets still listed with keep', () => {
+    const g = one({ headers, body: { text: '{"a":1}' } });
+    expect(g.calls[0]!.headers).toEqual(want);
+    expect(g.removed.map((r) => [r.id, r.canKeep])).toEqual([['response header: set-cookie', true]]);
+    const cue = harCues(g, { keep: ['response header: set-cookie'] })[0] as Rec;
+    expect(cue.headers).toEqual({ ...want, 'set-cookie': 'sid=S1' });
+    for (const n of VOLATILE) expect(JSON.stringify(g)).not.toContain(`"${n}"`);
+  });
+
+  it('a HAR entry: the same', () => {
+    const har = JSON.stringify({ log: { entries: [{ startedDateTime: new Date(T0).toISOString(), request: { method: 'GET', url: 'https://a.test/x', headers: [] }, response: { status: 200, statusText: '', headers: headers.map(([name, value]) => ({ name, value })), content: { size: 7, mimeType: 'application/json', text: '{"a":1}' } } }] } });
+    const r = readHar(har);
+    if (!r.ok) throw new Error('har');
+    const g = r.file.groups[0]!;
+    expect(g.calls[0]!.headers).toEqual(want);
+    expect(g.removed.map((x) => x.id)).toEqual(['response header: set-cookie']);
+  });
+
+  it('a recorded stream: the same', () => {
+    const g = one({ headers: [['content-type', 'text/event-stream'], ['Date', 'x'], ['X-Request-Id', 'r-1'], ['X-Custom', 'yes']], body: undefined, stream: { start: T0, parts: [{ at: T0 + 1, text: 'data: a\n\n' }], end: 'close' } });
+    expect((harCues(g)[0] as Rec).headers).toEqual({ 'content-type': 'text/event-stream', 'x-custom': 'yes' });
+    expect(g.removed).toEqual([]);
+  });
+});
+
+describe('#92 AC-5 recorded fetch streams replay the bytes the page got', () => {
+  const enc = (s: string) => new TextEncoder().encode(s);
+  const concat = (list: Uint8Array[]) => {
+    const out = new Uint8Array(list.reduce((a, u) => a + u.length, 0));
+    let at = 0;
+    for (const u of list) {
+      out.set(u, at);
+      at += u.length;
+    }
+    return out;
+  };
+  type Part = { text: string } | { base64: string };
+  const rec = (mime: string, parts: Part[], at?: (i: number) => number): Partial<RecordedCall> => ({
+    headers: [['content-type', mime]],
+    body: undefined,
+    stream: { start: T0, parts: parts.map((p, i) => ({ at: T0 + (at ? at(i) : i + 1), ...p })), end: 'close' },
+  });
+  const sse = (parts: Part[], at?: (i: number) => number) => rec('text/event-stream', parts, at);
+  const nd = (parts: Part[], at?: (i: number) => number) => rec('application/x-ndjson', parts, at);
+  /** The mock made from the call (valid), its send steps and the bytes playback sends for each. */
+  const replay = (c: Partial<RecordedCall>, keep?: (g: HarGroup) => string[]) => {
+    const file = read([call(c)]);
+    const g = file.groups[0]!;
+    const cue = (keep ? harCues(g, { keep: keep(g) })[0] : asMock(g, file).mocks[0]!.sequence!.cues[0]) as Rec;
+    if (!keep) expect(v.safeParse(MockFileSchema, asMock(g, file)).success).toBe(true);
+    const sends = (cue.steps as Rec[]).filter((x) => x.do === 'send') as SendStep[];
+    const chunks = sends.map((x) => chunkOf(x, cue.format));
+    return { g, cue, sends, chunks, bytes: concat(chunks) };
+  };
+  /** What a browser SSE parser sees in `bytes`: events, the last event id and the last retry. */
+  const parse = (bytes: Uint8Array, split?: Uint8Array[]) => {
+    const events: SseEvent[] = [];
+    let id: string | undefined;
+    let retry: number | undefined;
+    const p = sseParser({ event: (e) => events.push(e), id: (x) => (id = x), retry: (ms) => (retry = ms) });
+    for (const b of split ?? [bytes]) p.push(b);
+    return { events, id, retry };
+  };
+  const splitText = (s: string, cuts: number[]) => [0, ...cuts].map((a, i) => s.slice(a, [...cuts, s.length][i]));
+
+  it('AC-5a: an unfinished last SSE event is one raw step of its recorded bytes; no event is dispatched for it', () => {
+    const wire = 'data: {"a":1}\n\nevent: x\nid: 3\ndata: {"b":"é';
+    for (const parts of [splitText(wire, [4, 20]).map((text) => ({ text })), [{ base64: btoa(binOf(enc(wire).subarray(0, 10))) }, { base64: btoa(binOf(enc(wire).subarray(10, -1))) }, { base64: btoa(binOf(enc(wire).subarray(-1))) }]]) {
+      const r = replay(sse(parts));
+      expect(r.sends.length).toBe(2);
+      expect(r.sends[0]).toEqual({ do: 'send', text: '{"a":1}' });
+      expect(r.sends[1]!.base64).toBeDefined();
+      expect(r.chunks[1]).toEqual(enc('event: x\nid: 3\ndata: {"b":"é'));
+      expect(r.bytes).toEqual(enc(wire));
+      expect(parse(r.bytes).events).toEqual([{ type: 'message', data: '{"a":1}', lastEventId: '' }]);
+    }
+    // A last event ended by one newline only is unfinished too.
+    const one1 = replay(sse([{ text: 'data: a\n\ndata: b\n' }]));
+    expect(one1.bytes).toEqual(enc('data: a\n\ndata: b\n'));
+    expect(parse(one1.bytes).events.map((e) => e.data)).toEqual(['a']);
+  });
+
+  it('AC-5b: a last data-less event with id and/or retry sets the same last event id and retry, and dispatches nothing', () => {
+    for (const wire of ['data: a\n\nid: 7\nretry: 300\n\n', 'data: a\n\nid: 7\n\nretry: 300\n\n', 'id: 7\n\n', 'retry: 300\n\n', 'data: a\n\nid: 7\n\ndata: b', 'data: a\n\n: note\nid: 7\n\n']) {
+      const r = replay(sse([{ text: wire }]));
+      const want = parse(enc(wire));
+      const got = parse(r.bytes);
+      expect(got, wire).toEqual(want);
+      expect(got.events.length, wire).toBe(wire.split('data:').length - 1 - (wire.endsWith('data: b') ? 1 : 0));
+    }
+    // Mid-stream, a data-less event still carries over to the next event, as one text step.
+    const mid = replay(sse([{ text: 'id: 4\nretry: 9\n\ndata: b\n\n' }]));
+    expect(mid.sends).toEqual([{ do: 'send', text: 'b', id: '4', retry: 9 }]);
+  });
+
+  it('AC-5c: ndjson with LF, CRLF and CR ends and an unfinished last line replays the same bytes', () => {
+    const wire = '{"a":1}\n{"b":2}\r\n{"c":3}\r\n{"d":"é"}\r{"e":5}';
+    for (const parts of [splitText(wire, [3, 16, 17, 30]).map((text) => ({ text })), [{ text: wire }]]) {
+      const r = replay(nd(parts));
+      expect(r.cue.format).toBe('ndjson');
+      expect(r.bytes).toEqual(enc(wire));
+      expect(r.sends[0]).toEqual({ do: 'send', text: '{"a":1}' });
+      expect(r.sends.slice(1).map((x) => x.base64 !== undefined)).toEqual([true, true, true, true]);
+      expect(r.chunks.at(-1)).toEqual(enc('{"e":5}'));
+    }
+    // LF-only lines stay text without the LF, as before.
+    expect(replay(nd([{ text: '{"a":1}\n\n{"b":2}\n' }])).sends).toEqual([
+      { do: 'send', text: '{"a":1}' },
+      { do: 'send', text: '' },
+      { do: 'send', text: '{"b":2}' },
+    ]);
+  });
+
+  it('AC-5d: SSE and ndjson over the cap send at most MAX_STREAM_BYTES in all; the event or line over the budget keeps its start, cut on a character', () => {
+    const ev = `data: ${'é'.repeat(500)}\n\n`; // 1008 bytes
+    const n = Math.floor((MAX_STREAM_BYTES - 9) / 1008);
+    const wire = 'data: z\n\n' + ev.repeat(n + 5);
+    const r = replay(sse([{ text: wire }]));
+    expect(r.g.calls[0]!.stream!.cut).toBe(true);
+    expect(r.bytes.length).toBeLessThanOrEqual(MAX_STREAM_BYTES);
+    expect(r.bytes.length).toBeGreaterThan(MAX_STREAM_BYTES - 4);
+    expect(r.sends.length).toBe(n + 2);
+    const last = r.chunks.at(-1)!;
+    expect(r.sends.at(-1)!.base64).toBeDefined();
+    expect(new TextDecoder('utf-8', { fatal: true }).decode(last)).toMatch(/^data: é+$/);
+    expect(r.bytes).toEqual(enc(wire).subarray(0, r.bytes.length));
+    expect(parse(r.bytes).events).toHaveLength(n + 1);
+    // ndjson: each text step plays its line and newline.
+    const line = `{"p":"${'é'.repeat(500)}"}\n`; // 1009 bytes
+    const m = Math.floor(MAX_STREAM_BYTES / 1009);
+    const nwire = line.repeat(m + 3);
+    const ndr = replay(nd([{ text: nwire.slice(0, 5000) }, { text: nwire.slice(5000) }], () => 1));
+    expect(ndr.g.calls[0]!.stream!.cut).toBe(true);
+    expect(ndr.bytes.length).toBeLessThanOrEqual(MAX_STREAM_BYTES);
+    expect(ndr.bytes.length).toBeGreaterThan(MAX_STREAM_BYTES - 4);
+    expect(ndr.bytes).toEqual(enc(nwire).subarray(0, ndr.bytes.length));
+    expect(ndr.sends.at(-1)!.base64).toBeDefined();
+    // The step limit is unchanged.
+    const many = replay(sse([{ text: 'data: x\n\n'.repeat(MAX_STREAM_STEPS + 10) }]));
+    expect(many.cue.steps.length).toBe(MAX_STREAM_STEPS);
+    expect(many.g.calls[0]!.stream!.cut).toBe(true);
+  });
+
+  it('AC-6: canonical events and lines are still text steps, byte for byte', () => {
+    const wire = 'data: {"delta":"Hello "}\n\nevent: done\nid: 7\nretry: 2000\ndata: line 1\ndata: line 2\n\n';
+    const r = replay(sse([{ text: wire }]));
+    expect(r.sends.every((x) => x.text !== undefined)).toBe(true);
+    expect(r.bytes).toEqual(enc(wire));
+  });
+
+  it('AC-15 N-2: an event cut at the cap after a data-less id/retry event sends those bytes first, so the last event id and retry match the recording', () => {
+    const big = `data: ${'x'.repeat(MAX_STREAM_BYTES)}\n\n`;
+    for (const head of ['id: 7\nretry: 300\n\n', 'id: 7\n\nretry: 300\n\n', ': note\nid: 7\n\n', 'retry: 300\n\n']) {
+      const wire = 'data: a\n\n' + head + big;
+      for (const parts of [[{ text: wire }], [{ base64: btoa(binOf(enc(wire))) }]] as Part[][]) {
+        const r = replay(sse(parts));
+        expect(r.g.calls[0]!.stream!.cut, head).toBe(true);
+        expect(r.bytes.length).toBeLessThanOrEqual(MAX_STREAM_BYTES);
+        expect(r.bytes.length).toBeGreaterThan(MAX_STREAM_BYTES - 4);
+        expect(r.bytes).toEqual(enc(wire).subarray(0, r.bytes.length));
+        const want = parse(enc(wire));
+        const got = parse(r.bytes);
+        expect([got.id, got.retry], head).toEqual([want.id, want.retry]);
+        expect(got.events.map((e) => e.data)).toEqual(['a']);
+      }
+    }
+  });
+
+  it('AC-15 N-3: after a non-UTF-8 event sends pending id/retry raw, the next event does not repeat them; bytes equal the recording', () => {
+    const bytes = concat([enc('data: a\n\nid: 7\nretry: 300\n\n'), Uint8Array.of(0x64, 0x61, 0x74, 0x61, 0x3a, 0x20, 0xff, 0x0a, 0x0a), enc('data: b\n\ndata: c\n\n')]);
+    const r = replay(sse([{ base64: btoa(binOf(bytes)) }]));
+    expect(r.bytes).toEqual(bytes);
+    expect(r.sends.slice(-2)).toEqual([
+      { do: 'send', text: 'b' },
+      { do: 'send', text: 'c' },
+    ]);
+    const want = parse(bytes);
+    const got = parse(r.bytes);
+    expect(got).toEqual(want);
+    expect(got.id).toBe('7');
+  });
+});
+
+describe('#92 AC-7 raw stream steps get the loose secret scan', () => {
+  const sse = (parts: { at: number; text?: string; base64?: string }[]): Partial<RecordedCall> => ({ headers: [['content-type', 'text/event-stream']], body: undefined, stream: { start: T0, parts: parts.map((p) => ({ ...p, at: T0 + p.at })), end: 'close' } });
+  const rawOf = (s: Rec) => new TextDecoder().decode(Uint8Array.from(atob(s.base64), (c) => c.charCodeAt(0)));
+
+  it('a JSON secret in an unfinished SSE event (text or base64 chunks) is removed, listed, and comes back whole only when kept', () => {
+    const tail = `data: {"user":"u","password":"PW-9","note":"${JWT}","x":1`;
+    for (const parts of [[{ at: 1, text: 'data: ok\n\n' }, { at: 2, text: tail }], [{ at: 1, base64: b64('data: ok\n\n') }, { at: 2, base64: b64(tail) }]]) {
+      const g = one(sse(parts));
+      expect(visible(g)).not.toMatch(/PW-9|eyJhbGci/);
+      const sends = g.calls[0]!.stream!.steps.filter((x) => x.do === 'send') as Rec[];
+      expect(rawOf(sends[1])).toBe(`data: {"user":"u","password":"${REMOVED}","note":"${REMOVED}","x":1`);
+      expect(g.removed.map((r) => r.id)).toEqual(['response body: password', 'response body: JWT']);
+      expect(visible(harCues(g, { keep: [g.removed[0]!.id] }))).not.toMatch(/PW-9|eyJhbGci/);
+      const kept = harCues(g, { keep: g.removed.map((r) => r.id) })[0] as Rec;
+      expect(rawOf(kept.steps.filter((x: Rec) => x.do === 'send')[1])).toBe(tail);
+    }
+  });
+
+  it('a JSON secret in an SSE event cut at the cap is removed and listed', () => {
+    const big = `data: {"password":"PW-8","pad":"${'x'.repeat(MAX_STREAM_BYTES)}"}\n\n`;
+    const g = one(sse([{ at: 1, text: 'data: a\n\n' }, { at: 2, text: big }]));
+    expect(g.calls[0]!.stream!.cut).toBe(true);
+    expect(visible(g)).not.toContain('PW-8');
+    const sends = g.calls[0]!.stream!.steps.filter((x) => x.do === 'send') as Rec[];
+    expect(rawOf(sends[1]).startsWith(`data: {"password":"${REMOVED}","pad":"xxx`)).toBe(true);
+    expect(g.removed.map((r) => r.id)).toEqual(['response body: password']);
+    const kept = harCues(g, { keep: ['response body: password'] })[0] as Rec;
+    expect(rawOf(kept.steps.filter((x: Rec) => x.do === 'send')[1]).startsWith('data: {"password":"PW-8"')).toBe(true);
+  });
+
+  it('#92 N-2: a JWT in the id of a data-less event before an event cut at the cap is removed from the raw head and listed', () => {
+    const big = `data: ${'x'.repeat(MAX_STREAM_BYTES)}\n\n`;
+    const g = one(sse([{ at: 1, text: 'data: a\n\n' }, { at: 2, text: `id: ${JWT}\n\n` + big }]));
+    expect(g.calls[0]!.stream!.cut).toBe(true);
+    expect(visible(g)).not.toContain('eyJhbGci');
+    const sends = g.calls[0]!.stream!.steps.filter((x) => x.do === 'send') as Rec[];
+    expect(rawOf(sends[1]).startsWith(`id: ${REMOVED}\n\ndata: xxx`)).toBe(true);
+    expect(g.removed.map((r) => r.id)).toEqual(['response body: JWT']);
+    const kept = harCues(g, { keep: ['response body: JWT'] })[0] as Rec;
+    expect(rawOf(kept.steps.filter((x: Rec) => x.do === 'send')[1]).startsWith(`id: ${JWT}\n\ndata: xxx`)).toBe(true);
+  });
+
+  it('a JSON secret in a CRLF or unfinished ndjson line is removed and listed', () => {
+    const g = one({ headers: [['content-type', 'application/x-ndjson']], body: undefined, stream: { start: T0, parts: [{ at: T0 + 1, text: '{"token":"T-1"}\r\n{"secret":"T-2","n":' }], end: 'close' } });
+    expect(visible(g)).not.toMatch(/T-1|T-2/);
+    const sends = g.calls[0]!.stream!.steps.filter((x) => x.do === 'send') as Rec[];
+    expect(sends.map(rawOf)).toEqual([`{"token":"${REMOVED}"}\r\n`, `{"secret":"${REMOVED}","n":`]);
+    expect(g.removed.map((r) => r.id)).toEqual(['response body at token: token', 'response body: secret']);
   });
 });

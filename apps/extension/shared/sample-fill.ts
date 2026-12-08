@@ -48,7 +48,7 @@ export function fillItems(schema: unknown, seed: number): FillItem[] {
     const result = sample(schema, mode, seed);
     const { label, hint } = en.sample.modes[mode];
     if (!result.available || result.bodies.length === 0) {
-      const why = mode === 'empty' ? en.sample.noNull : mode === 'enum' ? en.sample.noEnum : en.sample.none;
+      const why = mode === 'empty' ? en.sample.noNull : mode === 'enum' ? en.sample.noEnum : mode === 'minmax' && result.unfilled.length === 0 ? en.sample.noBounds : en.sample.none;
       return { mode, label, hint: why, disabled: true, result };
     }
     if (mode === 'enum') {

@@ -182,7 +182,7 @@ test.describe('AC-9, AC-10: the AsyncAPI picker', () => {
     await expect(kinds.getByRole('listitem').filter({ hasText: 'AsyncAPI' })).toHaveText(/^AsyncAPI\s*WebSocket messages and their shape$/);
     await expect(kinds.getByText('Not yet')).toHaveCount(0);
     await choose(p, 'live-events.yaml', LIVE);
-    await expect(card(p)).toHaveText(/live-events\.yaml\s*AsyncAPI 3\.0 · YAML · 2 channels/);
+    await expect(card(p)).toHaveText(/live-events\.yaml\s*Live events 1\s*AsyncAPI 3\.0 · YAML · 2 channels/);
     await expect(card(p).getByRole('button', { name: 'Remove file' })).toBeVisible();
     await expect(s.getByText('Pick messages to mock', { exact: true })).toBeVisible();
     await expect(channel(p, 'Stock updates').getByRole('heading', { name: 'Stock updates' })).toBeVisible();
@@ -245,7 +245,7 @@ test.describe('AC-9, AC-10: the AsyncAPI picker', () => {
     const p = await importTab(context, worker, rig.url + '/');
     const s = importer(p);
     await clip(p, AVRO);
-    await expect(card(p)).toHaveText(/Pasted text\s*AsyncAPI 2\.6 · YAML · 1 channel$/);
+    await expect(card(p)).toHaveText(/Pasted text\s*Feed 1\s*AsyncAPI 2\.6 · YAML · 1 channel$/);
     await expect(channel(p, '/feed').locator('.mono')).toHaveText('/feed');
     await expect(channel(p, '/feed').locator('label.ep')).toHaveText([/^tick\s*Server sends\s*Shape not read$/]);
     await expect(msg(p, '/feed', 'tick')).toBeChecked();
@@ -410,5 +410,55 @@ test.describe('AC-15: one kept file per kind', () => {
     await expect(apiCard(p, 'live-v2.yaml')).toBeVisible();
     await expect(row(p, 'Cart').locator('.chip', { hasText: CHIPS })).toHaveCount(0);
     expect(Object.keys((await keptOf(worker))!)).toEqual(['asyncapi']);
+  });
+});
+
+test.describe('#92 AC-13: the AsyncAPI card shows the API title and version like the OpenAPI card', () => {
+  const OPENAPI = (info: string) => `openapi: 3.1.0\ninfo: ${info}\npaths:\n  /a:\n    get:\n      responses: { '200': { description: ok } }\n`;
+  const ASYNC = (info: string) => `asyncapi: 2.6.0\ninfo: ${info}\nchannels:\n  /feed:\n    subscribe:\n      message: { name: tick, payload: { type: object } }\n`;
+  test('title and version, the same fallbacks, the same layout and tokens', async ({ context, worker, rig }) => {
+    await open(context, worker, rig, []);
+    const p = await importTab(context, worker, rig.url + '/');
+    const lines = () => card(p).locator('.grow > *').allInnerTexts();
+    const look = () =>
+      card(p)
+        .locator('.grow > *')
+        .evaluateAll((els) => els.map((el) => { const cs = getComputedStyle(el); return [el.tagName, el.className, cs.fontSize, cs.fontWeight, cs.color, cs.fontFamily]; }));
+    const seen: Record<string, { lines: string[]; look: unknown }> = {};
+    for (const [kind, make] of [['openapi', OPENAPI], ['asyncapi', ASYNC]] as const) {
+      for (const [info, about] of [
+        ["{ title: Shop events, version: '2.1' }", 'Shop events 2.1'],
+        ["{ title: Shop events, version: '' }", 'Shop events'],
+        ["{ title: '  ', version: '3' }", 'Imported API 3'],
+      ] as const) {
+        await choose(p, `${kind}.yaml`, make(info));
+        await expect(card(p)).toBeVisible();
+        const got = await lines();
+        expect(got[0]).toBe(`${kind}.yaml`);
+        expect(got[1], `${kind} ${info}`).toBe(about);
+        seen[`${kind} ${info}`] = { lines: got, look: await look() };
+        await card(p).getByRole('button', { name: 'Remove file' }).click();
+      }
+    }
+    for (const info of ["{ title: Shop events, version: '2.1' }"]) expect(seen[`asyncapi ${info}`]!.look).toEqual(seen[`openapi ${info}`]!.look);
+  });
+});
+
+test.describe('#92 review R-1: a long message name stays beside its checkbox', () => {
+  test('at 420 px the name starts right of the checkbox, on its line; the chips go below; nothing scrolls sideways', async ({ context, worker, rig }) => {
+    await open(context, worker, rig, []);
+    const p = await importTab(context, worker, rig.url + '/');
+    const name = 'stockLevelChangedForEveryWarehouseAndEveryRegionalDistributionCentre';
+    await choose(p, 'long.yaml', `asyncapi: 2.6.0\ninfo: { title: Long, version: '1' }\nchannels:\n  /feed:\n    subscribe:\n      message: { name: ${name}, payload: { type: object } }\n`);
+    const row = channel(p, '/feed').locator('label.ep').first();
+    await expect(row).toContainText(name);
+    const cb = (await row.getByRole('checkbox').boundingBox())!;
+    const text = (await row.locator('.ep-path').boundingBox())!;
+    const chips = (await row.locator('.ep-chips').boundingBox())!;
+    expect(text.x).toBeGreaterThanOrEqual(cb.x + cb.width);
+    expect(text.y).toBeLessThan(cb.y + cb.height);
+    expect(chips.y).toBeGreaterThanOrEqual(text.y + text.height - 1);
+    expect(await row.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+    await fits(p);
   });
 });

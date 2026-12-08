@@ -1,4 +1,5 @@
 import { detectImport, UNKNOWN_MESSAGE, type Detected } from '@stubstage/core/detect';
+import type { MockFile } from '@stubstage/core/format';
 import { en } from './text/en';
 
 // The import screen (#28): what a text looks like, the paste chip, and the lines around an error. Pure, no browser calls.
@@ -112,3 +113,19 @@ export const isTextField = (t: EventTarget | null): boolean => {
   const el = t as Element | null;
   return !!el && typeof el.closest === 'function' && !!el.closest('textarea, input, select, [contenteditable=""], [contenteditable="true"]');
 };
+
+/**
+ * `incoming` with its scenes renamed so none takes a name already used (`existing`, or an earlier scene of `incoming`):
+ * "Shop API" becomes "Shop API (2)", then "(3)"… Names are compared trimmed and case-sensitive (#92). Mocks are not moved.
+ */
+export function uniqueScenes<F extends Pick<MockFile, 'scenes'>>(incoming: F, existing: readonly { name: string }[]): F {
+  const taken = new Set(existing.map((s) => s.name.trim()));
+  const scenes = incoming.scenes.map((s) => {
+    const base = s.name.trim();
+    let name = base;
+    for (let n = 2; taken.has(name); n++) name = `${base} (${n})`;
+    taken.add(name);
+    return name === s.name ? s : { ...s, name };
+  });
+  return { ...incoming, scenes };
+}

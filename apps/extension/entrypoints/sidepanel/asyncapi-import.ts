@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { asyncToMockFile, readAsyncApi, type AsyncApiFile } from '@stubstage/core/asyncapi';
 import { keptFromAsync } from '../../shared/api-keep';
+import { uniqueScenes } from '../../shared/import-view';
 import { store } from '../../shared/store';
 import { en } from '../../shared/text/en';
 import type { Problem } from './import-parts';
@@ -70,11 +71,12 @@ export function useAsyncApiImport(): AsyncApiImport {
       // The file is kept first: a failure there creates nothing, so a retry never makes mocks twice. A kept OpenAPI file stays.
       const kept = await store().keepApi((old, saved) => keptFromAsync(loaded.name, loaded.file, Date.now(), saved ?? current.value.mocks, old), 'asyncapi');
       if (!kept.ok) return void setFailure(kept.error.message);
-      const incoming = asyncToMockFile(loaded.file, [...picked]);
+      // A new scene, never one with a name already taken (#92).
+      const incoming = uniqueScenes(asyncToMockFile(loaded.file, [...picked]), current.value.scenes);
       const r = await store().importFile(current.value, incoming, {});
       if (!r.ok) return void setFailure(r.error.message);
       clear();
-      return `${en.openapi.created(incoming.mocks.length, loaded.file.title)} ${en.check.keptFor(loaded.name)}`;
+      return `${en.openapi.created(incoming.mocks.length, incoming.scenes[0]?.name ?? loaded.file.title)} ${en.check.keptFor(loaded.name)}`;
     } finally {
       setBusy(false);
     }
