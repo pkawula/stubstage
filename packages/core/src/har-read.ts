@@ -269,7 +269,7 @@ function cleanBody(text: string, original: HarBody, rm: Removals, loose = false)
     const before = rm.count;
     const value = cleanJson(parsed.value, [], rm);
     if (rm.count === before) return { text, json: { value } };
-    // A stream line or event keeps the white space around it (an ndjson line keeps its newline).
+    // A stream line or event keeps the white space around it.
     const around = loose ? [text.slice(0, text.length - text.trimStart().length), text.slice(text.trimEnd().length)] : ['', ''];
     return { text: around[0] + JSON.stringify(value) + around[1], json: { value } };
   }

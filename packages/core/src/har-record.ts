@@ -54,7 +54,7 @@ const ENDS = new Set(['close', 'error', 'never']);
 /** Close codes never sent in a close frame (no status, abnormal, TLS): the socket just ends as `close`. */
 const NO_SEND = new Set([1004, 1005, 1006, 1015]);
 
-type Piece = { at?: number; text?: string; base64?: string; event?: string; id?: string };
+type Piece = { at?: number; text?: string; base64?: string; event?: string; id?: string; retry?: number };
 
 const binOf = (bytes: Uint8Array) => {
   let bin = '';
@@ -122,6 +122,51 @@ function regroup(parts: Piece[], sse: boolean): Piece[] {
     out.push({ ...slice(from, end), at: parts[k]!.at });
     from = end;
   }
+  return out;
+}
+
+/**
+ * Whole SSE events as steps in the meaning of a `send` with `format: sse`: `text` is the event's data (its `data` lines
+ * joined with \n), with its `event`, `id` and `retry`, so playback frames it again as it came. Comments and unknown
+ * fields are dropped. An event with no data dispatches nothing: it gives no step, and its `id` and `retry` go to the
+ * next event that has no own. An unfinished last event is read as if it ended. Bytes that are not UTF-8 stay raw base64.
+ */
+function sseSteps(pieces: Piece[]): Piece[] {
+  const out: Piece[] = [];
+  let carry: { id?: string; retry?: number } = {};
+  pieces.forEach((p, n) => {
+    let text = p.text;
+    if (text === undefined) {
+      try {
+        text = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(bytesOf(p.base64!) ?? new Uint8Array());
+      } catch {
+        out.push(p);
+        return;
+      }
+    }
+    if (n === 0 && text[0] === '\ufeff') text = text.slice(1);
+    const data: string[] = [];
+    let event: string | undefined;
+    let id = carry.id;
+    let retry = carry.retry;
+    for (const line of text.split(/\r\n|\r|\n/)) {
+      if (line === '' || line[0] === ':') continue;
+      const at = line.indexOf(':');
+      const name = at === -1 ? line : line.slice(0, at);
+      let value = at === -1 ? '' : line.slice(at + 1);
+      if (value[0] === ' ') value = value.slice(1);
+      if (name === 'data') data.push(value);
+      else if (name === 'event') event = value;
+      else if (name === 'id' && !value.includes('\0')) id = value;
+      else if (name === 'retry' && /^\d+$/.test(value)) retry = Number(value);
+    }
+    if (data.length === 0) {
+      carry = { id, retry };
+      return;
+    }
+    carry = {};
+    out.push({ at: p.at, text: data.join('\n'), ...(event !== undefined ? { event } : {}), ...(id !== undefined ? { id } : {}), ...(retry !== undefined ? { retry } : {}) });
+  });
   return out;
 }
 
@@ -211,9 +256,11 @@ function streamOf(raw: Obj, kind: HarStream['kind'], callStart: number, headers:
     if (text === undefined && base64 === undefined) continue;
     pieces.push({ at: num(p.at), ...(text !== undefined ? { text } : { base64 }), ...(kind === 'eventsource' ? { event: str(p.event), id: str(p.id) } : {}) });
   }
-  // SSE by event, ndjson by line; plain keeps its chunks, joining only those a secret spans.
+  // SSE by event (as its data, see `sseSteps`), ndjson by line; plain keeps its chunks, joining only those a secret spans.
   const grouped = format !== undefined;
-  if (format === 'sse' || format === 'ndjson') pieces = regroup(pieces, format === 'sse');
+  if (format === 'sse') pieces = sseSteps(regroup(pieces, true));
+  // An ndjson line as its text without the newline: playback adds one (`chunkOf`). Raw base64 goes out as it came.
+  else if (format === 'ndjson') pieces = regroup(pieces, false).map((p) => (p.text === undefined ? p : { ...p, text: p.text.replace(/(\r\n|\r|\n)$/, '') }));
   else if (format === 'plain') pieces = joinSecretChunks(pieces);
   const steps: HarStep[] = [];
   let prev = 0;
@@ -237,7 +284,9 @@ function streamOf(raw: Obj, kind: HarStream['kind'], callStart: number, headers:
     prev = t;
     const send: HarStep = p.text !== undefined ? { do: 'send', text: p.text } : { do: 'send', base64: p.base64! };
     if (p.event && p.event !== 'message') send.event = p.event;
-    if (p.id) send.id = p.id;
+    // An SSE `id:` with no value resets the last event id, so it is kept.
+    if (p.id || (format === 'sse' && p.id !== undefined)) send.id = p.id;
+    if (p.retry !== undefined) send.retry = p.retry;
     steps.push(send);
     bytes += size;
     if (cut) break;
