@@ -387,7 +387,7 @@ test.describe('AC-15: log, import and restart', () => {
     // a HAR file is not a Stubstage file
     await p.getByLabel('Import a mock file').setInputFiles({ name: 'x.har', mimeType: 'application/json', buffer: Buffer.from('{"log":{"entries":[]}}') });
     await expect(p.getByRole('alert')).toBeVisible();
-    await expect(p.getByText(/HAR|OpenAPI|AsyncAPI|Postman/)).toHaveCount(0);
+    await expect(p.getByRole('alert').getByText(/HAR|OpenAPI|AsyncAPI|Postman/)).toHaveCount(0);
     expect((await data(worker)).mocks).toHaveLength(2);
   });
 

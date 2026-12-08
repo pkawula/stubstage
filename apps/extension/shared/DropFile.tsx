@@ -1,0 +1,72 @@
+import { useId, useRef, useState, type ReactNode, type RefObject } from 'react';
+import { en } from './text/en';
+
+interface Props {
+  /** Visible label of the real file input. */
+  label: string;
+  /** The words in the drop area. */
+  prompt: string;
+  accept: string;
+  disabled?: boolean;
+  onFile: (file: File | undefined) => void;
+  inputRef?: RefObject<HTMLInputElement | null>;
+  children?: ReactNode;
+}
+
+/** A drop area with a "Choose file" button. The real `<input type=file>` stays (with its label) for screen readers and tests; the button opens it. */
+export function DropFile({ label, prompt, accept, disabled, onFile, inputRef, children }: Props) {
+  const id = useId();
+  const own = useRef<HTMLInputElement>(null);
+  const input = inputRef ?? own;
+  const [over, setOver] = useState(false);
+  const promptId = `${id}-prompt`;
+  return (
+    <div className="field">
+      <label htmlFor={id}>{label}</label>
+      <div
+        role="group"
+        aria-labelledby={promptId}
+        className={over ? 'drop over' : 'drop'}
+        onDragOver={(e) => {
+          if (disabled) return;
+          e.preventDefault();
+          e.dataTransfer.dropEffect = 'copy';
+          setOver(true);
+        }}
+        onDragLeave={(e) => {
+          if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setOver(false);
+        }}
+        onDrop={(e) => {
+          e.preventDefault();
+          setOver(false);
+          if (!disabled) onFile(e.dataTransfer.files[0]);
+        }}
+      >
+        <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" className="drop-icon">
+          <path d="M12 15V4" />
+          <path d="M7 9l5-5 5 5" />
+          <path d="M4 15v4h16v-4" />
+        </svg>
+        <strong id={promptId}>{prompt}</strong>
+        <button type="button" className="secondary" disabled={disabled} onClick={() => input.current?.click()}>
+          {en.drop.choose}
+        </button>
+        <input
+          ref={input}
+          id={id}
+          type="file"
+          className="sr-only"
+          tabIndex={-1}
+          accept={accept}
+          disabled={disabled}
+          onChange={(e) => {
+            const f = e.target.files?.[0];
+            e.target.value = '';
+            onFile(f);
+          }}
+        />
+        {children}
+      </div>
+    </div>
+  );
+}

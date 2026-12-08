@@ -36,6 +36,8 @@ export interface OpenApiEndpoint {
   /** Lowest first. */
   statuses: number[];
   responses: OpenApiResponse[];
+  /** Remote `$ref` targets this endpoint uses that were not given (a subset of the file's `remoteRefs`). */
+  remoteRefs: string[];
 }
 export interface OpenApiFile {
   title: string;
@@ -189,6 +191,8 @@ interface Ctx {
   remote: Readonly<Record<string, string>>;
   remoteScopes: Map<string, Scope | null>;
   remoteRefs: Set<string>;
+  /** Remote targets met while reading the current endpoint. */
+  using: Set<string>;
   skippedRemote: Set<string>;
   errors: LoadError[];
   dialect: 'oas30' | 'oas31' | 'swagger2';
@@ -239,6 +243,7 @@ function target(ref: string, scope: Scope, ctx: Ctx): Target {
   }
   if (rs === null) {
     ctx.remoteRefs.add(file);
+    ctx.using.add(file);
     return { kind: 'remote' };
   }
   const got = pointerGet(rs.root, pointer);
@@ -546,21 +551,24 @@ function read(text: string, options: ReadOptions): OpenApiResult {
 
   const paths = doc.paths as Obj;
   const main: Scope = { id: '', root: doc };
-  const ctx: Ctx = { main, remote: options.remote ?? {}, remoteScopes: new Map(), remoteRefs: new Set(), skippedRemote: new Set(), errors: [], dialect };
+  const ctx: Ctx = { main, remote: options.remote ?? {}, remoteScopes: new Map(), remoteRefs: new Set(), using: new Set(), skippedRemote: new Set(), errors: [], dialect };
   const rootProduces = strings(doc.produces);
   const endpoints: OpenApiEndpoint[] = [];
 
   for (const path of Object.keys(paths)) {
     if (path.startsWith('x-')) continue;
     const here = `paths.${path}`;
+    ctx.using = new Set();
     const item = deref(paths[path], main, here, ctx);
     if (!item) continue;
+    const itemUses = [...ctx.using];
     for (const method of METHODS) {
       const op = own(item.value, method);
       if (!isObj(op)) continue;
       const M = method.toUpperCase();
       const at = `${here}.${method}`;
       const id = `${M} ${path}`;
+      ctx.using = new Set(itemUses);
       const responses = isObj(op.responses) ? op.responses : {};
       const byStatus = new Map<number, { raw: unknown; key: string; explicit: boolean }>();
       let dflt: { raw: unknown; key: string } | undefined;
@@ -581,7 +589,7 @@ function read(text: string, options: ReadOptions): OpenApiResult {
         return readResponse(status, e.raw, main, `${at}.responses.${e.key}`, rootProduces, opProduces, ctx);
       });
       const name = [op.summary, op.operationId].find((s): s is string => typeof s === 'string' && s.trim() !== '')?.trim() ?? id;
-      endpoints.push({ id, method: M, path, tags: strings(op.tags), name, statuses: list.map((r) => r.status), responses: list });
+      endpoints.push({ id, method: M, path, tags: strings(op.tags), name, statuses: list.map((r) => r.status), responses: list, remoteRefs: [...ctx.using] });
     }
   }
 

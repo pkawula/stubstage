@@ -217,6 +217,12 @@ describe('AC-5 remote refs', () => {
     const g = read(doc, { 'https://x.test/p.json': JSON.stringify({ Pet: { $ref: 'https://y.test/q.json#/Z' } }) });
     expect(g.skippedRemote).toEqual(['https://y.test/q.json']);
   });
+  it('names the remote targets each endpoint uses, also through a shared local part', () => {
+    const shared = JSON.stringify({ openapi: '3.0.0', info: {}, components: { schemas: { M: { $ref: 'https://x.test/m.json#/M' } } }, paths: { '/a': { get: { responses: { '200': { description: '', content: { 'application/json': { schema: { $ref: '#/components/schemas/M' } } } } } } }, '/b': { get: { responses: { '200': { description: '', content: { 'application/json': { schema: { $ref: '#/components/schemas/M' } } } } } }, post: { responses: { '204': { description: '' } } } } } });
+    expect(read(shared).endpoints.map((e) => [e.id, e.remoteRefs])).toEqual([['GET /a', ['https://x.test/m.json']], ['GET /b', ['https://x.test/m.json']], ['POST /b', []]]);
+    expect(read(doc).endpoints.map((e) => e.remoteRefs)).toEqual([['https://x.test/p.json'], ['./other.yaml']]);
+    expect(read(doc, { 'https://x.test/p.json': '{"Pet":{"type":"string"}}' }).endpoints.map((e) => e.remoteRefs)).toEqual([[], ['./other.yaml']]);
+  });
 });
 
 describe('AC-6 errors', () => {
