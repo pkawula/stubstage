@@ -11,6 +11,12 @@ let n = 0;
 const newId = () => `id${++n}`;
 const JWT = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiI3In0.ZmFrZS1zaWduYXR1cmU';
 const b64 = (s: string) => btoa(String.fromCharCode(...new TextEncoder().encode(s)));
+const binOf = (u: Uint8Array) => {
+  let s = '';
+  for (let i = 0; i < u.length; i += 0x8000) s += String.fromCharCode(...u.subarray(i, i + 0x8000));
+  return s;
+};
+const b64Big = (s: string) => btoa(binOf(new TextEncoder().encode(s)));
 const T0 = Date.UTC(2026, 11, 1, 10, 0, 0);
 
 const call = (c: Partial<RecordedCall> = {}): RecordedCall => ({
@@ -167,6 +173,36 @@ describe('AC-2 body cap', () => {
     expect(one({}).calls[0]!.cut).toBeUndefined();
     expect(one({ cut: true }).calls[0]!.cut).toEqual({});
   });
+
+  it('a cut base64 body is cleaned whatever character the cut splits (2- and 3-byte text, every shift)', () => {
+    for (const ch of ['é', '中'])
+      for (let shift = 0; shift < 3; shift++) {
+        const text = `${'b'.repeat(shift)}{"token":"SECRET1","n":"${JWT}","pad":"${ch.repeat(MAX_RECORD_BODY / 2)}"}`;
+        const g = one({ body: { base64: b64Big(text) } });
+        const c = g.calls[0]!;
+        const kept = atob((c.body as Rec).base64);
+        expect(kept, `${ch} ${shift}`).not.toMatch(/SECRET1|eyJhbGci/);
+        expect(g.removed.map((r) => r.id)).toEqual(['response body: token', 'response body: JWT']);
+        // The split character at the end is kept as received.
+        // Backed off to a character boundary: the kept bytes are whole UTF-8.
+        expect(new TextDecoder('utf-8', { fatal: true }).decode(Uint8Array.from(kept, (x) => x.charCodeAt(0)))).toMatch(new RegExp(`${ch}$`));
+      }
+    // Cut before it got here (by the page), ending inside a character: still cleaned, split bytes kept as received.
+    const pageCut = new TextEncoder().encode(`{"token":"SECRET1","pad":"中`).slice(0, -1);
+    const c = one({ body: { base64: btoa(binOf(pageCut)) }, cut: true, size: 999 }).calls[0]!;
+    const kept = atob((c.body as Rec).base64);
+    expect(kept).not.toContain('SECRET1');
+    expect(kept.slice(-2)).toBe(binOf(pageCut).slice(-2));
+  });
+
+  it('a cut text body ending inside a JWT before its signature still removes it', () => {
+    for (const cutAt of [5, 20, 37, 45]) {
+      const text = `${'x'.repeat(MAX_RECORD_BODY - cutAt)}${JWT}${'z'.repeat(100)}`;
+      const c = one({ headers: [['content-type', 'text/plain']], body: { text } }).calls[0]!;
+      expect((c.body as Rec).text.endsWith(REMOVED), String(cutAt)).toBe(true);
+      expect((c.body as Rec).text).not.toContain('eyJhbGci');
+    }
+  });
 });
 
 describe('AC-3 streams become stream cues', () => {
@@ -224,6 +260,134 @@ describe('AC-3 streams become stream cues', () => {
     const cue = harCues(g, { keep: ['response body: token'] })[0] as Rec;
     expect(cue.steps[1]).toEqual({ do: 'send', text: 'data: {"token":"abc123","n":1}\n\n' });
     expect(visible(cue)).not.toMatch(/eyJhbGci|k-9/);
+  });
+
+  it('a base64 step whose chunk edges split a character is still cleaned (2- and 3-byte text, every cut)', () => {
+    const bytes = new TextEncoder().encode(`中é{"token":"SECRET2","n":"${JWT}"}é中`);
+    const plain = (base64: string) => one({ headers: [['content-type', 'application/octet-stream']], body: undefined, stream: { start: T0, parts: [{ at: T0 + 1, base64 }], end: 'close' } });
+    for (let k = 0; k <= 5; k++)
+      for (const part of [bytes.subarray(k), bytes.subarray(0, bytes.length - k)]) {
+        const g = plain(btoa(binOf(part)));
+        const send = g.calls[0]!.stream!.steps.find((x) => x.do === 'send') as Rec;
+        const kept = atob(send.base64);
+        expect(kept, String(k)).not.toMatch(/SECRET2|eyJhbGci/);
+        expect(g.removed.map((r) => r.id)).toEqual(['response body: token', 'response body: JWT']);
+        // The split bytes at the edges are kept as received.
+        const raw = binOf(part);
+        if (raw.charCodeAt(0) >= 0x80) expect(kept.slice(0, 3)).toBe(raw.slice(0, 3));
+        if (raw.charCodeAt(raw.length - 1) >= 0x80) expect(kept.slice(-3)).toBe(raw.slice(-3));
+      }
+  });
+
+  it('fetch SSE chunks are regrouped into whole events before cleaning, each at the time of the chunk that completes it', () => {
+    const g = one(
+      sse([
+        { at: 1, text: 'data: {"token":' },
+        { at: 2, text: '"SECRET3"}\n\ndata: ' + JWT.slice(0, 30) },
+        { at: 5, text: JWT.slice(30, 50) },
+        { at: 9, text: JWT.slice(50) + '\n\ndata: {"password":"P' },
+        { at: 12, text: 'W1' },
+      ]),
+    );
+    const steps = g.calls[0]!.stream!.steps;
+    expect(visible(g)).not.toMatch(/SECRET3|PW1|eyJhbGci|ZmFrZS1zaWduYXR1cmU/);
+    expect(steps).toEqual([
+      { do: 'wait', ms: 2 },
+      { do: 'send', text: `data: {"token":"${REMOVED}"}\n\n` },
+      { do: 'wait', ms: 7 },
+      { do: 'send', text: `data: ${REMOVED}\n\n` },
+      { do: 'wait', ms: 3 },
+      { do: 'send', text: `data: {"password":"${REMOVED}"` },
+    ]);
+    expect(g.removed.map((r) => r.id)).toEqual(['response body: token', 'response body: JWT', 'response body: password']);
+    // Kept, each event comes back whole as received.
+    const kept = harCues(g, { keep: g.removed.map((r) => r.id) })[0] as Rec;
+    expect(kept.steps.filter((x: Rec) => x.do === 'send').map((x: Rec) => x.text).join('')).toBe(`data: {"token":"SECRET3"}\n\ndata: ${JWT}\n\ndata: {"password":"PW1`);
+  });
+
+  it('SSE events end at any blank line (\\r\\n, \\r); ndjson splits per line and keeps each newline', () => {
+    const ev = one(sse([{ at: 1, text: 'data: a\r\n\r' }, { at: 2, text: '\ndata: b\r\rdata: c' }]));
+    expect(ev.calls[0]!.stream!.steps.filter((x) => x.do === 'send').map((x: Rec) => x.text)).toEqual(['data: a\r\n\r\n', 'data: b\r\r', 'data: c']);
+    const nd = one({ ...sse([{ at: 1, text: '{"token":"S6"}\n{"auth":{"x":' }, { at: 4, text: '"S7"}}\r\n{"a":1}' }]), headers: [['content-type', 'application/x-ndjson']] });
+    expect(nd.calls[0]!.stream!.steps).toEqual([
+      { do: 'wait', ms: 1 },
+      { do: 'send', text: `{"token":"${REMOVED}"}\n` },
+      { do: 'wait', ms: 3 },
+      { do: 'send', text: `{"auth":"${REMOVED}"}\r\n` },
+      { do: 'send', text: '{"a":1}' },
+    ]);
+  });
+
+  it('plain fetch streams are regrouped into whole lines: a token and a JWT split across two chunks are removed', () => {
+    const plain = (parts: { at: number; text: string }[]) => one({ ...sse(parts), headers: [['content-type', 'text/plain']] });
+    const g = plain([
+      { at: 1, text: 'line {"token":"SEC' },
+      { at: 3, text: `RET9"}\nauth ${JWT.slice(0, 25)}` },
+      { at: 6, text: `${JWT.slice(25)} end\ntail` },
+    ]);
+    expect(visible(g)).not.toMatch(/SEC|RET9|eyJhbGci|ZmFrZS1zaWduYXR1cmU/);
+    expect(g.calls[0]!.stream!.steps).toEqual([
+      { do: 'wait', ms: 3 },
+      { do: 'send', text: `line {"token":"${REMOVED}"}\n` },
+      { do: 'wait', ms: 3 },
+      { do: 'send', text: `auth ${REMOVED} end\n` },
+      { do: 'send', text: 'tail' },
+    ]);
+  });
+
+  it('base64 SSE chunks are regrouped by bytes, so a character or a secret split across chunks is whole again', () => {
+    const bytes = new TextEncoder().encode(`data: {"é":"中","token":"SECRET4"}\n\n`);
+    for (let k = 1; k < bytes.length; k++) {
+      const g = one({ ...sse([]), stream: { start: T0, parts: [{ at: T0 + 1, base64: btoa(binOf(bytes.subarray(0, k))) }, { at: T0 + 2, base64: btoa(binOf(bytes.subarray(k))) }], end: 'never' } });
+      const sends = g.calls[0]!.stream!.steps.filter((x) => x.do === 'send') as Rec[];
+      expect(sends.map((x) => new TextDecoder().decode(Uint8Array.from(atob(x.base64), (c) => c.charCodeAt(0)))), String(k)).toEqual([`data: {"é":"中","token":"${REMOVED}"}\n\n`]);
+    }
+  });
+
+  it('one SSE event or ndjson line over the stream cap is cut at the cap on a character boundary, cleaned and flagged cut', () => {
+    const big = `data: {"token":"SECRET5","n":"${JWT}","pad":"${'é'.repeat(MAX_STREAM_BYTES)}"}\n\n`;
+    const g = one(sse([{ at: 1, text: 'data: a\n\n' }, { at: 2, text: big.slice(0, 100) }, { at: 3, text: big.slice(100) }, { at: 4, text: 'data: b\n\n' }]));
+    const st = g.calls[0]!.stream!;
+    expect(st.cut).toBe(true);
+    const sends = st.steps.filter((x) => x.do === 'send') as Rec[];
+    expect(sends).toHaveLength(2);
+    expect(visible(g)).not.toMatch(/SECRET5|eyJhbGci/);
+    expect(sends[1].text).toMatch(/é$/);
+    expect(new TextEncoder().encode(sends[1].text).length).toBeLessThanOrEqual(MAX_STREAM_BYTES);
+    const nd = one({ ...sse([]), headers: [['content-type', 'application/x-ndjson']], stream: { start: T0, parts: [{ at: T0, base64: b64Big(`{"pad":"${'中'.repeat(MAX_STREAM_BYTES / 2)}"}\n`) }], end: 'close' } });
+    expect(nd.calls[0]!.stream!.cut).toBe(true);
+    const raw = atob((nd.calls[0]!.stream!.steps.find((x) => x.do === 'send') as Rec).base64);
+    expect(raw.length).toBeLessThanOrEqual(MAX_STREAM_BYTES);
+    expect(new TextDecoder('utf-8', { fatal: true }).decode(Uint8Array.from(raw, (c) => c.charCodeAt(0)))).toMatch(/中$/);
+  });
+
+  it('the loose scan reads escaped and single-quoted keys, bare values and long numbers', () => {
+    const g = one({
+      ...sse([]),
+      headers: [['content-type', 'text/plain']],
+      stream: {
+        start: T0,
+        parts: [{ at: T0 + 1, text: `{"to\\u006ben":"SECRET6","b":` }, { at: T0 + 2, text: `{'apiKey':'SECRET7', "password": ${'9'.repeat(100)}, "secret": abc-SECRET8, "session": null, "x": 1` }],
+        end: 'never',
+      },
+    });
+    const sends = g.calls[0]!.stream!.steps.filter((x) => x.do === 'send').map((x: Rec) => x.text);
+    expect(visible(g)).not.toMatch(/SECRET6|SECRET7|SECRET8|99/);
+    expect(sends.join('')).toBe(`{"to\\u006ben":"${REMOVED}","b":{'apiKey':"${REMOVED}", "password": "${REMOVED}", "secret": "${REMOVED}", "session": null, "x": 1`);
+    expect(g.removed.map((r) => r.id)).toEqual(['response body: token, apiKey, password, secret']);
+  });
+
+  it('EventSource and socket header removals are listed but not keepable (their cues hold no headers)', () => {
+    const headers: [string, string][] = [['set-cookie', 'sid=S8'], ['x-auth', 'S9']];
+    for (const kind of ['eventsource', 'websocket'] as const) {
+      const g = one({ kind, headers, body: undefined, stream: { start: T0, parts: [], end: 'never' } });
+      expect(g.removed.map((r) => [r.id, r.canKeep])).toEqual([
+        ['response header: set-cookie', false],
+        ['response header: x-auth', false],
+      ]);
+      expect(g.calls[0]!.restore).toEqual([]);
+    }
+    expect(one({ ...sse([]), headers: [['content-type', 'text/event-stream'], ...headers] }).removed.every((r) => r.canKeep)).toBe(true);
   });
 
   it('an EventSource: events with type and id, end never when still open', () => {
@@ -288,10 +452,10 @@ describe('AC-3 streams become stream cues', () => {
   });
 
   it('a stream over 2000 steps or 1 MB stops there and is flagged cut', () => {
-    const many = one(sse(Array.from({ length: 3000 }, (_, i) => ({ at: i, text: 'x' }))));
+    const many = one(sse(Array.from({ length: 3000 }, (_, i) => ({ at: i, text: 'data: x\n\n' }))));
     expect(many.calls[0]!.stream!.steps.length).toBeLessThanOrEqual(MAX_STREAM_STEPS);
     expect(many.calls[0]!.stream!.cut).toBe(true);
-    const chunk = 'y'.repeat(300 * 1024);
+    const chunk = `${'y'.repeat(300 * 1024 - 2)}\n\n`;
     const big = one(sse(Array.from({ length: 5 }, (_, i) => ({ at: i, text: chunk })), 'close', 10));
     const sends = big.calls[0]!.stream!.steps.filter((s) => s.do === 'send');
     expect(sends).toHaveLength(3);

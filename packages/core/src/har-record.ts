@@ -85,8 +85,12 @@ function capBody(c: Obj): { content: Obj; cut?: { size?: number } } {
     const bytes = base64Length(b64);
     if (bytes <= MAX_RECORD_BODY) return { content: { size: bytes, mimeType: '', text: b64, encoding: 'base64' }, ...before };
     try {
-      const kept = btoa(atob(b64).slice(0, MAX_RECORD_BODY));
-      return { content: { size: MAX_RECORD_BODY, mimeType: '', text: kept, encoding: 'base64' }, cut: { size: Math.max(given ?? 0, bytes) } };
+      const bin = atob(b64);
+      // Backed off to a UTF-8 character boundary, as for text (at most 3 bytes; binary data loses at most those).
+      let end = MAX_RECORD_BODY;
+      while (end > MAX_RECORD_BODY - 3 && (bin.charCodeAt(end) & 0xc0) === 0x80) end--;
+      const kept = btoa(bin.slice(0, end));
+      return { content: { size: end, mimeType: '', text: kept, encoding: 'base64' }, cut: { size: Math.max(given ?? 0, bytes) } };
     } catch {
       return { content: { mimeType: '' } }; // not base64: "body not in file"
     }
@@ -100,38 +104,133 @@ const ENDS = new Set(['close', 'error', 'never']);
 /** Close codes never sent in a close frame (no status, abnormal, TLS): the socket just ends as `close`. */
 const NO_SEND = new Set([1004, 1005, 1006, 1015]);
 
+type Piece = { at?: number; text?: string; base64?: string; event?: string; id?: string };
+
+const binOf = (bytes: Uint8Array) => {
+  let bin = '';
+  for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+  return bin;
+};
+function bytesOf(b64: string): Uint8Array | undefined {
+  try {
+    const bin = atob(b64.replace(/\s+/g, ''));
+    const out = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+    return out;
+  } catch {
+    return undefined;
+  }
+}
+
+/** Ends (exclusive) of whole SSE events (a blank line) or ndjson lines in `len` codes read by `code`. */
+function frameEnds(len: number, code: (i: number) => number, sse: boolean): number[] {
+  const ends: number[] = [];
+  let line = 0;
+  for (let i = 0; i < len; i++) {
+    const c = code(i);
+    if (c !== 10 && c !== 13) {
+      line++;
+      continue;
+    }
+    if (c === 13 && i + 1 < len && code(i + 1) === 10) i++;
+    if (!sse || line === 0) ends.push(i + 1);
+    line = 0;
+  }
+  return ends;
+}
+
+/**
+ * Fetch chunks split anywhere (inside a key, a value, a UTF-8 character), so they are joined and cut again into whole
+ * SSE events / lines (ndjson, plain) before cleaning. Each one arrives with the chunk that completes it; an unfinished
+ * last one is kept as it is. Text stays text; any base64 chunk makes every piece base64 (bytes kept as received).
+ */
+function regroup(parts: Piece[], sse: boolean): Piece[] {
+  const partEnds: number[] = [];
+  let len = 0;
+  let code: (i: number) => number;
+  let slice: (a: number, b: number) => Piece;
+  if (parts.every((p) => p.text !== undefined)) {
+    for (const p of parts) partEnds.push((len += p.text!.length));
+    const full = parts.map((p) => p.text!).join('');
+    code = (i) => full.charCodeAt(i);
+    slice = (a, b) => ({ text: full.slice(a, b) });
+  } else {
+    const chunks = parts.map((p) => (p.text !== undefined ? new TextEncoder().encode(p.text) : (bytesOf(p.base64!) ?? new Uint8Array())));
+    for (const c of chunks) partEnds.push((len += c.length));
+    const full = new Uint8Array(len);
+    chunks.forEach((c, i) => full.set(c, (partEnds[i] ?? 0) - c.length));
+    code = (i) => full[i]!;
+    slice = (a, b) => ({ base64: btoa(binOf(full.subarray(a, b))) });
+  }
+  const ends = frameEnds(len, code, sse);
+  if (ends.at(-1) !== len && len > 0) ends.push(len);
+  const out: Piece[] = [];
+  let k = 0;
+  let from = 0;
+  for (const end of ends) {
+    while (k < partEnds.length - 1 && partEnds[k]! < end) k++;
+    out.push({ ...slice(from, end), at: parts[k]!.at });
+    from = end;
+  }
+  return out;
+}
+
+/** The first `max` bytes of a piece, cut at a UTF-8 character boundary. */
+function cutPiece(p: Piece, max: number): Piece {
+  if (p.text !== undefined) {
+    const bytes = new TextEncoder().encode(p.text);
+    let end = max;
+    while (end > 0 && (bytes[end]! & 0xc0) === 0x80) end--;
+    return { ...p, text: new TextDecoder().decode(bytes.subarray(0, end)) };
+  }
+  const bytes = bytesOf(p.base64!) ?? new Uint8Array();
+  let end = Math.min(max, bytes.length);
+  while (end > 0 && end < bytes.length && (bytes[end]! & 0xc0) === 0x80) end--;
+  return { ...p, base64: btoa(binOf(bytes.subarray(0, end))) };
+}
+
 /** Parts as `send` steps with the measured gaps as `wait` steps (rounded on the running total, so they do not drift). */
 function streamOf(raw: Obj, kind: HarStream['kind'], callStart: number, headers: [string, string][]): HarStream {
   const start = num(raw.start) ?? callStart;
   const end = (typeof raw.end === 'string' && ENDS.has(raw.end) ? raw.end : 'never') as HarStream['end'];
-  const steps: HarStep[] = [];
-  let prev = 0;
-  let bytes = 0;
-  let cut = false;
+  const format = kind === 'fetch' ? formatOf(mimeOf(headers)) : undefined;
+  let pieces: Piece[] = [];
   for (const p of Array.isArray(raw.parts) ? (raw.parts as unknown[]) : []) {
     if (!isObj(p)) continue;
     const text = str(p.text);
     const base64 = text === undefined ? str(p.base64) : undefined;
     if (text === undefined && base64 === undefined) continue;
-    const size = text !== undefined ? utf8Length(text) : base64Length(base64!);
-    const at = num(p.at);
-    const t = at === undefined ? prev : Math.max(prev, Math.round(at - start));
+    pieces.push({ at: num(p.at), ...(text !== undefined ? { text } : { base64 }), ...(kind === 'eventsource' ? { event: str(p.event), id: str(p.id) } : {}) });
+  }
+  // Every fetch stream: SSE by event, ndjson and plain by line.
+  const grouped = format !== undefined;
+  if (grouped) pieces = regroup(pieces, format === 'sse');
+  const steps: HarStep[] = [];
+  let prev = 0;
+  let bytes = 0;
+  let cut = false;
+  for (let p of pieces) {
+    const size = p.text !== undefined ? utf8Length(p.text) : base64Length(p.base64!);
+    const t = p.at === undefined ? prev : Math.max(prev, Math.round(p.at - start));
     const need = t > prev ? 2 : 1;
-    if (bytes + size > MAX_STREAM_BYTES || steps.length + need > MAX_STREAM_STEPS) {
+    if (steps.length + need > MAX_STREAM_STEPS) {
       cut = true;
       break;
     }
+    if (bytes + size > MAX_STREAM_BYTES) {
+      cut = true;
+      // One event or line over the whole cap: its start is kept (cleaned like a cut body).
+      if (!grouped || size <= MAX_STREAM_BYTES || bytes >= MAX_STREAM_BYTES) break;
+      p = cutPiece(p, MAX_STREAM_BYTES - bytes);
+    }
     if (t > prev) steps.push({ do: 'wait', ms: t - prev });
     prev = t;
-    const send: HarStep = text !== undefined ? { do: 'send', text } : { do: 'send', base64: base64! };
-    if (kind === 'eventsource') {
-      const event = str(p.event);
-      const id = str(p.id);
-      if (event && event !== 'message') send.event = event;
-      if (id) send.id = id;
-    }
+    const send: HarStep = p.text !== undefined ? { do: 'send', text: p.text } : { do: 'send', base64: p.base64! };
+    if (p.event && p.event !== 'message') send.event = p.event;
+    if (p.id) send.id = p.id;
     steps.push(send);
     bytes += size;
+    if (cut) break;
   }
   if (!cut && end !== 'never') {
     const endAt = num(raw.endAt);
@@ -143,7 +242,7 @@ function streamOf(raw: Obj, kind: HarStream['kind'], callStart: number, headers:
       steps.push({ do: 'close', code, ...(reason ? { reason } : {}) });
     }
   }
-  return { kind, ...(kind === 'fetch' ? { format: formatOf(mimeOf(headers)) } : {}), steps, end, ...(cut ? { cut: true as const } : {}) };
+  return { kind, ...(format ? { format } : {}), steps, end, ...(cut ? { cut: true as const } : {}) };
 }
 
 /** A recorded call as a HAR entry (request headers by name only) and what the entry cannot hold. */

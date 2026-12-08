@@ -227,10 +227,14 @@ function cleanJson(value: unknown, path: (string | number)[], rm: Removals): unk
   return value;
 }
 
-function cleanText(text: string, original: HarBody, rm: Removals): string {
-  if (!hasJwt(text)) return text;
+/** A JWT cut before its signature at the end of a cut text (`header.payload`, or part of the header). */
+const JWT_TAIL = /eyJ[A-Za-z0-9_-]{2,}(?:\.[A-Za-z0-9_-]*)?$/;
+function cleanText(text: string, original: HarBody, rm: Removals, loose = false): string {
+  const tail = loose && JWT_TAIL.test(text);
+  if (!hasJwt(text) && !tail) return text;
   rm.add('JWT', 'response body', true, (id) => ({ id, kind: 'body', body: original }));
-  return text.replace(JWT, REMOVED);
+  const out = text.replace(JWT, REMOVED);
+  return tail ? out.replace(JWT_TAIL, REMOVED) : out;
 }
 
 // --- Bodies ---
@@ -258,7 +262,10 @@ function cleanBody(text: string, original: HarBody, rm: Removals, loose = false)
   if (parsed?.safe) {
     const before = rm.count;
     const value = cleanJson(parsed.value, [], rm);
-    return { text: rm.count > before ? JSON.stringify(value) : text, json: { value } };
+    if (rm.count === before) return { text, json: { value } };
+    // A stream line or event keeps the white space around it (an ndjson line keeps its newline).
+    const around = loose ? [text.slice(0, text.length - text.trimStart().length), text.slice(text.trimEnd().length)] : ['', ''];
+    return { text: around[0] + JSON.stringify(value) + around[1], json: { value } };
   }
   const keys = parsed ? secretKeys(parsed.value) : [];
   if (keys.length > 0) {
@@ -268,17 +275,23 @@ function cleanBody(text: string, original: HarBody, rm: Removals, loose = false)
   // Loose (a cut body, a stream step): JSON that does not parse whole may still hold `"key": value` pairs.
   const scanned = loose && !parsed ? scrubJsonText(text, original, rm) : text;
   const form = cleanForm(scanned, rm);
-  return { text: cleanText(form, original, rm) };
+  return { text: cleanText(form, original, rm, loose) };
 }
 
-/** Value of a secret-named key in JSON text that may be cut or split: a string (to its end or the end of the text), number or object/array. */
-const JSON_KEY = /"((?:[^"\\\n]|\\.)*)"\s*:\s*/g;
+/**
+ * A `"key":` or `'key':` in JSON-like text that may be cut or split. Its value: a string (to its end or the end of the
+ * text), an object/array, or a bare word (number, unquoted value) except `null`, `true`, `false`.
+ */
+const JSON_KEY = /(?:"((?:[^"\\\n]|\\.)*)"|'((?:[^'\\\n]|\\.)*)')\s*:\s*/g;
+const BARE = /[^\s,}\]"']+/y;
+/** A key as JSON or JS reads it: `\u006b` is `k`. */
+const keyText = (raw: string) => raw.replace(/\\u([0-9a-fA-F]{4})|\\(.)/g, (_, hex: string | undefined, c: string | undefined) => (hex ? String.fromCharCode(parseInt(hex, 16)) : c!));
 function jsonValueEnd(text: string, at: number): number {
   const c = text[at];
-  if (c === '"') {
+  if (c === '"' || c === "'") {
     for (let i = at + 1; i < text.length; i++) {
       if (text[i] === '\\') i++;
-      else if (text[i] === '"') return i + 1;
+      else if (text[i] === c) return i + 1;
     }
     return text.length;
   }
@@ -292,8 +305,9 @@ function jsonValueEnd(text: string, at: number): number {
     }
     return text.length;
   }
-  const m = /^-?[0-9][0-9.eE+-]*/.exec(text.slice(at, at + 64));
-  return m ? at + m[0].length : at;
+  BARE.lastIndex = at;
+  const m = BARE.exec(text);
+  return m && !/^(null|true|false)$/.test(m[0]) ? at + m[0].length : at;
 }
 function scrubJsonText(text: string, original: HarBody, rm: Removals): string {
   const keys = new Set<string>();
@@ -302,11 +316,11 @@ function scrubJsonText(text: string, original: HarBody, rm: Removals): string {
   JSON_KEY.lastIndex = 0;
   for (let m = JSON_KEY.exec(text); m; m = JSON_KEY.exec(text)) {
     const start = JSON_KEY.lastIndex;
-    const key = m[1]!;
+    const key = keyText(m[1] ?? m[2]!);
     if (!SECRET_KEY.test(key)) continue;
     const end = jsonValueEnd(text, start);
     // Null, booleans and empty strings hold nothing (as in `holds`).
-    if (end === start || text.slice(start, end) === '""') continue;
+    if (end === start || (end - start === 2 && /^(""|'')$/.test(text.slice(start, end)))) continue;
     keys.add(key.replace(JWT, REMOVED));
     out += `${text.slice(from, start)}"${REMOVED}"`;
     from = end;
@@ -355,6 +369,48 @@ export function base64ToUtf8(b64: string): string | undefined {
 }
 const BASE64 = /^[A-Za-z0-9+/]*={0,2}$/;
 
+const binOf = (bytes: Uint8Array) => {
+  let bin = '';
+  for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+  return bin;
+};
+/**
+ * Base64 data of a piece of UTF-8 text whose edges may split a character (a cut body, a stream chunk): up to 3 bytes
+ * at each edge that are not a whole character are kept apart (`head`, `tail`, binary strings) from the text between.
+ * Undefined when the text between is not UTF-8 (binary) or the data is not base64.
+ */
+function utf8Edges(b64: string): { head: string; text: string; tail: string } | undefined {
+  let bin: string;
+  try {
+    bin = atob(b64);
+  } catch {
+    return undefined;
+  }
+  let from = 0;
+  while (from < 3 && from < bin.length && (bin.charCodeAt(from) & 0xc0) === 0x80) from++;
+  let to = bin.length;
+  for (let i = to - 1; i >= Math.max(from, to - 3); i--) {
+    const c = bin.charCodeAt(i);
+    if ((c & 0xc0) === 0x80) continue;
+    if (c >= 0xc0 && to - i < (c >= 0xf0 ? 4 : c >= 0xe0 ? 3 : 2)) to = i;
+    break;
+  }
+  const bytes = new Uint8Array(to - from);
+  for (let i = from; i < to; i++) bytes[i - from] = bin.charCodeAt(i);
+  try {
+    return { head: bin.slice(0, from), text: new TextDecoder('utf-8', { fatal: true }).decode(bytes), tail: bin.slice(to) };
+  } catch {
+    return undefined;
+  }
+}
+/** Base64 data loosely cleaned as UTF-8 text with split characters at its edges; the same data when nothing was removed. */
+function cleanBase64Piece(b64: string, rm: Removals, clean: (text: string, original: HarBody, rm: Removals) => { text: string }): string {
+  const e = utf8Edges(b64);
+  if (!e) return b64;
+  const cleaned = clean(e.text, { base64: b64 }, rm).text;
+  return cleaned === e.text ? b64 : btoa(e.head + binOf(new TextEncoder().encode(cleaned)) + e.tail);
+}
+
 /**
  * Loose cleaning of one piece of text (a cut body, a stream step). A whole-body restore comes back only when every
  * item removed from this text is kept, so keeping one item never brings back another.
@@ -374,6 +430,7 @@ function readBody(content: Obj, mime: string, rm: Removals, cut = false): { body
   if (own(content, 'encoding') === 'base64') {
     const b64 = text.replace(/\s+/g, '');
     if (!BASE64.test(b64) || b64.length % 4 === 1) return { missing: true };
+    if (cut) return { body: { base64: cleanBase64Piece(b64, rm, cleanPiece) }, missing: false };
     const decoded = base64ToUtf8(b64);
     if (decoded === undefined) return { body: { base64: b64 }, missing: false };
     // Text inside base64 is checked for secrets too; the body stays base64.
@@ -405,7 +462,8 @@ function headerList(x: unknown): [string, string][] {
   return out;
 }
 
-function readHeaders(response: Obj, rm: Removals): Record<string, string> {
+/** `keepable` false: the cue cannot hold headers (EventSource, socket), so a removed one is not offered to keep. */
+function readHeaders(response: Obj, rm: Removals, keepable = true): Record<string, string> {
   const merged = new Map<string, string[]>();
   for (const [name, value] of headerList(own(response, 'headers'))) {
     if (!TOKEN.test(name) || /[\r\n\0]/.test(value)) continue; // pseudo headers (`:status`) and broken ones
@@ -416,12 +474,13 @@ function readHeaders(response: Obj, rm: Removals): Record<string, string> {
     if (TRANSPORT.has(name)) continue;
     const value = values.join(', ');
     // One restore per set-cookie line: joined with ", " they could not be told apart (Expires dates hold commas).
-    if (name === 'set-cookie') for (const v of values) rm.add(name, 'response header', true, (id) => ({ id, kind: 'header', name, value: v }));
+    const keep = (v: string) => (keepable ? (id: string): HarRestore => ({ id, kind: 'header', name, value: v }) : undefined);
+    if (name === 'set-cookie') for (const v of values) rm.add(name, 'response header', keepable, keep(v));
     else if (isSensitiveHeader(name) || SECRET_KEY.test(name) || hasJwt(value)) {
-      rm.add(name, 'response header', true, (id) => ({ id, kind: 'header', name, value }));
+      rm.add(name, 'response header', keepable, keep(value));
     } else {
       const cleaned = value.replace(URL_PARAM, (all, sep: string, key: string) => (isSecretParam(safeDecode(key)) ? `${sep}${key}=${REMOVED}` : all));
-      if (cleaned !== value) rm.add(name, 'response header', true, (id) => ({ id, kind: 'header', name, value }));
+      if (cleaned !== value) rm.add(name, 'response header', keepable, keep(value));
       out[name] = cleaned;
     }
   }
@@ -455,11 +514,7 @@ function cleanSteps(stream: HarStream, rm: Removals): HarStream {
     const local = new Removals();
     const out = { ...step };
     if (step.text !== undefined) out.text = cleanBody(step.text, { text: step.text }, local, true).text;
-    else if (step.base64 !== undefined) {
-      const decoded = base64ToUtf8(step.base64);
-      const cleaned = decoded === undefined ? undefined : cleanBody(decoded, { base64: step.base64 }, local, true).text;
-      if (cleaned !== undefined && cleaned !== decoded) out.base64 = utf8ToBase64(cleaned);
-    }
+    else if (step.base64 !== undefined) out.base64 = cleanBase64Piece(step.base64, local, (t, original, r) => cleanBody(t, original, r, true));
     if (step.id !== undefined && hasJwt(step.id)) {
       local.add('JWT', 'response body', true);
       out.id = step.id.replace(JWT, REMOVED);
@@ -517,7 +572,7 @@ function readEntry(entry: unknown, extra?: EntryExtra): Read {
     restore: [],
   };
   if (!failed) {
-    call.headers = readHeaders(response, rm);
+    call.headers = readHeaders(response, rm, !extra?.stream || extra.stream.kind === 'fetch');
     const content = own(response, 'content');
     const mime = mimeOf(isObj(content) ? (str(own(content, 'mimeType')) ?? '') : '') || mimeOf(call.headers['content-type'] ?? '');
     call.mimeType = mime === 'x-unknown' ? '' : mime;
