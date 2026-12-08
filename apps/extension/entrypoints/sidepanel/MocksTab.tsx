@@ -1,10 +1,13 @@
 import { memo, useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import type { MockFile, SceneDef } from '@stubstage/core/format';
+import type { MockCheck } from '@stubstage/core/check';
+import type { KeptApi } from '../../shared/api-check';
 import { listView, type Group, type Row } from '../../shared/panel-view';
 import type { StartKind } from '../../shared/editor';
 import { store, type StoreResult } from '../../shared/store';
 import { en } from '../../shared/text/en';
 import { OffSiteWarning } from '../../shared/Warning';
+import { ApiCard } from './ApiCard';
 import { Confirm } from './Confirm';
 import { Network } from './Network';
 import { NewMenu } from './NewMenu';
@@ -25,6 +28,8 @@ interface Props {
   save(run: () => Promise<StoreResult<unknown>>): Promise<boolean>;
   /** Confirmed destinations (gh-55). */
   confirmed: readonly string[];
+  /** The kept API file and every mock checked against it (issue 26). None: no card, no labels. */
+  api?: { kept: KeptApi; checks: ReadonlyMap<string, MockCheck> };
 }
 
 const RowView = memo(function RowView({ row, locked, save, flip, onOpen, ask }: { row: Row; locked: boolean; save: Props['save']; flip(id: string): void; onOpen(id: string): void; ask(a: Ask): void }) {
@@ -43,7 +48,10 @@ const RowView = memo(function RowView({ row, locked, save, flip, onOpen, ask }: 
         <span className="muted pri">
           <span className="sr-only">{en.mocks.priority}</span>#{row.priority}
         </span>
-        <span className={`chip ${row.chip.kind === 'n' ? '' : row.chip.kind}`}>{row.chip.text}</span>
+        <span className="chips">
+          <span className={`chip ${row.chip.kind === 'n' ? '' : row.chip.kind}`}>{row.chip.text}</span>
+          {row.check && <span className={`chip ${row.check.kind === 'n' ? '' : row.check.kind}`}>{row.check.text}</span>}
+        </span>
       </div>
       {(row.unsupported || row.sceneOff) && (
         <div className="flags">
@@ -133,8 +141,11 @@ function SceneHead({ group, locked, save, ask }: { group: Group; locked: boolean
 }
 
 /** The Mocks tab: search, scene groups with their mocks, and the network rules note. */
-export function MocksTab({ file, locked, query, setQuery, onOpen, onNew, restore, onRestored, save, confirmed }: Props) {
-  const view = useMemo(() => (file ? listView(file, query, confirmed) : undefined), [file, query, confirmed]);
+export function MocksTab({ file, locked, query, setQuery, onOpen, onNew, restore, onRestored, save, confirmed, api }: Props) {
+  const marks = api?.kept.marks;
+  const checks = api?.checks;
+  const view = useMemo(() => (file ? listView(file, query, confirmed, checks && marks ? { checks, marks } : undefined) : undefined), [file, query, confirmed, checks, marks]);
+  const heading = useRef<HTMLHeadingElement>(null);
   const [asking, setAsking] = useState<Ask>();
   const [adding, setAdding] = useState(false);
   const [sceneName, setSceneName] = useState('');
@@ -179,7 +190,10 @@ export function MocksTab({ file, locked, query, setQuery, onOpen, onNew, restore
 
   return (
     <div className="stack">
-      <h2>{en.mocks.heading}</h2>
+      <h2 ref={heading} tabIndex={-1}>
+        {en.mocks.heading}
+      </h2>
+      {api && <ApiCard kept={api.kept} mocks={file?.mocks ?? []} checks={api.checks} onRemoved={() => heading.current?.focus()} />}
       {!view ? (
         <div className="row">
           <NewMenu disabled onPick={onNew} />
@@ -218,6 +232,7 @@ export function MocksTab({ file, locked, query, setQuery, onOpen, onNew, restore
               </ul>
             </section>
           ))}
+          {view.onPurpose && <p className="muted hint">{en.check.purposeNote}</p>}
         </>
       )}
       {view && (

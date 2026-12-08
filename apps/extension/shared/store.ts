@@ -1,5 +1,6 @@
 import { encode } from '@stubstage/core';
-import { CONFIRM_KEY, DATA_KEY, LIVE_KEY } from './keys';
+import { API_KEY, CONFIRM_KEY, DATA_KEY, LIVE_KEY } from './keys';
+import { keptSize, MAX_API_BYTES, parseKept, pruneMarks, type KeptApi, type Mark } from './api-check';
 import { entryOf, neededEntry, parseConfirmed, pruned } from './confirmations';
 import { en } from './text/en';
 import { FORMAT_VERSION, loadMockFile, pageMocks, planImport, type Choices, type ImportPlan, type LoadError, type MockDef, type MockFile, type SceneDef } from '@stubstage/core/format';
@@ -16,6 +17,8 @@ export type StoreError =
   /** The change would make the file invalid. */
   | { type: 'invalid'; message: string; errors: LoadError[] }
   | { type: 'conflict'; message: string }
+  /** The derived API file is over 4 MB (issue 26). */
+  | { type: 'too-big'; message: string }
   | { type: 'not-found'; message: string };
 
 export type StoreResult<T> = { ok: true; value: T } | { ok: false; error: StoreError };
@@ -64,6 +67,9 @@ export const heldAfterImport = (base: MockFile, next: MockFile, confirmed: reado
     return need !== undefined && !confirmed.includes(need) && !(before && deepEqual(before, m));
   });
 
+/** The marks one save sets for its mock. */
+type MarksOf = { id: string; list: readonly Mark[] };
+
 let localQueue: Promise<unknown> = Promise.resolve();
 const defaultLock: NonNullable<StoreApi['lock']> = (fn) => {
   if (typeof navigator !== 'undefined' && navigator.locks) return navigator.locks.request('stubstage-store', fn);
@@ -110,7 +116,11 @@ export function createStore(api: StoreApi) {
    * confirmations of the mocks the edit saved or deleted (`touched`) keep only the one that fits where each goes now (gh-55, A2);
    * `add` is a new one, and is refused when the list cannot be read (it would wipe the others).
    */
-  function change<T>(edit: (file: MockFile, confirmed: readonly string[]) => StoreResult<{ file: MockFile; value: T; touched?: readonly string[] }>, add?: string): Promise<StoreResult<T>> {
+  function change<T>(
+    edit: (file: MockFile, confirmed: readonly string[]) => StoreResult<{ file: MockFile; value: T; touched?: readonly string[] }>,
+    add?: string,
+    marks?: MarksOf,
+  ): Promise<StoreResult<T>> {
     return lock(async (): Promise<StoreResult<T>> => {
       const current = await readRaw();
       if (!current.ok) return current;
@@ -124,15 +134,40 @@ export function createStore(api: StoreApi) {
       }
       const after = confirmed === undefined ? undefined : pruned(checked.file, confirmed, edited.value.touched ?? [], add);
       const write = after !== undefined && !deepEqual(after, confirmed) ? { [CONFIRM_KEY]: after } : {};
+      const apiWrite = await marksAfter(checked.file, marks);
       try {
         // The page copy goes in the same call, so the two can never disagree.
-        await api.storage.set({ [DATA_KEY]: checked.file, [LIVE_KEY]: encode(pageMocks(checked.file)), ...write });
+        await api.storage.set({ [DATA_KEY]: checked.file, [LIVE_KEY]: encode(pageMocks(checked.file)), ...write, ...apiWrite });
       } catch (e) {
         const message = messageOf(e);
         return fail(/quota/i.test(message) ? { type: 'storage-full', message: en.store.full } : { type: 'write-failed', message: en.common.couldNotSave(message) });
       }
       return { ok: true, value: edited.value.value };
     });
+  }
+
+  /** The stored API file (issue 26) as it is, or undefined when there is none or it cannot be read. */
+  async function readApiRaw(): Promise<{ raw: Record<string, unknown>; kept: KeptApi } | undefined> {
+    try {
+      const raw = (await api.storage.get(API_KEY))[API_KEY];
+      const kept = parseKept(raw);
+      return kept ? { raw: raw as Record<string, unknown>, kept } : undefined;
+    } catch {
+      return undefined;
+    }
+  }
+
+  /**
+   * The API file write that goes with a data write: marks of deleted mocks are dropped (AC-17), and the saved mock's marks
+   * are set when the editor gives them (AC-14). Nothing when there is no API file or nothing changes.
+   */
+  async function marksAfter(file: MockFile, marks?: MarksOf): Promise<Record<string, unknown>> {
+    const got = await readApiRaw();
+    if (!got) return {};
+    const ids = new Set(file.mocks.map((m) => m.id));
+    let next = pruneMarks(got.kept.marks, ids);
+    if (marks) next = [...next.filter((m) => m.mock !== marks.id), ...(ids.has(marks.id) ? marks.list.filter((m) => m.mock === marks.id) : [])];
+    return deepEqual(next, got.kept.marks) ? {} : { [API_KEY]: { ...got.raw, marks: next } };
   }
 
   /** Makes the page copy match the data: for installs, startups and data saved before the copy existed. Broken data leaves no copy. */
@@ -216,17 +251,22 @@ export function createStore(api: StoreApi) {
      * The editor's "Save and confirm" (gh-55, A2): saves the draft switched on (a new mock when `base` is undefined, else like
      * `updateMock`) and confirms where it goes, in one write.
      */
-    saveAndConfirm: (base: MockDef | undefined, next: MockDef, key: string) =>
-      change<MockDef>((file) => {
-        const mock = { ...next, enabled: true };
-        if (neededEntry(mock) !== entryOf(mock.id, key)) return conflict();
-        return base === undefined ? add(file, mock) : update(file, base, mock);
-      }, entryOf(next.id, key)),
+    saveAndConfirm: (base: MockDef | undefined, next: MockDef, key: string, marks?: readonly Mark[]) =>
+      change<MockDef>(
+        (file) => {
+          const mock = { ...next, enabled: true };
+          if (neededEntry(mock) !== entryOf(mock.id, key)) return conflict();
+          return base === undefined ? add(file, mock) : update(file, base, mock);
+        },
+        entryOf(next.id, key),
+        marks && { id: next.id, list: marks },
+      ),
 
-    createMock: (mock: MockDef, index?: number) => change((file) => add(file, mock, index)),
+    /** `marks`: the problems of this mock kept on purpose (issue 26), written with it when an API file is kept. */
+    createMock: (mock: MockDef, index?: number, marks?: readonly Mark[]) => change((file) => add(file, mock, index), undefined, marks && { id: mock.id, list: marks }),
 
-    /** `base` is the copy the editor started from. If the saved item differs, nothing is saved. */
-    updateMock: (base: MockDef, next: MockDef) => change((file) => update(file, base, next)),
+    /** `base` is the copy the editor started from. If the saved item differs, nothing is saved. `marks`: as in `createMock`. */
+    updateMock: (base: MockDef, next: MockDef, marks?: readonly Mark[]) => change((file) => update(file, base, next), undefined, marks && { id: next.id, list: marks }),
 
     /** The copy has a new id, sits right after the original and keeps its scene. */
     copyMock: (id: string) =>
@@ -279,6 +319,40 @@ export function createStore(api: StoreApi) {
       change((file) => {
         const scenes = moved(file.scenes, id, index);
         return scenes ? ok({ ...file, scenes }, undefined) : missing(en.common.scene);
+      }),
+
+    /** The kept API file (issue 26); undefined when there is none. */
+    readApi: async (): Promise<KeptApi | undefined> => (await readApiRaw())?.kept,
+
+    /**
+     * Keeps an API file, replacing any kept one (AC-10, AC-15). Marks of mocks that no longer exist are dropped. Over 4 MB or
+     * full storage: a plain error, and nothing is written (AC-17). Given a function, it builds the value from the kept file and
+     * the saved mocks read under the lock, so a mark saved meanwhile (another panel) is not lost; mocks are undefined when unreadable.
+     */
+    keepApi: (make: KeptApi | ((old: KeptApi | undefined, mocks: readonly MockDef[] | undefined) => KeptApi)) =>
+      lock(async (): Promise<StoreResult<KeptApi>> => {
+        const data = await readRaw();
+        const kept = typeof make === 'function' ? make((await readApiRaw())?.kept, data.ok ? data.value.mocks : undefined) : make;
+        const value = data.ok ? { ...kept, marks: pruneMarks(kept.marks, new Set(data.value.mocks.map((m) => m.id))) } : kept;
+        if (keptSize(value) > MAX_API_BYTES) return fail({ type: 'too-big', message: en.check.tooBig });
+        try {
+          await api.storage.set({ [API_KEY]: value });
+        } catch (e) {
+          const message = messageOf(e);
+          return fail(/quota/i.test(message) ? { type: 'storage-full', message: en.store.full } : { type: 'write-failed', message: en.common.couldNotSave(message) });
+        }
+        return { ok: true, value };
+      }),
+
+    /** Deletes the kept API file and all its marks (AC-16). Mocks are not touched. */
+    removeApi: () =>
+      lock(async (): Promise<StoreResult<void>> => {
+        try {
+          await api.storage.remove(API_KEY);
+        } catch (e) {
+          return fail({ type: 'write-failed', message: en.common.couldNotSave(messageOf(e)) });
+        }
+        return { ok: true, value: undefined };
       }),
   };
 }

@@ -1,6 +1,7 @@
 import { parseDocument } from 'yaml';
 import { MAX_ERRORS, type LoadError } from './load';
 import { MAX_DEPTH, TOO_DEEP, jsonParseError, lineCol } from './json-text';
+import { sample } from './sample';
 import { MAX_IMPORT_BYTES, NOTHING_TO_IMPORT, TOO_BIG_MESSAGE } from './share';
 
 export { MAX_DEPTH };
@@ -27,6 +28,8 @@ export interface OpenApiResponse {
   body?: unknown;
   /** True when `body` is a sample built from the schema, not an example from the file. */
   sample: boolean;
+  /** JSON Pointers (into `schema`) of objects the file closes with `additionalProperties: false`. OpenAPI 3.0 and Swagger 2.0 only: `schema` itself keeps `{}` there. Checks only. */
+  strictObjects?: string[];
 }
 export interface OpenApiEndpoint {
   /** `METHOD path`, unique in the file. */
@@ -38,6 +41,10 @@ export interface OpenApiEndpoint {
   /** Lowest first. */
   statuses: number[];
   responses: OpenApiResponse[];
+  /** The `default` response (status 0), when the file has one. Not part of `responses`; used by checks only. */
+  defaultResponse?: OpenApiResponse;
+  /** Range responses (`2XX`, `4XX`...), one per class, status = class * 100. Not part of `responses` (a range there is only a stand-in for its first status); used by checks only. */
+  ranges?: OpenApiResponse[];
   /** Remote `$ref` targets this endpoint uses that were not given (a subset of the file's `remoteRefs`). */
   remoteRefs: string[];
 }
@@ -261,11 +268,13 @@ interface DefJob {
 }
 
 /** Converts one response schema into a self-contained one. Shared parts go to `$defs`; cycles stay as `$ref`s. */
-function convertSchema(raw: unknown, scope: Scope, path: string, ctx: Ctx): Obj {
+function convertSchema(raw: unknown, scope: Scope, path: string, ctx: Ctx): { schema: Obj; strict: string[] } {
   const defs: Obj = {};
   const names = new Map<string, string>(); // `${scope.id}#${pointer}` -> name
   const taken = new Set<string>();
   const jobs: DefJob[] = [];
+  const strict: string[] = [];
+  const esc = (k: string) => k.replace(/~/g, '~0').replace(/\//g, '~1');
 
   const nameFor = (sc: Scope, pointer: string, value: unknown, at: string): string => {
     const key = `${sc.id}#${pointer}`;
@@ -281,11 +290,12 @@ function convertSchema(raw: unknown, scope: Scope, path: string, ctx: Ctx): Obj 
     return name;
   };
 
-  const conv = (node: unknown, sc: Scope, at: string): unknown => {
+  const conv = (node: unknown, sc: Scope, at: string, ptr: string): unknown => {
     if (typeof node === 'boolean') return ctx.dialect === 'oas31' ? node : {};
     if (!isObj(node)) return {};
     const old = ctx.dialect !== 'oas31';
     const out: Obj = {};
+    const start = strict.length;
     const ref = own(node, '$ref');
     if (typeof ref === 'string') {
       const t = target(ref, sc, ctx);
@@ -299,12 +309,15 @@ function convertSchema(raw: unknown, scope: Scope, path: string, ctx: Ctx): Obj 
       if (old && (DROPPED_OLD.includes(k) || k.startsWith('x-'))) continue;
       if (SCHEMA_MAPS.includes(k) && isObj(v)) {
         const m: Obj = {};
-        for (const name of Object.keys(v)) Object.defineProperty(m, name, { value: conv(v[name], sc, join(join(at, k), name)), enumerable: true, writable: true, configurable: true });
+        for (const name of Object.keys(v)) Object.defineProperty(m, name, { value: conv(v[name], sc, join(join(at, k), name), `${ptr}/${k}/${esc(name)}`), enumerable: true, writable: true, configurable: true });
         out[k] = m;
-      } else if (SCHEMA_LISTS.includes(k) && Array.isArray(v)) out[k] = v.map((s, i) => conv(s, sc, `${join(at, k)}[${i}]`));
-      else if (k === 'items' && Array.isArray(v)) out.prefixItems = v.map((s, i) => conv(s, sc, `${join(at, k)}[${i}]`));
-      else if (k === 'items') out[k] = conv(v, sc, join(at, k));
-      else if (SCHEMA_ONE.includes(k) && (isObj(v) || typeof v === 'boolean')) out[k] = conv(v, sc, join(at, k));
+      } else if (SCHEMA_LISTS.includes(k) && Array.isArray(v)) out[k] = v.map((s, i) => conv(s, sc, `${join(at, k)}[${i}]`, `${ptr}/${k}/${i}`));
+      else if (k === 'items' && Array.isArray(v)) out.prefixItems = v.map((s, i) => conv(s, sc, `${join(at, k)}[${i}]`, `${ptr}/prefixItems/${i}`));
+      else if (k === 'items') out[k] = conv(v, sc, join(at, k), `${ptr}/items`);
+      else if (SCHEMA_ONE.includes(k) && (isObj(v) || typeof v === 'boolean')) {
+        if (old && k === 'additionalProperties' && v === false) strict.push(ptr);
+        out[k] = conv(v, sc, join(at, k), `${ptr}/${k}`);
+      }
       else if (old && (k === 'exclusiveMinimum' || k === 'exclusiveMaximum') && typeof v === 'boolean') {
         const bound = k === 'exclusiveMinimum' ? 'minimum' : 'maximum';
         if (v && typeof node[bound] === 'number') out[k] = node[bound];
@@ -317,67 +330,23 @@ function convertSchema(raw: unknown, scope: Scope, path: string, ctx: Ctx): Obj 
       if (typeof out.type === 'string') {
         out.type = [out.type, 'null'];
         if (Array.isArray(out.enum) && !out.enum.includes(null)) out.enum = [...out.enum, null];
-      } else return { anyOf: [out, { type: 'null' }] };
+      } else {
+        for (let i = start; i < strict.length; i++) strict[i] = `${ptr}/anyOf/0${strict[i]!.slice(ptr.length)}`;
+        return { anyOf: [out, { type: 'null' }] };
+      }
     }
     return out;
   };
 
-  const root = conv(raw, scope, path);
+  const root = conv(raw, scope, path, '');
   const result: Obj = { $schema: SCHEMA_DIALECT, ...(isObj(root) ? root : {}) };
   // Each job may add jobs: a queue, so a long chain of references never nests calls.
   for (let i = 0; i < jobs.length; i++) {
     const job = jobs[i]!;
-    Object.defineProperty(defs, job.name, { value: conv(job.value, job.scope, job.path), enumerable: true, writable: true, configurable: true });
+    Object.defineProperty(defs, job.name, { value: conv(job.value, job.scope, job.path, `/$defs/${esc(job.name)}`), enumerable: true, writable: true, configurable: true });
   }
   if (jobs.length > 0) result.$defs = defs;
-  return result;
-}
-
-// --- Samples ---
-
-const SAMPLE_DEPTH = 8;
-const SAMPLE_NODES = 2000;
-
-/** A plain sample from a converted schema: required properties, type placeholders, `default`, first `enum`. */
-function sampleOf(schema: unknown, defs: Obj): unknown {
-  let budget = SAMPLE_NODES;
-  const go = (s: unknown, depth: number): unknown => {
-    if (--budget < 0 || depth > SAMPLE_DEPTH || !isObj(s)) return depth > SAMPLE_DEPTH || budget < 0 ? null : {};
-    const ref = own(s, '$ref');
-    if (typeof ref === 'string') {
-      const target = ref.startsWith('#/$defs/') ? own(defs, ref.slice(8)) : undefined;
-      return target === undefined ? {} : go(target, depth + 1);
-    }
-    if (own(s, 'const') !== undefined) return s.const;
-    if (own(s, 'default') !== undefined) return s.default;
-    if (Array.isArray(s.enum) && s.enum.length > 0) return s.enum[0];
-    if (Array.isArray(s.allOf) && s.allOf.length > 0) {
-      const parts = s.allOf.map((p) => go(p, depth + 1));
-      return parts.every(isObj) ? Object.assign({}, ...parts) : parts[0];
-    }
-    for (const k of ['oneOf', 'anyOf']) {
-      const list = s[k];
-      if (Array.isArray(list) && list.length > 0) return go(list[0], depth + 1);
-    }
-    const t = Array.isArray(s.type) ? (s.type.find((x) => x !== 'null') ?? 'null') : s.type;
-    if (t === 'object' || (t === undefined && isObj(s.properties))) {
-      const out: Obj = {};
-      const props = isObj(s.properties) ? s.properties : {};
-      const required = Array.isArray(s.required) ? s.required : [];
-      for (const k of required) {
-        if (typeof k !== 'string') continue;
-        Object.defineProperty(out, k, { value: Object.hasOwn(props, k) ? go(props[k], depth + 1) : {}, enumerable: true, writable: true, configurable: true });
-      }
-      return out;
-    }
-    if (t === 'array') return depth + 1 > SAMPLE_DEPTH || s.items === undefined ? [] : [go(s.items, depth + 1)];
-    if (t === 'string') return 'string';
-    if (t === 'integer' || t === 'number') return 0;
-    if (t === 'boolean') return false;
-    if (t === 'null') return null;
-    return {};
-  };
-  return go(schema, 0);
+  return { schema: result, strict };
 }
 
 // --- Document ---
@@ -449,15 +418,15 @@ function readResponse(status: number, raw: unknown, scope: Scope, path: string, 
   }
   if (!res || mediaType === undefined) return { status, sample: false };
   const out: OpenApiResponse = { status, mediaType, sample: false };
-  let defs: Obj = {};
   if (schemaRaw !== undefined) {
-    out.schema = convertSchema(schemaRaw, sc, mediaPath, ctx);
-    defs = isObj(out.schema.$defs) ? out.schema.$defs : {};
+    const conv = convertSchema(schemaRaw, sc, mediaPath, ctx);
+    out.schema = conv.schema;
+    if (conv.strict.length > 0) out.strictObjects = conv.strict;
   }
   const example = exampleOf(media, schemaRaw, sc, ctx, swagger ? res.examples : undefined, mediaType, path);
   if (example !== undefined) out.body = example;
   else if (out.schema) {
-    out.body = sampleOf(out.schema, defs);
+    out.body = sample(out.schema, 'valid', 1).bodies[0];
     out.sample = true;
   }
   return out;
@@ -541,12 +510,14 @@ function read(text: string, options: ReadOptions): OpenApiResult {
       const responses = isObj(op.responses) ? op.responses : {};
       const byStatus = new Map<number, { raw: unknown; key: string; explicit: boolean }>();
       let dflt: { raw: unknown; key: string } | undefined;
+      const ranges = new Map<number, { raw: unknown; key: string }>();
       for (const key of Object.keys(responses)) {
         if (key === 'default') dflt = { raw: responses[key], key };
         else {
           const status = statusOfKey(key);
           if (status === undefined || status < 200) continue;
           const explicit = !/xx$/i.test(key);
+          if (!explicit && !ranges.has(status)) ranges.set(status, { raw: responses[key], key });
           const have = byStatus.get(status);
           if (!have || (explicit && !have.explicit)) byStatus.set(status, { raw: responses[key], key, explicit });
         }
@@ -558,7 +529,23 @@ function read(text: string, options: ReadOptions): OpenApiResult {
         return readResponse(status, e.raw, main, `${at}.responses.${e.key}`, rootProduces, opProduces, ctx);
       });
       const name = [op.summary, op.operationId].find((s): s is string => typeof s === 'string' && s.trim() !== '')?.trim() ?? id;
-      endpoints.push({ id, method: M, path, tags: strings(op.tags), name, statuses: list.map((r) => r.status), responses: list, remoteRefs: [...ctx.using] });
+      const endpoint: OpenApiEndpoint = { id, method: M, path, tags: strings(op.tags), name, statuses: list.map((r) => r.status), responses: list, remoteRefs: [] };
+      endpoint.remoteRefs = [...ctx.using];
+      // Extra reads for checks only: they must not add remote refs or errors to the file.
+      const quiet = <T>(fn: () => T): T => {
+        const keep = { using: ctx.using, remoteRefs: new Set(ctx.remoteRefs), skipped: new Set(ctx.skippedRemote), errors: ctx.errors.length };
+        try {
+          return fn();
+        } finally {
+          ctx.using = keep.using;
+          ctx.remoteRefs = keep.remoteRefs;
+          ctx.skippedRemote = keep.skipped;
+          ctx.errors.length = keep.errors;
+        }
+      };
+      if (dflt) endpoint.defaultResponse = quiet(() => readResponse(0, dflt.raw, main, `${at}.responses.default`, rootProduces, opProduces, ctx));
+      if (ranges.size > 0) endpoint.ranges = [...ranges.entries()].sort((a, b) => a[0] - b[0]).map(([status, r]) => quiet(() => readResponse(status, r.raw, main, `${at}.responses.${r.key}`, rootProduces, opProduces, ctx)));
+      endpoints.push(endpoint);
     }
   }
 

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { DATA_KEY, OFF_KEY } from '../../shared/keys';
+import { API_KEY, DATA_KEY, OFF_KEY } from '../../shared/keys';
+import { parseKept, type KeptApi } from '../../shared/api-check';
 import { readOff } from '../../shared/off';
 import { type HeaderState } from '../../shared/panel-view';
 import { popupState, watchGrants, type SiteApi } from '../../shared/site';
@@ -99,6 +100,27 @@ export function useData(): { data: Data; reload: () => Promise<void> } {
     return () => browser.storage.onChanged.removeListener(onChange);
   }, [reload]);
   return { data, reload };
+}
+
+/** The kept API file (issue 26), following changes made anywhere. Undefined: none, or it cannot be read. */
+export function useApi(): KeptApi | undefined {
+  const [kept, setKept] = useState<KeptApi>();
+  useEffect(() => {
+    let alive = true;
+    const load = () =>
+      void browser.storage.local.get(API_KEY).then(
+        (r) => alive && setKept(parseKept(r[API_KEY])),
+        () => alive && setKept(undefined),
+      );
+    load();
+    const onChange = (changes: Record<string, unknown>, area: string) => area === 'local' && API_KEY in changes && load();
+    browser.storage.onChanged.addListener(onChange);
+    return () => {
+      alive = false;
+      browser.storage.onChanged.removeListener(onChange);
+    };
+  }, []);
+  return kept;
 }
 
 /** The mock and cue that last answered in a tab since its page load (the editor marks it "Last played"). */

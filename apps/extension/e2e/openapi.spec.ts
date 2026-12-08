@@ -83,14 +83,16 @@ test.describe('AC-9, AC-10, AC-11: pick and create', () => {
     // grouped by first tag, untagged last; plain headings, no fieldsets
     await expect(s.getByRole('group').getByRole('heading', { level: 3 })).toHaveText(['pets', 'No tag']);
     await expect(s.locator('fieldset')).toHaveCount(0);
-    await expect(s.getByRole('checkbox')).toHaveCount(3);
-    for (const c of await s.getByRole('checkbox').all()) await expect(c).toBeChecked();
+    await expect(s.getByRole('group').getByRole('checkbox')).toHaveCount(3);
+    for (const c of await s.getByRole('group').getByRole('checkbox').all()) await expect(c).toBeChecked();
     // status chips on the same row: two on the list endpoint, none on the empty one
     await expect(s.getByRole('listitem').filter({ hasText: 'List pets' }).locator('.chip', { hasText: /^(200|500)$/ })).toHaveCount(2);
     await expect(s.getByRole('listitem').filter({ hasText: '/health' }).locator('.chip', { hasText: /^\d{3}$/ })).toHaveCount(0);
     const create = s.getByRole('button', { name: 'Import 3 endpoints' });
     await expect(create).toBeEnabled();
     await expect(create).toBeInViewport();
+    // with "Check my mocks" off, as before #26: 0 endpoints cannot be imported
+    await s.getByRole('checkbox', { name: 'Check my mocks against this file' }).uncheck();
     await s.getByRole('button', { name: 'Select none in pets' }).click();
     await expect(s.getByRole('button', { name: 'Import 1 endpoint', exact: true })).toBeEnabled();
     await s.getByRole('button', { name: 'Select none in No tag' }).click();
@@ -130,12 +132,13 @@ test.describe('AC-9, AC-10, AC-11: pick and create', () => {
     const p = await importTab(context, worker, rig.url + '/');
     const s = section(p);
     await paste(s, API);
+    await s.getByRole('checkbox', { name: 'Check my mocks against this file' }).uncheck();
     const all = s.getByRole('button', { name: 'Select none', exact: true });
     await all.click();
-    for (const c of await s.getByRole('checkbox').all()) await expect(c).not.toBeChecked();
+    for (const c of await s.getByRole('group').getByRole('checkbox').all()) await expect(c).not.toBeChecked();
     await expect(s.getByRole('button', { name: 'Import 0 endpoints' })).toBeDisabled();
     await s.getByRole('button', { name: 'Select all', exact: true }).click();
-    for (const c of await s.getByRole('checkbox').all()) await expect(c).toBeChecked();
+    for (const c of await s.getByRole('group').getByRole('checkbox').all()) await expect(c).toBeChecked();
     await s.getByRole('checkbox', { name: 'GET /health' }).uncheck();
     await expect(s.getByRole('button', { name: 'Select all', exact: true })).toBeVisible();
     await expect(s.getByRole('button', { name: 'Select all in No tag' })).toBeVisible();
@@ -150,7 +153,7 @@ test.describe('AC-9, AC-10, AC-11: pick and create', () => {
     await expect(card(s)).toContainText('Pasted text');
     await s.getByRole('button', { name: 'Remove file' }).click();
     await expect(card(s)).toHaveCount(0);
-    await expect(s.getByRole('checkbox')).toHaveCount(0);
+    await expect(s.getByRole('group').getByRole('checkbox')).toHaveCount(0);
     await expect(s.getByRole('button', { name: /^Import \d/ })).toHaveCount(0);
     await expect(s.getByRole('group', { name: DROP })).toBeVisible();
     await expect(s.getByRole('button', { name: 'Paste file text' })).toBeVisible();
@@ -189,7 +192,7 @@ test.describe('Design: drop areas, paste anywhere, selects', () => {
     const s = section(p);
     await drop(p, s.getByRole('group', { name: DROP }), 'dropped.yaml', API);
     await expect(card(s)).toContainText('dropped.yaml');
-    await expect(s.getByRole('checkbox')).toHaveCount(3);
+    await expect(s.getByRole('group').getByRole('checkbox')).toHaveCount(3);
   });
 
   test('dropping a mock file on the same drop area opens the preview', async ({ context, worker, rig }) => {
@@ -223,7 +226,7 @@ test.describe('Design: drop areas, paste anywhere, selects', () => {
       document.activeElement!.dispatchEvent(new ClipboardEvent('paste', { clipboardData: dt, bubbles: true, cancelable: true }));
     }, API);
     await expect(card(s)).toContainText('Pasted text');
-    await expect(s.getByRole('checkbox')).toHaveCount(3);
+    await expect(s.getByRole('group').getByRole('checkbox')).toHaveCount(3);
   });
 
   test('every select has one chevron at the right, room for it, and the input height, light and dark', async ({ context, worker, rig }) => {
@@ -291,7 +294,7 @@ test.describe('AC-12: remote refs', () => {
     const s = section(p);
     await paste(s, REMOTE);
     await expect(s.getByRole('listitem').filter({ hasText: 'https://remote.test/a.json' })).toBeVisible();
-    await expect(s.getByRole('checkbox')).toHaveCount(0);
+    await expect(s.getByRole('group').getByRole('checkbox')).toHaveCount(0);
     // the warning: how many files, what loading tells them, and what skipping costs
     const box = s.getByRole('group', { name: 'This file points to a file on another site' });
     await expect(box).toHaveClass(/bad/);
@@ -306,7 +309,7 @@ test.describe('AC-12: remote refs', () => {
     expect((await skip.boundingBox())!.x).toBeLessThan((await load.boundingBox())!.x);
     expect(asked).toEqual([]);
     await skip.click();
-    await expect(s.getByRole('checkbox')).toHaveCount(1);
+    await expect(s.getByRole('group').getByRole('checkbox')).toHaveCount(1);
     expect(asked).toEqual([]);
   });
 
@@ -323,7 +326,7 @@ test.describe('AC-12: remote refs', () => {
     await s.getByRole('button', { name: 'Load them' }).click();
     await expect(s.getByText('These could not be loaded and are skipped')).toBeVisible();
     await expect(s.getByText('The server answered with 404')).toBeVisible();
-    await expect(s.getByRole('checkbox')).toHaveCount(1);
+    await expect(s.getByRole('group').getByRole('checkbox')).toHaveCount(1);
     expect(asked.map((a) => a.url)).toEqual(['https://remote.test/a.json']);
     expect(asked[0]!.cookie).toBeUndefined();
   });
@@ -335,7 +338,7 @@ test.describe('AC-12: remote refs', () => {
     const s = section(p);
     await paste(s, REMOTE);
     await s.getByRole('button', { name: 'Load them' }).click();
-    await expect(s.getByRole('checkbox')).toHaveCount(1);
+    await expect(s.getByRole('group').getByRole('checkbox')).toHaveCount(1);
     await expect(s.getByText('could not be loaded')).toHaveCount(0);
     await s.getByRole('button', { name: 'Import 1 endpoint' }).click();
     await expect(s.getByRole('status').filter({ hasText: 'Created 1 mock' })).toBeVisible();
@@ -350,7 +353,7 @@ test.describe('AC-12: remote refs', () => {
     await paste(s, REMOTE);
     await s.getByRole('button', { name: 'Load them' }).click();
     await expect(s.getByRole('alert')).toContainText('does not exist');
-    await expect(s.getByRole('checkbox')).toHaveCount(0);
+    await expect(s.getByRole('group').getByRole('checkbox')).toHaveCount(0);
     await expect(s.getByRole('button', { name: /^Import \d/ })).toHaveCount(0);
     expect((await data(worker))?.mocks ?? []).toEqual([]);
   });

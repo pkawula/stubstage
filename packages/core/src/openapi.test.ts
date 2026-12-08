@@ -162,7 +162,7 @@ describe('AC-3 bodies', () => {
   it('uses Swagger 2 examples[mime] after the schema example', () => {
     expect(read(sw2).endpoints[1]!.responses[0]!).toMatchObject({ body: { id: 7, name: 'Ann' }, sample: false });
   });
-  it('builds a plain sample: required props, placeholders, enum, default', () => {
+  it('builds a sample from the generator (valid, seed 1): required and optional props, enum', () => {
     const r = body({
       schema: {
         type: 'object',
@@ -170,8 +170,17 @@ describe('AC-3 bodies', () => {
         properties: { a: { type: 'string' }, b: { type: 'integer' }, c: { type: 'boolean' }, d: { enum: ['x', 'y'] }, e: { type: 'string', default: 'dflt' }, f: { type: 'array', items: { type: 'number' } }, g: { type: 'object' }, skip: { type: 'string' } },
       },
     });
-    expect(r).toMatchObject({ sample: true, body: { a: 'string', b: 0, c: false, d: 'x', e: 'dflt', f: [0], g: {} } });
-    expect(r.body).not.toHaveProperty('skip');
+    const b = r.body as Rec;
+    expect(r.sample).toBe(true);
+    expect(typeof b.a).toBe('string');
+    expect(Number.isInteger(b.b)).toBe(true);
+    expect(typeof b.c).toBe('boolean');
+    expect(['x', 'y']).toContain(b.d);
+    expect(typeof b.e).toBe('string');
+    expect(b.f.length).toBeGreaterThan(0);
+    expect(b.f.every((n: unknown) => typeof n === 'number')).toBe(true);
+    expect(b.g).toEqual({});
+    expect(typeof b.skip).toBe('string');
   });
 });
 
@@ -213,7 +222,7 @@ describe('AC-5 remote refs', () => {
   it('uses given remote text and skips refs inside it', () => {
     const f = read(doc, { 'https://x.test/p.json': JSON.stringify({ Pet: { type: 'string', example: 'rex' } }) });
     expect(f.remoteRefs).toEqual(['./other.yaml']);
-    expect(f.endpoints[0]!.responses[0]!.body).toEqual({ p: 'string' });
+    expect(f.endpoints[0]!.responses[0]!.body).toEqual({ p: expect.any(String) });
     const g = read(doc, { 'https://x.test/p.json': JSON.stringify({ Pet: { $ref: 'https://y.test/q.json#/Z' } }) });
     expect(g.skippedRemote).toEqual(['https://y.test/q.json']);
   });
@@ -371,5 +380,20 @@ describe('AC-14 yaml library (source check)', () => {
     const index = readFileSync(new URL('./index.ts', import.meta.url), 'utf8');
     expect(index).not.toMatch(/openapi|yaml/);
     expect(existsSync(join(root, 'dist', 'index.js'))).toBe(true);
+  });
+});
+
+describe('remoteRefs stay as before (default and range responses are read apart)', () => {
+  it('a remote ref only in `default` or a shadowed range is not added to the endpoint or the file', () => {
+    const doc = JSON.stringify({
+      openapi: '3.0.3',
+      info: { title: 'T', version: '1' },
+      paths: { '/a': { get: { responses: { '200': { description: 'ok' }, '2XX': { $ref: 'https://x.test/e.json#/E' }, default: { $ref: './d.yaml#/D' } } } } },
+    });
+    const r = readOpenApi(doc);
+    if (!r.ok) throw new Error('read');
+    expect(r.file.remoteRefs).toEqual([]);
+    expect(r.file.endpoints[0]!.remoteRefs).toEqual([]);
+    expect(r.file.endpoints[0]!.statuses).toEqual([200]);
   });
 });

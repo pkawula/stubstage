@@ -1,4 +1,5 @@
 import { createContext, useContext, useState, type ReactNode } from 'react';
+import type { ApiEndpoint } from '@stubstage/core/check';
 import type { SceneDef } from '@stubstage/core/format';
 import { getIn, isRecord, type FieldError, type J, type Path } from '../../shared/editor';
 import { deepEqual } from '../../shared/store';
@@ -21,6 +22,13 @@ export interface Ctx {
   scenes: readonly SceneDef[];
   /** The cue (from 1) that last answered in this tab, when the mock is as saved. */
   played?: number;
+  /** "Fill body" (issue 27): the endpoints of the kept API file and the seed of this editor. */
+  fill?: Fill;
+}
+export interface Fill {
+  endpoints: readonly ApiEndpoint[];
+  seed: string;
+  setSeed(seed: string): void;
 }
 export const Form_ = createContext<Ctx | undefined>(undefined);
 export const useForm = (): Ctx => {

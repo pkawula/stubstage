@@ -14,6 +14,10 @@ const cues = (n: number): string => plural(n, 'cue', 'cues');
 const count = (n: number): string => n.toLocaleString('en-US');
 /** "840 B", "12 KB", "48.2 MB" */
 const fileSize = (bytes: number): string => (bytes < 1024 ? `${bytes} B` : bytes < 1024 * 1024 ? `${Math.max(1, Math.round(bytes / 1024))} KB` : `${(bytes / 1024 / 1024).toFixed(1)} MB`);
+/** JSON type name to plain words, for the API file checks. */
+const typeWord = (t: string): string => ({ string: thing(true), number: 'a number', integer: 'a whole number', boolean: 'true or false', array: 'a list', object: 'an object' })[t] ?? t;
+const characters = (n: number): string => plural(n, 'character', 'characters');
+const items = (n: number): string => plural(n, 'item', 'items');
 const harWord = 'HAR';
 const harFrom = (browser?: string): string => (browser ? `${harWord} from ${browser}` : `${harWord} file`);
 
@@ -346,7 +350,7 @@ const en = {
     kindsTitle: 'What you can import',
     kinds: [
       { name: harWord, about: 'A network log saved from Chrome or Firefox', soon: false },
-      { name: 'OpenAPI 3.0, 3.1 or Swagger 2.0', about: 'JSON or YAML. Pick endpoints to mock', soon: false },
+      { name: 'OpenAPI 3.0, 3.1 or Swagger 2.0', about: 'JSON or YAML. Pick endpoints, then check mocks against it', soon: false },
       { name: 'AsyncAPI', about: 'WebSocket messages and their shape', soon: true },
       { name: 'Stubstage file', about: 'Mocks exported from Stubstage', soon: false },
     ],
@@ -596,6 +600,89 @@ const en = {
     add: (n: number) => `Add ${steps(n)}`,
     replace: (n: number) => `Replace ${steps(n)}`,
     replaceIdle: 'Replace steps',
+  },
+  // Mock checks against an API file (issue 26). Messages follow the field name: "total must be a number".
+  check: {
+    statusNotListed: (status: number, listed: readonly number[]) =>
+      `status ${status} is not in the API file${listed.length > 0 ? `. It lists ${listed.join(', ')}` : ''}`,
+    typeMessage: (expected: readonly string[]) => {
+      const named = expected.map((t) => typeWord(t));
+      return `must be ${named.length > 1 ? `${named.slice(0, -1).join(', ')} or ${named[named.length - 1]}` : (named[0] ?? 'another type')}`;
+    },
+    typeDetail: (kind: 'text' | 'number' | 'whole' | 'boolean' | 'list' | 'object' | 'null', shown: string) => `This mock sends ${kind === 'text' || kind === 'number' || kind === 'whole' || kind === 'boolean' ? `${typeWord(kind === 'text' ? 'string' : kind === 'whole' ? 'integer' : kind)}: ${shown}` : typeWord(kind === 'list' ? 'array' : kind)}.`,
+    notNull: 'must not be null',
+    enumMessage: (allowed: readonly string[]) => `must be one of ${allowed.join(', ')}`,
+    enumDetail: (shown: string) => `This mock sends ${shown}. The real API never does.`,
+    required: 'is missing',
+    extra: 'is not in the API file',
+    min: (limit: number, exclusive: boolean) => (exclusive ? `must be more than ${limit}` : `must be at least ${limit}`),
+    max: (limit: number, exclusive: boolean) => (exclusive ? `must be less than ${limit}` : `must be at most ${limit}`),
+    minLength: (n: number) => `must be at least ${characters(n)} long`,
+    maxLength: (n: number) => `must be at most ${characters(n)} long`,
+    minItems: (n: number) => `must have at least ${items(n)}`,
+    maxItems: (n: number) => `must have at most ${items(n)}`,
+    pattern: 'does not match the pattern the API file requires',
+    format: (name: string) => `must be a valid ${name}`,
+    constant: (shown: string) => `must be ${shown}`,
+    oneOf: 'matches none of the allowed shapes',
+    other: (rule: string) => `breaks the rule “${rule}” in the API file`,
+    fixEnum: (shown: string) => `Use “${shown}”`,
+    fixNumber: (shown: string) => `Use ${shown}`,
+    fixString: (shown: string) => `Use ${shown}`,
+    notCheckedPattern: 'not checked: pattern',
+    // The panel (chunk 26b): the API file card, the row labels, the box in the editor, the import checkbox.
+    chipBad: "Doesn't match",
+    chipPurpose: 'On purpose',
+    chipMissing: 'Not in API file',
+    purposeNote: '“On purpose” mocks are not flagged, but keep their label so you remember they differ from the real API.',
+    cardTitle: (name: string) => `API file: ${name}`,
+    /** `minutes` since the file was kept. */
+    updated: (minutes: number) =>
+      `Updated ${minutes < 1 ? 'just now' : minutes < 60 ? `${plural(minutes, 'minute', 'minutes')} ago` : minutes < 60 * 24 ? `${plural(Math.floor(minutes / 60), 'hour', 'hours')} ago` : `${plural(Math.floor(minutes / 60 / 24), 'day', 'days')} ago`}.`,
+    failing: (n: number) => (n === 0 ? 'All checked mocks match it.' : `${mocks(n)} no longer ${n === 1 ? 'matches' : 'match'} it.`),
+    changed: 'Changed',
+    replace: 'Replace file',
+    replaceInput: 'Replace the API file (.json, .yaml, .yml)',
+    remove: common.remove,
+    removeTitle: (name: string) => `Remove ${name}?`,
+    removeText: 'Your mocks stay as they are. Their labels and the problems you kept on purpose are removed.',
+    notLoaded: (n: number) => (n === 1 ? '1 part on another site was not loaded, so it is not checked.' : `${n} parts on other sites were not loaded, so they are not checked.`),
+    checkedAgainst: (name: string) => `Checked against ${name}`,
+    problems: (n: number) => (n === 0 ? 'No problems left' : plural(n, 'problem', 'problems')),
+    inCue: (status: number) => `In the ${status} cue:`,
+    keepOnPurpose: 'Keep on purpose',
+    keptOnPurpose: 'Kept on purpose',
+    undo: 'Undo',
+    saveAnyway: 'Save anyway',
+    notCheckedTitle: 'Not checked',
+    checkMine: 'Check my mocks against this file',
+    keepForChecks: 'Keep file for checks',
+    keptFor: (name: string) => `Mocks are now checked against ${name}.`,
+    tooBig: 'This API file is too big to keep for checks: it is over 4 MB once read. Nothing was kept.',
+  },
+  // Sample data from the kept API file (issue 27): the "Fill body" menu of a response cue.
+  sample: {
+    fill: 'Fill body',
+    modes: {
+      valid: { label: 'Valid example', hint: 'Every field filled, passes the check' },
+      empty: { label: 'Empty values', hint: 'null where the file allows it' },
+      enum: { label: 'Each enum value', hint: '' },
+      minmax: { label: 'Smallest and largest', hint: 'min and max numbers and lengths' },
+      required: { label: 'Only required fields', hint: 'Leave out every optional field' },
+    },
+    /** `shown`: the values, already cut ("a, b, c and 3 more"). */
+    enumHint: (field: string, shown: string) => `One cue per ${field}: ${shown}`,
+    andMore: (n: number) => `and ${n} more`,
+    noNull: 'No field in this answer can be null',
+    noEnum: 'No field in this answer has a list of values',
+    none: 'Nothing to fill for this answer',
+    needSeed: 'Enter a seed below first',
+    badSeed: 'The seed must be a whole number from 0 to 4294967295',
+    seed: 'Seed',
+    newSeed: 'New seed',
+    note: 'Same seed, same data. Works offline, no AI.',
+    couldNot: (fields: string) => `Could not fill: ${fields}`,
+    reasons: { pattern: 'pattern', depth: 'too deep', range: 'range', unique: 'unique items', impossible: 'no valid value' },
   },
 };
 

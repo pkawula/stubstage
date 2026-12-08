@@ -24,3 +24,11 @@ export const DRAFT_KEY = 'stubstage:draft';
  * use it. Missing, broken or unreadable counts as nothing confirmed.
  */
 export const CONFIRM_KEY = 'stubstage:confirmed';
+
+/**
+ * The kept API file (issue 26): its name, format, when it was kept, the derived endpoints (method, full path, statuses with
+ * schemas), the problems kept on purpose (mock id + cue status + field) and the mocks the last replace made stop matching.
+ * Derived data only, never the file text; at most 4 MB. Not part of the mock file, never exported. Read and written by the
+ * panel; the page script and the bridge never use it. Missing or unreadable means no API file.
+ */
+export const API_KEY = 'stubstage:api';
