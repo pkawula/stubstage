@@ -40,4 +40,14 @@ for (const build of BUILDS) {
     expect(files.filter((f) => /[/\\]chunks[/\\]sidepanel-/.test(f) || f.includes('sidepanel')).some(has)).toBe(true);
     for (const name of ['page.js', 'bridge.js']) expect(has(join(dir, 'content-scripts', name)), name).toBe(false);
   });
+
+  // #27 AC-10: the sample generator is in the side panel build only.
+  test(`${build}: the sample generator is in the panel build, not in the page script or the bridge`, () => {
+    const dir = fileURLToPath(new URL(`../.output/${build}`, import.meta.url));
+    const MARK = 'sample.stubstage.test';
+    const files = scripts(dir);
+    const has = (f: string) => readFileSync(f, 'utf8').includes(MARK);
+    expect(files.filter((f) => /[/\\]chunks[/\\]sidepanel-/.test(f) || f.includes('sidepanel')).some(has)).toBe(true);
+    for (const name of ['page.js', 'bridge.js']) expect(has(join(dir, 'content-scripts', name)), name).toBe(false);
+  });
 }

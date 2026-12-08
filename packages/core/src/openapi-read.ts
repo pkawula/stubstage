@@ -1,6 +1,7 @@
 import { parseDocument } from 'yaml';
 import { MAX_ERRORS, type LoadError } from './load';
 import { MAX_DEPTH, TOO_DEEP, jsonParseError, lineCol } from './json-text';
+import { sample } from './sample';
 import { MAX_IMPORT_BYTES, NOTHING_TO_IMPORT, TOO_BIG_MESSAGE } from './share';
 
 export { MAX_DEPTH };
@@ -348,53 +349,6 @@ function convertSchema(raw: unknown, scope: Scope, path: string, ctx: Ctx): { sc
   return { schema: result, strict };
 }
 
-// --- Samples ---
-
-const SAMPLE_DEPTH = 8;
-const SAMPLE_NODES = 2000;
-
-/** A plain sample from a converted schema: required properties, type placeholders, `default`, first `enum`. */
-function sampleOf(schema: unknown, defs: Obj): unknown {
-  let budget = SAMPLE_NODES;
-  const go = (s: unknown, depth: number): unknown => {
-    if (--budget < 0 || depth > SAMPLE_DEPTH || !isObj(s)) return depth > SAMPLE_DEPTH || budget < 0 ? null : {};
-    const ref = own(s, '$ref');
-    if (typeof ref === 'string') {
-      const target = ref.startsWith('#/$defs/') ? own(defs, ref.slice(8)) : undefined;
-      return target === undefined ? {} : go(target, depth + 1);
-    }
-    if (own(s, 'const') !== undefined) return s.const;
-    if (own(s, 'default') !== undefined) return s.default;
-    if (Array.isArray(s.enum) && s.enum.length > 0) return s.enum[0];
-    if (Array.isArray(s.allOf) && s.allOf.length > 0) {
-      const parts = s.allOf.map((p) => go(p, depth + 1));
-      return parts.every(isObj) ? Object.assign({}, ...parts) : parts[0];
-    }
-    for (const k of ['oneOf', 'anyOf']) {
-      const list = s[k];
-      if (Array.isArray(list) && list.length > 0) return go(list[0], depth + 1);
-    }
-    const t = Array.isArray(s.type) ? (s.type.find((x) => x !== 'null') ?? 'null') : s.type;
-    if (t === 'object' || (t === undefined && isObj(s.properties))) {
-      const out: Obj = {};
-      const props = isObj(s.properties) ? s.properties : {};
-      const required = Array.isArray(s.required) ? s.required : [];
-      for (const k of required) {
-        if (typeof k !== 'string') continue;
-        Object.defineProperty(out, k, { value: Object.hasOwn(props, k) ? go(props[k], depth + 1) : {}, enumerable: true, writable: true, configurable: true });
-      }
-      return out;
-    }
-    if (t === 'array') return depth + 1 > SAMPLE_DEPTH || s.items === undefined ? [] : [go(s.items, depth + 1)];
-    if (t === 'string') return 'string';
-    if (t === 'integer' || t === 'number') return 0;
-    if (t === 'boolean') return false;
-    if (t === 'null') return null;
-    return {};
-  };
-  return go(schema, 0);
-}
-
 // --- Document ---
 
 const isJsonMedia = (m: string) => m === 'application/json' || m.endsWith('+json') || /^application\/[\w.-]*json$/.test(m);
@@ -464,17 +418,15 @@ function readResponse(status: number, raw: unknown, scope: Scope, path: string, 
   }
   if (!res || mediaType === undefined) return { status, sample: false };
   const out: OpenApiResponse = { status, mediaType, sample: false };
-  let defs: Obj = {};
   if (schemaRaw !== undefined) {
     const conv = convertSchema(schemaRaw, sc, mediaPath, ctx);
     out.schema = conv.schema;
     if (conv.strict.length > 0) out.strictObjects = conv.strict;
-    defs = isObj(out.schema.$defs) ? out.schema.$defs : {};
   }
   const example = exampleOf(media, schemaRaw, sc, ctx, swagger ? res.examples : undefined, mediaType, path);
   if (example !== undefined) out.body = example;
   else if (out.schema) {
-    out.body = sampleOf(out.schema, defs);
+    out.body = sample(out.schema, 'valid', 1).bodies[0];
     out.sample = true;
   }
   return out;
