@@ -267,18 +267,31 @@ describe('AC-3 streams become stream cues', () => {
     ]);
   });
 
+  it('SSE fields as the browser reads them: BOM, data-less id/retry go to the next event once, empty id kept, bad retry and NUL id ignored', () => {
+    const wire = '\ufeffretry: 500\nid: 4\n\ndata: a\n\nid\ndata: b\n\nretry: 1.5\nid: x\0y\ndata: c\n\nid: 9\nretry: 70\n\nid: 10\ndata: d\n\n';
+    const sends = one(sse([{ at: 1, text: wire }])).calls[0]!.stream!.steps.filter((x) => x.do === 'send');
+    expect(sends).toEqual([
+      { do: 'send', text: 'a', id: '4', retry: 500 },
+      { do: 'send', text: 'b', id: '' },
+      { do: 'send', text: 'c' },
+      { do: 'send', text: 'd', id: '10', retry: 70 },
+    ]);
+  });
+
   it('SSE step data keeps the secret rules: a token or JWT in the data is removed and comes back when kept', () => {
-    const g = one(sse([{ at: 1, text: 'id: 1\ndata: {"token":' }, { at: 2, text: `"SECRET1"}\n\nid: ${JWT}\ndata: x ${JWT.slice(0, 20)}` }, { at: 3, text: `${JWT.slice(20)}\n\n` }]));
+    const g = one(sse([{ at: 1, text: 'id: 1\ndata: {"token":' }, { at: 2, text: `"SECRET1"}\n\nid: ${JWT}\ndata: x ${JWT.slice(0, 20)}` }, { at: 3, text: `${JWT.slice(20)}\n\nevent: ${JWT}\ndata: y\n\n` }]));
     expect(visible(g)).not.toMatch(/SECRET1|eyJhbGci/);
     const sends = g.calls[0]!.stream!.steps.filter((x) => x.do === 'send');
     expect(sends).toEqual([
       { do: 'send', text: `{"token":"${REMOVED}"}`, id: '1' },
       { do: 'send', text: `x ${REMOVED}`, id: REMOVED },
+      { do: 'send', text: 'y', event: REMOVED },
     ]);
     const kept = harCues(g, { keep: g.removed.map((r) => r.id) })[0] as Rec;
     expect(kept.steps.filter((x: Rec) => x.do === 'send')).toEqual([
       { do: 'send', text: '{"token":"SECRET1"}', id: '1' },
       { do: 'send', text: `x ${JWT}`, id: JWT },
+      { do: 'send', text: 'y', event: JWT },
     ]);
   });
 
