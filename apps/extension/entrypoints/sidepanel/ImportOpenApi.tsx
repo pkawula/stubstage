@@ -52,7 +52,7 @@ export function ImportOpenApi() {
     const got = await fetchRemote(loaded.file.remoteRefs);
     const r = readOpenApi(loaded.text, { remote: got.texts });
     setBusy(false);
-    if (!r.ok) return (setProblems(r.errors), setLoaded({ ...loaded, asking: false, failed: got.failed }));
+    if (!r.ok) return (setProblems(r.errors), setLoaded(undefined));
     setPicked(allIds(r.file));
     setLoaded({ text: loaded.text, file: r.file, asking: false, failed: got.failed });
   };
@@ -86,7 +86,11 @@ export function ImportOpenApi() {
       <h2 id="openapi-title">{en.openapi.heading}</h2>
       <p className="muted">{en.openapi.intro}</p>
       <label className="field">
-        {en.openapi.file} <input ref={input} type="file" accept=".json,.yaml,.yml" onChange={(e) => void openFile(e.target.files?.[0])} />
+        {en.openapi.file} <input ref={input} type="file" accept=".json,.yaml,.yml" onChange={(e) => {
+            const f = e.target.files?.[0];
+            e.target.value = '';
+            void openFile(f);
+          }} />
       </label>
       <div className="field">
         <label htmlFor="openapi-text">{en.openapi.pasteLabel}</label>

@@ -116,6 +116,17 @@ test.describe('AC-13: broken files', () => {
     await expect(s.getByText('Pets API 2.3.0, OpenAPI 3.1, YAML')).toBeVisible();
     expect((await data(worker))?.mocks ?? []).toEqual([]);
   });
+
+  test('the file input is cleared after reading, so the same file can be chosen again', async ({ context, worker, rig }) => {
+    await open(context, worker, rig, []);
+    const p = await importTab(context, worker, rig.url + '/');
+    const s = section(p);
+    const input = s.getByLabel('API file (.json, .yaml, .yml)');
+    await input.setInputFiles({ name: 'bad.json', mimeType: 'application/json', buffer: Buffer.from('') });
+    await expect(s.getByRole('alert')).toContainText('Nothing to import');
+    await expect(input).toHaveValue('');
+    expect(await input.evaluate((el: HTMLInputElement) => el.files?.length)).toBe(0);
+  });
 });
 
 test.describe('AC-12: remote refs', () => {
@@ -167,5 +178,19 @@ test.describe('AC-12: remote refs', () => {
     await s.getByRole('button', { name: 'Create 1 mock' }).click();
     await expect(s.getByRole('status').filter({ hasText: 'Created 1 mock' })).toBeVisible();
     expect((await data(worker)).mocks[0]!.sequence.cues[0]!.json).toEqual({ n: 7 });
+  });
+
+  test('a failed Load shows the alert and no old picker beside it', async ({ context, worker, rig }) => {
+    await open(context, worker, rig, []);
+    await context.route('https://remote.test/**', (r) => r.fulfill({ status: 200, contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: '{}' }));
+    const p = await importTab(context, worker, rig.url + '/');
+    const s = section(p);
+    await s.getByLabel('Or paste the API description').fill(REMOTE);
+    await s.getByRole('button', { name: 'Read pasted text' }).click();
+    await s.getByRole('button', { name: 'Load them' }).click();
+    await expect(s.getByRole('alert')).toContainText('does not exist');
+    await expect(s.getByRole('checkbox')).toHaveCount(0);
+    await expect(s.getByRole('button', { name: /^Create/ })).toHaveCount(0);
+    expect((await data(worker))?.mocks ?? []).toEqual([]);
   });
 });
