@@ -1,7 +1,7 @@
 import type { OpenApiEndpoint } from '@stubstage/core/openapi';
 import { groupEndpoints } from '../../shared/openapi-remote';
 import { extraName, remoteUsers } from '../../shared/openapi-view';
-import { chipClass, CloseIcon, FileIcon, ProblemBox, type Problem, type Source } from './import-parts';
+import { chipClass, CloseIcon, ExplainedBox, FileIcon, type Problem } from './import-parts';
 import type { OpenApiImport } from './openapi-import';
 import { en } from '../../shared/text/en';
 
@@ -34,14 +34,11 @@ function Row({ e, picked, onToggle }: { e: OpenApiEndpoint; picked: boolean; onT
 /** An API file (#24): the file card, the remote-ref question, the endpoint picker and "Import N endpoints". State: `useOpenApiImport`. */
 export function ImportOpenApi({
   api,
-  source,
   onClear,
   onFail,
   onDone,
 }: {
   api: OpenApiImport;
-  /** Where the text came from: the fix line of a failed create says so. */
-  source: Source;
   onClear: () => void;
   onFail: (p: Problem[]) => void;
   onDone: (s: string) => void;
@@ -172,7 +169,8 @@ export function ImportOpenApi({
           <p className="muted hint">{en.openapi.pickerHelp}</p>
         </>
       )}
-      {api.failure && <ProblemBox problems={[{ path: en.share.pathFile, message: api.failure }]} source={source} />}
+      {/* Saving failed: the file itself is fine. */}
+      {api.failure && <ExplainedBox x={{ title: en.openapi.notSavedTitle, lines: [api.failure], list: [], fix: en.openapi.notSavedFix }} />}
       {asking ? (
         <div className="p-foot sheet-foot">
           <button className="secondary" disabled={busy} onClick={skip}>

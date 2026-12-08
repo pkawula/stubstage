@@ -110,7 +110,7 @@ function useSettledChip(text: string): { chip?: Chip; found?: number } {
   return got;
 }
 
-function Paste({ imp, box, top, onChoose }: { imp: Importer; box: RefObject<HTMLTextAreaElement | null>; top: RefObject<HTMLElement | null>; onChoose: () => void }) {
+function Paste({ imp, box, top, blocked, onChoose }: { imp: Importer; box: RefObject<HTMLTextAreaElement | null>; top: RefObject<HTMLElement | null>; blocked: boolean; onChoose: () => void }) {
   const { shown, big } = imp;
   // Read text turns into "Choose a file instead" when the text fails: focus goes to the text, so a second Enter does not open the file chooser.
   const reading = useRef(false);
@@ -179,7 +179,9 @@ function Paste({ imp, box, top, onChoose }: { imp: Importer; box: RefObject<HTML
           {en.common.clear}
         </button>
         {shown ? (
-          <button onClick={onChoose}>{en.importer.chooseInstead}</button>
+          <button disabled={blocked} onClick={onChoose}>
+            {en.importer.chooseInstead}
+          </button>
         ) : (
           <button disabled={!canRead} onClick={read}>
             {en.importer.read}
@@ -190,7 +192,7 @@ function Paste({ imp, box, top, onChoose }: { imp: Importer; box: RefObject<HTML
   );
 }
 
-function Failed({ imp, onChoose }: { imp: Importer; onChoose: () => void }) {
+function Failed({ imp, blocked, onChoose }: { imp: Importer; blocked: boolean; onChoose: () => void }) {
   const { origin, shown } = imp;
   if (!origin || !shown) return null;
   const lines = shown.line !== undefined && origin.text !== undefined ? excerpt(origin.text, shown.line) : [];
@@ -222,7 +224,9 @@ function Failed({ imp, onChoose }: { imp: Importer; onChoose: () => void }) {
         </div>
       )}
       <div className="p-foot sheet-foot">
-        <button onClick={onChoose}>{en.importer.chooseAnother}</button>
+        <button disabled={blocked} onClick={onChoose}>
+          {en.importer.chooseAnother}
+        </button>
       </div>
     </>
   );
@@ -319,9 +323,9 @@ export function ImportTab({ imp, file, blocked }: { imp: Importer; file: MockFil
         )}
         {view !== 'start' && <HiddenInput input={input} disabled={!!blocked} onFile={imp.openFile} />}
         {view === 'start' && <Start imp={imp} blocked={!!blocked} onPaste={openPaste} />}
-        {view === 'paste' && <Paste imp={imp} box={box} top={section} onChoose={choose} />}
-        {view === 'error' && <Failed imp={imp} onChoose={choose} />}
-        {view === 'openapi' && <ImportOpenApi api={imp.api} source={imp.origin?.source ?? 'file'} onClear={imp.clear} onFail={imp.fail} onDone={imp.finish} />}
+        {view === 'paste' && <Paste imp={imp} box={box} top={section} blocked={!!blocked} onChoose={choose} />}
+        {view === 'error' && <Failed imp={imp} blocked={!!blocked} onChoose={choose} />}
+        {view === 'openapi' && <ImportOpenApi api={imp.api} onClear={imp.clear} onFail={imp.fail} onDone={imp.finish} />}
         {view === 'har' && <ImportHar har={imp.har} onClear={imp.clear} />}
         {view === 'mocks' && <Mocks imp={imp} />}
       </section>

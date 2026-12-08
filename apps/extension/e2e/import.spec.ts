@@ -136,9 +136,14 @@ test.describe('AC-5: the empty state', () => {
     await p.getByRole('tab', { name: 'Import' }).focus();
     await p.keyboard.press('Tab');
     await expect(dropArea(p).getByRole('button', { name: 'Choose file' })).toBeFocused();
-    const chooser = p.waitForEvent('filechooser');
+    // Record the chooser opening in the page (and stop the native dialog), so Enter can't race Playwright's file-chooser interception.
+    await p.locator('input[type=file]').evaluate((el) => {
+      (window as unknown as { chose: number }).chose = 0;
+      el.addEventListener('click', (e) => { e.preventDefault(); (window as unknown as { chose: number }).chose++; });
+    });
     await p.keyboard.press('Enter');
-    await (await chooser).setFiles({ name: 'api.yaml', mimeType: 'text/yaml', buffer: Buffer.from(API) });
+    await expect.poll(() => p.evaluate(() => (window as unknown as { chose: number }).chose)).toBe(1);
+    await p.locator('input[type=file]').setInputFiles({ name: 'api.yaml', mimeType: 'text/yaml', buffer: Buffer.from(API) });
     await expect(card(p)).toContainText('api.yaml');
     await importer(p).getByRole('button', { name: 'Remove file' }).click();
     await expect(importer(p)).toBeFocused();
@@ -444,5 +449,39 @@ test.describe('AC-14: nothing leaves the computer', () => {
     expect(all).not.toContain('Order:');
     // the HAR body is a mock body now (picked by the user); the API description is never stored
     expect((await data(worker)).mocks).toHaveLength(5);
+  });
+});
+
+test.describe('saved mocks that cannot be used', () => {
+  const block = (worker: Worker) => worker.evaluate(() => chrome.storage.local.set({ 'stubstage:data': { version: 99, mocks: [], scenes: [] } }));
+
+  test('Choose another file and Choose a file instead are disabled', async ({ context, worker, rig }) => {
+    await open(context, worker, rig, []);
+    const failed = await importTab(context, worker, rig.url + '/');
+    await choose(failed, 'orders-api.yaml', BROKEN_API);
+    await expect(importer(failed).getByRole('button', { name: 'Choose another file' })).toBeEnabled();
+    const pasted = await importTab(context, worker, rig.url + '/');
+    await importer(pasted).getByRole('button', { name: 'Paste file text' }).click();
+    await importer(pasted).getByLabel('File text').fill('Order:\n  type: object\n');
+    await importer(pasted).getByRole('button', { name: 'Read text' }).click();
+    await expect(importer(pasted).getByRole('button', { name: 'Choose a file instead' })).toBeEnabled();
+    await block(worker);
+    await expect(importer(failed).getByRole('button', { name: 'Choose another file' })).toBeDisabled();
+    await expect(importer(pasted).getByRole('button', { name: 'Choose a file instead' })).toBeDisabled();
+  });
+
+  test('an API file that cannot be saved says so, not that the file could not be read', async ({ context, worker, rig }) => {
+    await open(context, worker, rig, []);
+    const p = await importTab(context, worker, rig.url + '/');
+    const s = importer(p);
+    await choose(p, 'api.yaml', API);
+    await expect(s.getByRole('button', { name: 'Import 3 endpoints' })).toBeVisible();
+    await block(worker);
+    await s.getByRole('button', { name: 'Import 3 endpoints' }).click();
+    const alert = s.locator('.problem[role=alert]');
+    await expect(alert.locator('strong')).toHaveText('The mocks could not be saved');
+    await expect(alert).toContainText('The saved mocks cannot be used now, so nothing was created');
+    await expect(alert).toContainText('Nothing was changed. Import again once this is fixed.');
+    await expect(s.getByText('This file could not be read')).toHaveCount(0);
   });
 });

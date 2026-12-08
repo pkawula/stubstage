@@ -297,6 +297,8 @@ const en = {
     noAnswer: 'No answer within 10 seconds',
     unreachable: 'Could not be reached (the server may not allow it)',
     saved: 'The saved mocks cannot be used now, so nothing was created',
+    notSavedTitle: 'The mocks could not be saved',
+    notSavedFix: 'Nothing was changed. Import again once this is fixed.',
     unreadFile: 'This file could not be read',
     unreadText: 'This text could not be read',
     problems: (n: number, text: boolean) => `This ${thing(text)} has ${n} problems`,
