@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import type { MockDef, MockFile } from '@stubstage/core/format';
 import { readOpenApi, type OpenApiFile } from '@stubstage/core/openapi';
-import { cardView, isMarked, keptSize, markOf, MAX_API_BYTES, parseKept, pruneMarks, verdictOf, type KeptApi } from './api-check';
-import { checksOf, keptFrom } from './api-keep';
+import { readAsyncApi, type AsyncApiFile } from '@stubstage/core/asyncapi';
+import { cardView, isMarked, keptSize, kindOfMock, markOf, MAX_API_BYTES, parseKept, parseKeptFiles, pruneMarks, verdictOf, type KeptApi } from './api-check';
+import { checkOne, checksOf, checksOfFiles, keptFrom, keptFromAsync } from './api-keep';
 import { listView } from './panel-view';
 import { en } from './text/en';
 
@@ -151,5 +152,76 @@ describe('marks (D3)', () => {
     const kept = keptFrom('ü.yaml', file, NOW, []);
     expect(keptSize(kept)).toBe(new TextEncoder().encode(JSON.stringify(kept)).length);
     expect(MAX_API_BYTES).toBe(4 * 1024 * 1024);
+  });
+});
+
+// Issue 25: a kept AsyncAPI file next to the OpenAPI one.
+const asyncText = (sides: string[]) => `asyncapi: 3.0.0
+info: { title: Live, version: '1' }
+servers: { live: { host: shop.test, protocol: wss } }
+channels:
+  stock:
+    address: /live
+    title: Stock updates
+    messages:
+      stockChanged:
+        payload: { type: object, required: [sku], properties: { sku: { type: string }, side: { enum: [${sides.join(', ')}] } } }
+operations:
+  s: { action: send, channel: { $ref: '#/channels/stock' } }
+`;
+const readAsync = (text: string): AsyncApiFile => {
+  const r = readAsyncApi(text);
+  if (!r.ok) throw new Error(JSON.stringify(r.errors));
+  return r.file;
+};
+const socket = (id: string, text: string, url = '/live'): MockDef => ({
+  id,
+  name: id,
+  enabled: true,
+  match: { url: { type: 'param', value: url } },
+  sequence: { pick: 'call', cues: [{ type: 'stream', kind: 'websocket', steps: [{ do: 'send', text }], end: 'never' }] },
+});
+
+describe('issue 25: kept AsyncAPI file (AC-12, AC-13, AC-15)', () => {
+  const okWs = socket('ok', '{"sku":"a","side":"buy"}');
+  const badWs = socket('bad', '{"sku":"a","side":"hold"}');
+  const elsewhere = socket('else', '{}', '/other');
+  const asyncKept = keptFromAsync('live.yaml', readAsync(asyncText(['buy', 'sell'])), NOW, []);
+
+  it('keptFromAsync keeps channels, no endpoints, and survives storage', () => {
+    expect(asyncKept).toMatchObject({ name: 'live.yaml', format: 'AsyncAPI 3.0.0', endpoints: [], channels: [{ path: '/live', messages: [{ name: 'stockChanged' }] }], marks: [], newly: [] });
+    expect(parseKept(JSON.parse(JSON.stringify(asyncKept)))).toEqual(asyncKept);
+  });
+  it('parseKeptFiles: OpenAPI at the top, AsyncAPI under asyncapi; either may be missing', () => {
+    const open = keptFrom('orders.yaml', file, NOW, []);
+    expect(parseKeptFiles({ ...open, asyncapi: asyncKept })).toEqual({ openapi: open, asyncapi: asyncKept });
+    expect(parseKeptFiles({ asyncapi: asyncKept })).toEqual({ asyncapi: asyncKept });
+    expect(parseKeptFiles(open)).toEqual({ openapi: open });
+    expect(parseKeptFiles({ asyncapi: { ...asyncKept, channels: undefined } })).toEqual({});
+    expect(parseKeptFiles(undefined)).toEqual({});
+  });
+  it('kindOfMock: a WebSocket cue makes it an AsyncAPI mock; broken drafts do not throw', () => {
+    expect(kindOfMock(okWs)).toBe('asyncapi');
+    expect(kindOfMock(good)).toBe('openapi');
+    expect(kindOfMock({ id: 'x', sequence: { cues: 'nope' } } as unknown as MockDef)).toBe('openapi');
+  });
+  it('each mock is checked against the file of its kind; labels follow', () => {
+    const open = keptFrom('orders.yaml', file, NOW, []);
+    const both = checksOfFiles([good, lost, okWs, badWs, elsewhere], { openapi: open, asyncapi: asyncKept });
+    expect([good, lost, okWs, badWs, elsewhere].map((m) => verdictOf(m, both.get(m.id), []))).toEqual(['ok', 'bad', 'ok', 'bad', 'missing']);
+    expect(both.get('bad')!.problems).toMatchObject([{ field: 'steps[0].side', rule: 'enum' }]);
+    // only an AsyncAPI file: HTTP mocks get no label
+    const onlyAsync = checksOfFiles([good, badWs], { asyncapi: asyncKept });
+    expect(verdictOf(good, onlyAsync.get('good'), [])).toBe('none');
+    expect(checkOne(badWs, { openapi: open }).state).toBe('not-checked');
+    // a mark on a step keeps it "On purpose"
+    const m = markOf(badWs, both.get('bad')!.problems[0]!);
+    expect(m).toEqual({ mock: 'bad', status: 0, field: 'steps[0].side' });
+    expect(verdictOf(badWs, both.get('bad'), [m])).toBe('purpose');
+  });
+  it('a replace notes the WebSocket mocks it made stop matching', () => {
+    const next = keptFromAsync('v2.yaml', readAsync(asyncText(['sell'])), NOW, [okWs, badWs, good], asyncKept);
+    expect(next.newly).toEqual(['ok']);
+    expect(checksOf([okWs], undefined, next.channels).get('ok')!.problems).toHaveLength(1);
   });
 });

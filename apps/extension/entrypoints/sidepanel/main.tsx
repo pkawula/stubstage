@@ -11,7 +11,7 @@ import type { StoreResult } from '../../shared/store';
 import { Editor } from './Editor';
 import { Header } from './Header';
 import { useApi, useData, useDraft, usePlayed, useSite, useTarget } from './hooks';
-import { checksOf } from '../../shared/api-keep';
+import { checksOfFiles } from '../../shared/api-keep';
 import { NewMenu } from './NewMenu';
 import { LogTab } from './LogTab';
 import { MocksTab } from './MocksTab';
@@ -40,9 +40,11 @@ function Panel() {
   const locked = data.status === 'problem' && data.problem.locked;
   const file = data.status === 'ready' ? data.file : undefined;
   // The kept API file (issue 26): every mock is checked when the list or the file changes.
-  const apiFile = useApi();
-  const checks = useMemo(() => (apiFile && file ? checksOf(file.mocks, apiFile.endpoints) : undefined), [apiFile, file]);
-  const api = useMemo(() => (apiFile && checks ? { kept: apiFile, checks } : undefined), [apiFile, checks]);
+  // Issue 25: an OpenAPI and an AsyncAPI file can be kept side by side; each mock is checked against the file of its kind.
+  const apiFiles = useApi();
+  const anyApi = !!(apiFiles.openapi || apiFiles.asyncapi);
+  const checks = useMemo(() => (anyApi && file ? checksOfFiles(file.mocks, apiFiles) : undefined), [anyApi, apiFiles, file]);
+  const api = useMemo(() => (anyApi && checks ? { files: apiFiles, checks } : undefined), [anyApi, apiFiles, checks]);
 
   /** Runs one save. A failure is shown in plain words; the saved data is never touched by a refused save. */
   const save = useCallback(
@@ -162,7 +164,7 @@ function Panel() {
                 played={played}
                 save={save}
                 confirmed={confirmed}
-                kept={apiFile}
+                files={apiFiles}
                 onLeave={(to) => {
                   setBack(to);
                   setQuery('');

@@ -16,7 +16,32 @@ export function mockPath(basePath: string, path: string): string {
   return full.replace(/\{([^{}/]+)\}/g, ':$1');
 }
 
-function cueOf(r: OpenApiResponse): CueDef {
+type Step = Extract<CueDef, { type: 'stream' }>['steps'][number];
+
+function streamStep(format: 'sse' | 'ndjson', item: unknown): Step {
+  if (format === 'ndjson') return { do: 'send', text: JSON.stringify(item) };
+  if (!isPlain(item)) return { do: 'send', text: typeof item === 'string' ? item : JSON.stringify(item) };
+  const step: Extract<Step, { do: 'send' }> = { do: 'send' };
+  const { data, event, id, retry } = item;
+  if (typeof event === 'string') step.event = event;
+  if (typeof id === 'string' || typeof id === 'number') step.id = String(id);
+  if (typeof retry === 'number' && Number.isFinite(retry) && retry >= 0) step.retry = retry;
+  const named = step.event !== undefined || step.id !== undefined || step.retry !== undefined;
+  step.text = data === undefined ? (named ? '' : JSON.stringify(item)) : typeof data === 'string' ? data : JSON.stringify(data);
+  return step;
+}
+const isPlain = (x: unknown): x is Record<string, unknown> => typeof x === 'object' && x !== null && !Array.isArray(x);
+
+function streamCue(method: string, r: OpenApiResponse): CueDef {
+  const { format, items } = r.stream!;
+  const steps = items.map((i) => streamStep(format, i));
+  // EventSource only plays a 200; other statuses fall back to a fetch cue.
+  if (format === 'sse' && method === 'GET' && r.status === 200) return { type: 'stream', kind: 'eventsource', steps, end: 'never' };
+  return { type: 'stream', kind: 'fetch', status: r.status, headers: { 'content-type': r.mediaType! }, format, steps, end: format === 'sse' ? 'never' : 'close' };
+}
+
+function cueOf(r: OpenApiResponse, method = ''): CueDef {
+  if (r.stream) return streamCue(method, r);
   const cue: Extract<CueDef, { type: 'response' }> = { type: 'response', status: r.status };
   if (r.mediaType !== undefined && r.body !== undefined) {
     if (isJsonMedia(r.mediaType)) {
@@ -34,7 +59,7 @@ function cueOf(r: OpenApiResponse): CueDef {
 export function cuesOf(endpoint: OpenApiEndpoint): CueDef[] {
   const list = endpoint.responses.length > 0 ? endpoint.responses : [{ status: 200, sample: false } as OpenApiResponse];
   const success = list.find((r) => r.status >= 200 && r.status < 300) ?? list[0]!;
-  return [success, ...list.filter((r) => r !== success)].map(cueOf);
+  return [success, ...list.filter((r) => r !== success)].map((r) => cueOf(r, endpoint.method));
 }
 
 /** One mock per picked endpoint (by `id`), switched off, in one new scene named after the API. */

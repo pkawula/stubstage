@@ -1,0 +1,65 @@
+asyncapi: 3.0.0
+info:
+  title: Trading Feed
+  version: '2.0'
+servers:
+  live:
+    host: feed.example.test
+    pathname: /v2
+    protocol: wss
+  bus:
+    host: bus.example.test:9092
+    protocol: kafka
+channels:
+  quotes:
+    address: /quotes/{symbol}
+    title: Quotes
+    servers:
+      - $ref: '#/servers/live'
+    messages:
+      quote:
+        payload:
+          type: object
+          required: [symbol, price]
+          properties:
+            symbol: { type: string }
+            price: { type: number }
+        examples:
+          - payload: { symbol: ACME, price: 12.5 }
+      subscribe:
+        payload:
+          type: object
+          required: [action]
+          properties:
+            action: { type: string, enum: [subscribe, unsubscribe] }
+      ack:
+        payload: { type: object, required: [ok], properties: { ok: { type: boolean } } }
+  heartbeat:
+    address: /heartbeat
+    messages:
+      ping:
+        payload: { type: string }
+        examples:
+          - payload: ping
+operations:
+  sendQuote:
+    action: send
+    channel:
+      $ref: '#/channels/quotes'
+    messages:
+      - $ref: '#/channels/quotes/messages/quote'
+  receiveSubscribe:
+    action: receive
+    channel:
+      $ref: '#/channels/quotes'
+    messages:
+      - $ref: '#/channels/quotes/messages/subscribe'
+    reply:
+      channel:
+        $ref: '#/channels/quotes'
+      messages:
+        - $ref: '#/channels/quotes/messages/ack'
+  sendPing:
+    action: send
+    channel:
+      $ref: '#/channels/heartbeat'

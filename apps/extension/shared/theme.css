@@ -247,6 +247,10 @@ button.link { min-height: 44px; padding: 0 4px; border: 0; background: transpare
 .pick-head { display: flex; align-items: center; gap: 8px; }
 .pick-head > :first-child { margin-right: auto; }
 .pgroup h3 { font-size: 16px; }
+/* An AsyncAPI channel (issue 25): title, then its wss:// address. */
+.ch-head { display: flex; flex-direction: column; gap: 2px; padding-bottom: 4px; }
+.ch-head h3 { margin: 0; }
+.ch-url { font-size: 13px; overflow-wrap: anywhere; }
 .ep { display: flex; align-items: center; gap: 12px; min-height: 44px; padding: 6px 0; border-bottom: 1px solid var(--line); font-weight: 400; }
 .ep input[type='checkbox'] { width: 20px; height: 20px; margin: 0; }
 .ep-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }

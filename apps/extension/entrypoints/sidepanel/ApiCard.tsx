@@ -2,9 +2,10 @@ import { useEffect, useId, useRef, useState } from 'react';
 import type { MockCheck } from '@stubstage/core/check';
 import type { MockDef } from '@stubstage/core/format';
 import { MAX_IMPORT_BYTES } from '@stubstage/core/format';
+import { readAsyncApi } from '@stubstage/core/asyncapi';
 import { readOpenApi } from '@stubstage/core/openapi';
-import { cardView, type KeptApi } from '../../shared/api-check';
-import { keptFrom } from '../../shared/api-keep';
+import { cardView, type ApiKind, type KeptApi } from '../../shared/api-check';
+import { keptFrom, keptFromAsync } from '../../shared/api-keep';
 import { explain, type Explained } from '../../shared/openapi-view';
 import { store } from '../../shared/store';
 import { en } from '../../shared/text/en';
@@ -26,9 +27,10 @@ function useNow(): number {
 
 /**
  * The kept API file in the Mocks tab (issue 26, AC-11, AC-15, AC-16): name, when, how many mocks no longer match, "Changed",
- * "Replace file" and "Remove". `onRemoved`: where focus goes once the card is gone.
+ * "Replace file" and "Remove". `onRemoved`: where focus goes once the card is gone. One card per kind (issue 25): Replace and
+ * Remove act on that kind only; `mocks` are the mocks of that kind.
  */
-export function ApiCard({ kept, mocks, checks, onRemoved }: { kept: KeptApi; mocks: readonly MockDef[]; checks: ReadonlyMap<string, MockCheck>; onRemoved(): void }) {
+export function ApiCard({ kind, kept, mocks, checks, onRemoved }: { kind: ApiKind; kept: KeptApi; mocks: readonly MockDef[]; checks: ReadonlyMap<string, MockCheck>; onRemoved(): void }) {
   const now = useNow();
   const view = cardView(kept, mocks, checks, Math.max(now, kept.updated));
   const title = useId();
@@ -47,11 +49,19 @@ export function ApiCard({ kept, mocks, checks, onRemoved }: { kept: KeptApi; moc
     if (f.size > MAX_IMPORT_BYTES) return setProblem({ title: t.bigTitle(false), lines: [t.tooBigForApi], list: [], fix: t.bigFix(false) });
     setBusy(true);
     try {
-      const r = readOpenApi(await f.text());
+      const body = await f.text();
       // Files on other sites are never loaded here: what they hold is not checked (the card says so).
-      if (!r.ok) return setProblem(explain(r.errors, false));
       // Old marks and mocks are read under the store lock, so a mark saved meanwhile is kept.
-      const w = await store().keepApi((old, saved) => keptFrom(f.name, r.file, Date.now(), saved ?? mocks, old));
+      let w;
+      if (kind === 'asyncapi') {
+        const r = readAsyncApi(body);
+        if (!r.ok) return setProblem(explain(r.errors, false));
+        w = await store().keepApi((old, saved) => keptFromAsync(f.name, r.file, Date.now(), saved ?? mocks, old), kind);
+      } else {
+        const r = readOpenApi(body);
+        if (!r.ok) return setProblem(explain(r.errors, false));
+        w = await store().keepApi((old, saved) => keptFrom(f.name, r.file, Date.now(), saved ?? mocks, old), kind);
+      }
       if (!w.ok) return setProblem(w.error.message);
       setStatus(en.check.keptFor(f.name));
     } catch (e) {
@@ -63,7 +73,7 @@ export function ApiCard({ kept, mocks, checks, onRemoved }: { kept: KeptApi; moc
   const remove = async () => {
     setAsking(false);
     setProblem(undefined);
-    const r = await store().removeApi();
+    const r = await store().removeApi(kind);
     if (!r.ok) return setProblem(r.error.message);
     onRemoved();
   };

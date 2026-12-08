@@ -112,7 +112,7 @@ test.describe('AC-5: the empty state', () => {
     await expect(s.getByRole('list', { name: 'What you can import' }).getByRole('listitem')).toHaveText([
       /^HAR.*A network log saved from Chrome or Firefox$/,
       /^OpenAPI 3\.0, 3\.1 or Swagger 2\.0.*JSON or YAML/,
-      /^AsyncAPI.*Not yet.*WebSocket messages/,
+      /^AsyncAPI\s*WebSocket messages and their shape$/,
       /^Stubstage file.*Mocks exported from Stubstage$/,
     ]);
     await expect(s.getByText('Files are read on this computer. Nothing is sent anywhere.')).toBeVisible();
@@ -393,18 +393,19 @@ test.describe('AC-11, AC-13: unreadable files', () => {
 });
 
 test.describe('AC-12: AsyncAPI', () => {
-  test('a file and pasted text say it cannot be imported yet; nothing imported', async ({ context, worker, rig }) => {
+  // Issue 25: AsyncAPI files are read now. One with nothing to mock shows the reader's error, from a file and from text; nothing imported.
+  test('a file and pasted text with no WebSocket channels say so in an alert; nothing imported', async ({ context, worker, rig }) => {
     await open(context, worker, rig, []);
     const p = await importTab(context, worker, rig.url + '/');
     const s = importer(p);
     await choose(p, 'events.yaml', 'asyncapi: 2.6.0\ninfo: { title: Events, version: 1.0.0 }\nchannels: {}\n');
     await expect(card(p)).toContainText('looks like AsyncAPI 2.6');
-    await expect(s.getByText("AsyncAPI 2.6.0 files can't be imported yet")).toBeVisible();
-    await expect(s.getByText('Choose an OpenAPI or Swagger file instead.')).toBeVisible();
+    await expect(s.getByRole('alert')).toContainText('No WebSocket channels in this file');
+    await expect(s.getByText("can't be imported yet")).toHaveCount(0);
     await expect(s.getByRole('button', { name: 'Choose another file' })).toBeVisible();
     await s.getByRole('button', { name: 'Remove file' }).click();
     await clip(p, 'asyncapi: 3.0.0\nchannels: {}\n');
-    await expect(s.getByText("AsyncAPI 3.0.0 files can't be imported yet")).toBeVisible();
+    await expect(s.getByRole('alert')).toContainText('No WebSocket channels in this file');
     await expect(s.getByLabel('File text')).toHaveValue('asyncapi: 3.0.0\nchannels: {}\n');
     await s.getByRole('button', { name: 'Clear' }).click();
     await expect(dropArea(p)).toBeVisible();

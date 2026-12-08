@@ -1,6 +1,7 @@
 import { Validator } from '@cfworker/json-schema';
 import type { MockDef } from './format';
 import type { OpenApiFile, OpenApiResponse } from './openapi-read';
+import type { AsyncApiFile } from './asyncapi-read';
 
 // Checks mocks against the endpoints of an API file (issue 26). A separate entry (`@stubstage/core/check`): the page script and the bridge never import it.
 // Pure: no extension APIs. Words come from the caller (`CheckText`, see `shared/text/en.ts`).
@@ -19,6 +20,8 @@ export interface ApiResponse {
   schema?: Obj;
   /** An example body from the file (never a built sample). */
   example?: unknown;
+  /** OpenAPI 3.2 streamed body (issue 25): each `send` step of a stream cue is checked against `itemSchema`. */
+  stream?: { format: 'sse' | 'ndjson'; itemSchema?: Obj };
 }
 export interface ApiEndpoint {
   method: string;
@@ -63,6 +66,7 @@ const keep = (r: OpenApiResponse): ApiResponse => {
   const out: ApiResponse = { status: r.status };
   if (r.schema) out.schema = r.strictObjects && r.strictObjects.length > 0 ? closeObjects(r.schema, r.strictObjects) : r.schema;
   if (r.body !== undefined && !r.sample) out.example = r.body;
+  if (r.stream) out.stream = r.stream.itemSchema ? { format: r.stream.format, itemSchema: r.stream.itemSchema } : { format: r.stream.format };
   return out;
 };
 
@@ -78,6 +82,30 @@ export function apiEndpoints(file: OpenApiFile): ApiEndpoint[] {
     if (e.ranges && e.ranges.length > 0) out.ranges = e.ranges.map(keep);
     return out;
   });
+}
+
+/** A message the server sends on a WebSocket channel (issue 25). No `schema`: its shape was not read (Avro...), it is skipped. */
+export interface ApiMessage {
+  name: string;
+  schema?: Obj;
+}
+/** A WebSocket channel of an AsyncAPI file: `path` in `{x}` style, like `ApiEndpoint.path`. */
+export interface ApiChannel {
+  path: string;
+  /** Only "Server sends" messages: the steps a mock sends are checked against them. */
+  messages: ApiMessage[];
+}
+
+/** The parts of an AsyncAPI file the checks need. */
+export function apiChannels(file: AsyncApiFile): ApiChannel[] {
+  return file.channels.map((c) => ({
+    path: c.mockPath.replace(/:([^/]+)/g, '{$1}'),
+    // A reply the file declares is sent by the server too.
+    messages: c.messages.flatMap((m) => {
+      if (m.direction === 'server-sends') return [m.schema ? { name: m.name, schema: m.schema } : { name: m.name }];
+      return m.reply?.schema ? [{ name: m.reply.name ?? m.name, schema: m.reply.schema }] : [];
+    }),
+  }));
 }
 
 // --- Words ---
@@ -181,15 +209,25 @@ function segmentScore(endpointPath: string, mockPath: string): number {
   return literals;
 }
 
-/** The checkable path of a mock, or undefined when the mock is not checkable (AC-2). */
-function checkable(mock: MockDef): { methods: string[]; path: string } | undefined {
+/** A mock with a WebSocket cue is checked against the channels of an AsyncAPI file (issue 25), never against endpoints. */
+export const isSocketMock = (mock: MockDef): boolean => !!mock.sequence?.cues.some((c) => c.type === 'stream' && c.kind === 'websocket');
+
+/** The path of a `param` / `exact` url, or undefined. */
+function urlPath(mock: MockDef): string | undefined {
   const url = mock.match?.url;
-  const methods = mock.match?.methods;
   if (!url || (url.type !== 'param' && url.type !== 'exact')) return undefined;
-  if (!methods || methods.length === 0) return undefined;
-  if (!mock.sequence || !mock.sequence.cues.some((c) => c.type === 'response')) return undefined;
   const path = pathOf(url.value);
-  if (path === '') return undefined;
+  return path === '' ? undefined : path;
+}
+
+/** The checkable path of a mock, or undefined when the mock is not checkable (AC-2). Stream cues (fetch, EventSource) count since issue 25. */
+function checkable(mock: MockDef): { methods: string[]; path: string } | undefined {
+  const methods = mock.match?.methods;
+  if (isSocketMock(mock)) return undefined;
+  if (!methods || methods.length === 0) return undefined;
+  if (!mock.sequence || !mock.sequence.cues.some((c) => c.type === 'response' || c.type === 'stream')) return undefined;
+  const path = urlPath(mock);
+  if (path === undefined) return undefined;
   return { methods: methods.map((m) => m.toUpperCase()), path };
 }
 
@@ -204,6 +242,23 @@ export function linkMock(mock: MockDef, endpoints: readonly ApiEndpoint[]): ApiE
     const score = segmentScore(e.path, c.path);
     if (score > bestScore) {
       best = e;
+      bestScore = score;
+    }
+  }
+  return best;
+}
+
+/** The channel a WebSocket mock is linked to: segment match on the url path, methods ignored (issue 25, AC-12). */
+export function linkChannel(mock: MockDef, channels: readonly ApiChannel[]): ApiChannel | undefined {
+  if (!isSocketMock(mock)) return undefined;
+  const path = urlPath(mock);
+  if (path === undefined) return undefined;
+  let best: ApiChannel | undefined;
+  let bestScore = -1;
+  for (const c of channels) {
+    const score = segmentScore(c.path, path);
+    if (score > bestScore) {
+      best = c;
       bestScore = score;
     }
   }
@@ -509,28 +564,170 @@ function checkBody(schema: Obj, body: unknown, example: unknown, text: CheckText
   return { problems, skipped };
 }
 
+// --- Stream steps (issue 25) ---
+
+type Cue = NonNullable<MockDef['sequence']>['cues'][number];
+type StreamCue = Extract<Cue, { type: 'stream' }>;
+type Found = { problems: Omit<Problem, 'cue' | 'status'>[]; skipped: string[] };
+
+/** `steps[2]` + `items[0].price` → `steps[2].items[0].price`; the root is the prefix itself. */
+const under = (prefix: string, field: string): string => (field === 'body' ? prefix : field.startsWith('[') ? `${prefix}${field}` : `${prefix}.${field}`);
+
+/** Step text as JSON when it is JSON, else the text itself. */
+const valueOfText = (t: string): unknown => {
+  try {
+    return JSON.parse(t) as unknown;
+  } catch {
+    return t;
+  }
+};
+
+/** Stream problems carry no fix: fixes change a `json` body, and a step holds text. */
+function prefixed(found: Found, prefix: string): Found {
+  const problems = found.problems.map((p) => {
+    const out = { ...p, field: under(prefix, p.field) };
+    delete out.fix;
+    return out;
+  });
+  return { problems, skipped: found.skipped.map((f) => under(prefix, f)) };
+}
+
+/** Top-level keys of `value` the schema names: how alike a message and a schema look. */
+function overlap(schema: Obj, value: unknown): number {
+  if (!isObj(value)) return 0;
+  let s: unknown = schema;
+  for (let hops = 0; isObj(s) && typeof s.$ref === 'string' && hops < 20; hops++) s = lookupRef(schema, s.$ref);
+  const props = isObj(s) && isObj(s.properties) ? s.properties : {};
+  return Object.keys(value).filter((k) => Object.hasOwn(props, k)).length;
+}
+
+/** Passes when the value matches any schema; else the problems of the closest one (most shared keys, then fewest problems). */
+function checkAny(schemas: readonly Obj[], value: unknown, text: CheckText): Found {
+  let best: { r: Found; score: number } | undefined;
+  for (const schema of schemas) {
+    const r = checkBody(schema, value, undefined, text);
+    if (r.problems.length === 0) return r;
+    const score = overlap(schema, value);
+    if (!best || score > best.score || (score === best.score && r.problems.length < best.r.problems.length)) best = { r, score };
+  }
+  return best?.r ?? { problems: [], skipped: [] };
+}
+
+/** The schema of an SSE event's `data`: its `contentSchema` (with the item's `$defs`), else the `data` schema; undefined: the item is the whole schema. */
+const dataSchemas = new WeakMap<Obj, { schema?: Obj; parse: boolean }>();
+function sseData(item: Obj): { schema?: Obj; parse: boolean } {
+  const hit = dataSchemas.get(item);
+  if (hit) return hit;
+  const defs = isObj(item.$defs) ? { $defs: item.$defs } : {};
+  const props = isObj(item.properties) ? item.properties : undefined;
+  let data: unknown = props && Object.hasOwn(props, 'data') ? props.data : undefined;
+  for (let hops = 0; isObj(data) && typeof data.$ref === 'string' && hops < 20; hops++) data = lookupRef(item, data.$ref);
+  let out: { schema?: Obj; parse: boolean };
+  if (!props) out = { schema: item, parse: true };
+  else if (!isObj(data)) out = { parse: false };
+  else if (isObj(data.contentSchema)) out = { schema: { ...data.contentSchema, ...defs }, parse: true };
+  else out = { schema: { ...data, ...defs }, parse: false };
+  dataSchemas.set(item, out);
+  return out;
+}
+
+/** Each `send` step of a fetch / EventSource stream against the item schema (AC-14). SSE: the step text is the event's `data`. */
+function checkStreamSteps(cue: StreamCue, stream: NonNullable<ApiResponse['stream']>, text: CheckText): Found {
+  const out: Found = { problems: [], skipped: [] };
+  const item = stream.itemSchema;
+  if (!item) return out;
+  const sse = cue.kind === 'eventsource' || cue.format === 'sse';
+  if (cue.kind === 'fetch' && cue.format !== 'sse' && cue.format !== 'ndjson') return out;
+  const target = sse ? sseData(item) : { schema: item, parse: true };
+  if (!target.schema) return out;
+  cue.steps.forEach((step, i) => {
+    if (step.do !== 'send' || step.text === undefined) return;
+    const r = prefixed(checkBody(target.schema!, target.parse ? valueOfText(step.text) : step.text, undefined, text), `steps[${i}]`);
+    out.problems.push(...r.problems);
+    out.skipped.push(...r.skipped);
+  });
+  return out;
+}
+
+/** Each `send` step and `receive` reply of a WebSocket cue against the "Server sends" messages of the channel (AC-13). */
+function checkSocketSteps(cue: StreamCue, channel: ApiChannel, text: CheckText): Found {
+  const out: Found = { problems: [], skipped: [] };
+  const schemas = channel.messages.flatMap((m) => (m.schema ? [m.schema] : []));
+  if (schemas.length === 0) return out;
+  const one = (t: string | undefined, prefix: string) => {
+    if (t === undefined) return;
+    const r = prefixed(checkAny(schemas, valueOfText(t), text), prefix);
+    out.problems.push(...r.problems);
+    out.skipped.push(...r.skipped);
+  };
+  cue.steps.forEach((step, i) => {
+    if (step.do === 'send') one(step.text, `steps[${i}]`);
+    else if (step.do === 'receive') one(step.reply?.text, `steps[${i}].reply`);
+  });
+  return out;
+}
+
 // --- The check ---
 
+/** EventSource plays a 200; a fetch stream has its status (200 when not set). */
+const streamStatus = (cue: StreamCue): number => (cue.kind === 'fetch' ? (cue.status ?? 200) : 200);
+
 /** What the API file lists for `status` of `endpoint`: the exact status, else its range (5XX), else the default. */
-export function listedResponse(endpoint: ApiEndpoint, status: number) {
+export function listedResponse(endpoint: ApiEndpoint, status: number): Omit<ApiResponse, 'status'> | undefined {
   return endpoint.responses.find((r) => r.status === status) ?? endpoint.ranges?.find((r) => r.status === Math.floor(status / 100) * 100) ?? endpoint.default;
 }
 
-/** Checks one mock. `endpoints` come from `apiEndpoints`. */
-export function checkMock(mock: MockDef, endpoints: readonly ApiEndpoint[], text: CheckText): MockCheck {
+const listedFor = listedResponse;
+
+/** Checks a WebSocket mock against the kept channels. */
+function checkSocket(mock: MockDef, channels: readonly ApiChannel[], text: CheckText): MockCheck {
   const base = { mockId: mock.id, problems: [] as Problem[], notChecked: [] as NotChecked[] };
-  if (!checkable(mock)) return { ...base, state: 'not-checked' };
+  if (urlPath(mock) === undefined) return { ...base, state: 'not-checked' };
+  const channel = linkChannel(mock, channels);
+  if (!channel) return { ...base, state: 'not-in-api' };
+  const cues = mock.sequence?.cues ?? [];
+  cues.forEach((cue, index) => {
+    if (cue.type !== 'stream' || cue.kind !== 'websocket') return;
+    const r = checkSocketSteps(cue, channel, text);
+    for (const p of r.problems) base.problems.push({ cue: index, ...p });
+    for (const field of r.skipped) base.notChecked.push({ cue: index, field, rule: 'pattern' });
+  });
+  return { ...base, state: 'checked', endpoint: channel.path };
+}
+
+/**
+ * Checks one mock. `endpoints` come from `apiEndpoints` (undefined: no OpenAPI file, so HTTP mocks are not checked),
+ * `channels` from `apiChannels` (undefined: no AsyncAPI file, so WebSocket mocks are not checked).
+ */
+export function checkMock(mock: MockDef, endpoints: readonly ApiEndpoint[] | undefined, text: CheckText, channels?: readonly ApiChannel[]): MockCheck {
+  const base = { mockId: mock.id, problems: [] as Problem[], notChecked: [] as NotChecked[] };
+  if (isSocketMock(mock)) return channels ? checkSocket(mock, channels, text) : { ...base, state: 'not-checked' };
+  if (!endpoints || !checkable(mock)) return { ...base, state: 'not-checked' };
+  const cues = mock.sequence?.cues ?? [];
   const endpoint = linkMock(mock, endpoints);
+  // No response cue: only checked when a stream cue resolves to a stream the file describes (issue 26 AC-2 kept; issue 25 AC-14).
+  if (!cues.some((c) => c.type === 'response')) {
+    const described = endpoint && cues.some((c) => c.type === 'stream' && !!listedFor(endpoint, streamStatus(c))?.stream?.itemSchema);
+    if (!described) return { ...base, state: 'not-checked' };
+  }
   if (!endpoint) return { ...base, state: 'not-in-api' };
 
-  const cues = mock.sequence?.cues ?? [];
   const multi = cues.length > 1;
   const problems: Problem[] = [];
   const notChecked: NotChecked[] = [];
   cues.forEach((cue, index) => {
-    if (cue.type !== 'response') return;
-    const tag = multi ? { status: cue.status } : {};
-    const listed = listedResponse(endpoint, cue.status);
+    if (cue.type !== 'response' && cue.type !== 'stream') return;
+    const status = cue.type === 'response' ? cue.status : streamStatus(cue);
+    const tag = multi && cue.type === 'response' ? { status } : {};
+    const listed = listedFor(endpoint, status);
+    if (cue.type === 'stream') {
+      // Only a stream the file describes (OpenAPI 3.2 `itemSchema`) is checked; its status is not judged (issue 26 AC-4).
+      if (!listed?.stream) return;
+      const r = checkStreamSteps(cue, listed.stream, text);
+      for (const p of r.problems) problems.push({ cue: index, ...p });
+      for (const field of r.skipped) notChecked.push({ cue: index, field, rule: 'pattern' });
+      return;
+    }
     if (!listed) {
       problems.push({ cue: index, ...tag, field: 'status', rule: 'status', message: text.statusNotListed(cue.status, endpoint.responses.map((r) => r.status)) });
       return;
@@ -544,8 +741,8 @@ export function checkMock(mock: MockDef, endpoints: readonly ApiEndpoint[], text
 }
 
 /** Checks every mock. Validators are built once per schema (and kept while the schema objects stay the same). */
-export function checkMocks(mocks: readonly MockDef[], endpoints: readonly ApiEndpoint[], text: CheckText): MockCheck[] {
-  return mocks.map((m) => checkMock(m, endpoints, text));
+export function checkMocks(mocks: readonly MockDef[], endpoints: readonly ApiEndpoint[] | undefined, text: CheckText, channels?: readonly ApiChannel[]): MockCheck[] {
+  return mocks.map((m) => checkMock(m, endpoints, text, channels));
 }
 
 /** A copy of `json` with `value` put at `path`. */

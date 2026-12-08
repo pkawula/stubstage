@@ -7,6 +7,10 @@ const requests = (n: number): string => plural(n, 'request', 'requests');
 const mocks = (n: number): string => plural(n, 'mock', 'mocks');
 const steps = (n: number): string => plural(n, 'step', 'steps');
 const endpoints = (n: number): string => plural(n, 'endpoint', 'endpoints');
+const channels = (n: number): string => plural(n, 'channel', 'channels');
+const messages = (n: number): string => plural(n, 'message', 'messages');
+/** "SSE": the event stream format. */
+const sse = 'SSE';
 const thing = (text: boolean): string => (text ? 'text' : 'file');
 const calls = (n: number): string => plural(n, 'call', 'calls');
 const cues = (n: number): string => plural(n, 'cue', 'cues');
@@ -316,6 +320,20 @@ const en = {
     partNoPaths: 'It has no paths, so there are no endpoints to mock.',
     partFixFile: 'Choose the whole file. On docs pages, look for a Download or Copy OpenAPI button.',
     partFix: 'Copy the whole file. On docs pages, look for a Download or Copy OpenAPI button.',
+    /** OpenAPI 3.2 streamed responses (issue 25). */
+    stream: (format: 'sse' | 'ndjson') => `Stream · ${format === 'sse' ? sse : 'JSON lines'}`,
+  },
+  // An AsyncAPI file (issue 25): WebSocket channels and their messages.
+  asyncapi: {
+    facts: (format: string, syntax: string, n: number) => [format, syntax, channels(n)].join(' · '),
+    pickTitle: 'Pick messages to mock',
+    serverSends: 'Server sends',
+    pageSends: 'Page sends',
+    notRead: 'Shape not read',
+    notReadWhy: (format: string) => `The ${format} shape is not read, so steps are not checked against it.`,
+    help: 'Each message becomes a stream step. Steps you write later are checked against these shapes.',
+    create: (n: number) => `Import ${messages(n)}`,
+    pickOne: 'Pick at least one message to import.',
   },
   importErr: {
     emptyTitle: 'There is nothing to read',
@@ -338,9 +356,6 @@ const en = {
     noEndpointsTitle: 'There are no endpoints in this file',
     noEndpointsLine: 'It has paths, but none of them has an operation to mock.',
     noEndpointsFix: 'Check that each path lists methods such as get or post, or choose another file.',
-    asyncTitle: (version: string) => (version ? `AsyncAPI ${version} files can't be imported yet` : "AsyncAPI files can't be imported yet"),
-    asyncLine: 'Stubstage mocks HTTP endpoints. AsyncAPI describes message channels.',
-    asyncFix: 'Choose an OpenAPI or Swagger file instead.',
     tooBigForApi: 'It is larger than 10 MB, the most Stubstage reads for an API or Stubstage file.',
   },
   importer: {
@@ -349,12 +364,11 @@ const en = {
     drop: 'Drop a HAR, OpenAPI, AsyncAPI or Stubstage file',
     kindsTitle: 'What you can import',
     kinds: [
-      { name: harWord, about: 'A network log saved from Chrome or Firefox', soon: false },
-      { name: 'OpenAPI 3.0, 3.1 or Swagger 2.0', about: 'JSON or YAML. Pick endpoints, then check mocks against it', soon: false },
-      { name: 'AsyncAPI', about: 'WebSocket messages and their shape', soon: true },
-      { name: 'Stubstage file', about: 'Mocks exported from Stubstage', soon: false },
+      { name: harWord, about: 'A network log saved from Chrome or Firefox' },
+      { name: 'OpenAPI 3.0, 3.1 or Swagger 2.0', about: 'JSON or YAML. Pick endpoints, then check mocks against it' },
+      { name: 'AsyncAPI', about: 'WebSocket messages and their shape' },
+      { name: 'Stubstage file', about: 'Mocks exported from Stubstage' },
     ],
-    notYet: 'Not yet',
     local: 'Files are read on this computer. Nothing is sent anywhere.',
     pasteOpen: 'Paste file text',
     pasteHint: (mac: boolean) => `Or press ${mac ? '⌘V' : 'Ctrl+V'} anywhere in this tab. Works for OpenAPI, AsyncAPI, HAR and Stubstage text.`,
@@ -588,10 +602,10 @@ const en = {
     label: 'Recorded stream',
     stepsFound: (n: number) => `${steps(n)} found`,
     messages: (n: number, how: 'sse' | 'lines' | 'har') =>
-      `${plural(n, 'message', 'messages')}, ${{ sse: 'read as an event stream (SSE)', lines: 'read as one message per line', har: 'read as WebSocket messages from a HAR entry' }[how]}.`,
+      `${messages(n)}, ${{ sse: 'read as an event stream (SSE)', lines: 'read as one message per line', har: 'read as WebSocket messages from a HAR entry' }[how]}.`,
     gaps: ' Gaps between messages become waits.',
     noTimes: ' The text has no times, so there are no waits.',
-    format: (f: 'sse' | 'ndjson' | 'plain') => ` The format becomes ${f === 'sse' ? 'SSE' : f === 'ndjson' ? 'NDJSON' : 'plain text'}.`,
+    format: (f: 'sse' | 'ndjson' | 'plain') => ` The format becomes ${f === 'sse' ? sse : f === 'ndjson' ? 'NDJSON' : 'plain text'}.`,
     unreadable: 'Could not read this as a stream',
     nothing: 'Nothing was pasted.',
     noHarMessages: 'This HAR entry has no WebSocket messages. Nothing was changed.',

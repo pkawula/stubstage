@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { en } from '../../../apps/extension/shared/text/en';
-import { apiEndpoints, applyFix, checkMock, checkMocks, linkMock, type ApiEndpoint } from './check';
-import { readOpenApi } from './openapi';
+import { apiChannels, apiEndpoints, applyFix, checkMock, checkMocks, linkChannel, linkMock, type ApiChannel, type ApiEndpoint } from './check';
+import { readOpenApi, toMockFile } from './openapi';
+import { asyncToMockFile, readAsyncApi } from './asyncapi';
 import type { MockDef } from './format';
 
 const text = en.check;
@@ -353,5 +354,165 @@ describe('additionalProperties: false from real 3.0 / 2.0 files', () => {
   it('3.1 keeps false in the schema itself', () => {
     const e = fileEps({ ...o3, openapi: '3.1.0' });
     expect(run(mk(200, { x: 1 }), e).problems).toEqual([expect.objectContaining({ field: 'x', rule: 'extra' })]);
+  });
+});
+
+// --- Issue 25: WebSocket mocks against an AsyncAPI file, stream cues against OpenAPI 3.2 item schemas ---
+
+const fx = (n: string) => readFileSync(new URL(`./fixtures/${n}`, import.meta.url), 'utf8');
+const quote: Obj = { type: 'object', required: ['symbol', 'price'], properties: { symbol: { type: 'string' }, price: { type: 'number' }, side: { enum: ['buy', 'sell'] } } };
+const pong: Obj = { type: 'object', required: ['pong'], properties: { pong: { type: 'boolean' } } };
+const channels: ApiChannel[] = [
+  { path: '/v2/quotes/{symbol}', messages: [{ name: 'quote', schema: quote }, { name: 'pong', schema: pong }, { name: 'avro' }] },
+  { path: '/v2/quotes/top', messages: [{ name: 'top', schema: { type: 'string' } }] },
+];
+type StepIn = Record<string, unknown>;
+const ws = (value: string, steps: StepIn[], type = 'param', over: Obj = {}): MockDef =>
+  mock({ match: { url: { type, value } }, ...over }, [{ type: 'stream', kind: 'websocket', steps, end: 'never' }]);
+const send = (t: unknown): StepIn => ({ do: 'send', text: typeof t === 'string' ? t : JSON.stringify(t) });
+const wsRun = (m: MockDef) => checkMock(m, undefined, text, channels);
+
+describe('issue 25 AC-12: WebSocket mocks link to a channel', () => {
+  it('by url path segments, methods ignored, most literal segments win', () => {
+    expect(linkChannel(ws('/v2/quotes/:sym', []), channels)?.path).toBe('/v2/quotes/{symbol}');
+    expect(linkChannel(ws('wss://feed.test/v2/quotes/ACME?x=1', []), channels)?.path).toBe('/v2/quotes/{symbol}');
+    expect(linkChannel(ws('/v2/quotes/top', [], 'exact', {}), channels)?.path).toBe('/v2/quotes/top');
+    const withMethods = mock({ match: { methods: ['POST'], url: { type: 'param', value: '/v2/quotes/:s' } } }, [{ type: 'stream', kind: 'websocket', steps: [], end: 'never' }]);
+    expect(wsRun(withMethods).state).toBe('checked');
+  });
+  it('unlinked is not in the API file; a non param/exact url is not checked', () => {
+    expect(wsRun(ws('/v2/other', [send(1)])).state).toBe('not-in-api');
+    for (const type of ['contains', 'wildcard', 'regex']) expect(wsRun(ws('/v2/quotes', [send(1)], type)).state).toBe('not-checked');
+    expect(wsRun(mock({ match: {} }, [{ type: 'stream', kind: 'websocket', steps: [], end: 'never' }])).state).toBe('not-checked');
+  });
+  it('no AsyncAPI file: WebSocket mocks are not checked; no OpenAPI file: HTTP mocks are not checked', () => {
+    expect(checkMock(ws('/v2/quotes/:s', [send(1)]), endpoints, text).state).toBe('not-checked');
+    expect(checkMock(ok({}), undefined, text, channels).state).toBe('not-checked');
+    // a WebSocket mock is never linked to an endpoint, even with methods
+    expect(checkMock(mock({ match: url('/v1/orders/:id') }, [{ type: 'stream', kind: 'websocket', steps: [send('{}')], end: 'never' }]), endpoints, text).state).toBe('not-checked');
+  });
+});
+
+describe('issue 25 AC-13: WebSocket steps against "Server sends" shapes', () => {
+  it('a send step passes when it matches any message of the channel', () => {
+    const r = wsRun(ws('/v2/quotes/:s', [send({ symbol: 'A', price: 1 }), send({ pong: true }), { do: 'wait', ms: 5 }]));
+    expect(r).toMatchObject({ state: 'checked', endpoint: '/v2/quotes/{symbol}', problems: [] });
+  });
+  it('a bad step names the field under steps[i], with #26 words, no fix', () => {
+    const r = wsRun(ws('/v2/quotes/:s', [send({ symbol: 'A', price: 1 }), send({ symbol: 'A', price: '9', side: 'hold' })]));
+    expect(r.problems).toEqual([
+      { cue: 0, field: 'steps[1].price', rule: 'type', message: text.typeMessage(['number']), detail: text.typeDetail('text', '"9"') },
+      { cue: 0, field: 'steps[1].side', rule: 'enum', message: text.enumMessage(['buy', 'sell']), detail: text.enumDetail('“hold”') },
+    ]);
+  });
+  it('missing field and root problems; raw text when not JSON; reply text is checked', () => {
+    const r = wsRun(ws('/v2/quotes/:s', [send({ symbol: 'A' }), send('hello'), { do: 'receive', match: { regex: '.*' }, reply: { text: '{"pong":"yes"}' } }, { do: 'receive', match: { regex: '.*' } }]));
+    expect(r.problems.map((p) => [p.field, p.rule])).toEqual([
+      ['steps[0].price', 'required'],
+      ['steps[1]', 'type'],
+      ['steps[2].reply.pong', 'type'],
+    ]);
+    expect(r.problems[1]!.detail).toBe(text.typeDetail('text', '"hello"'));
+  });
+  it('raw text passes a string shape; messages with no shape are skipped', () => {
+    expect(wsRun(ws('/v2/quotes/top', [send('hello')])).problems).toEqual([]);
+    const onlyAvro: ApiChannel[] = [{ path: '/a', messages: [{ name: 'avro' }] }];
+    expect(checkMock(ws('/a', [send('anything')]), undefined, text, onlyAvro)).toMatchObject({ state: 'checked', problems: [] });
+  });
+  it('the AsyncAPI fixture: imported mocks pass, a wrong value fails', () => {
+    const r = readAsyncApi(fx('asyncapi-3.0.yaml'));
+    if (!r.ok) throw new Error('read');
+    const chs = apiChannels(r.file);
+    expect(chs).toEqual([
+      { path: '/v2/quotes/{symbol}', messages: [{ name: 'quote', schema: expect.any(Object) }, { name: 'ack', schema: expect.any(Object) }] },
+      { path: '/v2/heartbeat', messages: [{ name: 'ping', schema: expect.any(Object) }] },
+    ]);
+    expect(JSON.parse(JSON.stringify(chs))).toEqual(chs);
+    const all = r.file.channels.flatMap((c) => c.messages.map((m) => m.id));
+    const made = asyncToMockFile(r.file, all, { newId: (() => { let n = 0; return () => `id${n++}`; })() });
+    for (const m of made.mocks) expect(checkMock(m, undefined, text, chs)).toMatchObject({ state: 'checked', problems: [] });
+    const quotes = made.mocks[0]!;
+    const cue = quotes.sequence!.cues[0] as Extract<NonNullable<MockDef['sequence']>['cues'][number], { type: 'stream' }>;
+    const bad = { ...quotes, sequence: { ...quotes.sequence!, cues: [{ ...cue, steps: [send({ symbol: 'ACME', price: 'high' }), ...cue.steps.slice(1)] }] } } as MockDef;
+    expect(checkMock(bad, undefined, text, chs).problems).toMatchObject([{ cue: 0, field: 'steps[0].price', rule: 'type' }]);
+  });
+});
+
+describe('issue 25 AC-14: stream cues against OpenAPI 3.2 item schemas', () => {
+  const read = () => {
+    const r = readOpenApi(fx('openapi-3.2-streams.yaml'));
+    if (!r.ok) throw new Error('read');
+    return r.file;
+  };
+  it('the imported stream mocks pass; the kept data holds the item schema', () => {
+    const file = read();
+    const eps = apiEndpoints(file);
+    expect(eps.find((e) => e.path === '/v1/rows')?.responses[0]?.stream).toMatchObject({ format: 'ndjson', itemSchema: { type: 'object' } });
+    expect(JSON.parse(JSON.stringify(eps))).toEqual(eps);
+    const made = toMockFile(file, file.endpoints.map((e) => e.id));
+    for (const m of made.mocks) expect(checkMock(m, eps, text)).toMatchObject({ state: 'checked', problems: [] });
+  });
+  it('each send step is checked: ndjson parsed as JSON, SSE data against the data schema', () => {
+    const file = read();
+    const eps = apiEndpoints(file);
+    const rows = mock({ match: url('/v1/rows') }, [{ type: 'stream', kind: 'fetch', status: 200, format: 'ndjson', steps: [send({ id: 1, name: 'a' }), send({ id: 'x' }), { do: 'wait', ms: 1 }], end: 'close' }]);
+    expect(checkMock(rows, eps, text).problems.map((p) => [p.cue, p.field, p.rule])).toEqual([
+      [0, 'steps[1].name', 'required'],
+      [0, 'steps[1].id', 'type'],
+    ]);
+    // SSE data is a string in this file: any text passes
+    const events = mock({ match: url('/v1/events') }, [{ type: 'stream', kind: 'eventsource', steps: [send('{"n":1}'), send('plain')], end: 'never' }]);
+    expect(checkMock(events, eps, text).problems).toEqual([]);
+  });
+  it('SSE data with contentSchema is parsed and checked against it, $defs kept', () => {
+    const doc = {
+      openapi: '3.2.0',
+      ...base,
+      paths: {
+        '/feed': {
+          post: {
+            responses: {
+              '200': {
+                description: 'x',
+                content: {
+                  'text/event-stream': {
+                    itemSchema: { type: 'object', required: ['data'], properties: { event: { const: 'tick' }, data: { type: 'string', contentMediaType: 'application/json', contentSchema: { $ref: '#/components/schemas/Tick' } } } },
+                  },
+                },
+              },
+            },
+          },
+        },
+      },
+      components: { schemas: { Tick: { type: 'object', required: ['n'], properties: { n: { type: 'integer' } } } } },
+    };
+    const eps = fileEps(doc);
+    const feed = (steps: StepIn[]) => mock({ match: { methods: ['POST'], url: { type: 'param', value: '/feed' } } }, [{ type: 'stream', kind: 'fetch', status: 200, format: 'sse', steps, end: 'never' }]);
+    // event names are not checked (out of scope)
+    expect(checkMock(feed([{ ...send('{"n":1}'), event: 'other' }]), eps, text).problems).toEqual([]);
+    expect(checkMock(feed([send('{"n":1.5}'), send('{}')]), eps, text).problems.map((p) => [p.field, p.rule])).toEqual([
+      ['steps[0].n', 'type'],
+      ['steps[1].n', 'required'],
+    ]);
+  });
+  it('a stream cue on a response with no item schema is not checked; a plain response cue still is', () => {
+    const eps = [ep('GET', '/s', [{ status: 200, schema: { type: 'object', required: ['a'] } }])];
+    const m = mock({ match: url('/s') }, [{ type: 'stream', kind: 'eventsource', steps: [send('x')], end: 'never' }, { type: 'response', status: 200, json: {} }]);
+    expect(checkMock(m, eps, text).problems).toMatchObject([{ cue: 1, field: 'a', rule: 'required' }]);
+  });
+  it('a stream-only mock stays not checked unless its stream resolves to an item schema (issue 26 AC-2 kept)', () => {
+    const sse = (version: string, media: Obj) => ({ openapi: version, ...base, paths: { '/events': { get: { responses: { '200': { description: 'x', content: { 'text/event-stream': media } } } } } } });
+    const only = (path: string) => mock({ match: url(path) }, [{ type: 'stream', kind: 'eventsource', steps: [send('x')], end: 'never' }]);
+    // OpenAPI 3.0: no stream in the file
+    const eps30 = fileEps(sse('3.0.3', { schema: { type: 'string' } }));
+    expect(checkMock(only('/events'), eps30, text)).toMatchObject({ state: 'not-checked', problems: [] });
+    expect(checkMock(only('/other'), eps30, text)).toMatchObject({ state: 'not-checked' });
+    // OpenAPI 3.2 without itemSchema
+    const eps32bare = fileEps(sse('3.2.0', { schema: { type: 'string' } }));
+    expect(checkMock(only('/events'), eps32bare, text)).toMatchObject({ state: 'not-checked' });
+    // OpenAPI 3.2 with itemSchema
+    const eps32 = fileEps(sse('3.2.0', { itemSchema: { type: 'object', properties: { data: { type: 'string' } } } }));
+    expect(checkMock(only('/events'), eps32, text)).toMatchObject({ state: 'checked', endpoint: 'GET /events', problems: [] });
+    expect(checkMock(only('/other'), eps32, text)).toMatchObject({ state: 'not-checked' });
   });
 });

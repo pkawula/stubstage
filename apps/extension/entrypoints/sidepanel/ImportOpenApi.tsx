@@ -7,6 +7,8 @@ import { en } from '../../shared/text/en';
 
 function Row({ e, picked, onToggle }: { e: OpenApiEndpoint; picked: boolean; onToggle: (on: boolean) => void }) {
   const extra = extraName(e);
+  // OpenAPI 3.2 streamed response (issue 25): it becomes a stream cue.
+  const stream = e.responses.find((r) => r.stream)?.stream;
   return (
     <li>
       <label className="ep">
@@ -17,8 +19,9 @@ function Row({ e, picked, onToggle }: { e: OpenApiEndpoint; picked: boolean; onT
           </span>
           {extra && <span className="muted ep-name">{extra}</span>}
         </span>
-        {e.statuses.length > 0 && (
+        {(e.statuses.length > 0 || stream) && (
           <span className="ep-chips">
+            {stream && <span className="chip cue">{en.openapi.stream(stream.format)}</span>}
             {e.statuses.map((s) => (
               <span key={s} className={chipClass(s)}>
                 {s}

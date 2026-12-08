@@ -7,6 +7,7 @@ import { ExportLinks, MockPreview } from '../../shared/Share';
 import { en } from '../../shared/text/en';
 import { ImportHar } from './ImportHar';
 import { ImportOpenApi } from './ImportOpenApi';
+import { ImportAsyncApi } from './ImportAsyncApi';
 import { CloseIcon, ExplainedBox, FileIcon } from './import-parts';
 import type { Importer } from './import-flow';
 
@@ -74,7 +75,6 @@ function Start({ imp, blocked, onPaste }: { imp: Importer; blocked: boolean; onP
           <li key={k.name}>
             <span className="kind-name">
               <strong>{k.name}</strong>
-              {k.soon && <span className="chip">{en.importer.notYet}</span>}
             </span>
             <span className="muted">{k.about}</span>
           </li>
@@ -153,7 +153,7 @@ function Paste({ imp, box, top, blocked, onChoose }: { imp: Importer; box: RefOb
             autoCapitalize="off"
             autoCorrect="off"
             value={imp.text}
-            aria-invalid={shown && !shown.info ? true : undefined}
+            aria-invalid={shown ? true : undefined}
             onChange={(e) => imp.setText(e.target.value)}
             onPaste={onBoxPaste}
           />
@@ -165,7 +165,7 @@ function Paste({ imp, box, top, blocked, onChoose }: { imp: Importer; box: RefOb
       </div>
       {shown ? (
         <>
-          <ExplainedBox x={shown.x} info={shown.info} />
+          <ExplainedBox x={shown.x} />
           <p className="notice">{en.importer.pasteNever}</p>
         </>
       ) : (
@@ -199,7 +199,7 @@ function Failed({ imp, blocked, onChoose }: { imp: Importer; blocked: boolean; o
   return (
     <>
       <Card name={origin.name} facts={en.importer.facts(origin.size, origin.d && looksLike(origin.d))} onClear={imp.clear} />
-      <ExplainedBox x={shown.x} info={shown.info} />
+      <ExplainedBox x={shown.x} />
       {lines.length > 0 && (
         <div role="group" aria-label={en.importer.excerpt} className="excerpt">
           {lines.map((l) => (
@@ -215,14 +215,12 @@ function Failed({ imp, blocked, onChoose }: { imp: Importer; blocked: boolean; o
           ))}
         </div>
       )}
-      {!shown.info && (
-        <div className="notice problem">
-          <strong>{en.importer.otherTitle}</strong>
-          {en.importer.other.map((o) => (
-            <span key={o}>{o}</span>
-          ))}
-        </div>
-      )}
+      <div className="notice problem">
+        <strong>{en.importer.otherTitle}</strong>
+        {en.importer.other.map((o) => (
+          <span key={o}>{o}</span>
+        ))}
+      </div>
       <div className="p-foot sheet-foot">
         <button disabled={blocked} onClick={onChoose}>
           {en.importer.chooseAnother}
@@ -263,7 +261,7 @@ function Mocks({ imp }: { imp: Importer }) {
   );
 }
 
-/** The Import tab (#28): one drop area for every file, paste, the matching flow, and export below. */
+/** The Import tab (#28): one drop area for every file, paste, the matching flow (#25: AsyncAPI too), and export below. */
 export function ImportTab({ imp, file, blocked }: { imp: Importer; file: MockFile | undefined; blocked?: string }) {
   const section = useRef<HTMLElement>(null);
   const box = useRef<HTMLTextAreaElement>(null);
@@ -326,6 +324,7 @@ export function ImportTab({ imp, file, blocked }: { imp: Importer; file: MockFil
         {view === 'paste' && <Paste imp={imp} box={box} top={section} blocked={!!blocked} onChoose={choose} />}
         {view === 'error' && <Failed imp={imp} blocked={!!blocked} onChoose={choose} />}
         {view === 'openapi' && <ImportOpenApi api={imp.api} onClear={imp.clear} onFail={imp.fail} onDone={imp.finish} />}
+        {view === 'asyncapi' && <ImportAsyncApi api={imp.asyncApi} onClear={imp.clear} onDone={imp.finish} />}
         {view === 'har' && <ImportHar har={imp.har} onClear={imp.clear} />}
         {view === 'mocks' && <Mocks imp={imp} />}
       </section>

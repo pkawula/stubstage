@@ -259,7 +259,7 @@ describe('AC-6 errors', () => {
     expect(errs('[1]')[0]!.message).toMatch(/object/);
   });
   it('names unsupported versions', () => {
-    expect(errs('{"openapi":"3.2.0","paths":{}}')[0]!.message).toContain('3.2.0');
+    expect(errs('{"openapi":"3.3.0","paths":{}}')[0]!.message).toContain('3.3.0');
     expect(errs('{"swagger":"1.2","paths":{}}')[0]!.message).toContain('1.2');
     expect(errs('{"openapi":"1.0","paths":{}}')[0]!.message).toContain('1.0');
   });
@@ -395,5 +395,23 @@ describe('remoteRefs stay as before (default and range responses are read apart)
     expect(r.file.remoteRefs).toEqual([]);
     expect(r.file.endpoints[0]!.remoteRefs).toEqual([]);
     expect(r.file.endpoints[0]!.statuses).toEqual([200]);
+  });
+});
+
+describe('issue 25: contentSchema is walked for OpenAPI 3.2 only', () => {
+  const doc = (version: string) =>
+    JSON.stringify({
+      openapi: version,
+      info: { title: 'T', version: '1' },
+      paths: { '/a': { get: { responses: { '200': { description: 'ok', content: { 'application/json': { schema: { type: 'string', contentMediaType: 'application/json', contentSchema: { $ref: '#/components/schemas/Nope' } } } } } } } } },
+    });
+  it('3.0 and 3.1 keep contentSchema as written: a missing $ref there still imports', () => {
+    for (const v of ['3.0.3', '3.1.0']) {
+      const s = read(doc(v)).endpoints[0]!.responses[0]!.schema as Rec;
+      expect(s.contentSchema).toEqual({ $ref: '#/components/schemas/Nope' });
+    }
+  });
+  it('3.2 walks it: a missing $ref there is an error', () => {
+    expect(errs(doc('3.2.0')).map((e) => e.message).join(' ')).toContain('#/components/schemas/Nope');
   });
 });
