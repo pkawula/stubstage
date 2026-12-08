@@ -242,6 +242,16 @@ describe('AC-6 errors', () => {
     expect(errs('{"swagger":"1.2","paths":{}}')[0]!.message).toContain('1.2');
     expect(errs('{"openapi":"1.0","paths":{}}')[0]!.message).toContain('1.0');
   });
+  it('accepts unquoted YAML 3.0 and 3.1 versions', () => {
+    const body = '\ninfo: {}\npaths:\n  /a:\n    get:\n      responses:\n        "200": {description: ok}\n';
+    expect(read('openapi: 3.0' + body).format).toBe('OpenAPI 3.0');
+    expect(read('openapi: 3.1' + body).format).toBe('OpenAPI 3.1');
+    expect(read('swagger: 2.0' + body).format).toBe('Swagger 2.0');
+  });
+  it('applies YAML merge keys', () => {
+    const f = read('openapi: 3.0.0\ninfo: {}\npaths:\n  /a:\n    get:\n      responses:\n        "200": &ok {description: ok, content: {text/plain: {example: hi}}}\n        "201":\n          <<: *ok\n');
+    expect(f.endpoints[0]!.responses.map((r) => r.body)).toEqual(['hi', 'hi']);
+  });
   it('names a missing local $ref and where it sits', () => {
     const e = errs(JSON.stringify({ openapi: '3.0.0', info: {}, paths: { '/users': { get: { responses: { '200': { $ref: '#/components/responses/Nope' } } } } } }));
     expect(e).toEqual([{ path: 'paths./users.get.responses.200', message: expect.stringContaining('#/components/responses/Nope') }]);
@@ -330,10 +340,8 @@ describe('AC-8 mocks', () => {
     expect(file.mocks[1]!.sequence!.cues).toEqual([{ type: 'response', status: 200 }]);
   });
   it('limits errors to MAX_ERRORS', () => {
-    const responses: Record<string, unknown> = {};
     const paths: Record<string, unknown> = {};
     for (let i = 0; i < 80; i++) paths[`/p${i}`] = { get: { responses: { '200': { $ref: `#/x/${i}` } } } };
-    void responses;
     const r = readOpenApi(JSON.stringify({ openapi: '3.0.0', info: {}, paths }));
     expect(r.ok === false && r.errors.length).toBe(MAX_ERRORS);
   });

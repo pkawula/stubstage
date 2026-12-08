@@ -151,7 +151,7 @@ function parseText(raw: string): Parsed {
       }
     } else {
       syntax = 'YAML';
-      const doc = parseDocument(text, { schema: 'core', prettyErrors: false });
+      const doc = parseDocument(text, { schema: 'core', prettyErrors: false, merge: true });
       const bad = doc.errors[0];
       if (bad) {
         const pos = bad.linePos?.[0] ?? (bad.pos ? lineCol(text, bad.pos[0]) : undefined);
@@ -531,7 +531,9 @@ function read(text: string, options: ReadOptions): OpenApiResult {
   let format: OpenApiFile['format'];
   if (hasVersion) {
     const isSwagger = Object.hasOwn(doc, 'swagger') && !Object.hasOwn(doc, 'openapi');
-    const ver = String(isSwagger ? doc.swagger : doc.openapi);
+    const rawVer = isSwagger ? doc.swagger : doc.openapi;
+    // Unquoted YAML `3.0` is the number 3: keep its trailing .0.
+    const ver = typeof rawVer === 'number' && Number.isInteger(rawVer) ? rawVer.toFixed(1) : String(rawVer);
     const m = isSwagger ? /^2(\.0)?$/.exec(ver) : /^3\.([01])(\.\d+.*)?$/.exec(ver);
     if (!m) return fail(`${isSwagger ? 'Swagger' : 'OpenAPI'} version ${ver} is not supported. Use OpenAPI 3.0, 3.1 or Swagger 2.0`, isSwagger ? 'swagger' : 'openapi');
     dialect = isSwagger ? 'swagger2' : m[1] === '1' ? 'oas31' : 'oas30';
