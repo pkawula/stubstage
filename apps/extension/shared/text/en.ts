@@ -14,7 +14,15 @@ const cues = (n: number): string => plural(n, 'cue', 'cues');
 const count = (n: number): string => n.toLocaleString('en-US');
 /** "840 B", "12 KB", "48.2 MB" */
 const fileSize = (bytes: number): string => (bytes < 1024 ? `${bytes} B` : bytes < 1024 * 1024 ? `${Math.max(1, Math.round(bytes / 1024))} KB` : `${(bytes / 1024 / 1024).toFixed(1)} MB`);
+/** "0:42", "12:05" (m:ss) */
+const clock = (ms: number): string => {
+  const s = Math.max(0, Math.floor(ms / 1000));
+  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+};
 const harWord = 'HAR';
+const discardWord = 'Discard';
+/** A cut body whose size is not known. */
+const overCap = 'over 1 MB';
 const harFrom = (browser?: string): string => (browser ? `${harWord} from ${browser}` : `${harWord} file`);
 
 const offsite = {
@@ -433,6 +441,57 @@ const en = {
     use: 'Use this request',
     workerFailed: 'The file could not be read in this panel',
   },
+  record: {
+    start: 'Record this page',
+    blockedOff: 'Turn Stubstage on for this site to record it.',
+    blockedNotOn: 'Stubstage is not on for this site. Turn it on to record it.',
+    blockedCannot: 'Stubstage cannot record this page.',
+    clock,
+    banner: (host: string, time: string) => `Recording ${host} · ${time}`,
+    bannerLabel: 'Recording',
+    stop: 'Stop',
+    stopLabel: 'Stop and pick requests',
+    caught: 'Caught so far',
+    requests,
+    caughtLabel: 'Requests caught so far',
+    waiting: 'Use the page. Each request it makes shows here.',
+    calls,
+    liveStream: (n: number) => `Stream · ${steps(n)} so far, timing kept`,
+    liveCut: (n: number, bytes?: number) => `${calls(n)} · body ${bytes === undefined ? overCap : fileSize(bytes)}, cut at 1 MB`,
+    worksNormal: 'The page works as normal while recording. Mocks that are on still answer.',
+    secrets: 'Cookies, sign-in tokens and Authorization headers are removed.',
+    discard: discardWord,
+    stopPick: 'Stop and pick',
+    nothing: 'Nothing was caught. Use the page, then stop.',
+    again: 'Record again',
+    back: 'Back',
+    recorded: (host: string) => `Recorded ${host}`,
+    /** "‹ Back to the recording" */
+    recording: 'the recording',
+    facts: (ms: number, n: number, kinds: number) => `${clock(ms)} · ${requests(n)} · ${plural(kinds, 'kind', 'kinds')}`,
+    sequence: (n: number) => `Same call ${n} times, becomes a sequence`,
+    cuesChip: (n: number) => cues(n),
+    streamSteps: (n: number) => `${steps(n)}, timing kept`,
+    streamCut: (n: number) => `First ${steps(n)} kept, timing kept`,
+    streamChip: common.stream,
+    cutBody: (bytes?: number) => `Body was ${bytes === undefined ? overCap : fileSize(bytes)}, first 1 MB kept`,
+    cutChip: 'Cut',
+    oneCall: calls(1),
+    streamCue: (n: number) => `Stream · ${steps(n)}, timing kept`,
+    sceneLabel: 'Save as scene',
+    /** "Checkout, recorded 8 Dec" */
+    sceneName: (name: string, when: Date) => `${name}, recorded ${new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short' }).format(when)}`,
+    make: (n: number) => `Make ${mocks(n)}`,
+    pickOne: 'Pick at least one request to make mocks.',
+    discardTitle: 'Discard this recording?',
+    discardText: (n: number) => `The ${requests(n)} caught are dropped. Nothing is saved.`,
+    tabClosed: 'The recorded tab was closed, so the recording was dropped.',
+    fullCalls: (n: number) => `Recording stopped by itself: it reached ${count(n)} requests, the most one recording keeps.`,
+    fullBytes: (mb: number) => `Recording stopped by itself: it reached ${mb} MB, the most one recording keeps.`,
+    reading: 'Getting the requests ready',
+    unreadable: 'The recording could not be read. Record again.',
+    neverKept: 'Request header values are never recorded, and stream headers cannot be kept.',
+  },
   editor: {
     label: 'Mock editor',
     starts: { answer: 'Answer it', order: 'Answer in order', stream: 'Stream an answer', slow: 'Slow it down', fail: 'Make it fail', change: common.changeSent },
@@ -463,7 +522,7 @@ const en = {
     leaveTitle: 'Leave with unsaved changes?',
     leaveText: 'This mock has changes that are not saved.',
     stay: 'Stay',
-    discard: 'Discard',
+    discard: discardWord,
   },
   form: {
     body: 'Body',

@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { readRecording } from '@stubstage/core/har';
-import { recordTab, type RecordApi, type RecordSender } from './recording';
+import { MAX_RECORD_BYTES, MAX_RECORD_CALLS, recordTab, type RecordApi, type RecordSender } from './recording';
 
 // Issue 22b: the panel side of a recording (start, receive, stop). The UI is 22c.
 const ID = 'ext-id';
@@ -86,5 +86,62 @@ describe('recordTab', () => {
     expect(rec.calls()[0]!.url).toBe('wss://shop.test/ws');
     rec.discard();
     expect(rec.calls()).toEqual([]);
+  });
+});
+
+// Issue 22c: what the panel shows while recording, and the caps of one recording (AC-10, AC-14).
+describe('recordTab heads and caps', () => {
+  it('heads() name each call without its body, headers or stream text', () => {
+    const { api, deliver } = fake();
+    const rec = recordTab(api, TAB);
+    deliver({
+      type: 'recorded',
+      items: [
+        { op: 'call', id: 1, call: call('https://shop.test/api/a', { body: { text: '{"token":"SECRET-1"}' }, headers: [['set-cookie', 'SECRET-2']] }) },
+        { op: 'call', id: 2, call: call('https://shop.test/api/big', { cut: true, size: 2_500_000 }) },
+        { op: 'call', id: 3, call: call('https://shop.test/sse', { body: undefined, stream: { start: 1, parts: [], end: 'never' } }) },
+        { op: 'part', id: 3, part: { at: 2, text: 'data: SECRET-3\n\n' } },
+        { op: 'part', id: 3, part: { at: 3, text: 'data: 2\n\n' } },
+      ],
+    });
+    const heads = rec.heads();
+    expect(heads).toEqual([
+      { kind: 'fetch', method: 'GET', url: 'https://shop.test/api/a', status: 200 },
+      { kind: 'fetch', method: 'GET', url: 'https://shop.test/api/big', status: 200, cut: true, size: 2_500_000 },
+      { kind: 'fetch', method: 'GET', url: 'https://shop.test/sse', status: 200, steps: 2 },
+    ]);
+    expect(JSON.stringify(heads)).not.toMatch(/SECRET/);
+  });
+
+  it('stops by itself at the call cap: keeps the calls up to it, tells the tab, says why', () => {
+    const { api, sent, deliver, listening } = fake();
+    const changed = vi.fn();
+    const rec = recordTab(api, TAB, changed, { calls: 3, bytes: 1_000_000 });
+    deliver({ type: 'recorded', items: [1, 2].map((id) => ({ op: 'call', id, call: call(`https://shop.test/${id}`) })) });
+    expect([rec.recording, rec.full]).toEqual([true, undefined]);
+    deliver({ type: 'recorded', items: [3, 4, 5].map((id) => ({ op: 'call', id, call: call(`https://shop.test/${id}`) })) });
+    expect([rec.recording, rec.full, listening()]).toEqual([false, 'calls', false]);
+    expect(rec.calls().map((c) => c.url)).toEqual(['https://shop.test/1', 'https://shop.test/2', 'https://shop.test/3']);
+    expect(sent.at(-1)).toEqual([TAB, { type: 'record', on: false }]);
+    expect(changed).toHaveBeenCalledTimes(2);
+  });
+
+  it('stops by itself at the size cap: what would go over it is not kept', () => {
+    const { api, deliver } = fake();
+    const rec = recordTab(api, TAB, undefined, { calls: 100, bytes: 1000 });
+    deliver({ type: 'recorded', items: [{ op: 'call', id: 1, call: call('https://shop.test/a', { body: { text: 'x'.repeat(400) } }) }] });
+    deliver({ type: 'recorded', items: [{ op: 'call', id: 2, call: call('https://shop.test/s', { body: undefined, stream: { start: 1, parts: [], end: 'never' } }) }] });
+    deliver({ type: 'recorded', items: [{ op: 'part', id: 2, part: { at: 2, text: 'y'.repeat(300) } }] });
+    expect(rec.full).toBeUndefined();
+    deliver({ type: 'recorded', items: [{ op: 'part', id: 2, part: { at: 3, text: 'z'.repeat(400) } }, { op: 'call', id: 3, call: call('https://shop.test/b') }] });
+    expect([rec.recording, rec.full]).toEqual([false, 'bytes']);
+    const calls = rec.calls();
+    expect(calls.map((c) => c.url)).toEqual(['https://shop.test/a', 'https://shop.test/s']);
+    expect(calls[1]!.stream!.parts.map((p) => p.text!.length)).toEqual([300]);
+    expect(calls[1]!.stream!.end).toBe('never');
+  });
+
+  it('the caps are 2000 calls and 50 MB', () => {
+    expect([MAX_RECORD_CALLS, MAX_RECORD_BYTES]).toEqual([2000, 50 * 1024 * 1024]);
   });
 });

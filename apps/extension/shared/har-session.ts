@@ -1,4 +1,4 @@
-import { canMerge, harCues, harToMockFile, readHar, type HarBody, type HarFile, type HarGroup, type HarRemoval } from '@stubstage/core/har';
+import { canMerge, harCues, harToMockFile, readHar, readRecording, type HarBody, type HarFile, type HarGroup, type HarRemoval, type HarResult, type RecordedCall } from '@stubstage/core/har';
 import type { LoadError, MockFile } from '@stubstage/core/format';
 import { en } from './text/en';
 
@@ -9,6 +9,8 @@ import { en } from './text/en';
 /** Panel → worker. */
 export type HarIn =
   | { type: 'read'; file: Blob }
+  /** A recording of the panel (#22): read the same way, from calls instead of a file. */
+  | { type: 'record'; calls: RecordedCall[] }
   | { type: 'preview'; id: number; group: string; keep: string[]; merge: boolean }
   | { type: 'build'; id: number; picked: string[]; keep: Record<string, string[]>; merge: string[]; sceneName: string };
 
@@ -24,6 +26,12 @@ export interface HarGroupSummary {
   failed: boolean;
   removed: HarRemoval[];
   dropped: number;
+  /** Send steps of the group's first stream (recordings, #22). */
+  steps?: number;
+  /** That stream went over its cap. */
+  streamCut?: true;
+  /** A body of the group was cut (recordings): its size before, when known. */
+  cut?: { size?: number };
 }
 export interface HarSummary {
   browser?: string;
@@ -42,6 +50,8 @@ export interface HarCueRow {
   snippet: string;
   statusText: string;
   repeat: number;
+  /** A stream cue: its send steps. */
+  steps?: number;
 }
 export interface HarPreview {
   cues: HarCueRow[];
@@ -79,8 +89,18 @@ export function sniffBrowser(head: string): string | undefined {
 /** What the panel may see of a group: no calls, so no bodies, headers or originals. */
 function summaryOf(g: HarGroup): HarGroupSummary {
   const statuses = [...new Set(g.calls.filter((c) => !c.failed).map((c) => c.status))].sort((a, b) => a - b);
-  return { id: g.id, method: g.method, path: g.path, calls: g.calls.length, statuses, failed: g.calls.some((c) => c.failed), removed: g.removed.map((r) => ({ ...r })), dropped: g.dropped };
+  const out: HarGroupSummary = { id: g.id, method: g.method, path: g.path, calls: g.calls.length, statuses, failed: g.calls.some((c) => c.failed), removed: g.removed.map((r) => ({ ...r })), dropped: g.dropped };
+  const stream = g.calls.find((c) => c.stream)?.stream;
+  if (stream) {
+    out.steps = sends(stream.steps);
+    if (stream.cut) out.streamCut = true;
+  }
+  const cut = g.calls.find((c) => c.cut)?.cut;
+  if (cut) out.cut = cut.size === undefined ? {} : { size: cut.size };
+  return out;
 }
+
+const sends = (steps: readonly { do: string }[]) => steps.filter((s) => s.do === 'send').length;
 
 /** The rows: the cue split follows the kept items (they decide what is equal), the words come from the cleaned calls. */
 function previewOf(g: HarGroup, keep: readonly string[], merge: boolean): HarPreview {
@@ -90,7 +110,9 @@ function previewOf(g: HarGroup, keep: readonly string[], merge: boolean): HarPre
   for (const cue of cues) {
     const call = g.calls[at]!;
     const repeat = cue.repeat ?? 1;
-    rows.push({ status: call.status, failed: call.failed, missing: call.bodyMissing || call.failed, snippet: call.failed ? '' : snippetOf(call.body), statusText: call.statusText, repeat });
+    const row: HarCueRow = { status: call.status, failed: call.failed, missing: call.bodyMissing || call.failed, snippet: call.failed ? '' : snippetOf(call.body), statusText: call.statusText, repeat };
+    if (call.stream) row.steps = sends(call.stream.steps);
+    rows.push(row);
     at += repeat;
   }
   return { cues: rows, canMerge: canMerge(g, keep) };
@@ -112,10 +134,14 @@ export function createHarSession(post: (m: HarOut) => void) {
   };
 
   async function run(m: HarIn): Promise<void> {
-    if (m.type === 'read') {
+    if (m.type === 'read' || m.type === 'record') {
       file = undefined;
-      post({ type: 'about', browser: sniffBrowser(await m.file.slice(0, 64 * 1024).text()) });
-      const r = readHar(await m.file.text(), { onProgress: (done, total) => post({ type: 'progress', done, total }) });
+      let r: HarResult;
+      if (m.type === 'record') r = readRecording(m.calls);
+      else {
+        post({ type: 'about', browser: sniffBrowser(await m.file.slice(0, 64 * 1024).text()) });
+        r = readHar(await m.file.text(), { onProgress: (done, total) => post({ type: 'progress', done, total }) });
+      }
       if (!r.ok) return post({ type: 'failed', errors: r.errors });
       file = r.file;
       return post({ type: 'read', summary: { ...(r.file.browser ? { browser: r.file.browser } : {}), entries: r.file.entries, skipped: r.file.skipped, dropped: r.file.dropped, groups: r.file.groups.map(summaryOf) } });

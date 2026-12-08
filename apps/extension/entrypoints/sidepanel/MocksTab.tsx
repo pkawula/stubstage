@@ -7,7 +7,7 @@ import { en } from '../../shared/text/en';
 import { OffSiteWarning } from '../../shared/Warning';
 import { Confirm } from './Confirm';
 import { Network } from './Network';
-import { NewMenu } from './NewMenu';
+import { NewMenu, type RecordItem } from './NewMenu';
 
 type Ask = { kind: 'mock'; id: string; name: string } | { kind: 'scene'; id: string; name: string };
 interface Props {
@@ -25,6 +25,8 @@ interface Props {
   save(run: () => Promise<StoreResult<unknown>>): Promise<boolean>;
   /** Confirmed destinations (gh-55). */
   confirmed: readonly string[];
+  /** "Record this page" in the New menu (#22). */
+  record?: RecordItem;
 }
 
 const RowView = memo(function RowView({ row, locked, save, flip, onOpen, ask }: { row: Row; locked: boolean; save: Props['save']; flip(id: string): void; onOpen(id: string): void; ask(a: Ask): void }) {
@@ -133,7 +135,7 @@ function SceneHead({ group, locked, save, ask }: { group: Group; locked: boolean
 }
 
 /** The Mocks tab: search, scene groups with their mocks, and the network rules note. */
-export function MocksTab({ file, locked, query, setQuery, onOpen, onNew, restore, onRestored, save, confirmed }: Props) {
+export function MocksTab({ file, locked, query, setQuery, onOpen, onNew, restore, onRestored, save, confirmed, record }: Props) {
   const view = useMemo(() => (file ? listView(file, query, confirmed) : undefined), [file, query, confirmed]);
   const [asking, setAsking] = useState<Ask>();
   const [adding, setAdding] = useState(false);
@@ -190,7 +192,7 @@ export function MocksTab({ file, locked, query, setQuery, onOpen, onNew, restore
       ) : view.state === 'empty' ? (
         <div className="empty">
           <p>{en.mocks.empty}</p>
-          <NewMenu disabled={locked} onPick={onNew} />
+          <NewMenu disabled={locked} onPick={onNew} record={record} />
         </div>
       ) : (
         <>

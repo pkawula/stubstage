@@ -155,6 +155,12 @@ const isSecretParam = (name: string) => SECRET_KEY.test(name) || /^(code|otp)$/i
 const JWT = /eyJ[A-Za-z0-9_-]{2,}\.[A-Za-z0-9_-]{2,}\.[A-Za-z0-9_-]*/g;
 const hasJwt = (s: string) => s.search(JWT) >= 0;
 const REQUEST_SECRETS = ['cookie', 'authorization', 'proxy-authorization'];
+/** A JWT in the path would reach the mock name and URL: its segment becomes a `:jwt` param that matches any token. */
+export const maskPath = (pathname: string): string =>
+  pathname
+    .split('/')
+    .map((s) => (hasJwt(s) ? ':jwt' : s))
+    .join('/');
 /** The body is already decoded in the file: these would be wrong in a mock. */
 const TRANSPORT = new Set(['content-encoding', 'content-length', 'transfer-encoding', 'connection']);
 const TOKEN = /^[!#$%&'*+.^_`|~0-9a-z-]+$/;
@@ -568,9 +574,8 @@ function readEntry(entry: unknown, extra?: EntryExtra): Read {
     return { kind: 'skip' };
   }
   if (url.protocol !== 'http:' && url.protocol !== 'https:') return { kind: 'skip' };
-  // A JWT in the path would reach the mock name and URL: its segment becomes a `:jwt` param that matches any token.
   const segments = url.pathname.split('/');
-  const path = segments.map((s) => (hasJwt(s) ? ':jwt' : s)).join('/');
+  const path = maskPath(url.pathname);
   // A socket gets its own group: its mock must hold only socket cues.
   const key = extra?.stream?.kind === 'websocket' ? `WS ${path}` : `${method} ${path}`;
   if ((status >= 100 && status < 200) || status === 304) return { kind: 'drop', key, method, path };

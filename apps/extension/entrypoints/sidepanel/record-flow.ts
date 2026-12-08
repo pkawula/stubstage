@@ -1,0 +1,144 @@
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { liveRows, type RecordRow } from '../../shared/record-view';
+import { browserRecordApi, MAX_RECORD_BYTES, MAX_RECORD_CALLS, recordTab, type Recording } from '../../shared/recording';
+import { en } from '../../shared/text/en';
+import { useHarImport, type HarImport } from './har-import';
+
+// "Record this page" (#22). The recording lives in this panel only: while recording in `recordTab`, after Stop in the panel's
+// own HAR worker (the same reader, picker and preview as a network log, #23). Nothing of it is written to storage or logged;
+// it is dropped on Discard, on Back, once its mocks are made, and when the panel or the recorded tab closes.
+
+export type RecordPhase =
+  | { kind: 'off' }
+  | { kind: 'on'; host: string; startedAt: number; rows: RecordRow[]; count: number }
+  /** Stopped with nothing caught. */
+  | { kind: 'empty'; host: string }
+  /** Stopped: the calls are read in the worker, then picked. `full`: why it stopped by itself. */
+  | { kind: 'pick'; host: string; title?: string; took: number; count: number; full?: string };
+
+export interface Recorder {
+  phase: RecordPhase;
+  /** The reader and picker of the stopped recording. */
+  har: HarImport;
+  /** What happened last (mocks made, the tab closed), shown in the Mocks tab. */
+  note?: string;
+  start(tabId: number, host: string): void;
+  stop(): void;
+  /** Drops the recording, caught calls and all. */
+  discard(): void;
+  /** Stopped with nothing caught: records the same tab again. */
+  again(): void;
+  create(sceneName: string): Promise<void>;
+  /** True once after the user moved to another recording screen (start, stop, record again): its heading takes focus. */
+  takeFocus(): boolean;
+}
+
+export function useRecording(): Recorder {
+  const [phase, setPhase] = useState<RecordPhase>({ kind: 'off' });
+  const [note, setNote] = useState<string>();
+  const rec = useRef<Recording>(undefined);
+  const focus = useRef(false);
+  const about = useRef<{ tabId: number; host: string; startedAt: number; title?: string }>(undefined);
+  const har = useHarImport({
+    onDone: (status) => {
+      setPhase({ kind: 'off' });
+      setNote(status);
+    },
+  });
+  const { openCalls, clear } = har;
+
+  /** Ends the recording in the tab and forgets its calls (the worker's copy goes with `clear`). */
+  const drop = useCallback(() => {
+    rec.current?.discard();
+    rec.current = undefined;
+  }, []);
+
+  const stop = useCallback(() => {
+    const r = rec.current;
+    const a = about.current;
+    if (!r || !a) return;
+    const full = r.full === 'calls' ? en.record.fullCalls(MAX_RECORD_CALLS) : r.full === 'bytes' ? en.record.fullBytes(MAX_RECORD_BYTES / 1024 / 1024) : undefined;
+    const calls = r.stop();
+    // The calls now live in the worker only.
+    drop();
+    focus.current = true;
+    if (calls.length === 0) return setPhase({ kind: 'empty', host: a.host });
+    openCalls(calls, a.host);
+    setPhase({ kind: 'pick', host: a.host, title: a.title, took: Date.now() - a.startedAt, count: calls.length, ...(full ? { full } : {}) });
+  }, [drop, openCalls]);
+  // The recording calls the newest `stop` when it reaches a cap.
+  const latestStop = useRef(stop);
+  useEffect(() => {
+    latestStop.current = stop;
+  }, [stop]);
+
+  const start = useCallback(
+    (tabId: number, host: string) => {
+      drop();
+      clear();
+      setNote(undefined);
+      focus.current = true;
+      const startedAt = Date.now();
+      about.current = { tabId, host, startedAt };
+      const r = recordTab(browserRecordApi(), tabId, () => {
+        if (rec.current !== r) return;
+        if (r.full) return latestStop.current();
+        const heads = r.heads();
+        setPhase((p) => (p.kind === 'on' ? { ...p, rows: liveRows(heads), count: heads.length } : p));
+      });
+      rec.current = r;
+      setPhase({ kind: 'on', host, startedAt, rows: [], count: 0 });
+      // The page title names the scene; it is read now, as the page may change it.
+      void browser.tabs.get(tabId).then(
+        (t) => {
+          if (about.current?.startedAt === startedAt) about.current.title = t.title;
+        },
+        () => {},
+      );
+    },
+    [drop, clear],
+  );
+
+  const discard = useCallback(() => {
+    drop();
+    clear();
+    setPhase({ kind: 'off' });
+  }, [drop, clear]);
+
+  const again = useCallback(() => {
+    const a = about.current;
+    if (a) start(a.tabId, a.host);
+  }, [start]);
+
+  // The recorded tab closed: the recording ends and is dropped.
+  const live = phase.kind === 'on';
+  useEffect(() => {
+    if (!live) return;
+    const gone = (tabId: number) => {
+      if (tabId !== about.current?.tabId) return;
+      discard();
+      setNote(en.record.tabClosed);
+    };
+    browser.tabs.onRemoved.addListener(gone);
+    return () => browser.tabs.onRemoved.removeListener(gone);
+  }, [live, discard]);
+
+  // The panel closes: the tab is told to stop at once (its next batch would find no panel anyway).
+  useEffect(() => {
+    window.addEventListener('pagehide', drop);
+    return () => {
+      window.removeEventListener('pagehide', drop);
+      drop();
+    };
+  }, [drop]);
+
+  const create = useCallback((sceneName: string) => har.create(sceneName), [har]);
+
+  const takeFocus = useCallback(() => {
+    const yes = focus.current;
+    focus.current = false;
+    return yes;
+  }, []);
+
+  return { phase, har, note, start, stop, discard, again, create, takeFocus };
+}
