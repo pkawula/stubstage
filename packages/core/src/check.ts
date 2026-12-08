@@ -1,0 +1,524 @@
+import { Validator } from '@cfworker/json-schema';
+import type { MockDef } from './format';
+import type { OpenApiFile, OpenApiResponse } from './openapi-read';
+
+// Checks mocks against the endpoints of an API file (issue 26). A separate entry (`@stubstage/core/check`): the page script and the bridge never import it.
+// Pure: no extension APIs. Words come from the caller (`CheckText`, see `shared/text/en.ts`).
+
+type Obj = Record<string, unknown>;
+const isObj = (x: unknown): x is Obj => typeof x === 'object' && x !== null && !Array.isArray(x);
+
+export const MAX_PATTERN_LENGTH = 256;
+export const MAX_PATTERN_VALUE = 10_000;
+const MAX_DEPTH = 200;
+
+// --- What is kept of an API file (derived data, not the raw text) ---
+
+export interface ApiResponse {
+  status: number;
+  schema?: Obj;
+  /** An example body from the file (never a built sample). */
+  example?: unknown;
+}
+export interface ApiEndpoint {
+  method: string;
+  /** Base path + path, `{id}` style. */
+  path: string;
+  responses: ApiResponse[];
+  default?: Omit<ApiResponse, 'status'>;
+}
+
+const keep = (r: OpenApiResponse): ApiResponse => {
+  const out: ApiResponse = { status: r.status };
+  if (r.schema) out.schema = r.schema;
+  if (r.body !== undefined && !r.sample) out.example = r.body;
+  return out;
+};
+
+/** The parts of an API file the checks need. */
+export function apiEndpoints(file: OpenApiFile): ApiEndpoint[] {
+  return file.endpoints.map((e) => {
+    const out: ApiEndpoint = { method: e.method.toUpperCase(), path: file.basePath + (e.path.startsWith('/') ? e.path : `/${e.path}`), responses: e.responses.map(keep) };
+    if (e.defaultResponse) {
+      const d = keep(e.defaultResponse);
+      delete (d as Partial<ApiResponse>).status;
+      out.default = d as Omit<ApiResponse, 'status'>;
+    }
+    return out;
+  });
+}
+
+// --- Words ---
+
+export type JsonKind = 'text' | 'number' | 'whole' | 'boolean' | 'list' | 'object' | 'null';
+
+export interface CheckText {
+  statusNotListed: (status: number, listed: readonly number[]) => string;
+  /** `expected` are JSON type names ("string", "number", "integer", "boolean", "array", "object", "null"). */
+  typeMessage: (expected: readonly string[]) => string;
+  typeDetail: (kind: JsonKind, shown: string) => string;
+  notNull: string;
+  enumMessage: (allowed: readonly string[]) => string;
+  enumDetail: (shown: string) => string;
+  required: string;
+  extra: string;
+  min: (limit: number, exclusive: boolean) => string;
+  max: (limit: number, exclusive: boolean) => string;
+  minLength: (n: number) => string;
+  maxLength: (n: number) => string;
+  minItems: (n: number) => string;
+  maxItems: (n: number) => string;
+  pattern: string;
+  format: (name: string) => string;
+  constant: (shown: string) => string;
+  oneOf: string;
+  other: (rule: string) => string;
+  fixEnum: (shown: string) => string;
+  fixNumber: (shown: string) => string;
+  fixString: (shown: string) => string;
+}
+
+// --- Results ---
+
+export type Rule = 'status' | 'type' | 'null' | 'enum' | 'required' | 'extra' | 'min' | 'max' | 'minLength' | 'maxLength' | 'minItems' | 'maxItems' | 'pattern' | 'format' | 'const' | 'oneOf' | 'other';
+
+export interface Fix {
+  label: string;
+  /** Set this value at `path` inside the cue's `json` (empty path = the whole body). */
+  path: (string | number)[];
+  value: unknown;
+}
+export interface Problem {
+  /** Index of the cue in the mock's sequence. */
+  cue: number;
+  /** The cue's status, only when the mock has more than one cue. */
+  status?: number;
+  /** `status`, `body`, `total`, `items[0].price`. */
+  field: string;
+  rule: Rule;
+  message: string;
+  detail?: string;
+  fix?: Fix;
+}
+export interface NotChecked {
+  cue: number;
+  status?: number;
+  field: string;
+  rule: 'pattern';
+}
+export type CheckState = 'not-checked' | 'not-in-api' | 'checked';
+export interface MockCheck {
+  mockId: string;
+  state: CheckState;
+  /** `METHOD path` of the linked endpoint. */
+  endpoint?: string;
+  problems: Problem[];
+  notChecked: NotChecked[];
+}
+
+// --- Linking ---
+
+const pathOf = (value: string): string => {
+  let s = value;
+  const hash = s.indexOf('#');
+  if (hash !== -1) s = s.slice(0, hash);
+  if (!s.startsWith('/')) {
+    try {
+      s = new URL(s).pathname;
+    } catch {
+      return '';
+    }
+  }
+  const q = s.indexOf('?');
+  return q === -1 ? s : s.slice(0, q);
+};
+
+/** Segment by segment. Returns the number of literal segments of the endpoint path, or -1 when they differ. */
+function segmentScore(endpointPath: string, mockPath: string): number {
+  const want = endpointPath.split('/');
+  const got = mockPath.split('/');
+  if (want.length !== got.length) return -1;
+  let literals = 0;
+  for (let i = 0; i < want.length; i++) {
+    const w = want[i]!;
+    if (w.startsWith('{') && w.endsWith('}') && w.length > 2) {
+      if (got[i] === '') return -1;
+    } else if (w !== got[i]) return -1;
+    else literals++;
+  }
+  return literals;
+}
+
+/** The checkable path of a mock, or undefined when the mock is not checkable (AC-2). */
+function checkable(mock: MockDef): { methods: string[]; path: string } | undefined {
+  const url = mock.match?.url;
+  const methods = mock.match?.methods;
+  if (!url || (url.type !== 'param' && url.type !== 'exact')) return undefined;
+  if (!methods || methods.length === 0) return undefined;
+  if (!mock.sequence || !mock.sequence.cues.some((c) => c.type === 'response')) return undefined;
+  const path = pathOf(url.value);
+  if (path === '') return undefined;
+  return { methods: methods.map((m) => m.toUpperCase()), path };
+}
+
+/** The endpoint a mock is linked to: the best segment match, most literal segments first. */
+export function linkMock(mock: MockDef, endpoints: readonly ApiEndpoint[]): ApiEndpoint | undefined {
+  const c = checkable(mock);
+  if (!c) return undefined;
+  let best: ApiEndpoint | undefined;
+  let bestScore = -1;
+  for (const e of endpoints) {
+    if (!c.methods.includes(e.method.toUpperCase())) continue;
+    const score = segmentScore(e.path, c.path);
+    if (score > bestScore) {
+      best = e;
+      bestScore = score;
+    }
+  }
+  return best;
+}
+
+// --- Schemas: made safe once, validators built once per schema ---
+
+interface Prepared {
+  root: Obj;
+  /** A pattern longer than the limit was dropped. */
+  longPattern: boolean;
+  /** Validator with long and invalid patterns removed. */
+  validator: Validator;
+  /** Validator with no patterns at all (used when a value is too long to run them on). */
+  bare?: Validator;
+}
+const cache = new WeakMap<object, Prepared>();
+
+function lookupRef(root: Obj, ref: string): unknown {
+  if (!ref.startsWith('#')) return undefined;
+  if (ref === '#') return root;
+  if (!ref.startsWith('#/')) return undefined;
+  let node: unknown = root;
+  for (const raw of ref.slice(2).split('/')) {
+    const key = decodeURIComponent(raw).replace(/~1/g, '/').replace(/~0/g, '~');
+    if (!isObj(node) && !Array.isArray(node)) return undefined;
+    node = (node as Obj)[key];
+    if (node === undefined) return undefined;
+  }
+  return node;
+}
+
+function sanitize(node: unknown, root: Obj, mode: 'keep-short' | 'none', flags: { long: boolean }, depth: number): unknown {
+  if (depth > MAX_DEPTH) return {};
+  if (Array.isArray(node)) return node.map((x) => sanitize(x, root, mode, flags, depth + 1));
+  if (!isObj(node)) return node;
+  const out: Obj = {};
+  for (const [k, v] of Object.entries(node)) {
+    if (k === '__proto__') continue;
+    if (k === 'pattern' && typeof v === 'string') {
+      if (v.length > MAX_PATTERN_LENGTH) flags.long = true;
+      else if (mode === 'keep-short' && regexOk(v)) out[k] = v;
+      continue;
+    }
+    if (k === '$ref' && typeof v === 'string') {
+      if (lookupRef(root, v) === undefined) return {};
+      out[k] = v;
+      continue;
+    }
+    out[k] = typeof v === 'object' && v !== null ? sanitize(v, root, mode, flags, depth + 1) : v;
+  }
+  return out;
+}
+
+function regexOk(p: string): boolean {
+  try {
+    new RegExp(p, 'u');
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+const build = (schema: unknown): Validator => new Validator(schema as ConstructorParameters<typeof Validator>[0], '2020-12', false);
+
+function prepare(schema: Obj): Prepared {
+  const hit = cache.get(schema);
+  if (hit) return hit;
+  const flags = { long: false };
+  const clean = sanitize(schema, schema, 'keep-short', flags, 0) as Obj;
+  const p: Prepared = { root: clean, longPattern: flags.long, validator: build(clean) };
+  cache.set(schema, p);
+  return p;
+}
+
+function bareOf(schema: Obj, p: Prepared): Validator {
+  p.bare ??= build(sanitize(schema, schema, 'none', { long: false }, 0));
+  return p.bare;
+}
+
+const hasLongString = (x: unknown, depth = 0): boolean => {
+  if (typeof x === 'string') return x.length > MAX_PATTERN_VALUE;
+  if (depth > MAX_DEPTH || typeof x !== 'object' || x === null) return false;
+  for (const v of Array.isArray(x) ? x : Object.values(x)) if (hasLongString(v, depth + 1)) return true;
+  return false;
+};
+
+// --- Paths and messages ---
+
+const IDENT = /^[A-Za-z_$][\w$-]*$/;
+function fieldOf(path: readonly (string | number)[]): string {
+  if (path.length === 0) return 'body';
+  let out = '';
+  for (const p of path) out += typeof p === 'number' ? `[${p}]` : out === '' ? p : IDENT.test(p) ? `.${p}` : `[${JSON.stringify(p)}]`;
+  return out;
+}
+
+function pathOfLocation(loc: string): (string | number)[] {
+  if (loc === '#' || loc === '') return [];
+  return loc
+    .replace(/^#\//, '')
+    .split('/')
+    .map((raw) => {
+      const s = decodeURIComponent(raw).replace(/~1/g, '/').replace(/~0/g, '~');
+      return /^(0|[1-9]\d*)$/.test(s) ? Number(s) : s;
+    });
+}
+
+/** Instance path with array indexes, read against the actual body so a numeric key of an object stays a key. */
+function typedPath(body: unknown, loc: string): (string | number)[] {
+  const raw = pathOfLocation(loc);
+  const out: (string | number)[] = [];
+  let node = body;
+  for (const seg of raw) {
+    if (Array.isArray(node)) {
+      out.push(Number(seg));
+      node = node[Number(seg)];
+    } else {
+      out.push(String(seg));
+      node = isObj(node) ? node[String(seg)] : undefined;
+    }
+  }
+  return out;
+}
+
+const valueAt = (body: unknown, path: readonly (string | number)[]): unknown => {
+  let node = body;
+  for (const p of path) {
+    if (Array.isArray(node) && typeof p === 'number') node = node[p];
+    else if (isObj(node)) node = node[String(p)];
+    else return undefined;
+  }
+  return node;
+};
+
+function kindOf(v: unknown): JsonKind {
+  if (v === null) return 'null';
+  if (typeof v === 'string') return 'text';
+  if (typeof v === 'number') return Number.isInteger(v) ? 'whole' : 'number';
+  if (typeof v === 'boolean') return 'boolean';
+  return Array.isArray(v) ? 'list' : 'object';
+}
+
+const show = (v: unknown): string => {
+  const s = JSON.stringify(v);
+  return s === undefined ? String(v) : s.length > 60 ? `${s.slice(0, 57)}...` : s;
+};
+const showEnum = (v: unknown): string => (typeof v === 'string' ? v : show(v));
+const quote = (v: unknown): string => (typeof v === 'string' ? `“${v}”` : show(v));
+
+/** Follows a keyword location (`#/properties/a/$ref/properties/b/minimum`) through the schema; `$ref` is followed where it is named. */
+function schemaAt(root: Obj, location: string): unknown {
+  let node: unknown = root;
+  for (const raw of location.replace(/^#\/?/, '').split('/')) {
+    if (raw === '') continue;
+    const key = decodeURIComponent(raw).replace(/~1/g, '/').replace(/~0/g, '~');
+    if (key === '$ref' && isObj(node) && typeof node.$ref === 'string') {
+      node = lookupRef(root, node.$ref);
+      continue;
+    }
+    if (!isObj(node) && !Array.isArray(node)) return undefined;
+    node = (node as Obj)[key];
+  }
+  return node;
+}
+
+const CONTAINERS = new Set(['properties', 'items', 'prefixItems', '$ref', 'additionalProperties', 'patternProperties', 'allOf', 'dependentSchemas', 'unevaluatedProperties', 'unevaluatedItems', 'contains', 'propertyNames', 'if', 'then', 'else']);
+const RULES: Record<string, Rule> = {
+  type: 'type', enum: 'enum', required: 'required', minimum: 'min', exclusiveMinimum: 'min', maximum: 'max', exclusiveMaximum: 'max',
+  minLength: 'minLength', maxLength: 'maxLength', minItems: 'minItems', maxItems: 'maxItems', pattern: 'pattern', format: 'format', const: 'const', oneOf: 'oneOf', anyOf: 'oneOf',
+};
+
+interface RawError {
+  instanceLocation: string;
+  keyword: string;
+  keywordLocation: string;
+  error: string;
+}
+
+function describe(e: RawError, p: Prepared, body: unknown, text: CheckText, endpointExample: unknown): Omit<Problem, 'cue' | 'status'> | undefined {
+  const path = typedPath(body, e.instanceLocation);
+  const rule = RULES[e.keyword];
+
+  if (e.keyword === 'false') {
+    // An extra field where `additionalProperties: false`.
+    return { field: fieldOf(path), rule: 'extra', message: text.extra };
+  }
+  if (e.keyword === 'required') {
+    const name = /"([^"]*)"/.exec(e.error)?.[1];
+    if (name === undefined) return undefined;
+    return { field: fieldOf([...path, name]), rule: 'required', message: text.required };
+  }
+  const field = fieldOf(path);
+  const value = valueAt(body, path);
+  const at = schemaAt(p.root, e.keywordLocation);
+  const num = (x: unknown): number => (typeof x === 'number' ? x : Number(x));
+
+  switch (rule) {
+    case 'type': {
+      const expected = (Array.isArray(at) ? at : [at]).filter((t): t is string => typeof t === 'string');
+      if (expected.length === 0) return { field, rule: 'other', message: text.other('type') };
+      if (value === null) return { field, rule: 'null', message: text.notNull };
+      const out: Omit<Problem, 'cue' | 'status'> = { field, rule: 'type', message: text.typeMessage(expected), detail: text.typeDetail(kindOf(value), show(value)) };
+      const wantsNumber = expected.some((t) => t === 'number' || t === 'integer');
+      if (typeof value === 'string' && wantsNumber && !expected.includes('string') && value.trim() !== '') {
+        const n = Number(value);
+        if (Number.isFinite(n) && (expected.includes('number') || Number.isInteger(n))) out.fix = { label: text.fixNumber(String(n)), path, value: n };
+      } else if (typeof value === 'number' && expected.includes('string') && !wantsNumber) {
+        out.fix = { label: text.fixString(JSON.stringify(String(value))), path, value: String(value) };
+      }
+      return out;
+    }
+    case 'enum': {
+      const allowed = Array.isArray(at) ? at : [];
+      const out: Omit<Problem, 'cue' | 'status'> = { field, rule: 'enum', message: text.enumMessage(allowed.map(showEnum)), detail: text.enumDetail(quote(value)) };
+      if (allowed.length > 0) {
+        const example = valueAt(endpointExample, path);
+        const pick = example !== undefined && allowed.some((a) => JSON.stringify(a) === JSON.stringify(example)) ? example : allowed[0];
+        out.fix = { label: text.fixEnum(showEnum(pick)), path, value: pick };
+      }
+      return out;
+    }
+    case 'min':
+      return { field, rule, message: text.min(num(at), e.keyword === 'exclusiveMinimum') };
+    case 'max':
+      return { field, rule, message: text.max(num(at), e.keyword === 'exclusiveMaximum') };
+    case 'minLength':
+      return { field, rule, message: text.minLength(num(at)) };
+    case 'maxLength':
+      return { field, rule, message: text.maxLength(num(at)) };
+    case 'minItems':
+      return { field, rule, message: text.minItems(num(at)) };
+    case 'maxItems':
+      return { field, rule, message: text.maxItems(num(at)) };
+    case 'pattern':
+      return { field, rule, message: text.pattern };
+    case 'format':
+      return { field, rule, message: text.format(String(at)) };
+    case 'const':
+      return { field, rule, message: text.constant(show(at)) };
+    case 'oneOf':
+      return { field, rule, message: text.oneOf };
+    default:
+      if (CONTAINERS.has(e.keyword)) return undefined;
+      return { field, rule: 'other', message: text.other(e.keyword) };
+  }
+}
+
+/** Drops container errors ("Property x does not match schema") and the branch errors under a oneOf/anyOf error. */
+function leafErrors(errors: readonly RawError[]): RawError[] {
+  const alts = errors.filter((e) => e.keyword === 'oneOf' || e.keyword === 'anyOf');
+  return errors.filter((e) => {
+    if (e.keyword !== 'false' && CONTAINERS.has(e.keyword)) return false;
+    return !alts.some((a) => a !== e && (e.instanceLocation === a.instanceLocation || e.instanceLocation.startsWith(`${a.instanceLocation}/`)) && e.keywordLocation.startsWith(`${a.keywordLocation}/`));
+  });
+}
+
+/** Fields whose pattern rule was skipped: a pattern over the length limit, or a value over the size limit. */
+function skippedFields(node: unknown, root: Obj, value: unknown, path: (string | number)[], out: string[], depth: number): void {
+  if (depth > 60 || !isObj(node)) return;
+  let n: Obj = node;
+  for (let hops = 0; typeof n.$ref === 'string' && hops < 20; hops++) {
+    const t = lookupRef(root, n.$ref);
+    if (!isObj(t)) return;
+    n = t;
+  }
+  if (typeof value === 'string' && typeof n.pattern === 'string') {
+    if ((n.pattern.length > MAX_PATTERN_LENGTH || value.length > MAX_PATTERN_VALUE) && (n.pattern.length > MAX_PATTERN_LENGTH || regexOk(n.pattern))) out.push(fieldOf(path));
+  }
+  if (Array.isArray(n.allOf)) for (const s of n.allOf) skippedFields(s, root, value, path, out, depth + 1);
+  if (Array.isArray(value)) {
+    const items = n.items;
+    const prefix = Array.isArray(n.prefixItems) ? n.prefixItems : [];
+    value.forEach((v, i) => skippedFields(i < prefix.length ? prefix[i] : items, root, v, [...path, i], out, depth + 1));
+  } else if (isObj(value)) {
+    const props = isObj(n.properties) ? n.properties : {};
+    for (const [k, v] of Object.entries(value)) skippedFields(Object.hasOwn(props, k) ? props[k] : n.additionalProperties, root, v, [...path, k], out, depth + 1);
+  }
+}
+
+function checkBody(schema: Obj, body: unknown, example: unknown, text: CheckText): { problems: Omit<Problem, 'cue' | 'status'>[]; skipped: string[] } {
+  const p = prepare(schema);
+  const long = hasLongString(body);
+  const skipped: string[] = [];
+  if (long || p.longPattern) skippedFields(schema, schema, body, [], skipped, 0);
+  let errors: RawError[];
+  try {
+    errors = (long ? bareOf(schema, p) : p.validator).validate(body).errors as RawError[];
+  } catch {
+    return { problems: [], skipped };
+  }
+  const seen = new Set<string>();
+  const problems: Omit<Problem, 'cue' | 'status'>[] = [];
+  for (const e of leafErrors(errors)) {
+    const d = describe(e, p, body, text, example);
+    if (!d) continue;
+    const key = `${d.field}\u0000${d.rule}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    problems.push(d);
+  }
+  return { problems, skipped };
+}
+
+// --- The check ---
+
+/** Checks one mock. `endpoints` come from `apiEndpoints`. */
+export function checkMock(mock: MockDef, endpoints: readonly ApiEndpoint[], text: CheckText): MockCheck {
+  const base = { mockId: mock.id, problems: [] as Problem[], notChecked: [] as NotChecked[] };
+  if (!checkable(mock)) return { ...base, state: 'not-checked' };
+  const endpoint = linkMock(mock, endpoints);
+  if (!endpoint) return { ...base, state: 'not-in-api' };
+
+  const cues = mock.sequence?.cues ?? [];
+  const multi = cues.length > 1;
+  const problems: Problem[] = [];
+  const notChecked: NotChecked[] = [];
+  cues.forEach((cue, index) => {
+    if (cue.type !== 'response') return;
+    const tag = multi ? { status: cue.status } : {};
+    const listed = endpoint.responses.find((r) => r.status === cue.status) ?? endpoint.default;
+    if (!listed) {
+      problems.push({ cue: index, ...tag, field: 'status', rule: 'status', message: text.statusNotListed(cue.status, endpoint.responses.map((r) => r.status)) });
+      return;
+    }
+    if (cue.json === undefined || !listed.schema) return;
+    const r = checkBody(listed.schema, cue.json, listed.example, text);
+    for (const p of r.problems) problems.push({ cue: index, ...tag, ...p });
+    for (const field of r.skipped) notChecked.push({ cue: index, ...tag, field, rule: 'pattern' });
+  });
+  return { mockId: mock.id, state: 'checked', endpoint: `${endpoint.method} ${endpoint.path}`, problems, notChecked };
+}
+
+/** Checks every mock. Validators are built once per schema (and kept while the schema objects stay the same). */
+export function checkMocks(mocks: readonly MockDef[], endpoints: readonly ApiEndpoint[], text: CheckText): MockCheck[] {
+  return mocks.map((m) => checkMock(m, endpoints, text));
+}
+
+/** A copy of `json` with `value` put at `path`. */
+export function applyFix(json: unknown, fix: Pick<Fix, 'path' | 'value'>): unknown {
+  const set = (node: unknown, i: number): unknown => {
+    if (i === fix.path.length) return fix.value;
+    const key = fix.path[i]!;
+    if (Array.isArray(node) && typeof key === 'number') return node.map((x, j) => (j === key ? set(x, i + 1) : x));
+    if (isObj(node)) return { ...node, [key]: set(node[String(key)], i + 1) };
+    return node;
+  };
+  return set(json, 0);
+}

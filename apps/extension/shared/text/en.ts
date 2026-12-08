@@ -14,6 +14,10 @@ const cues = (n: number): string => plural(n, 'cue', 'cues');
 const count = (n: number): string => n.toLocaleString('en-US');
 /** "840 B", "12 KB", "48.2 MB" */
 const fileSize = (bytes: number): string => (bytes < 1024 ? `${bytes} B` : bytes < 1024 * 1024 ? `${Math.max(1, Math.round(bytes / 1024))} KB` : `${(bytes / 1024 / 1024).toFixed(1)} MB`);
+/** JSON type name to plain words, for the API file checks. */
+const typeWord = (t: string): string => ({ string: thing(true), number: 'a number', integer: 'a whole number', boolean: 'true or false', array: 'a list', object: 'an object' })[t] ?? t;
+const characters = (n: number): string => plural(n, 'character', 'characters');
+const items = (n: number): string => plural(n, 'item', 'items');
 const harWord = 'HAR';
 const harFrom = (browser?: string): string => (browser ? `${harWord} from ${browser}` : `${harWord} file`);
 
@@ -596,6 +600,36 @@ const en = {
     add: (n: number) => `Add ${steps(n)}`,
     replace: (n: number) => `Replace ${steps(n)}`,
     replaceIdle: 'Replace steps',
+  },
+  // Mock checks against an API file (issue 26). Messages follow the field name: "total must be a number".
+  check: {
+    statusNotListed: (status: number, listed: readonly number[]) =>
+      `status ${status} is not in the API file${listed.length > 0 ? `. It lists ${listed.join(', ')}` : ''}`,
+    typeMessage: (expected: readonly string[]) => {
+      const named = expected.map((t) => typeWord(t));
+      return `must be ${named.length > 1 ? `${named.slice(0, -1).join(', ')} or ${named[named.length - 1]}` : (named[0] ?? 'another type')}`;
+    },
+    typeDetail: (kind: string, shown: string) => `This mock sends ${kind === 'text' || kind === 'number' || kind === 'whole' || kind === 'boolean' ? `${typeWord(kind === 'text' ? 'string' : kind === 'whole' ? 'integer' : kind)}: ${shown}` : typeWord(kind === 'list' ? 'array' : kind)}.`,
+    notNull: 'must not be null',
+    enumMessage: (allowed: readonly string[]) => `must be one of ${allowed.join(', ')}`,
+    enumDetail: (shown: string) => `This mock sends ${shown}. The real API never does.`,
+    required: 'is missing',
+    extra: 'is not in the API file',
+    min: (limit: number, exclusive: boolean) => (exclusive ? `must be more than ${limit}` : `must be at least ${limit}`),
+    max: (limit: number, exclusive: boolean) => (exclusive ? `must be less than ${limit}` : `must be at most ${limit}`),
+    minLength: (n: number) => `must be at least ${characters(n)} long`,
+    maxLength: (n: number) => `must be at most ${characters(n)} long`,
+    minItems: (n: number) => `must have at least ${items(n)}`,
+    maxItems: (n: number) => `must have at most ${items(n)}`,
+    pattern: 'does not match the pattern the API file requires',
+    format: (name: string) => `must be a valid ${name}`,
+    constant: (shown: string) => `must be ${shown}`,
+    oneOf: 'matches none of the allowed shapes',
+    other: (rule: string) => `breaks the rule “${rule}” in the API file`,
+    fixEnum: (shown: string) => `Use “${shown}”`,
+    fixNumber: (shown: string) => `Use ${shown}`,
+    fixString: (shown: string) => `Use ${shown}`,
+    notCheckedPattern: 'not checked: pattern',
   },
 };
 

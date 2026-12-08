@@ -38,6 +38,8 @@ export interface OpenApiEndpoint {
   /** Lowest first. */
   statuses: number[];
   responses: OpenApiResponse[];
+  /** The `default` response (status 0), when the file has one. Not part of `responses`; used by checks only. */
+  defaultResponse?: OpenApiResponse;
   /** Remote `$ref` targets this endpoint uses that were not given (a subset of the file's `remoteRefs`). */
   remoteRefs: string[];
 }
@@ -558,7 +560,10 @@ function read(text: string, options: ReadOptions): OpenApiResult {
         return readResponse(status, e.raw, main, `${at}.responses.${e.key}`, rootProduces, opProduces, ctx);
       });
       const name = [op.summary, op.operationId].find((s): s is string => typeof s === 'string' && s.trim() !== '')?.trim() ?? id;
-      endpoints.push({ id, method: M, path, tags: strings(op.tags), name, statuses: list.map((r) => r.status), responses: list, remoteRefs: [...ctx.using] });
+      const endpoint: OpenApiEndpoint = { id, method: M, path, tags: strings(op.tags), name, statuses: list.map((r) => r.status), responses: list, remoteRefs: [] };
+      if (dflt) endpoint.defaultResponse = readResponse(0, dflt.raw, main, `${at}.responses.default`, rootProduces, opProduces, ctx);
+      endpoint.remoteRefs = [...ctx.using];
+      endpoints.push(endpoint);
     }
   }
 
