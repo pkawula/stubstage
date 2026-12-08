@@ -103,7 +103,7 @@ export function useOpenApiImport(): OpenApiImport {
     if (!current.ok) return void setFailure(en.openapi.saved);
     // The file is kept first (replacing any kept one): a failure there creates nothing, so a retry never makes mocks twice.
     if (check) {
-      const kept = await store().keepApi(keptFrom(loaded.name, loaded.file, Date.now(), current.value.mocks, await store().readApi()));
+      const kept = await store().keepApi((old, saved) => keptFrom(loaded.name, loaded.file, Date.now(), saved ?? current.value.mocks, old));
       if (!kept.ok) return void setFailure(kept.error.message);
     }
     const keptLine = check ? en.check.keptFor(loaded.name) : '';

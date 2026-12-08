@@ -50,9 +50,8 @@ export function ApiCard({ kept, mocks, checks, onRemoved }: { kept: KeptApi; moc
       const r = readOpenApi(await f.text());
       // Files on other sites are never loaded here: what they hold is not checked (the card says so).
       if (!r.ok) return setProblem(explain(r.errors, false));
-      const data = await store().read();
-      const old = await store().readApi();
-      const w = await store().keepApi(keptFrom(f.name, r.file, Date.now(), data.ok ? data.value.mocks : mocks, old));
+      // Old marks and mocks are read under the store lock, so a mark saved meanwhile is kept.
+      const w = await store().keepApi((old, saved) => keptFrom(f.name, r.file, Date.now(), saved ?? mocks, old));
       if (!w.ok) return setProblem(w.error.message);
       setStatus(en.check.keptFor(f.name));
     } catch (e) {

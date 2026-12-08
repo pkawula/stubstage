@@ -276,6 +276,27 @@ describe('the kept API file (issue 26, AC-10, AC-14 to AC-17)', () => {
     expect((await must(store.keepApi(kept({ marks: [mark('a'), mark('gone')] })))).marks).toEqual([mark('a')]);
   });
 
+  it('a replace takes the marks stored under the lock, so a mark saved meanwhile is kept', async () => {
+    const { store, data } = fake({ version: 1, mocks: [mock('a'), mock('b')], scenes: [] });
+    await must(store.keepApi(kept({ marks: [mark('a')] })));
+    // Another panel saves a mark while this one replaces the file; the replace is queued behind it.
+    const save = store.updateMock(mock('a'), mock('a', { name: 'A' }), [mark('a'), mark('a', 'total')]);
+    const replace = store.keepApi((old) => kept({ name: 'v2.yaml', marks: old?.marks ?? [] }));
+    await must(save);
+    await must(replace);
+    expect(data.get(API_KEY)).toMatchObject({ name: 'v2.yaml', marks: [mark('a'), mark('a', 'total')] });
+  });
+
+  it('a replace given a function sees the saved mocks, or undefined when they cannot be read', async () => {
+    const { store, data } = fake({ version: 1, mocks: [mock('a')], scenes: [] });
+    let seen: readonly MockDef[] | undefined;
+    await must(store.keepApi((_, mocks) => ((seen = mocks), kept())));
+    expect(seen?.map((m) => m.id)).toEqual(['a']);
+    data.set(DATA_KEY, 'broken');
+    await must(store.keepApi((_, mocks) => ((seen = mocks), kept())));
+    expect(seen).toBeUndefined();
+  });
+
   it('over 4 MB: a plain error and nothing is kept (AC-17)', async () => {
     const { store, data, state } = fake();
     const huge = kept({ endpoints: [{ method: 'GET', path: '/a', responses: [{ status: 200, schema: { description: 'x'.repeat(4 * 1024 * 1024) } }] }] });

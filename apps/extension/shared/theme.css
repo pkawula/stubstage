@@ -92,7 +92,7 @@ body:has(.popup) { width: fit-content; }
 .row { display: flex; flex-wrap: wrap; gap: 10px; }
 .plain { list-style: none; margin: 0; padding: 0; }
 .field, .filters label, .inline label { display: flex; flex-direction: column; gap: 5px; font-weight: 600; }
-input[type='search'], input[type='text'], input:not([type]), select { min-height: 44px; width: 100%; padding: 0 12px; border: 1px solid var(--muted); border-radius: 8px; background: var(--bg); color: var(--ink); font: inherit; font-weight: 400; }
+input[type='search'], input[type='text'], input[type='number'], input:not([type]), select { min-height: 44px; width: 100%; padding: 0 12px; border: 1px solid var(--muted); border-radius: 8px; background: var(--bg); color: var(--ink); font: inherit; font-weight: 400; }
 input[type='file'] { font: inherit; font-weight: 400; max-width: 100%; }
 input[type='checkbox'] { width: 22px; height: 22px; flex: none; accent-color: var(--btn); }
 .filters { display: flex; flex-direction: column; gap: 10px; }

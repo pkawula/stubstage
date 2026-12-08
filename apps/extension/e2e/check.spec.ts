@@ -269,6 +269,54 @@ test.describe('AC-13, AC-14: the editor', () => {
   });
 });
 
+test.describe('AC-13, AC-14: the editor, with Save and confirm and Back', () => {
+  test('"Save and confirm" runs the check like Save; Save anyway there also confirms', async ({ context, worker, rig }) => {
+    const away = { ...MOCKS[0]!, request: { replaceUrl: { find: 'orders', with: 'o' } } };
+    await open(context, worker, rig, [away]);
+    await keep(worker, KEPT());
+    const p = await panel(context, worker, rig.url + '/');
+    await p.getByRole('button', { name: 'Open Order status' }).click();
+    const e = editor(p);
+    await e.getByLabel('Name', { exact: true }).fill('Order status 2');
+    await e.getByRole('button', { name: 'Save and confirm an unknown site for mock Order status 2' }).click();
+    const box = e.getByRole('alert');
+    await expect(box).toContainText('2 problems');
+    await expect(box).toBeFocused();
+    expect((await data(worker)).mocks[0]!.name).toBe('Order status');
+    await box.getByRole('button', { name: 'Save anyway' }).click();
+    await expect(e.getByRole('alert')).toHaveCount(0);
+    await expect(e.getByRole('group', { name: 'Checked against orders-api.yaml' })).toContainText('2 problems');
+    expect((await data(worker)).mocks[0]!.name).toBe('Order status 2');
+    const confirmed = await worker.evaluate(async () => (await chrome.storage.local.get('stubstage:confirmed'))['stubstage:confirmed']);
+    expect(confirmed).toEqual([expect.stringMatching(/^order\|unknown:/)]);
+  });
+
+  test('a "Keep on purpose" not saved yet is an unsaved change: Back asks', async ({ context, worker, rig }) => {
+    await open(context, worker, rig, MOCKS);
+    await keep(worker, KEPT());
+    const p = await panel(context, worker, rig.url + '/');
+    await p.getByRole('button', { name: 'Open Order status' }).click();
+    const e = editor(p);
+    const opened = e.getByRole('group', { name: 'Checked against orders-api.yaml' });
+    await opened.getByRole('button', { name: 'Keep on purpose' }).first().click();
+    await expect(e.getByText('Unsaved changes')).toBeVisible();
+    await e.getByRole('button', { name: 'Back' }).click();
+    const leave = p.getByRole('dialog', { name: 'Leave with unsaved changes?' });
+    await expect(leave).toBeVisible();
+    await leave.getByRole('button', { name: 'Discard' }).click();
+    await expect(editor(p)).toHaveCount(0);
+    expect((await keptOf(worker))!.marks).toEqual([]);
+    // kept, then undone: nothing left unsaved, Back leaves at once
+    await p.getByRole('button', { name: 'Open Order status' }).click();
+    await opened.getByRole('button', { name: 'Keep on purpose' }).first().click();
+    await opened.getByRole('button', { name: 'Undo' }).click();
+    await expect(e.getByText('Unsaved changes')).toHaveCount(0);
+    await e.getByRole('button', { name: 'Back' }).click();
+    await expect(p.getByRole('dialog')).toHaveCount(0);
+    await expect(editor(p)).toHaveCount(0);
+  });
+});
+
 test.describe('AC-15, AC-16, AC-17: replace, remove, delete, storage', () => {
   test('Replace file opens a picker; a changed file updates the labels, keeps marks and shows "Changed"', async ({ context, worker, rig }) => {
     await open(context, worker, rig, MOCKS);

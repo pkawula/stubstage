@@ -326,11 +326,13 @@ export function createStore(api: StoreApi) {
 
     /**
      * Keeps an API file, replacing any kept one (AC-10, AC-15). Marks of mocks that no longer exist are dropped. Over 4 MB or
-     * full storage: a plain error, and nothing is written (AC-17).
+     * full storage: a plain error, and nothing is written (AC-17). Given a function, it builds the value from the kept file and
+     * the saved mocks read under the lock, so a mark saved meanwhile (another panel) is not lost; mocks are undefined when unreadable.
      */
-    keepApi: (kept: KeptApi) =>
+    keepApi: (make: KeptApi | ((old: KeptApi | undefined, mocks: readonly MockDef[] | undefined) => KeptApi)) =>
       lock(async (): Promise<StoreResult<KeptApi>> => {
         const data = await readRaw();
+        const kept = typeof make === 'function' ? make((await readApiRaw())?.kept, data.ok ? data.value.mocks : undefined) : make;
         const value = data.ok ? { ...kept, marks: pruneMarks(kept.marks, new Set(data.value.mocks.map((m) => m.id))) } : kept;
         if (keptSize(value) > MAX_API_BYTES) return fail({ type: 'too-big', message: en.check.tooBig });
         try {
