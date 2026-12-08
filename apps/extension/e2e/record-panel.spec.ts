@@ -1,4 +1,6 @@
+import { createHash } from 'node:crypto';
 import { createServer, type Server } from 'node:http';
+import type { Duplex } from 'node:stream';
 import type { AddressInfo } from 'node:net';
 import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
@@ -26,7 +28,13 @@ window.shop = async () => {
   await (await fetch('/api/payment', { method: 'POST' })).arrayBuffer();
 };
 window.one = (path) => fetch(path).then((r) => r.text());
+window.sock = () => new Promise((done) => {
+  const ws = new WebSocket(location.origin.replace('http', 'ws') + '/api/live');
+  ws.onclose = () => done();
+});
 </script><p>shop`;
+/** A server frame of a WebSocket (no mask): text or close. */
+const frame = (op: number, payload: Buffer) => Buffer.concat([Buffer.from([0x80 | op, payload.length]), payload]);
 
 type Lab = { url: string };
 const test = base.extend<{ lab: Lab }>({
@@ -47,6 +55,15 @@ const test = base.extend<{ lab: Lab }>({
         setTimeout(() => res.write(`data: {"t":"lo","jwt":"${JWT}"}\n\n`), 120);
         setTimeout(() => res.end('data: [DONE]\n\n'), 240);
       } else res.writeHead(200, { 'content-type': 'text/html' }).end(SHOP);
+    });
+    // A WebSocket server for /api/live (#92 AC-12): one message, then a close 1000.
+    server.on('upgrade', (req, socket: Duplex) => {
+      const accept = createHash('sha1').update(`${req.headers['sec-websocket-key']}258EAFA5-E914-47DA-95CA-C5AB0DC85B11`).digest('base64');
+      socket.write(`HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: ${accept}\r\n\r\n`);
+      socket.on('error', () => {});
+      socket.on('data', () => {});
+      socket.write(frame(1, Buffer.from('hi')));
+      setTimeout(() => socket.end(frame(8, Buffer.from([0x03, 0xe8]))), 100);
     });
     await new Promise<void>((done) => server.listen(0, done));
     lab.url = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
@@ -421,5 +438,21 @@ test.describe('AC-15: keyboard, accessibility, 420 px', () => {
     await expect(panel.getByText('Nothing was caught. Use the page, then stop.')).toBeVisible();
     await axe(panel, 'record-empty');
     await fits(panel, 'empty');
+  });
+});
+
+test.describe('#92 AC-12: a recorded socket keeps one name', () => {
+  test('the pick row and the mock it makes both say "WS /api/live"', async ({ context, worker, lab }) => {
+    const { shop, panel } = await setup(context, worker, lab);
+    await startRecording(panel);
+    await shop.evaluate(() => (window as unknown as { sock(): Promise<void> }).sock());
+    await expect(caught(panel).getByRole('listitem')).toHaveCount(1);
+    await panel.getByRole('button', { name: 'Stop and pick', exact: true }).click();
+    await expect(picker(panel).locator('.ep-path')).toHaveText(['WS /api/live']);
+    await expect(picker(panel).getByRole('checkbox')).toHaveAccessibleName(/WS \/api\/live/);
+    await panel.getByRole('button', { name: 'Make 1 mock' }).click();
+    await expect(panel.getByRole('status').filter({ hasText: 'Created 1 mock' })).toBeVisible();
+    const d = (await stored(worker)) as Saved;
+    expect(d.mocks.slice(1).map((m) => [m.name, m.sequence.cues[0]!.kind])).toEqual([['WS /api/live', 'websocket']]);
   });
 });

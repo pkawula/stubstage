@@ -55,8 +55,11 @@ const ENDS = new Set(['close', 'error', 'never']);
 /** Close codes never sent in a close frame (no status, abnormal, TLS): the socket just ends as `close`. */
 const NO_SEND = new Set([1004, 1005, 1006, 1015]);
 
-/** `open`: the unfinished last event or line. `src`: the recorded text of the event or line a text step was read from. */
-type Piece = { at?: number; text?: string; base64?: string; event?: string; id?: string; retry?: number; open?: boolean; src?: string };
+/**
+ * `open`: the unfinished last event or line. `src`: the recorded text of the event or line a text step was read from.
+ * `pre`: the recorded bytes of the data-less events whose `id`/`retry` a text step carries (sent first when the step is cut).
+ */
+type Piece = { at?: number; text?: string; base64?: string; event?: string; id?: string; retry?: number; open?: boolean; src?: string; pre?: Uint8Array };
 
 const binOf = (bytes: Uint8Array) => {
   let bin = '';
@@ -130,6 +133,17 @@ function regroup(parts: Piece[], sse: boolean): Piece[] {
 
 /** A piece as one raw step of the bytes it was recorded as: playback sends them as they are. */
 const rawPiece = (p: Piece): Piece => ({ at: p.at, base64: p.base64 ?? utf8ToBase64(p.text ?? '') });
+/** The bytes a piece was recorded as. */
+const rawBytes = (p: Piece): Uint8Array => (p.base64 !== undefined ? (bytesOf(p.base64) ?? new Uint8Array()) : new TextEncoder().encode(p.src ?? p.text ?? ''));
+function joinBytes(list: Uint8Array[]): Uint8Array {
+  const out = new Uint8Array(list.reduce((n, b) => n + b.length, 0));
+  let at = 0;
+  for (const b of list) {
+    out.set(b, at);
+    at += b.length;
+  }
+  return out;
+}
 
 /**
  * Whole SSE events as steps in the meaning of a `send` with `format: sse`: `text` is the event's data (its `data` lines
@@ -154,8 +168,10 @@ function sseSteps(pieces: Piece[]): Piece[] {
       try {
         text = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(bytesOf(p.base64!) ?? new Uint8Array());
       } catch {
+        // The page now has the pending id and retry from their own bytes: the next event does not send them again.
         out.push(...pending.map(rawPiece), p);
         pending = [];
+        carry = {};
         return;
       }
     }
@@ -187,9 +203,10 @@ function sseSteps(pieces: Piece[]): Piece[] {
       if (own) pending.push(p);
       return;
     }
+    const pre = pending.length > 0 ? joinBytes(pending.map(rawBytes)) : undefined;
     carry = {};
     pending = [];
-    out.push({ at: p.at, text: data.join('\n'), ...(event !== undefined ? { event } : {}), ...(id !== undefined ? { id } : {}), ...(retry !== undefined ? { retry } : {}), src });
+    out.push({ at: p.at, text: data.join('\n'), ...(event !== undefined ? { event } : {}), ...(id !== undefined ? { id } : {}), ...(retry !== undefined ? { retry } : {}), src, ...(pre ? { pre } : {}) });
   });
   return [...out, ...pending.map(rawPiece), ...(open ? [rawPiece(open)] : [])];
 }
@@ -254,11 +271,12 @@ function joinSecretChunks(parts: Piece[]): Piece[] {
 }
 
 /**
- * The first `max` bytes of the event or line a piece was recorded as, backed off to a UTF-8 character boundary (at most
- * 3 bytes, so binary data loses at most those). Undefined when nothing is left.
+ * The first `max` bytes of the event or line a piece was recorded as (after the data-less events it carries the id and
+ * retry of), backed off to a UTF-8 character boundary (at most 3 bytes, so binary data loses at most those). Undefined
+ * when nothing is left.
  */
 function rawHead(p: Piece, max: number): Uint8Array | undefined {
-  const bytes = p.base64 !== undefined ? (bytesOf(p.base64) ?? new Uint8Array()) : new TextEncoder().encode(p.src ?? p.text ?? '');
+  const bytes = p.pre ? joinBytes([p.pre, rawBytes(p)]) : rawBytes(p);
   let end = Math.min(max, bytes.length);
   while (end > 0 && end > max - 3 && end < bytes.length && (bytes[end]! & 0xc0) === 0x80) end--;
   return end > 0 ? bytes.subarray(0, end) : undefined;

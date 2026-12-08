@@ -3,6 +3,7 @@ import { HAR_TOO_BIG_MESSAGE, harTooBig } from '@stubstage/core/har';
 import type { RecordedCall } from '@stubstage/core/har';
 import type { LoadError, MockFile } from '@stubstage/core/format';
 import type { HarIn, HarOut, HarPreview, HarSummary } from '../../shared/har-session';
+import { uniqueScenes } from '../../shared/import-view';
 import { store } from '../../shared/store';
 import { en } from '../../shared/text/en';
 
@@ -197,17 +198,19 @@ export function useHarImport(events: HarEvents = {}): HarImport {
     const scene = sceneName?.trim() || phase.name;
     try {
       const id = ++asked.current;
-      const incoming = await new Promise<MockFile | undefined>((resolve) => {
+      const built = await new Promise<MockFile | undefined>((resolve) => {
         waiting.current.set(id, resolve);
         send({ type: 'build', id, picked: [...picked], keep, merge: [...merge], sceneName: scene });
       });
-      if (!incoming) return;
+      if (!built) return;
       const current = await store().read();
       if (!current.ok) return setFailure(en.openapi.saved);
+      // A new scene, never one with a name already taken (#92).
+      const incoming = uniqueScenes(built, current.value.scenes);
       const r = await store().importFile(current.value, incoming, {});
       if (!r.ok) return setFailure(r.error.message);
       clear();
-      const status = en.har.created(incoming.mocks.length, scene);
+      const status = en.har.created(incoming.mocks.length, incoming.scenes[0]?.name ?? scene);
       on.current.onDone?.(status);
     } finally {
       setBusy(false);

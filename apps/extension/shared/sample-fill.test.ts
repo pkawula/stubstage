@@ -65,6 +65,16 @@ describe('fillItems: the five modes and their hints (AC-11)', () => {
     expect(items[3]!.hint).toBe(en.sample.noBounds);
     expect(en.sample.noBounds).toBe('No field in this answer has a min or max');
   });
+  it('#92 AC-15 N-1: when the generator fails, Smallest and largest says there is nothing to fill, not that there are no bounds', () => {
+    const bad = {
+      get type(): string {
+        throw new Error('boom');
+      },
+    };
+    const items = fillItems(bad, 1);
+    expect(items[3]!.disabled).toBe(true);
+    expect(items[3]!.hint).toBe(en.sample.none);
+  });
   it('a long list of values is cut in the hint', () => {
     const many = { type: 'object', properties: { size: { enum: ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h', 1] } } };
     expect(fillItems(many, 1)[2]!.hint).toBe('One cue per size: a, b, c, d, e, f and 3 more');

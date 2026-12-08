@@ -137,7 +137,8 @@ test.describe('AC-8, AC-10: the section and the picker', () => {
     await s.getByRole('button', { name: 'Remove file' }).click();
     await expect(card(s)).toHaveCount(0);
     await expect(area).toBeVisible();
-    await expect(s).toBeFocused();
+    // #92 AC-10: focus goes to the control that took the card's place
+    await expect(area.getByRole('button', { name: 'Choose file' })).toBeFocused();
   });
 
   test('the read file stays while another tab is shown', async ({ context, worker, rig }) => {

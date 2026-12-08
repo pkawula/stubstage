@@ -43,7 +43,10 @@ export function ImportAsyncApi({ api, onClear, onDone }: { api: AsyncApiImport; 
       <div className="file-card">
         <FileIcon />
         <span className="grow" role="status">
-          <strong>{loaded.name}</strong>
+          <h3 className="card-title" tabIndex={-1}>
+            {loaded.name}
+          </h3>
+          <span className="muted">{en.openapi.about(file.title, file.version)}</span>
           <span className="muted">{en.asyncapi.facts(shortFormat(file.format), file.syntax, file.channels.length)}</span>
         </span>
         <button className="icon ghost" aria-label={en.openapi.remove} onClick={onClear}>

@@ -227,7 +227,17 @@ describe('#92 AC-4 minmax with nothing to bound', () => {
       const r = sample(s, 'minmax', 5);
       expect(r.available, JSON.stringify(s)).toBe(false);
       expect(r.bodies).toEqual([]);
+      expect(r.unfilled, JSON.stringify(s)).toEqual([]);
     }
+  });
+  it('#92 AC-15 N-1: a schema that makes the generator throw is not available, and says so in unfilled (unlike no bounds)', () => {
+    const bad = {
+      get type(): string {
+        throw new Error('boom');
+      },
+    };
+    const r = sample(bad, 'minmax', 5);
+    expect(r).toEqual({ available: false, bodies: [], unfilled: [{ path: 'body', reason: 'impossible' }] });
   });
   it('a schema with a bound still gives two different bodies', () => {
     for (const s of [SHOP, { type: 'object', required: ['t'], properties: { t: { type: 'array', items: { type: 'integer' }, maxItems: 4 } } }, { type: 'object', required: ['s'], properties: { s: { type: 'string', minLength: 2 } } }]) {

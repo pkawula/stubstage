@@ -2,6 +2,7 @@ import { useRef, useState } from 'react';
 import { readOpenApi, toMockFile, type OpenApiFile } from '@stubstage/core/openapi';
 import { fetchRemote } from '../../shared/openapi-remote';
 import { keptFrom } from '../../shared/api-keep';
+import { uniqueScenes } from '../../shared/import-view';
 import { store } from '../../shared/store';
 import { en } from '../../shared/text/en';
 import type { Problem } from './import-parts';
@@ -111,11 +112,12 @@ export function useOpenApiImport(): OpenApiImport {
       clear();
       return keptLine;
     }
-    const incoming = toMockFile(loaded.file, [...picked]);
+    // A new scene, never one with a name already taken (#92).
+    const incoming = uniqueScenes(toMockFile(loaded.file, [...picked]), current.value.scenes);
     const r = await store().importFile(current.value, incoming, {});
     if (!r.ok) return void setFailure(r.error.message);
     clear();
-    return `${en.openapi.created(incoming.mocks.length, loaded.file.title)} ${keptLine}`.trim();
+    return `${en.openapi.created(incoming.mocks.length, incoming.scenes[0]?.name ?? loaded.file.title)} ${keptLine}`.trim();
   };
 
   return { loaded, picked, busy, failure, check, setCheck, start, skip, load, toggle, create, clear };

@@ -778,6 +778,38 @@ describe('#92 AC-5 recorded fetch streams replay the bytes the page got', () => 
     expect(r.sends.every((x) => x.text !== undefined)).toBe(true);
     expect(r.bytes).toEqual(enc(wire));
   });
+
+  it('AC-15 N-2: an event cut at the cap after a data-less id/retry event sends those bytes first, so the last event id and retry match the recording', () => {
+    const big = `data: ${'x'.repeat(MAX_STREAM_BYTES)}\n\n`;
+    for (const head of ['id: 7\nretry: 300\n\n', 'id: 7\n\nretry: 300\n\n', ': note\nid: 7\n\n', 'retry: 300\n\n']) {
+      const wire = 'data: a\n\n' + head + big;
+      for (const parts of [[{ text: wire }], [{ base64: btoa(binOf(enc(wire))) }]] as Part[][]) {
+        const r = replay(sse(parts));
+        expect(r.g.calls[0]!.stream!.cut, head).toBe(true);
+        expect(r.bytes.length).toBeLessThanOrEqual(MAX_STREAM_BYTES);
+        expect(r.bytes.length).toBeGreaterThan(MAX_STREAM_BYTES - 4);
+        expect(r.bytes).toEqual(enc(wire).subarray(0, r.bytes.length));
+        const want = parse(enc(wire));
+        const got = parse(r.bytes);
+        expect([got.id, got.retry], head).toEqual([want.id, want.retry]);
+        expect(got.events.map((e) => e.data)).toEqual(['a']);
+      }
+    }
+  });
+
+  it('AC-15 N-3: after a non-UTF-8 event sends pending id/retry raw, the next event does not repeat them; bytes equal the recording', () => {
+    const bytes = concat([enc('data: a\n\nid: 7\nretry: 300\n\n'), Uint8Array.of(0x64, 0x61, 0x74, 0x61, 0x3a, 0x20, 0xff, 0x0a, 0x0a), enc('data: b\n\ndata: c\n\n')]);
+    const r = replay(sse([{ base64: btoa(binOf(bytes)) }]));
+    expect(r.bytes).toEqual(bytes);
+    expect(r.sends.slice(-2)).toEqual([
+      { do: 'send', text: 'b' },
+      { do: 'send', text: 'c' },
+    ]);
+    const want = parse(bytes);
+    const got = parse(r.bytes);
+    expect(got).toEqual(want);
+    expect(got.id).toBe('7');
+  });
 });
 
 describe('#92 AC-7 raw stream steps get the loose secret scan', () => {

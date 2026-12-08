@@ -223,4 +223,20 @@ describe('record: a recording read in the session', () => {
     expect(text).toContain('SECRET-cookie-1');
     for (const secret of ['SECRET-token-3', JWT]) expect(text).not.toContain(secret);
   });
+
+  it('#92 AC-12: a recorded socket is "WS /api/chat" in the pick row and in the mock it makes', async () => {
+    const out: HarOut[] = [];
+    const s = createHarSession((m) => out.push(m));
+    const socket = rec('wss://shop.test/api/chat', { kind: 'websocket', status: 101, body: undefined, headers: [], stream: { start: 1_000, parts: [{ at: 1_010, text: 'hi' }], end: 'never' } });
+    await s.handle({ type: 'record', calls: [socket, rec('https://shop.test/api/chat', { start: 1_100 })] });
+    const { summary } = last(out, 'read');
+    expect(summary.groups.map((g) => [g.id, `${g.method} ${g.path}`])).toEqual([
+      ['WS /api/chat', 'WS /api/chat'],
+      ['GET /api/chat', 'GET /api/chat'],
+    ]);
+    await s.handle({ type: 'build', id: 5, picked: ['WS /api/chat'], keep: {}, merge: [], sceneName: 'x' });
+    const built = last(out, 'built').file;
+    expect(built.mocks.map((m) => m.name)).toEqual(['WS /api/chat']);
+    expect(built.mocks[0]!.sequence!.cues[0]).toMatchObject({ type: 'stream', kind: 'websocket' });
+  });
 });

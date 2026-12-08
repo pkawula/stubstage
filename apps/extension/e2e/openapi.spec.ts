@@ -1,5 +1,7 @@
+import { readFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
 import type { BrowserContext } from '@playwright/test';
-import { stored, type Page, type Worker } from './fixtures';
+import { file, seed, stored, type Page, type Worker } from './fixtures';
 import { expect } from '@playwright/test';
 import { open, test } from './rig';
 
@@ -157,7 +159,8 @@ test.describe('AC-9, AC-10, AC-11: pick and create', () => {
     await expect(s.getByRole('button', { name: /^Import \d/ })).toHaveCount(0);
     await expect(s.getByRole('group', { name: DROP })).toBeVisible();
     await expect(s.getByRole('button', { name: 'Paste file text' })).toBeVisible();
-    await expect(s).toBeFocused();
+    // #92 AC-10: focus goes to the control that took the card's place
+    await expect(s.getByRole('group', { name: DROP }).getByRole('button', { name: 'Choose file' })).toBeFocused();
     expect((await data(worker))?.mocks ?? []).toEqual([]);
   });
 
@@ -356,5 +359,143 @@ test.describe('AC-12: remote refs', () => {
     await expect(s.getByRole('group').getByRole('checkbox')).toHaveCount(0);
     await expect(s.getByRole('button', { name: /^Import \d/ })).toHaveCount(0);
     expect((await data(worker))?.mocks ?? []).toEqual([]);
+  });
+});
+
+// #92 r2: import picker polish (AC-9 path wrap, AC-10 focus after Skip/Load, AC-11 scene names).
+const AXE = readFileSync(createRequire(import.meta.url).resolve('axe-core/axe.min.js'), 'utf8');
+const five = `responses: { '200': { description: a }, '201': { description: b }, '400': { description: c }, '404': { description: d }, '500': { description: e } }`;
+const LONG_SEGMENT = 'averyveryveryveryveryveryveryveryveryveryverylongsegmentthatcannotfitonone';
+const LONG = `openapi: 3.1.0
+info: { title: Long API, version: '1' }
+paths:
+  /api/v1/organizations/{organizationId}/projects/{projectId}/members:
+    get: { ${five} }
+  /api/products:
+    get: { ${five} }
+  /api/lab/reset-everything-for-the-sandbox/{sandboxId}/now:
+    post: { ${five} }
+  /api/x:
+    get: { responses: { '200': { description: ok } } }
+  /api/${LONG_SEGMENT}/x:
+    get: { ${five} }
+`;
+/** What a keyboard user sees: focus on the element, matched by :focus-visible with a real outline. */
+const ringed = (p: Page) =>
+  p.evaluate(() => {
+    const el = document.activeElement as HTMLElement | null;
+    if (!el || el === document.body) return 'body';
+    const cs = getComputedStyle(el);
+    return el.matches(':focus-visible') && cs.outlineStyle !== 'none' && parseFloat(cs.outlineWidth) >= 2 ? 'ring' : `no ring on ${el.outerHTML.slice(0, 80)}`;
+  });
+
+test.describe('#92 AC-9: long paths at 420 px', () => {
+  test('paths break only after a slash, rows never scroll sideways, chips go below a path they do not fit beside', async ({ context, worker, rig }) => {
+    await open(context, worker, rig, []);
+    const p = await importTab(context, worker, rig.url + '/');
+    await p.setViewportSize({ width: 420, height: 900 });
+    const s = section(p);
+    await s.getByLabel(FILE).setInputFiles({ name: 'long.yaml', mimeType: 'text/yaml', buffer: Buffer.from(LONG) });
+    const rows = s.locator('.pgroup label.ep');
+    await expect(rows).toHaveCount(5);
+    // Each rendered line of a path: the character it ends with (found from the box of every character).
+    const lines = await s.locator('.pgroup .ep-path').evaluateAll((els) =>
+      els.map((el) => {
+        const ends: string[] = [];
+        let top: number | undefined;
+        let last = '';
+        const walk = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+        for (let n = walk.nextNode() as Text | null; n; n = walk.nextNode() as Text | null) {
+          for (let i = 0; i < n.data.length; i++) {
+            const r = document.createRange();
+            r.setStart(n, i);
+            r.setEnd(n, i + 1);
+            const box = r.getClientRects()[0];
+            if (!box) continue;
+            if (top !== undefined && box.top > top + box.height / 2) ends.push(last);
+            top = box.top;
+            last = n.data[i]!;
+          }
+        }
+        ends.push(last);
+        return { text: el.textContent ?? '', ends };
+      }),
+    );
+    expect(lines.map((l) => l.text)).toEqual([
+      'GET /api/v1/organizations/{organizationId}/projects/{projectId}/members',
+      'GET /api/products',
+      'POST /api/lab/reset-everything-for-the-sandbox/{sandboxId}/now',
+      'GET /api/x',
+      `GET /api/${LONG_SEGMENT}/x`,
+    ]);
+    for (const l of lines.slice(0, 4)) {
+      expect(l.ends.slice(0, -1).every((c) => c === '/'), `${l.text}: ${l.ends.join(' ')}`).toBe(true);
+      expect(l.ends.at(-1)).toBe(l.text.at(-1));
+    }
+    expect(lines[0]!.ends.length).toBeGreaterThan(1);
+    expect(lines[2]!.ends.length).toBeGreaterThan(1);
+    // a segment wider than the row may break inside, as a last resort
+    expect(lines[4]!.ends.length).toBeGreaterThan(2);
+    // no row scrolls sideways; nothing sticks out of the panel
+    for (const r of await rows.all()) expect(await r.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+    expect(await p.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
+    // chips: below a long path, beside a short one; always inside the row
+    const box = async (i: number, sel: string) => (await rows.nth(i).locator(sel).boundingBox())!;
+    for (const i of [0, 2, 4]) expect((await box(i, '.ep-chips')).y, `row ${i}`).toBeGreaterThanOrEqual((await box(i, '.ep-path')).y + (await box(i, '.ep-path')).height - 1);
+    const short = await box(3, '.ep-chips');
+    const shortPath = await box(3, '.ep-path');
+    expect(short.y).toBeLessThan(shortPath.y + shortPath.height);
+    expect(short.x).toBeGreaterThan(shortPath.x + shortPath.width - 1);
+    for (let i = 0; i < 5; i++) {
+      const row = (await rows.nth(i).boundingBox())!;
+      const chips = await box(i, '.ep-chips');
+      expect(chips.x + chips.width).toBeLessThanOrEqual(row.x + row.width + 1);
+      expect(chips.y + chips.height).toBeLessThanOrEqual(row.y + row.height + 1);
+    }
+  });
+});
+
+test.describe('#92 AC-10: focus after Skip them / Load them', () => {
+  for (const how of ['Skip them', 'Load them'] as const) {
+    test(`${how} with the keyboard: focus goes to the first endpoint, with a visible ring`, async ({ context, worker, rig }) => {
+      await open(context, worker, rig, []);
+      await context.route('https://remote.test/**', (r) => r.fulfill({ status: 200, contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: '{"Thing":{"type":"object"}}' }));
+      const p = await importTab(context, worker, rig.url + '/');
+      const s = section(p);
+      await paste(s, REMOTE);
+      await s.getByRole('button', { name: how }).focus();
+      await p.keyboard.press('Enter');
+      await expect(s.getByRole('group').getByRole('checkbox').first()).toBeFocused();
+      expect(await ringed(p)).toBe('ring');
+    });
+  }
+});
+
+test.describe('#92 AC-11: an import never reuses a scene name', () => {
+  test('the same API twice: "Pets API (2)", then "(3)"; mocks never go into the old scene; no landmark-unique', async ({ context, worker, rig }) => {
+    await context.addInitScript({ content: AXE });
+    await open(context, worker, rig, []);
+    const old = { id: 'old', name: 'old', enabled: true, sceneId: 's1', match: { methods: ['GET'], url: { type: 'exact', value: '/api/old' } }, sequence: { pick: 'order', cues: [{ type: 'response', status: 200 }] } };
+    await seed(worker, file([old], [{ id: 's1', name: 'Pets API', enabled: true }]));
+    const p = await importTab(context, worker, rig.url + '/');
+    const s = section(p);
+    for (const [n, name] of [
+      [1, 'Pets API (2)'],
+      [2, 'Pets API (3)'],
+    ] as const) {
+      await s.getByLabel(FILE).setInputFiles({ name: 'api.yaml', mimeType: 'text/yaml', buffer: Buffer.from(API) });
+      await s.getByRole('button', { name: 'Import 3 endpoints' }).click();
+      await expect(s.getByRole('status').filter({ hasText: `Created 3 mocks in the scene "${name}"` })).toBeVisible();
+      const d = await data(worker);
+      expect(d.scenes.map((x) => x.name)).toEqual(['Pets API', 'Pets API (2)', 'Pets API (3)'].slice(0, n + 1));
+      expect(d.mocks.filter((m) => m.sceneId === 's1').map((m) => m.name)).toEqual(['old']);
+      expect(d.mocks.filter((m) => m.sceneId === d.scenes.at(-1)!.id)).toHaveLength(3);
+    }
+    await p.getByRole('tab', { name: 'Mocks' }).click();
+    await expect(p.getByRole('button', { name: 'Open old', exact: true })).toBeVisible();
+    const found = await p.evaluate(() =>
+      (globalThis as unknown as { axe: { run(c: unknown, o: unknown): Promise<{ violations: { id: string }[] }> } }).axe.run(document, { runOnly: { type: 'rule', values: ['landmark-unique'] } }),
+    );
+    expect(found.violations.map((v) => v.id)).toEqual([]);
   });
 });
