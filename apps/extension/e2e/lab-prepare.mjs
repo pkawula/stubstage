@@ -60,7 +60,7 @@ function gitHead(dir) {
  */
 export function prepareLab({ env = process.env, run = runCommand, log = console.log, paths = {} } = {}) {
   const lab = resolveLab(env, paths);
-  const install = ['install', '--frozen-lockfile', '--ignore-workspace'];
+  const install = ['install', '--frozen-lockfile'];
   let sha;
   if (!lab.pinned) {
     if (!existsSync(lab.dir)) throw new Error(`STUBSTAGE_LAB_DIR ${lab.dir} does not exist`);

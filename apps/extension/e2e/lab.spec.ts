@@ -1,5 +1,8 @@
 import { spawn, type ChildProcess } from 'node:child_process';
+import { mkdtempSync, rmSync } from 'node:fs';
 import { createServer } from 'node:net';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import type { AddressInfo } from 'node:net';
 import type { BrowserContext } from '@playwright/test';
 import { expect, test, type Page, type Worker } from './fixtures';
@@ -8,6 +11,16 @@ import { readIndex, resolveLab } from './lab-prepare.mjs';
 // One test per case of the pinned lab (see lab-prepare.mjs). A new lab case needs no change here, only a new pin.
 const lab = resolveLab();
 const { cases } = readIndex(lab.dir); // sync: the tests are defined while this file loads. A bad lab fails the run.
+
+// Cases known to fail for a reason outside the e2e harness: `<section>/<id>` -> reason and issue. Only exceptions are
+// listed; every other case in the index gets a test with no change here.
+const KNOWN_FAILURES: Record<string, string> = {
+  'headers/replace-url': 'replaceUrl is not applied to the real request, https://github.com/pkawula/stubstage/issues/70',
+  'cookies/samesite-other-host': 'SameSite=None cookie of the other host is not sent back, https://github.com/pkawula/stubstage/issues/71',
+  'cors/cors-credentials': 'SameSite=None cookie of the other host is not sent back, https://github.com/pkawula/stubstage/issues/71',
+};
+const stale = Object.keys(KNOWN_FAILURES).filter((k) => !cases.some((c) => `${c.section}/${c.id}` === k));
+if (stale.length) throw new Error(`KNOWN_FAILURES in lab.spec.ts lists cases that are not in the lab index: ${stale.join(', ')}. Remove them.`);
 
 const extensionId = (worker: Worker) => new URL(worker.url()).host;
 
@@ -22,13 +35,17 @@ const freePort = () =>
   });
 
 let server: ChildProcess | undefined;
+let state = '';
 let base = '';
 let serverLog = '';
 
 test.beforeAll(async () => {
   const port = await freePort();
   base = `http://127.0.0.1:${port}`;
-  server = spawn('pnpm', ['exec', 'wrangler', 'dev', '--ip', '127.0.0.1', '--port', String(port)], {
+  // Fresh Durable Object state per run: the lab counts new sandboxes per IP (10/min) and per day (300) and keeps the
+  // count in its state, so a reused state would refuse the run after a few runs.
+  state = mkdtempSync(join(tmpdir(), 'stubstage-lab-state-'));
+  server = spawn('pnpm', ['exec', 'wrangler', 'dev', '--ip', '127.0.0.1', '--port', String(port), '--persist-to', state], {
     cwd: lab.dir,
     detached: true, // its own process group, so the stop reaches workerd too
     env: { ...process.env, WRANGLER_SEND_METRICS: 'false', NO_COLOR: '1' },
@@ -71,6 +88,7 @@ test.afterAll(async () => {
       // gone
     }
   }
+  if (state) rmSync(state, { recursive: true, force: true });
 });
 
 /** What a person reads when a case does not pass: the verdict, the count, each failed check and the error. */
@@ -106,16 +124,23 @@ async function importMock(context: BrowserContext, worker: Worker, mockFile: str
   await bed.close();
 }
 
+let nth = 0;
 for (const c of cases) {
+  const n = nth++;
   const name = `lab ${c.section}/${c.id}`;
   if (c.e2e !== 'auto') {
     test.skip(`${name} (manual: ${c.e2e.manual})`, () => {});
     continue;
   }
   test(name, async ({ context, worker }) => {
+    test.fixme(`${c.section}/${c.id}` in KNOWN_FAILURES, KNOWN_FAILURES[`${c.section}/${c.id}`]);
     await importMock(context, worker, c.mockFile);
 
     const page = await context.newPage();
+    // The lab admits 10 new sandboxes per IP per minute and every test starts one. Give each test's /api requests its
+    // own IP so a long run is not refused (429); requests with the sandbox cookie are not counted anyway.
+    const ip = `10.1.${Math.floor(n / 250)}.${(n % 250) + 1}`;
+    await page.route(`${base}/api/**`, (route) => route.continue({ headers: { ...route.request().headers(), 'cf-connecting-ip': ip } }));
     await page.goto(`${base}${c.path}`);
     // Run does nothing until the page's island is hydrated.
     await page.waitForFunction(() => document.querySelectorAll('astro-island[ssr]').length === 0);

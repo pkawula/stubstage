@@ -62,12 +62,12 @@ test('AC-4: a missing folder is cloned, checked out, installed and built, then t
   expect(s.logs).toEqual(['lab aaaaaaa v1.2.3, 2 cases (1 manual)']);
 });
 
-test('AC-4: install uses --frozen-lockfile --ignore-workspace', () => {
+test('AC-4: install uses --frozen-lockfile', () => {
   const s = setup();
   const seen: string[][] = [];
   const run = s.fake();
   prepareLab({ env: {}, run: (c, a, w) => (seen.push([c, ...a]), run(c, a, w)), log: s.log, paths: s.paths });
-  expect(seen).toContainEqual(['pnpm', 'install', '--frozen-lockfile', '--ignore-workspace']);
+  expect(seen).toContainEqual(['pnpm', 'install', '--frozen-lockfile']);
 });
 
 test('AC-4: a folder that is already there is left alone', () => {
