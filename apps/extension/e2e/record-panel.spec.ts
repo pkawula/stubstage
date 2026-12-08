@@ -91,6 +91,11 @@ async function setup(context: BrowserContext, worker: Worker, lab: Lab, mocks: u
   await expect(panel.getByRole('switch')).toBeVisible();
   return { shop, panel };
 }
+/** Runs the shop's calls once its page script is in place (starting a recording may still be reloading the tab). */
+async function runShop(shop: Page) {
+  await shop.waitForFunction(() => typeof (window as unknown as { shop?: unknown }).shop === 'function');
+  await shop.evaluate(() => (window as unknown as { shop(): Promise<void> }).shop());
+}
 const menuItem = (p: Page) => p.getByRole('menuitem', { name: 'Record this page' });
 async function startRecording(p: Page) {
   await p.getByRole('button', { name: 'New mock' }).click();
@@ -106,7 +111,7 @@ const texts = (l: Locator) => l.allInnerTexts();
 async function recordShop(context: BrowserContext, worker: Worker, lab: Lab) {
   const { shop, panel } = await setup(context, worker, lab);
   await startRecording(panel);
-  await shop.evaluate(() => (window as unknown as { shop(): Promise<void> }).shop());
+  await runShop(shop);
   await expect(caught(panel).getByRole('listitem')).toHaveCount(4);
   await expect(panel.getByText('6 requests', { exact: true })).toBeVisible();
   return { shop, panel };
@@ -405,7 +410,7 @@ test.describe('AC-15: keyboard, accessibility, 420 px', () => {
     await axe(panel, 'record-menu');
     await panel.keyboard.press('Enter');
     await expect(panel.getByRole('heading', { name: 'Caught so far' })).toBeFocused();
-    await shop.evaluate(() => (window as unknown as { shop(): Promise<void> }).shop());
+    await runShop(shop);
     await expect(caught(panel).getByRole('listitem')).toHaveCount(4);
     await axe(panel, 'record-on');
     await fits(panel, 'on');
