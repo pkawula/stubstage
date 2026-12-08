@@ -59,6 +59,7 @@ export function ImportOpenApi({
   const users = file && asking ? remoteUsers(file.endpoints) : [];
   const allOn = !!file && file.endpoints.every((e) => picked.has(e.id));
   const skip = api.skip;
+  const none = picked.size === 0 && !api.check;
   const clear = onClear;
   if (!loaded || !file) return null;
   return (
@@ -167,6 +168,10 @@ export function ImportOpenApi({
             );
           })}
           <p className="muted hint">{en.openapi.pickerHelp}</p>
+          <label className="ep check-mine">
+            <input type="checkbox" checked={api.check} onChange={(ev) => api.setCheck(ev.target.checked)} />
+            <span className="ep-main">{en.check.checkMine}</span>
+          </label>
         </>
       )}
       {/* Saving failed: the file itself is fine. */}
@@ -182,13 +187,14 @@ export function ImportOpenApi({
         </div>
       ) : (
         <div className="p-foot sheet-foot">
-          {picked.size === 0 && (
+          {none && (
             <p id="openapi-pick-one" className="muted hint">
               {en.openapi.pickOne}
             </p>
           )}
-          <button disabled={picked.size === 0} aria-describedby={picked.size === 0 ? 'openapi-pick-one' : undefined} onClick={() => void create()}>
-            {en.openapi.create(picked.size)}
+          {/* No endpoint but "Check my mocks" on: the file is only kept for checks. */}
+          <button disabled={none || busy} aria-describedby={none ? 'openapi-pick-one' : undefined} onClick={() => void create()}>
+            {picked.size === 0 && api.check ? en.check.keepForChecks : en.openapi.create(picked.size)}
           </button>
         </div>
       )}

@@ -288,7 +288,7 @@ test.describe('AC-8, AC-9: ⌘V anywhere in the tab', () => {
     await p.locator('body').click({ position: { x: 5, y: 600 } });
     await clip(p, API);
     await expect(card(p)).toContainText('Pasted text');
-    await expect(s.getByRole('checkbox')).toHaveCount(3);
+    await expect(s.getByRole('group').getByRole('checkbox')).toHaveCount(3);
     await s.getByRole('button', { name: 'Remove file' }).click();
     // inside the paste box the text is pasted as text, not read
     await s.getByRole('button', { name: 'Paste file text' }).click();
@@ -376,7 +376,7 @@ test.describe('AC-11, AC-13: unreadable files', () => {
     ]);
     await expect(card(p)).toContainText('first.yaml');
     await expect(importer(p).getByText('2 files were dropped. Only the first, first.yaml, is read. Drop one file at a time.')).toBeVisible();
-    await expect(importer(p).getByRole('checkbox')).toHaveCount(3);
+    await expect(importer(p).getByRole('group').getByRole('checkbox')).toHaveCount(3);
   });
 
   test('a file over 10 MB that is not a HAR is too big for an API file', async ({ context, worker, rig }, info) => {

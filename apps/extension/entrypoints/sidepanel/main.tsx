@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, type KeyboardEvent } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import { createRoot } from 'react-dom/client';
 import { ImportTab } from './ImportTab';
 import { useImport } from './import-flow';
@@ -10,7 +10,8 @@ import type { MockDef } from '@stubstage/core/format';
 import type { StoreResult } from '../../shared/store';
 import { Editor } from './Editor';
 import { Header } from './Header';
-import { useData, useDraft, usePlayed, useSite, useTarget } from './hooks';
+import { useApi, useData, useDraft, usePlayed, useSite, useTarget } from './hooks';
+import { checksOf } from '../../shared/api-keep';
 import { NewMenu } from './NewMenu';
 import { LogTab } from './LogTab';
 import { MocksTab } from './MocksTab';
@@ -38,6 +39,10 @@ function Panel() {
 
   const locked = data.status === 'problem' && data.problem.locked;
   const file = data.status === 'ready' ? data.file : undefined;
+  // The kept API file (issue 26): every mock is checked when the list or the file changes.
+  const apiFile = useApi();
+  const checks = useMemo(() => (apiFile && file ? checksOf(file.mocks, apiFile.endpoints) : undefined), [apiFile, file]);
+  const api = useMemo(() => (apiFile && checks ? { kept: apiFile, checks } : undefined), [apiFile, checks]);
 
   /** Runs one save. A failure is shown in plain words; the saved data is never touched by a refused save. */
   const save = useCallback(
@@ -157,13 +162,14 @@ function Panel() {
                 played={played}
                 save={save}
                 confirmed={confirmed}
+                kept={apiFile}
                 onLeave={(to) => {
                   setBack(to);
                   setQuery('');
                 }}
               />
             ) : data.status === 'loading' ? null : (
-              <MocksTab file={file} locked={locked || !file} query={query} setQuery={setQuery} onOpen={onOpen} onNew={onNew} restore={back} onRestored={onRestored} save={save} confirmed={confirmed} />
+              <MocksTab file={file} locked={locked || !file} query={query} setQuery={setQuery} onOpen={onOpen} onNew={onNew} restore={back} onRestored={onRestored} save={save} confirmed={confirmed} api={api} />
             )}
             {note && note.tab === target.tabId && (
               <p role="status" className="notice ok">

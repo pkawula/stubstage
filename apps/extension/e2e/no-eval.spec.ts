@@ -30,4 +30,14 @@ for (const build of BUILDS) {
     expect(size('page.js')).toBeLessThanOrEqual(200_000);
     expect(size('bridge.js')).toBeLessThanOrEqual(15_000);
   });
+
+  // #26 AC-18: the API file validator is in the side panel only; the page script and the bridge never carry it.
+  test(`${build}: the validator is in the panel build, not in the page script or the bridge`, () => {
+    const dir = fileURLToPath(new URL(`../.output/${build}`, import.meta.url));
+    const MARK = 'Instance does not match any subschemas';
+    const files = scripts(dir);
+    const has = (f: string) => readFileSync(f, 'utf8').includes(MARK);
+    expect(files.filter((f) => /[/\\]chunks[/\\]sidepanel-/.test(f) || f.includes('sidepanel')).some(has)).toBe(true);
+    for (const name of ['page.js', 'bridge.js']) expect(has(join(dir, 'content-scripts', name)), name).toBe(false);
+  });
 }

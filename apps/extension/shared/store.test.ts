@@ -4,6 +4,8 @@ import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import type { MockDef, SceneDef } from '@stubstage/core/format';
 import { createStore, DATA_KEY, LIVE_KEY, type StoreApi } from './store';
+import { API_KEY } from './keys';
+import type { KeptApi } from './api-check';
 import { en } from './text/en';
 
 const mock = (id: string, over: Partial<MockDef> = {}): MockDef => ({
@@ -249,5 +251,82 @@ describe('fresh install (AC-14)', () => {
         return /\.(ts|tsx|js|json|md)$/.test(name) && readFileSync(p, 'utf8').includes(word) ? [p] : [];
       });
     expect(scan(root)).toEqual([]);
+  });
+});
+
+describe('the kept API file (issue 26, AC-10, AC-14 to AC-17)', () => {
+  const kept = (over: Partial<KeptApi> = {}): KeptApi => ({ name: 'orders.yaml', format: 'OpenAPI 3.1', updated: 1, endpoints: [{ method: 'GET', path: '/a', responses: [{ status: 200 }] }], notLoaded: 0, marks: [], newly: [], ...over });
+  const mark = (m: string, field = 'status') => ({ mock: m, status: 200, field });
+
+  it('keeps, replaces and removes it under its own key; the mock file is not touched', async () => {
+    const { store, data } = fake({ version: 1, mocks: [mock('a')], scenes: [] });
+    const before = structuredClone(data.get(DATA_KEY));
+    expect(await store.readApi()).toBeUndefined();
+    await must(store.keepApi(kept()));
+    expect(data.get(API_KEY)).toEqual(kept());
+    await must(store.keepApi(kept({ name: 'v2.yaml', marks: [mark('a')] })));
+    expect(await store.readApi()).toMatchObject({ name: 'v2.yaml', marks: [mark('a')] });
+    await must(store.removeApi());
+    expect(data.has(API_KEY)).toBe(false);
+    expect(data.get(DATA_KEY)).toEqual(before);
+  });
+
+  it('a kept file drops marks of mocks that no longer exist', async () => {
+    const { store } = fake({ version: 1, mocks: [mock('a')], scenes: [] });
+    expect((await must(store.keepApi(kept({ marks: [mark('a'), mark('gone')] })))).marks).toEqual([mark('a')]);
+  });
+
+  it('over 4 MB: a plain error and nothing is kept (AC-17)', async () => {
+    const { store, data, state } = fake();
+    const huge = kept({ endpoints: [{ method: 'GET', path: '/a', responses: [{ status: 200, schema: { description: 'x'.repeat(4 * 1024 * 1024) } }] }] });
+    const r = await store.keepApi(huge);
+    expect(r).toEqual({ ok: false, error: { type: 'too-big', message: en.check.tooBig } });
+    expect(state.writes).toBe(0);
+    expect(data.has(API_KEY)).toBe(false);
+  });
+
+  it('full storage: a plain error and nothing is kept (AC-17)', async () => {
+    const { store, data, state } = fake();
+    await must(store.keepApi(kept()));
+    state.failWith = new Error('QUOTA_BYTES quota exceeded');
+    expect(await store.keepApi(kept({ name: 'new.yaml' }))).toEqual({ ok: false, error: { type: 'storage-full', message: en.store.full } });
+    expect(data.get(API_KEY)).toEqual(kept());
+  });
+
+  it('a save writes the mock and its marks in one write (AC-14)', async () => {
+    const { store, data, state } = fake({ version: 1, mocks: [mock('a'), mock('b')], scenes: [] });
+    await must(store.keepApi(kept({ marks: [mark('b')] })));
+    const writes = state.writes;
+    await must(store.updateMock(mock('a'), mock('a', { name: 'A' }), [mark('a'), mark('a', 'total')]));
+    expect(state.writes).toBe(writes + 1);
+    expect((data.get(API_KEY) as KeptApi).marks).toEqual([mark('b'), mark('a'), mark('a', 'total')]);
+    // an undo: the save gives the marks left
+    await must(store.updateMock(mock('a', { name: 'A' }), mock('a', { name: 'A2' }), [mark('a', 'total')]));
+    expect((data.get(API_KEY) as KeptApi).marks).toEqual([mark('b'), mark('a', 'total')]);
+    // a new mock
+    await must(store.createMock(mock('c'), undefined, [mark('c')]));
+    expect((data.get(API_KEY) as KeptApi).marks).toContainEqual(mark('c'));
+  });
+
+  it('deleting a mock drops its marks in the same write (AC-17)', async () => {
+    const { store, data } = fake({ version: 1, mocks: [mock('a'), mock('b')], scenes: [] });
+    await must(store.keepApi(kept({ marks: [mark('a'), mark('b')] })));
+    await must(store.deleteMock('a'));
+    expect((data.get(API_KEY) as KeptApi).marks).toEqual([mark('b')]);
+  });
+
+  it('without an API file, saves never write the key (and marks given are ignored)', async () => {
+    const { store, data } = fake({ version: 1, mocks: [mock('a')], scenes: [] });
+    await must(store.updateMock(mock('a'), mock('a', { name: 'A' }), [mark('a')]));
+    await must(store.deleteMock('a'));
+    expect(data.has(API_KEY)).toBe(false);
+  });
+
+  it('an unusable stored value counts as no API file and is not written over by a save', async () => {
+    const { store, data } = fake({ version: 1, mocks: [mock('a')], scenes: [] });
+    data.set(API_KEY, 'broken');
+    expect(await store.readApi()).toBeUndefined();
+    await must(store.deleteMock('a'));
+    expect(data.get(API_KEY)).toBe('broken');
   });
 });
