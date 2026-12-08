@@ -220,6 +220,139 @@ describe('AC-3 secrets are removed while reading', () => {
   });
 });
 
+describe('AC-3 secrets in JSON under any mime, odd JSON, URLs and keys', () => {
+  const mockText = (file: HarFile) => JSON.stringify(harToMockFile(file, file.groups.map((g) => g.id), { newId }));
+  const noLeak = (e: E, secret: string) => {
+    const file = read(har(e));
+    expect(visible(file)).not.toContain(secret);
+    expect(mockText(file)).not.toContain(secret);
+    return file.groups[0]!;
+  };
+
+  it('scrubs secret keys in JSON text under text/plain and text/json; the body stays text', () => {
+    expect(noLeak({ mime: 'text/plain', text: '{"access_token":"leak-1","a":1}' }, 'leak-1').calls[0]!.body).toEqual({ text: '{"access_token":"[removed]","a":1}' });
+    const g = noLeak({ mime: 'text/json', text: '{"token":"leak-2"}' }, 'leak-2');
+    expect(g.calls[0]!.body).toEqual({ text: '{"token":"[removed]"}' });
+    expect(g.removed.map((r) => r.id)).toEqual(['response body at token: token']);
+  });
+
+  it('scrubs JSON with no mime and base64 octet-stream JSON; the body stays base64', () => {
+    expect(noLeak({ mime: '', text: '{"password":"leak-3"}' }, 'leak-3').calls[0]!.body).toEqual({ base64: b64('{"password":"[removed]"}') });
+    const g = one({ mime: 'application/octet-stream', encoding: 'base64', text: b64('{"secret":"leak-4"}') });
+    expect(g.calls[0]!.body).toEqual({ base64: b64('{"secret":"[removed]"}') });
+    expect(mockText(read(har({ mime: 'application/octet-stream', encoding: 'base64', text: b64('{"secret":"leak-4"}') })))).not.toContain(b64('{"secret":"leak-4"}'));
+  });
+
+  it('keeps a body untouched when nothing is removed', () => {
+    expect(one({ mime: 'text/plain', text: '{ "a" : 1 }' }).calls[0]!.body).toEqual({ text: '{ "a" : 1 }' });
+  });
+
+  it('a JSON body with __proto__ or nesting over MAX_DEPTH and a secret key is removed whole, and can be kept', () => {
+    const proto = noLeak({ text: '{"__proto__":{"x":1},"token":"leak-5"}' }, 'leak-5');
+    expect(proto.calls[0]!.body).toEqual({ text: REMOVED });
+    expect(proto.removed).toEqual([{ id: 'response body: token', name: 'token', where: 'response body', canKeep: true }]);
+    expect(harCues(proto, { keep: ['response body: token'] })[0]).toMatchObject({ text: '{"__proto__":{"x":1},"token":"leak-5"}' });
+    expect(({} as Rec).x).toBeUndefined();
+    const nested = '{"a":{"__proto__":{"password":"leak-6"}}}';
+    expect(noLeak({ mime: 'text/plain', text: nested }, 'leak-6').calls[0]!.body).toEqual({ text: REMOVED });
+    const deep = '['.repeat(MAX_DEPTH + 1) + '{"token":"leak-7"}' + ']'.repeat(MAX_DEPTH + 1);
+    expect(noLeak({ text: deep }, 'leak-7').calls[0]!.body).toEqual({ text: REMOVED });
+    expect(noLeak({ mime: 'application/octet-stream', encoding: 'base64', text: b64(deep) }, 'leak-7').calls[0]!.body).toEqual({ base64: b64(REMOVED) });
+  });
+
+  it('keeping a secret in a re-written text body puts back only that value', () => {
+    const g = one({ mime: 'text/plain', text: '{"token":"t-1","password":"p-1"}' });
+    const cue = harCues(g, { keep: ['response body at token: token'] })[0] as Rec;
+    expect(JSON.parse(cue.text)).toEqual({ token: 't-1', password: REMOVED });
+  });
+
+  it('JWT-shaped JSON keys are renamed and listed, not keepable', () => {
+    const g = noLeak({ text: JSON.stringify({ [JWT]: 1, a: { [`x${JWT}`]: { token: 'leak-8' } } }) }, 'leak-8');
+    expect(visible(g)).not.toContain('eyJhbGci');
+    expect(g.calls[0]!.body).toEqual({ json: { [REMOVED]: 1, a: { [`x${REMOVED}`]: { token: REMOVED } } } });
+    expect(g.removed.find((r) => r.where === `response body at ${REMOVED}`)).toEqual({ id: `response body at ${REMOVED}: JWT`, name: 'JWT', where: `response body at ${REMOVED}`, canKeep: false });
+  });
+
+  it('widened secret key names', () => {
+    const body = { private_key: 'k', credentials: { u: 1 }, csrf: 'c', xsrfToken: 'x', signature: 's', pwd: 'p', code: 'stays', otp_hint: 'stays' };
+    expect(one({ text: JSON.stringify(body) }).calls[0]!.body).toEqual({
+      json: { private_key: REMOVED, credentials: REMOVED, csrf: REMOVED, xsrfToken: REMOVED, signature: REMOVED, pwd: REMOVED, code: 'stays', otp_hint: 'stays' },
+    });
+  });
+
+  it('x-csrf and x-xsrf response headers are removed', () => {
+    const g = noLeak({ text: '1', headers: [['X-CSRF', 'leak-9'], ['X-XSRF-Token', 'leak-9'], ['X-Kept', 'ok']] }, 'leak-9');
+    expect(g.calls[0]!.headers).toEqual({ 'x-kept': 'ok' });
+    expect(g.removed.map((r) => r.name)).toEqual(['x-csrf', 'x-xsrf-token']);
+  });
+
+  it('secret query and fragment params in location, link and refresh headers are removed; keep puts the value back', () => {
+    const g = noLeak(
+      {
+        status: 302,
+        text: '',
+        headers: [
+          ['Location', 'https://app.test/cb?code=leak-a&state=s1#access_token=leak-b&x=1'],
+          ['Link', '<https://a.test/p?page=2&api_key=leak-c>; rel="next"'],
+          ['Refresh', '0; url=https://a.test/?session=leak-d'],
+          ['Content-Location', 'https://a.test/x?q=1'],
+        ],
+      },
+      'leak-',
+    );
+    expect(g.calls[0]!.headers).toEqual({
+      location: `https://app.test/cb?code=${REMOVED}&state=s1#access_token=${REMOVED}&x=1`,
+      link: `<https://a.test/p?page=2&api_key=${REMOVED}>; rel="next"`,
+      refresh: `0; url=https://a.test/?session=${REMOVED}`,
+      'content-location': 'https://a.test/x?q=1',
+    });
+    expect(g.removed.map((r) => r.id)).toEqual(['response header: location', 'response header: link', 'response header: refresh']);
+    const cue = harCues(g, { keep: ['response header: link'] })[0] as Rec;
+    expect(cue.headers.link).toBe('<https://a.test/p?page=2&api_key=leak-c>; rel="next"');
+    expect(cue.headers.location).toContain(REMOVED);
+  });
+
+  it('a JWT in the URL path becomes a :jwt param in the group, mock name and match', () => {
+    const file = read(har({ url: `https://a.test/reset/${JWT}/confirm`, text: '1' }, { url: `https://a.test/reset/eyJhbGciOiJub25lIn0.eyJzdWIiOiI4In0.c2ln/confirm`, text: '2', at: 1 }));
+    expect(file.groups.map((x) => x.id)).toEqual(['GET /reset/:jwt/confirm']);
+    expect(file.groups[0]!.calls).toHaveLength(2);
+    expect(file.groups[0]!.removed).toEqual([{ id: 'request path: JWT', name: 'JWT', where: 'request path', canKeep: false }]);
+    const out = harToMockFile(file, ['GET /reset/:jwt/confirm'], { newId });
+    expect(JSON.stringify(out)).not.toContain('eyJ');
+    expect(out.mocks[0]!.name).toBe('GET /reset/:jwt/confirm');
+    expect(out.mocks[0]!.match.url).toEqual({ type: 'param', value: '/reset/:jwt/confirm' });
+  });
+
+  it('form-encoded bodies: secret-named params removed, listed, keepable; the body type stays', () => {
+    const form = 'access_token=leak-f1&token_type=bearer&expires_in=3600&refresh_token=leak-f2&scope=a+b';
+    const cleaned = `access_token=${REMOVED}&token_type=${REMOVED}&expires_in=3600&refresh_token=${REMOVED}&scope=a+b`;
+    const base = noLeak({ mime: 'application/x-www-form-urlencoded', text: form }, 'leak-f');
+    expect(base.calls[0]!.body).toEqual({ base64: b64(cleaned) });
+    expect(base.removed.map((r) => [r.id, r.canKeep])).toEqual([['response body: access_token', true], ['response body: token_type', true], ['response body: refresh_token', true]]);
+    // The secret is hidden in base64: check the decoded body too.
+    const enc = one({ mime: 'application/x-www-form-urlencoded', encoding: 'base64', text: b64(form) });
+    expect(enc.calls[0]!.body).toEqual({ base64: b64(cleaned) });
+    const mock = JSON.stringify(harToMockFile(read(har({ mime: 'application/x-www-form-urlencoded', encoding: 'base64', text: b64(form) })), ['GET /x'], { newId }));
+    expect(mock).not.toContain(b64(form));
+    expect(atob((harCues(enc)[0] as Rec).base64)).not.toContain('leak-f');
+    expect(noLeak({ mime: 'text/plain', text: form }, 'leak-f').calls[0]!.body).toEqual({ text: cleaned });
+    const kept = harCues(enc, { keep: ['response body: refresh_token'] })[0] as Rec;
+    expect(atob(kept.base64)).toBe(`access_token=${REMOVED}&token_type=${REMOVED}&expires_in=3600&refresh_token=leak-f2&scope=a+b`);
+    expect(one({ mime: 'text/plain', text: 'a=1&b=2' }).calls[0]!.body).toEqual({ text: 'a=1&b=2' });
+    expect(one({ mime: 'text/plain', text: 'token = x and more' }).calls[0]!.body).toEqual({ text: 'token = x and more' });
+  });
+
+  it('several set-cookie lines are kept one by one, never joined with ", "', () => {
+    const a = 'a=1; Expires=Wed, 21 Oct 2026 07:28:00 GMT';
+    const b = 'b=2; Path=/';
+    const g = one({ text: '1', headers: [['Set-Cookie', a], ['Set-Cookie', b]] });
+    expect(g.removed.map((r) => r.id)).toEqual(['response header: set-cookie']);
+    expect(g.calls[0]!.restore.filter((r) => r.kind === 'header').map((r) => (r.kind === 'header' ? r.value : ''))).toEqual([a, b]);
+    const cue = harCues(g, { keep: ['response header: set-cookie'] })[0] as Rec;
+    expect(cue.headers['set-cookie']).toBe(b);
+  });
+});
+
 describe('AC-4 converting picked groups to mocks', () => {
   const chrome = read(fixture('chrome.har'));
   const all = chrome.groups.map((g) => g.id);

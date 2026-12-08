@@ -29,7 +29,7 @@ export interface HarRemoval {
   id: string;
   /** Header name, JSON key, or `JWT`. */
   name: string;
-  /** `request header`, `response header`, `response body` or `response body at <path>`. */
+  /** `request header`, `request path`, `response header`, `response body` or `response body at <path>`. */
   where: string;
   /** False for request headers: they are never stored, so there is nothing to put back. */
   canKeep: boolean;
@@ -37,9 +37,12 @@ export interface HarRemoval {
 
 /** The original of a removed item, used only when the user keeps it. Never shown. */
 export type HarRestore =
+  /** One per `set-cookie` line; a mock holds one value per header, so the last kept line wins. */
   | { id: string; kind: 'header'; name: string; value: string }
-  /** A value in the JSON body (for a base64 body: in its decoded JSON). */
+  /** A value in the JSON body (for a text or base64 body: in the JSON it holds). */
   | { id: string; kind: 'json'; path: (string | number)[]; value: unknown }
+  /** The value of the `index`th `name=value` pair of a form-encoded text or base64 body. */
+  | { id: string; kind: 'form'; index: number; name: string; value: string }
   /** The whole body. */
   | { id: string; kind: 'body'; body: HarBody };
 
@@ -121,7 +124,10 @@ function shapeErrors(root: unknown, max: number): LoadError[] {
 // --- Secrets ---
 
 /** JSON keys and header names that hold secrets. `auth` but not `author`. */
-const SECRET_KEY = /token|secret|passw(?:or)?d|api[-_ ]?key|session|auth(?!or)|cookie/i;
+const SECRET_KEY = /token|secret|passw(?:or)?d|pwd|api[-_ ]?key|private[-_ ]?key|credential|session|auth(?!or)|cookie|csrf|xsrf|signature/i;
+/** Query or fragment parameters in header values (`location`, `link`, …) that hold secrets: OAuth codes and tokens. */
+const URL_PARAM = /([?&#])([^=&#\s"'<>,;]+)=([^&#\s"'<>,;]+)/g;
+const isSecretParam = (name: string) => SECRET_KEY.test(name) || /^(code|otp)$/i.test(name);
 const JWT = /eyJ[A-Za-z0-9_-]{2,}\.[A-Za-z0-9_-]{2,}\.[A-Za-z0-9_-]*/g;
 const hasJwt = (s: string) => s.search(JWT) >= 0;
 const REQUEST_SECRETS = ['cookie', 'authorization', 'proxy-authorization'];
@@ -135,11 +141,34 @@ const pathText = (path: (string | number)[]) => path.reduce<string>((out, k) => 
 class Removals {
   list: HarRemoval[] = [];
   restore: HarRestore[] = [];
+  /** Every removal, also repeats of a listed one. */
+  count = 0;
   add(name: string, where: string, canKeep: boolean, restore?: (id: string) => HarRestore): void {
+    this.count++;
     const id = `${where}: ${name}`;
     if (!this.list.some((r) => r.id === id)) this.list.push({ id, name, where, canKeep });
     if (restore) this.restore.push(restore(id));
   }
+}
+
+const holds = (x: unknown) => (typeof x === 'string' && x !== '') || typeof x === 'number' || (typeof x === 'object' && x !== null);
+
+/** Secret key names in JSON data of any shape (`__proto__` keys, any depth): own keys only, with a stack of its own. */
+function secretKeys(root: unknown): string[] {
+  const found = new Set<string>();
+  const work: unknown[] = [root];
+  while (work.length > 0) {
+    const x = work.pop();
+    if (typeof x !== 'object' || x === null) continue;
+    if (Array.isArray(x)) for (const item of x) work.push(item);
+    else
+      for (const k of Object.keys(x)) {
+        const v = (x as Obj)[k];
+        if (holds(v) && SECRET_KEY.test(k)) found.add(k.replace(JWT, REMOVED));
+        else work.push(v);
+      }
+  }
+  return [...found];
 }
 
 /** Secrets in a JSON body (any depth) become REMOVED. Null, booleans and empty strings are left: they hold nothing. */
@@ -152,10 +181,12 @@ function cleanJson(value: unknown, path: (string | number)[], rm: Removals): unk
   if (Array.isArray(value)) return value.map((x, i) => cleanJson(x, [...path, i], rm));
   if (isObj(value)) {
     const out: Obj = {};
-    for (const k of Object.keys(value)) {
-      const x = value[k];
-      const holds = (typeof x === 'string' && x !== '') || typeof x === 'number' || (typeof x === 'object' && x !== null);
-      if (holds && SECRET_KEY.test(k)) {
+    for (const key of Object.keys(value)) {
+      const x = value[key];
+      // A JWT-shaped key is renamed; the original cannot be put back.
+      const k = hasJwt(key) ? key.replace(JWT, REMOVED) : key;
+      if (k !== key) rm.add('JWT', `response body at ${pathText([...path, k])}`, false);
+      if (holds(x) && SECRET_KEY.test(k)) {
         const at = [...path, k];
         rm.add(k, `response body at ${pathText(at)}`, true, (id) => ({ id, kind: 'json', path: at, value: x }));
         out[k] = REMOVED;
@@ -177,14 +208,54 @@ function cleanText(text: string, original: HarBody, rm: Removals): string {
 const isJsonMime = (m: string) => m === 'application/json' || m.endsWith('+json') || /^application\/[\w.-]*json$/.test(m);
 const isTextMime = (m: string) => m.startsWith('text/') || /^application\/(x-)?(javascript|ecmascript)$/.test(m) || m === 'application/xml' || m.endsWith('+xml');
 
-/** JSON data of a body, or undefined when it does not parse or is unsafe (`__proto__`, too deep). */
-function bodyJson(text: string): { value: unknown } | undefined {
+/** JSON data of a body; `safe` is false for `__proto__` keys or nesting over MAX_DEPTH. Undefined when it does not parse. */
+function bodyJson(text: string): { value: unknown; safe: boolean } | undefined {
   try {
     const value: unknown = JSON.parse(text);
-    return shapeErrors(value, MAX_DEPTH).length === 0 ? { value } : undefined;
+    return { value, safe: shapeErrors(value, MAX_DEPTH).length === 0 };
   } catch {
     return undefined;
   }
+}
+
+/**
+ * Secrets in the text of a body, whatever its mime. JSON text is cleaned by key and JWT, and written again only when
+ * something was removed (`json` is the cleaned data). JSON too odd to rebuild (`__proto__`, too deep) holding a secret key
+ * is removed whole. Other text: JWTs.
+ */
+function cleanBody(text: string, original: HarBody, rm: Removals): { text: string; json?: { value: unknown } } {
+  const parsed = bodyJson(text);
+  if (parsed?.safe) {
+    const before = rm.count;
+    const value = cleanJson(parsed.value, [], rm);
+    return { text: rm.count > before ? JSON.stringify(value) : text, json: { value } };
+  }
+  const keys = parsed ? secretKeys(parsed.value) : [];
+  if (keys.length > 0) {
+    rm.add(keys.join(', '), 'response body', true, (id) => ({ id, kind: 'body', body: original }));
+    return { text: REMOVED };
+  }
+  const form = cleanForm(text, rm);
+  return { text: cleanText(form, original, rm) };
+}
+
+/** Form-encoded text (`a=1&b=2`, e.g. an OAuth token response): secret-named params' values become REMOVED. */
+const FORM = /^[^=&\s]+=[^&\s]*(?:&[^=&\s]+=[^&\s]*)*$/;
+function cleanForm(text: string, rm: Removals): string {
+  if (!FORM.test(text.trim())) return text;
+  const pairs = text.split('&');
+  let changed = false;
+  pairs.forEach((pair, index) => {
+    const at = pair.indexOf('=');
+    const key = pair.slice(0, at);
+    const value = pair.slice(at + 1);
+    const name = safeDecode(key.trim());
+    if (value.trim() === '' || !isSecretParam(name)) return;
+    rm.add(name.replace(JWT, REMOVED), 'response body', true, (id) => ({ id, kind: 'form', index, name: key, value }));
+    pairs[index] = `${key}=${REMOVED}`;
+    changed = true;
+  });
+  return changed ? pairs.join('&') : text;
 }
 
 export function utf8ToBase64(text: string): string {
@@ -215,19 +286,17 @@ function readBody(content: Obj, mime: string, rm: Removals): { body?: HarBody; m
     const decoded = base64ToUtf8(b64);
     if (decoded === undefined) return { body: { base64: b64 }, missing: false };
     // Text inside base64 is checked for secrets too; the body stays base64.
-    const json = isJsonMime(mime) ? bodyJson(decoded) : undefined;
-    const before = rm.restore.length;
-    const cleaned = json ? JSON.stringify(cleanJson(json.value, [], rm)) : cleanText(decoded, { base64: b64 }, rm);
-    return { body: { base64: rm.restore.length > before ? utf8ToBase64(cleaned) : b64 }, missing: false };
+    const cleaned = cleanBody(decoded, { base64: b64 }, rm).text;
+    return { body: { base64: cleaned === decoded ? b64 : utf8ToBase64(cleaned) }, missing: false };
   }
   if (isJsonMime(mime)) {
-    const json = bodyJson(text);
-    if (json) return { body: { json: cleanJson(json.value, [], rm) }, missing: false };
+    const cleaned = cleanBody(text, { text }, rm);
+    return { body: cleaned.json ? { json: cleaned.json.value } : { text: cleaned.text }, missing: false };
   }
-  if (isJsonMime(mime) || isTextMime(mime)) return { body: { text: cleanText(text, { text }, rm) }, missing: false };
-  const before = rm.restore.length;
-  const cleaned = cleanText(text, { base64: utf8ToBase64(text) }, rm);
-  return { body: { base64: rm.restore.length > before ? utf8ToBase64(cleaned) : utf8ToBase64(text) }, missing: false };
+  if (isTextMime(mime)) return { body: { text: cleanBody(text, { text }, rm).text }, missing: false };
+  const original = utf8ToBase64(text);
+  const cleaned = cleanBody(text, { base64: original }, rm).text;
+  return { body: { base64: cleaned === text ? original : utf8ToBase64(cleaned) }, missing: false };
 }
 
 // --- Entries ---
@@ -254,13 +323,27 @@ function readHeaders(response: Obj, rm: Removals): Record<string, string> {
   for (const [name, values] of merged) {
     if (TRANSPORT.has(name)) continue;
     const value = values.join(', ');
-    if (name === 'set-cookie' || isSensitiveHeader(name) || SECRET_KEY.test(name) || hasJwt(value)) {
+    // One restore per set-cookie line: joined with ", " they could not be told apart (Expires dates hold commas).
+    if (name === 'set-cookie') for (const v of values) rm.add(name, 'response header', true, (id) => ({ id, kind: 'header', name, value: v }));
+    else if (isSensitiveHeader(name) || SECRET_KEY.test(name) || hasJwt(value)) {
       rm.add(name, 'response header', true, (id) => ({ id, kind: 'header', name, value }));
-    } else out[name] = value;
+    } else {
+      const cleaned = value.replace(URL_PARAM, (all, sep: string, key: string) => (isSecretParam(safeDecode(key)) ? `${sep}${key}=${REMOVED}` : all));
+      if (cleaned !== value) rm.add(name, 'response header', true, (id) => ({ id, kind: 'header', name, value }));
+      out[name] = cleaned;
+    }
   }
   const cookies = own(response, 'cookies');
   if (!merged.has('set-cookie') && Array.isArray(cookies) && cookies.length > 0) rm.add('set-cookie', 'response header', false);
   return out;
+}
+
+function safeDecode(s: string): string {
+  try {
+    return decodeURIComponent(s.replace(/\+/g, ' '));
+  } catch {
+    return s;
+  }
 }
 
 const mimeOf = (m: string) => (m.split(';')[0] ?? '').trim().toLowerCase();
@@ -283,11 +366,14 @@ function readEntry(entry: unknown): Read {
     return { kind: 'skip' };
   }
   if (url.protocol !== 'http:' && url.protocol !== 'https:') return { kind: 'skip' };
-  const path = url.pathname;
+  // A JWT in the path would reach the mock name and URL: its segment becomes a `:jwt` param that matches any token.
+  const segments = url.pathname.split('/');
+  const path = segments.map((s) => (hasJwt(s) ? ':jwt' : s)).join('/');
   const key = `${method} ${path}`;
   if ((status >= 100 && status < 200) || status === 304) return { kind: 'drop', key, method, path };
 
   const rm = new Removals();
+  if (segments.some(hasJwt)) rm.add('JWT', 'request path', false);
   // Request secrets are never read, only named.
   const reqNames = new Set(headerList(own(request, 'headers')).map(([n]) => n));
   const reqCookies = own(request, 'cookies');

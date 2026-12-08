@@ -1,9 +1,9 @@
 import { parseDocument } from 'yaml';
 import { MAX_ERRORS, type LoadError } from './load';
 import { MAX_DEPTH, TOO_DEEP, jsonParseError, lineCol } from './json-text';
+import { MAX_IMPORT_BYTES, NOTHING_TO_IMPORT, TOO_BIG_MESSAGE } from './share';
 
 export { MAX_DEPTH };
-import { MAX_IMPORT_BYTES, NOTHING_TO_IMPORT, TOO_BIG_MESSAGE } from './share';
 
 // Reads an OpenAPI 3.0 / 3.1 or Swagger 2.0 file (JSON or YAML) into endpoints with one JSON Schema and one example body per status.
 // Pure TypeScript: no network, no extension APIs. Remote `$ref`s are only listed; their text can be given back through `options.remote`.

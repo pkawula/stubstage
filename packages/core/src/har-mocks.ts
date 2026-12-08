@@ -36,6 +36,14 @@ function setAt(root: unknown, path: (string | number)[], value: unknown): unknow
   return root;
 }
 
+function parse(text: string): unknown {
+  try {
+    return JSON.parse(text) as unknown;
+  } catch {
+    return undefined;
+  }
+}
+
 /** The call's headers and body with the kept items put back. */
 function restored(call: HarCall, keep: ReadonlySet<string>): { headers: Record<string, string>; body?: HarBody } {
   const headers = { ...call.headers };
@@ -46,11 +54,21 @@ function restored(call: HarCall, keep: ReadonlySet<string>): { headers: Record<s
     if (r.kind === 'header') headers[r.name] = r.value;
     else if (r.kind === 'body') body = r.body;
   }
-  if (json.length > 0 && body && !('text' in body)) {
-    const decoded = 'base64' in body ? base64ToUtf8(body.base64) : undefined;
-    let data: unknown = 'json' in body ? body.json : decoded === undefined ? undefined : (JSON.parse(decoded) as unknown);
+  if (json.length > 0 && body) {
+    const raw = 'json' in body ? undefined : 'text' in body ? body.text : base64ToUtf8(body.base64);
+    let data: unknown = 'json' in body ? body.json : raw === undefined ? undefined : parse(raw);
     for (const r of json) if (r.kind === 'json') data = setAt(data, r.path, r.value);
-    if (data !== undefined) body = 'base64' in body ? { base64: utf8ToBase64(JSON.stringify(data)) } : { json: data };
+    if (data !== undefined) body = 'json' in body ? { json: data } : 'text' in body ? { text: JSON.stringify(data) } : { base64: utf8ToBase64(JSON.stringify(data)) };
+  }
+  const form = call.restore.filter((r) => r.kind === 'form' && keep.has(r.id));
+  if (form.length > 0 && body && !('json' in body)) {
+    const raw = 'text' in body ? body.text : base64ToUtf8(body.base64);
+    if (raw !== undefined) {
+      const pairs = raw.split('&');
+      for (const r of form) if (r.kind === 'form' && r.index < pairs.length) pairs[r.index] = `${r.name}=${r.value}`;
+      const text = pairs.join('&');
+      body = 'text' in body ? { text } : { base64: utf8ToBase64(text) };
+    }
   }
   return body ? { headers, body } : { headers };
 }
