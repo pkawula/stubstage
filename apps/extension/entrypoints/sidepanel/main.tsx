@@ -172,10 +172,10 @@ function Panel() {
         )}
         {tab === 'Log' && <LogTab tabId={target.tabId} file={file} onCreated={onCreated} />}
         {tab === 'Import' && (
-          <>
+          <div className="import-tab">
             <Share />
             <ImportOpenApi />
-          </>
+          </div>
         )}
       </div>
       {footer && (

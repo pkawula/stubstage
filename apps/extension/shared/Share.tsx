@@ -13,6 +13,7 @@ import {
   type MockFile,
   type Selection,
 } from '@stubstage/core/format';
+import { DropFile } from './DropFile';
 import { warnView } from './network-view';
 import { en } from './text/en';
 import { problemOf } from './panel-view';
@@ -157,9 +158,7 @@ export function Share() {
           </li>
         ))}
       </ul>
-      <label className="field">
-        {en.share.importFile} <input ref={input} type="file" accept=".json,application/json" disabled={blocked !== undefined} onChange={(e) => void open(e.target.files?.[0])} />
-      </label>
+      <DropFile label={en.share.importFile} prompt={en.share.drop} accept=".json,application/json" disabled={blocked !== undefined} inputRef={input} onFile={(f) => void open(f)} />
       {problems.length > 0 && (
         <ul role="alert" className="notice bad">
           {problems.slice(0, 50).map((p, i) => (
