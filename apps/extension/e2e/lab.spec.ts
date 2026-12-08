@@ -33,6 +33,15 @@ const freePort = () =>
   });
 
 let server: ChildProcess | undefined;
+let watchdog: ChildProcess | undefined;
+/** Stops the lab server's process group now (sync, so it also works from an `exit` handler). */
+const killGroup = (signal: NodeJS.Signals) => {
+  try {
+    if (server?.pid) process.kill(-server.pid, signal);
+  } catch {
+    // already gone
+  }
+};
 let state = '';
 let base = '';
 let serverLog = '';
@@ -49,6 +58,13 @@ test.beforeAll(async () => {
     detached: true, // its own process group, so the stop reaches workerd too
     env: { ...process.env, WRANGLER_SEND_METRICS: 'false', NO_COLOR: '1' },
   });
+  // An interrupted run skips afterAll: stop the group when this worker exits or is told to stop. A watchdog also
+  // holds a pipe from this worker; the pipe closes however the worker ends (even SIGKILL), and then it stops the group.
+  process.once('exit', () => killGroup('SIGKILL'));
+  for (const sig of ['SIGINT', 'SIGTERM', 'SIGHUP'] as const) process.once(sig, () => (killGroup('SIGTERM'), process.exit(1)));
+  watchdog = spawn('sh', ['-c', `cat >/dev/null; kill -TERM -${server.pid} 2>/dev/null; sleep 5; kill -KILL -${server.pid} 2>/dev/null`], { detached: true, stdio: ['pipe', 'ignore', 'ignore'] });
+  watchdog.unref();
+  (watchdog.stdin as unknown as { unref?: () => void }).unref?.();
   const keep = (b: Buffer) => (serverLog = (serverLog + b.toString()).slice(-4000));
   server.stdout?.on('data', keep);
   server.stderr?.on('data', keep);
@@ -86,6 +102,11 @@ test.afterAll(async () => {
     } catch {
       // gone
     }
+  }
+  try {
+    if (watchdog?.pid) process.kill(watchdog.pid, 'SIGKILL');
+  } catch {
+    // gone
   }
   if (state) rmSync(state, { recursive: true, force: true });
 });
