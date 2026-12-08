@@ -309,10 +309,9 @@ function jsonValueEnd(text: string, at: number): number {
   const m = BARE.exec(text);
   return m && !/^(null|true|false)$/.test(m[0]) ? at + m[0].length : at;
 }
-function scrubJsonText(text: string, original: HarBody, rm: Removals): string {
-  const keys = new Set<string>();
-  let out = '';
-  let from = 0;
+/** Secret-named `key: value` pairs in JSON-like text: where the key starts, where its value starts and ends. */
+function secretPairs(text: string): { at: number; start: number; end: number; key: string }[] {
+  const out: { at: number; start: number; end: number; key: string }[] = [];
   JSON_KEY.lastIndex = 0;
   for (let m = JSON_KEY.exec(text); m; m = JSON_KEY.exec(text)) {
     const start = JSON_KEY.lastIndex;
@@ -321,14 +320,39 @@ function scrubJsonText(text: string, original: HarBody, rm: Removals): string {
     const end = jsonValueEnd(text, start);
     // Null, booleans and empty strings hold nothing (as in `holds`).
     if (end === start || (end - start === 2 && /^(""|'')$/.test(text.slice(start, end)))) continue;
-    keys.add(key.replace(JWT, REMOVED));
-    out += `${text.slice(from, start)}"${REMOVED}"`;
-    from = end;
+    out.push({ at: m.index, start, end, key });
     JSON_KEY.lastIndex = end;
   }
-  if (keys.size === 0) return text;
-  rm.add([...keys].join(', '), 'response body', true, (id) => ({ id, kind: 'body', body: original }));
+  return out;
+}
+function scrubJsonText(text: string, original: HarBody, rm: Removals): string {
+  const pairs = secretPairs(text);
+  if (pairs.length === 0) return text;
+  let out = '';
+  let from = 0;
+  for (const p of pairs) {
+    out += `${text.slice(from, p.start)}"${REMOVED}"`;
+    from = p.end;
+  }
+  rm.add([...new Set(pairs.map((p) => p.key.replace(JWT, REMOVED)))].join(', '), 'response body', true, (id) => ({ id, kind: 'body', body: original }));
   return out + text.slice(from);
+}
+
+/**
+ * Where the loose cleaning finds secrets in `text` (ranges [start, end)): secret `key: value` pairs, JWTs (also one cut
+ * at the end). Whole JSON or form text holding a secret is one range. Lets a stream join only the chunks a secret spans.
+ */
+export function secretSpans(text: string): [number, number][] {
+  if (bodyJson(text) || FORM.test(text.trim())) {
+    const rm = new Removals();
+    cleanBody(text, { text }, rm, true);
+    return rm.count > 0 ? [[0, text.length]] : [];
+  }
+  const spans: [number, number][] = secretPairs(text).map((p) => [p.at, p.end]);
+  for (const m of text.matchAll(JWT)) spans.push([m.index, m.index + m[0].length]);
+  const tail = JWT_TAIL.exec(text);
+  if (tail) spans.push([tail.index, text.length]);
+  return spans;
 }
 
 /** Form-encoded text (`a=1&b=2`, e.g. an OAuth token response): secret-named params' values become REMOVED. */

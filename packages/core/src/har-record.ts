@@ -1,4 +1,4 @@
-import { groupEntries, type EntryExtra, type HarResult, type HarStep, type HarStream } from './har-read';
+import { groupEntries, secretSpans, type EntryExtra, type HarResult, type HarStep, type HarStream } from './har-read';
 
 // Reads calls recorded on a page into the same groups as a HAR file: each call becomes a HAR-shaped entry and goes
 // through the HAR entry reader, so grouping and secret removal are the HAR rules. Pure: no browser API, network or timers.
@@ -140,8 +140,8 @@ function frameEnds(len: number, code: (i: number) => number, sse: boolean): numb
 }
 
 /**
- * Fetch chunks split anywhere (inside a key, a value, a UTF-8 character), so they are joined and cut again into whole
- * SSE events / lines (ndjson, plain) before cleaning. Each one arrives with the chunk that completes it; an unfinished
+ * Fetch chunks split anywhere (inside a key, a value, a UTF-8 character), so SSE and ndjson chunks are joined and cut
+ * again into whole events / lines before cleaning. Each one arrives with the chunk that completes it; an unfinished
  * last one is kept as it is. Text stays text; any base64 chunk makes every piece base64 (bytes kept as received).
  */
 function regroup(parts: Piece[], sse: boolean): Piece[] {
@@ -175,6 +175,65 @@ function regroup(parts: Piece[], sse: boolean): Piece[] {
   return out;
 }
 
+/**
+ * A plain fetch stream keeps its chunks (their timing is the point, e.g. a text stream without newlines). Secrets are
+ * looked for in the joined text, and only the chunks one spans are joined into one piece, at the time of the last.
+ * Bytes that are not UTF-8 text are left as they are.
+ */
+function joinSecretChunks(parts: Piece[]): Piece[] {
+  const ends: number[] = [];
+  let len = 0;
+  let text: string;
+  /** Position in the chunks of a character position of `text`. */
+  let pos: (i: number) => number = (i) => i;
+  if (parts.every((p) => p.text !== undefined)) {
+    for (const p of parts) ends.push((len += p.text!.length));
+    text = parts.map((p) => p.text!).join('');
+  } else {
+    const chunks = parts.map((p) => (p.text !== undefined ? new TextEncoder().encode(p.text) : (bytesOf(p.base64!) ?? new Uint8Array())));
+    for (const c of chunks) ends.push((len += c.length));
+    const full = new Uint8Array(len);
+    chunks.forEach((c, i) => full.set(c, ends[i]! - c.length));
+    try {
+      text = new TextDecoder('utf-8', { fatal: true }).decode(full);
+    } catch {
+      return parts;
+    }
+    const at = new Uint32Array(text.length + 1);
+    for (let i = 0, b = 0; i <= text.length; i++) {
+      at[i] = b;
+      const c = text.charCodeAt(i);
+      b += c < 0x80 ? 1 : c < 0x800 ? 2 : c >= 0xd800 && c < 0xdc00 ? 4 : c >= 0xdc00 && c < 0xe000 ? 0 : 3;
+    }
+    pos = (i) => at[i]!;
+  }
+  /** joined[i]: chunk i is joined with chunk i + 1. */
+  const joined = new Array<boolean>(parts.length).fill(false);
+  for (const [a, b] of secretSpans(text)) {
+    if (b <= a) continue;
+    const from = ends.findIndex((e) => e > pos(a));
+    let to = ends.findIndex((e) => e >= pos(b));
+    if (to < 0) to = parts.length - 1;
+    for (let i = from; i < to; i++) joined[i] = true;
+  }
+  const out: Piece[] = [];
+  for (let i = 0; i < parts.length; i++) {
+    let j = i;
+    while (joined[j]) j++;
+    if (j === i) out.push(parts[i]!);
+    else {
+      const group = parts.slice(i, j + 1);
+      out.push(
+        group.every((p) => p.text !== undefined)
+          ? { text: group.map((p) => p.text!).join(''), at: parts[j]!.at }
+          : { base64: btoa(binOf(new Uint8Array(group.flatMap((p) => [...(p.text !== undefined ? new TextEncoder().encode(p.text) : (bytesOf(p.base64!) ?? []))])))), at: parts[j]!.at },
+      );
+    }
+    i = j;
+  }
+  return out;
+}
+
 /** The first `max` bytes of a piece, cut at a UTF-8 character boundary. */
 function cutPiece(p: Piece, max: number): Piece {
   if (p.text !== undefined) {
@@ -202,9 +261,10 @@ function streamOf(raw: Obj, kind: HarStream['kind'], callStart: number, headers:
     if (text === undefined && base64 === undefined) continue;
     pieces.push({ at: num(p.at), ...(text !== undefined ? { text } : { base64 }), ...(kind === 'eventsource' ? { event: str(p.event), id: str(p.id) } : {}) });
   }
-  // Every fetch stream: SSE by event, ndjson and plain by line.
+  // SSE by event, ndjson by line; plain keeps its chunks, joining only those a secret spans.
   const grouped = format !== undefined;
-  if (grouped) pieces = regroup(pieces, format === 'sse');
+  if (format === 'sse' || format === 'ndjson') pieces = regroup(pieces, format === 'sse');
+  else if (format === 'plain') pieces = joinSecretChunks(pieces);
   const steps: HarStep[] = [];
   let prev = 0;
   let bytes = 0;

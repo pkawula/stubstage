@@ -318,21 +318,63 @@ describe('AC-3 streams become stream cues', () => {
     ]);
   });
 
-  it('plain fetch streams are regrouped into whole lines: a token and a JWT split across two chunks are removed', () => {
-    const plain = (parts: { at: number; text: string }[]) => one({ ...sse(parts), headers: [['content-type', 'text/plain']] });
+  it('a plain fetch stream without newlines keeps every chunk and its gap', () => {
+    const parts = Array.from({ length: 20 }, (_, i) => ({ at: (i + 1) * 100, text: `word${i} ` }));
+    const steps = one({ ...sse(parts), headers: [['content-type', 'text/plain']] }).calls[0]!.stream!.steps;
+    expect(steps.filter((x) => x.do === 'send')).toHaveLength(20);
+    expect(steps.filter((x) => x.do === 'wait').map((x: Rec) => x.ms)).toEqual(Array(20).fill(100));
+  });
+
+  it('plain fetch streams join only the chunks a split token or JWT spans, timed at the last of them', () => {
+    const plain = (parts: { at: number; text?: string; base64?: string }[]) =>
+      one({ headers: [['content-type', 'text/plain']], body: undefined, stream: { start: T0, parts: parts.map((p) => ({ ...p, at: T0 + p.at })), end: 'never' } });
     const g = plain([
-      { at: 1, text: 'line {"token":"SEC' },
-      { at: 3, text: `RET9"}\nauth ${JWT.slice(0, 25)}` },
-      { at: 6, text: `${JWT.slice(25)} end\ntail` },
+      { at: 1, text: 'hello ' },
+      { at: 2, text: 'world {"to' },
+      { at: 3, text: 'ken":"SEC' },
+      { at: 4, text: 'RET9"} and ' },
+      { at: 5, text: 'more ' },
+      { at: 6, text: `x ${JWT.slice(0, 12)}` },
+      { at: 7, text: `${JWT.slice(12)} bye` },
+      { at: 8, text: ' end' },
     ]);
     expect(visible(g)).not.toMatch(/SEC|RET9|eyJhbGci|ZmFrZS1zaWduYXR1cmU/);
     expect(g.calls[0]!.stream!.steps).toEqual([
+      { do: 'wait', ms: 1 },
+      { do: 'send', text: 'hello ' },
       { do: 'wait', ms: 3 },
-      { do: 'send', text: `line {"token":"${REMOVED}"}\n` },
-      { do: 'wait', ms: 3 },
-      { do: 'send', text: `auth ${REMOVED} end\n` },
-      { do: 'send', text: 'tail' },
+      { do: 'send', text: `world {"token":"${REMOVED}"} and ` },
+      { do: 'wait', ms: 1 },
+      { do: 'send', text: 'more ' },
+      { do: 'wait', ms: 2 },
+      { do: 'send', text: `x ${REMOVED} bye` },
+      { do: 'wait', ms: 1 },
+      { do: 'send', text: ' end' },
     ]);
+    // The same with base64 chunks that also split a character.
+    const bytes = new TextEncoder().encode(`é {"token":"SECRET9"} é`);
+    const b = plain([
+      { at: 1, base64: btoa(binOf(bytes.subarray(0, 1))) },
+      { at: 2, base64: btoa(binOf(bytes.subarray(1, 8))) },
+      { at: 3, base64: btoa(binOf(bytes.subarray(8, 16))) },
+      { at: 4, base64: btoa(binOf(bytes.subarray(16))) },
+    ]);
+    const sends = b.calls[0]!.stream!.steps.filter((x) => x.do === 'send') as Rec[];
+    expect(sends).toHaveLength(2);
+    expect(sends[0].base64).toBe(btoa(binOf(bytes.subarray(0, 1))));
+    expect(sends.map((x) => atob(x.base64)).join('')).not.toContain('SECRET9');
+  });
+
+  it('a binary plain stream is kept as received: never split on 0x0A', () => {
+    const chunk = (n: number) => btoa(String.fromCharCode(...Array.from({ length: 64 }, (_, i) => [0x0a, 0xff, 0x80, 0x00][(i + n) % 4]!)));
+    const parts = Array.from({ length: 5 }, (_, i) => ({ at: T0 + i + 1, base64: chunk(i) }));
+    const st = one({ headers: [['content-type', 'application/octet-stream']], body: undefined, stream: { start: T0, parts, end: 'never' } }).calls[0]!.stream!;
+    expect(st.steps.filter((x) => x.do === 'send').map((x: Rec) => x.base64)).toEqual(parts.map((p) => p.base64));    // Not text: chunks are never joined, even around something that reads like a JWT.
+    const odd = [btoa(`\xff\x00${JWT.slice(0, 20)}`), btoa(`${JWT.slice(20)}\xff`)].map((base64, i) => ({ at: T0 + i + 1, base64 }));
+    const ost = one({ headers: [['content-type', 'application/octet-stream']], body: undefined, stream: { start: T0, parts: odd, end: 'never' } }).calls[0]!.stream!;
+    const osends = ost.steps.filter((x) => x.do === 'send') as Rec[];
+    expect(osends).toHaveLength(2);
+    expect(osends[0].base64).toBe(odd[0]!.base64);
   });
 
   it('base64 SSE chunks are regrouped by bytes, so a character or a secret split across chunks is whole again', () => {
@@ -373,8 +415,8 @@ describe('AC-3 streams become stream cues', () => {
     });
     const sends = g.calls[0]!.stream!.steps.filter((x) => x.do === 'send').map((x: Rec) => x.text);
     expect(visible(g)).not.toMatch(/SECRET6|SECRET7|SECRET8|99/);
-    expect(sends.join('')).toBe(`{"to\\u006ben":"${REMOVED}","b":{'apiKey':"${REMOVED}", "password": "${REMOVED}", "secret": "${REMOVED}", "session": null, "x": 1`);
-    expect(g.removed.map((r) => r.id)).toEqual(['response body: token, apiKey, password, secret']);
+    expect(sends[1]).toBe(`{'apiKey':"${REMOVED}", "password": "${REMOVED}", "secret": "${REMOVED}", "session": null, "x": 1`);
+    expect(g.removed.map((r) => r.id)).toEqual(['response body: token', 'response body: apiKey, password, secret']);
   });
 
   it('EventSource and socket header removals are listed but not keepable (their cues hold no headers)', () => {
