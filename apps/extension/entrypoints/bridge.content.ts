@@ -32,6 +32,26 @@ export default defineContentScript({
     let off = false;
     let detail: string | undefined;
     let reported = false;
+    // The marker for the page: version at once, on or off after the first read. Only these two facts leave here, and the page's own
+    // changes to it are never read.
+    const root = document.documentElement as HTMLElement | null;
+    let announced = false;
+    const mark = () => {
+      try {
+        root?.setAttribute('data-stubstage', browser.runtime.getManifest().version);
+      } catch {
+        /* no marker */
+      }
+    };
+    const markState = () => {
+      if (!root) return;
+      mark();
+      root.setAttribute('data-stubstage-state', off ? 'off' : 'on');
+      if (announced) return;
+      announced = true;
+      window.dispatchEvent(new Event('stubstage:ready'));
+    };
+    mark();
     const emit = (name: string, text?: string) => void document.dispatchEvent(new CustomEvent(name, { detail: text }));
     const hear = (name: string, fn: (detail: unknown) => void) => document.addEventListener(name, (e) => fn((e as CustomEvent).detail));
     const send = () => {
@@ -120,6 +140,7 @@ export default defineContentScript({
         off = isOff(offChange.newValue);
       }
       send();
+      if (offChange && announced) markState();
     });
     // If storage cannot be read or is broken, nothing is sent and the page script lets requests through after 300 ms.
     load().then(
@@ -128,8 +149,9 @@ export default defineContentScript({
         if (!changedLive) live = got.live;
         if (!changedOff) off = got.off;
         send();
+        markState();
       },
-      () => {},
+      () => markState(),
     );
     // The top frame says a page load started (an empty log batch), so the count of the tab starts again at once.
     if (window === window.top) browser.runtime.sendMessage({ type: 'log', entries: [] }).catch(() => {});
