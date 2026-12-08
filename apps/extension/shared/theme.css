@@ -294,3 +294,26 @@ button.link.back { align-self: flex-start; padding: 0; font-size: 15px; }
 .check-skipped { display: flex; flex-direction: column; gap: 4px; color: var(--muted); font-size: 14px; }
 .check-foot > button { flex: 1; }
 .ep.check-mine .ep-main { font-weight: 600; }
+
+/* "Fill body" in a response cue (issue 27): the button, an in-flow menu of five modes with hints, the seed row and its note. */
+.fill { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+.fill-head { display: flex; align-items: center; gap: 8px; }
+.fill-head > strong { margin-right: auto; }
+button.fill-btn { display: inline-flex; align-items: center; gap: 6px; padding: 0 12px; border-color: var(--btn); background: var(--bg); color: var(--btn); }
+.fill-caret { font-size: 13px; line-height: 1; }
+.fill-menu { display: flex; flex-direction: column; overflow: hidden; border: 1px solid var(--line); border-radius: 10px; background: var(--bg); }
+button.fill-item { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; min-height: 56px; padding: 8px 12px; border: 0; border-bottom: 1px solid var(--line); border-radius: 0; background: transparent; color: var(--ink); text-align: left; font-weight: 400; }
+button.fill-item:last-child { border-bottom: 0; }
+button.fill-item:hover, button.fill-item:focus { background: var(--sub); }
+button.fill-item:focus-visible { outline: 3px solid var(--ink); outline-offset: -3px; }
+button.fill-item[aria-disabled='true'] { cursor: default; }
+button.fill-item[aria-disabled='true'] > strong { color: var(--muted); font-weight: 600; }
+.fill-hint { color: var(--muted); font-size: 14px; }
+.fill-seed { display: flex; align-items: flex-end; gap: 10px; }
+.fill-seed > .field { flex: 0 0 140px; min-width: 0; }
+.fill-seed input { font-family: var(--mono); font-size: 13px; }
+.fill-note { margin: 0; font-size: 14px; }
+.fill-status { margin: 0; color: var(--bad); font-size: 14px; font-weight: 600; }
+.fill-status:empty { position: absolute; width: 1px; height: 1px; overflow: hidden; }
+.fill-seed input[type='number'] { appearance: textfield; -moz-appearance: textfield; }
+.fill-seed input[type='number']::-webkit-inner-spin-button, .fill-seed input[type='number']::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }

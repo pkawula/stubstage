@@ -5,7 +5,9 @@ import {
 } from '../../shared/editor';
 import { canonStreams } from '../../shared/stream-editor';
 import { en } from '../../shared/text/en';
-import { Area, Form_, Headers, idOf, JsonBox, Num, Pick, Text, useErr, useForm } from './fields';
+import { applyFill, fillSchema } from '../../shared/sample-fill';
+import { Area, Form_, Headers, idOf, JsonBox, Num, Pick, Text, useErr, useForm, type Fill } from './fields';
+import { FillMenu } from './FillMenu';
 import { StreamBody, StreamHead } from './Stream';
 
 const BODY_OPTIONS: readonly (readonly [string, string])[] = [
@@ -14,14 +16,21 @@ const BODY_OPTIONS: readonly (readonly [string, string])[] = [
   ['base64', en.common.base64],
 ];
 
-/** One body of kind json, text or base64 held directly in `holder` (a cue, or a "replace" change). */
-function Body({ holder, label, required }: { holder: Path; label: string; required?: boolean }) {
-  const { mock, reshape } = useForm();
+/**
+ * One body of kind json, text or base64 held directly in `holder` (a cue, or a "replace" change).
+ * `cue`: a response cue; with a kept API file that lists a schema for its status, "Fill body" fills it (issue 27).
+ */
+function Body({ holder, label, required, cue }: { holder: Path; label: string; required?: boolean; cue?: number }) {
+  const { mock, reshape, update, fill } = useForm();
   const value = getIn(mock, holder);
   const kind = bodyKindOf(value);
   const options: readonly (readonly [string, string])[] = [...(required && kind !== 'none' ? [] : [['none', required ? en.form.chooseKind : en.form.noBody] as const]), ...BODY_OPTIONS];
+  const schema = fill && cue !== undefined ? fillSchema(mock, fill.endpoints, cue) : undefined;
   return (
     <>
+      {schema && fill && cue !== undefined && (
+        <FillMenu title={label} schema={schema} seed={fill.seed} setSeed={fill.setSeed} onPick={(item) => update((m) => applyFill(m, cue, item.result.bodies))} />
+      )}
       <Pick path={[...holder, 'body-kind']} label={en.form.bodyKind(label)} value={kind} options={options} onChange={(k) => reshape(holder, withBody(isRecord(value) ? value : {}, k as BodyKind))} />
       {kind === 'json' && <JsonBox path={[...holder, 'json']} label={en.form.bodyJson(label)} />}
       {kind === 'text' && <Area path={[...holder, 'text']} label={en.form.bodyText(label)} />}
@@ -105,7 +114,7 @@ function Cue({ i, count }: { i: number; count: number }) {
         <>
           <Num path={[...path, 'status']} label={en.common.status} />
           <Headers path={[...path, 'headers']} label={en.common.headers} />
-          <Body holder={path} label={en.form.body} />
+          <Body holder={path} label={en.form.body} cue={i} />
         </>
       )}
       {type === 'fault' && (
@@ -354,10 +363,11 @@ export interface FormProps {
   setBad(path: string, message: string | undefined): void;
   scenes: readonly SceneDef[];
   played?: number;
+  fill?: Fill;
 }
 
 /** The form: name, scene, methods, address, cues and their options, and body and status changes. */
-export function Form({ mock, change, errors, bad, setBad, scenes, played }: FormProps) {
+export function Form({ mock, change, errors, bad, setBad, scenes, played, fill }: FormProps) {
   const set = (path: Path, value: unknown) => {
     let next = setIn(mock, path, value) as J;
     const last = path[path.length - 1];
@@ -371,7 +381,7 @@ export function Form({ mock, change, errors, bad, setBad, scenes, played }: Form
   const sceneId = getIn(mock, ['sceneId']);
   const known = scenes.some((s) => s.id === sceneId);
   return (
-    <Form_.Provider value={{ mock, set, update: (fn) => change(canonStreams(tidy(fn(mock))), true), reshape: (path, value) => change(canonStreams(tidy(setIn(mock, path, value) as J)), true), errors, bad, setBad, scenes, played }}>
+    <Form_.Provider value={{ mock, set, update: (fn) => change(canonStreams(tidy(fn(mock))), true), reshape: (path, value) => change(canonStreams(tidy(setIn(mock, path, value) as J)), true), errors, bad, setBad, scenes, played, fill }}>
       <div className="stack form">
         <Text path={['name']} label={en.common.name} />
         <Pick

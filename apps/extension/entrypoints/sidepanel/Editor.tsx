@@ -40,6 +40,8 @@ export function Editor({ draft, setDraft, file, locked, tabId, played, save, onL
   const [leaving, setLeaving] = useState(false);
   const [tick, setTick] = useState(0);
   const title = useRef<HTMLHeadingElement>(null);
+  // "Fill body" (issue 27): the seed starts at 1 each time the editor opens, and is never saved.
+  const [seed, setSeed] = useState('1');
   const summary = useRef<HTMLDivElement>(null);
 
   useEffect(() => title.current?.focus(), []);
@@ -361,7 +363,7 @@ export function Editor({ draft, setDraft, file, locked, tabId, played, save, onL
           )}
         </div>
       ) : (
-        <Form mock={draft.mock} change={change} errors={errors} bad={bad} setBad={setBad} scenes={scenes} played={lastPlayed} />
+        <Form mock={draft.mock} change={change} errors={errors} bad={bad} setBad={setBad} scenes={scenes} played={lastPlayed} fill={kept ? { endpoints: kept.endpoints, seed, setSeed } : undefined} />
       )}
       {hasStream && (
         <p id="pa-why" className="muted hint">

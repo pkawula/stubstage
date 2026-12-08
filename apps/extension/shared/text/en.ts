@@ -660,6 +660,30 @@ const en = {
     keptFor: (name: string) => `Mocks are now checked against ${name}.`,
     tooBig: 'This API file is too big to keep for checks: it is over 4 MB once read. Nothing was kept.',
   },
+  // Sample data from the kept API file (issue 27): the "Fill body" menu of a response cue.
+  sample: {
+    fill: 'Fill body',
+    modes: {
+      valid: { label: 'Valid example', hint: 'Every field filled, passes the check' },
+      empty: { label: 'Empty values', hint: 'null where the file allows it' },
+      enum: { label: 'Each enum value', hint: '' },
+      minmax: { label: 'Smallest and largest', hint: 'min and max numbers and lengths' },
+      required: { label: 'Only required fields', hint: 'Leave out every optional field' },
+    },
+    /** `shown`: the values, already cut ("a, b, c and 3 more"). */
+    enumHint: (field: string, shown: string) => `One cue per ${field}: ${shown}`,
+    andMore: (n: number) => `and ${n} more`,
+    noNull: 'No field in this answer can be null',
+    noEnum: 'No field in this answer has a list of values',
+    none: 'Nothing to fill for this answer',
+    needSeed: 'Enter a seed below first',
+    badSeed: 'The seed must be a whole number from 0 to 4294967295',
+    seed: 'Seed',
+    newSeed: 'New seed',
+    note: 'Same seed, same data. Works offline, no AI.',
+    couldNot: (fields: string) => `Could not fill: ${fields}`,
+    reasons: { pattern: 'pattern', depth: 'too deep', range: 'range', unique: 'unique items', impossible: 'no valid value' },
+  },
 };
 
 export type Text = typeof en;
