@@ -41,9 +41,10 @@ test.beforeAll(async () => {
   const port = await freePort();
   base = `http://127.0.0.1:${port}`;
   // Fresh Durable Object state per run: the lab counts new sandboxes per IP (10/min) and per day (300) and keeps the
-  // count in its state, so a reused state would refuse the run after a few runs.
+  // count in its state, so a reused state would refuse the run after a few runs. Every test starts a sandbox from the
+  // same IP, so the local-only NEW_SANDBOX_LIMIT var lifts the per-IP limit (stubstage-lab#38).
   state = mkdtempSync(join(tmpdir(), 'stubstage-lab-state-'));
-  server = spawn('pnpm', ['exec', 'wrangler', 'dev', '--ip', '127.0.0.1', '--port', String(port), '--persist-to', state], {
+  server = spawn('pnpm', ['exec', 'wrangler', 'dev', '--ip', '127.0.0.1', '--port', String(port), '--persist-to', state, '--var', 'NEW_SANDBOX_LIMIT:100000'], {
     cwd: lab.dir,
     detached: true, // its own process group, so the stop reaches workerd too
     env: { ...process.env, WRANGLER_SEND_METRICS: 'false', NO_COLOR: '1' },
@@ -133,9 +134,7 @@ async function importMock(context: BrowserContext, worker: Worker, mockFile: str
   await bed.close();
 }
 
-let nth = 0;
 for (const c of cases) {
-  const n = nth++;
   const name = `lab ${c.section}/${c.id}`;
   if (c.e2e !== 'auto') {
     test.skip(`${name} (manual: ${c.e2e.manual})`, () => {});
@@ -146,19 +145,8 @@ for (const c of cases) {
     await importMock(context, worker, c.mockFile);
 
     const page = await context.newPage();
-    // The lab admits 10 new sandboxes per IP per minute and every test starts one. Give each test's /api requests its
-    // own IP so a long run is not refused (429); requests with the sandbox cookie are not counted anyway.
-    const ip = `10.1.${Math.floor(n / 250)}.${(n % 250) + 1}`;
-    await page.route(`${base}/api/**`, (route) => route.continue({ headers: { ...route.request().headers(), 'cf-connecting-ip': ip } }));
-    // Astro's origin check (on by default) answers 403 "Cross-site POST form submissions are forbidden" to a cross-origin POST
-    // with no body and no content-type, and the lab sends that to the other host. A content-type that is not a form type
-    // passes it. Set here, after the browser's CORS decision, so the call is not turned into a preflighted one.
-    await page.route(`http://two.localhost:${new URL(base).port}/api/**`, (route) => {
-      const r = route.request();
-      const headers: Record<string, string> = { ...r.headers(), 'cf-connecting-ip': ip };
-      if (r.method() === 'POST' && !headers['content-type']) headers['content-type'] = 'application/json';
-      return route.continue({ headers });
-    });
+    // No page.route here: while any route is active Playwright answers the browser's CORS preflights itself and lets
+    // refused requests through (cors/cors-preflight).
     await page.goto(`${base}${c.path}`);
     // Run does nothing until the page's island is hydrated.
     await page.waitForFunction(() => document.querySelectorAll('astro-island[ssr]').length === 0);
