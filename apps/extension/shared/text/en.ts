@@ -261,6 +261,9 @@ const en = {
       waitText: 'When you approve there, this panel connects on its own.',
       waiting: 'Waiting for OpenRouter',
       keepNote: 'The key OpenRouter returns is kept like a pasted key: until the browser closes, or saved with a passphrase.',
+      /** After sign-in, how the key is kept (`how` is the #29 session or saved note). */
+      done: (how: string) => `OpenRouter key in use. ${how}`,
+      notSaved: 'The key was not saved. It is kept until the browser closes.',
       cancel: common.cancel,
       again: 'Open the tab again',
       failed: 'OpenRouter sign-in did not finish. Try again.',

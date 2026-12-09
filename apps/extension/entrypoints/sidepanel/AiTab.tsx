@@ -2,14 +2,14 @@ import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
 import { Confirm } from './Confirm';
 import { keyStore, type KeyResult, type KeyStatus, type Provider, type SessionArea } from '../../shared/key-store';
 import { idbVault } from '../../shared/key-vault';
-import { activeOf, addKey, changePassphrase, replacesLocked, saveWithNewPassphrase, screenOf, unlock, type Errors, type Nav } from '../../shared/ai-view';
+import { activeOf, addKey, changePassphrase, replacesLocked, saveStepOf, saveWithNewPassphrase, screenOf, unlock, unlockAndSave, type Errors, type Nav } from '../../shared/ai-view';
 import { en } from '../../shared/text/en';
 import { AI_PROVIDERS, isLocalProvider, isRemoteProvider, type RemoteProviderId } from '../../shared/ai/types';
 import { askOnce, type AiReply } from '../../shared/ai-port';
 import { afterAccess, defaultToKeep, readPrefs, removeAccess, requestAccess, withModel, withProvider, writePrefs, type AccessResult, type ListState } from '../../shared/ai-settings-view';
 import { AiErrorBox, connectAi, ModelSelect, useGranted, usePrefs } from './AiParts';
 import { AiLocal } from './AiLocal';
-import { DeleteAtOpenRouter, SignInStart, SignInWait, useSignIn } from './AiSignIn';
+import { DeleteAtOpenRouter, KeepChoice, SignInStart, SignInWait, useSignIn } from './AiSignIn';
 
 const t = en.ai;
 /** The supported AI providers (issue 30). */
@@ -70,6 +70,8 @@ export function AiTab({ onDone }: { onDone?: () => void }) {
   const [accessNote, setAccessNote] = useState<string>();
   /** The "model on this computer" screen (#32): opened here, or shown while Ollama / Chrome's model is the chosen provider. */
   const [localOpen, setLocalOpen] = useState<boolean>();
+  /** The passphrase or unlock screen was opened to save a signed-in key ("On this computer" chosen before sign-in, #31). */
+  const [afterSignIn, setAfterSignIn] = useState(false);
   const prefs = usePrefs();
   const [provider, setProvider] = useState(PROVIDERS[0] ?? '');
   const [key, setKey] = useState('');
@@ -86,18 +88,6 @@ export function AiTab({ onDone }: { onDone?: () => void }) {
     browser.storage.onChanged.addListener(changed);
     return () => browser.storage.onChanged.removeListener(changed);
   }, [refresh]);
-
-  // Sign in with OpenRouter (#31): the worker stored the key, and the host was granted with `identity`. The same next screen
-  // as after a pasted OpenRouter key whose access was allowed (AC-5): AI settings, OpenRouter chosen.
-  const signIn = useSignIn(() => {
-    setNav(undefined);
-    setErrors({});
-    setAccessNote(undefined);
-    setPicked('openrouter');
-    setLocalOpen(false);
-    setNote(t.added(nameOf('openrouter')));
-    void writePrefs(browser.storage.local, (x) => withProvider(x, 'openrouter')).then(refresh);
-  });
 
   // The chosen provider (issue 30) is the active one until another is picked here.
   const active = status ? activeOf(status, picked ?? prefs?.provider) : undefined;
@@ -142,6 +132,7 @@ export function AiTab({ onDone }: { onDone?: () => void }) {
   /** Opens a screen with empty passphrase fields and no errors. */
   const go = (to: Nav | undefined, change = false) => {
     setNav(to ? { to, change } : undefined);
+    setAfterSignIn(false);
     setErrors({});
     setNote(undefined);
     setAccessNote(undefined);
@@ -173,6 +164,41 @@ export function AiTab({ onDone }: { onDone?: () => void }) {
     await refresh();
     setBusy(false);
     return !bad;
+  };
+  /** "On this computer" chosen before sign-in: the signed-in key goes through the #29 save flow. */
+  const saveSignedIn = async () => {
+    const st = await store.status();
+    if (!st.ok) return setErrors({ form: st.error });
+    const step = saveStepOf(st.value);
+    if (step === 'save') return void act(async () => form(await store.keep('openrouter', { save: true })), t.signIn.done(t.savedNote));
+    go(step);
+    setAfterSignIn(true);
+  };
+  // Sign in with OpenRouter (#31): the worker stored the key (memory only), and the host was granted with `identity`. The same
+  // next screen as after a pasted OpenRouter key whose access was allowed (AC-5): AI settings, OpenRouter chosen. With "On this
+  // computer" chosen before, the #29 save flow follows: a new passphrase, an unlock, or the save straight away.
+  const signIn = useSignIn((save) => {
+    setNav(undefined);
+    setErrors({});
+    setAccessNote(undefined);
+    setAfterSignIn(false);
+    setPicked('openrouter');
+    setLocalOpen(false);
+    setNote(t.signIn.done(t.sessionNote));
+    void writePrefs(browser.storage.local, (x) => withProvider(x, 'openrouter'))
+      .then(refresh)
+      .then(() => (save ? saveSignedIn() : undefined));
+  });
+  /** Back from the passphrase or unlock screen; one opened to save a signed-in key says the key stays until the browser closes. */
+  const back = () => {
+    const kept = afterSignIn;
+    go(undefined);
+    if (kept) setNote(t.signIn.notSaved);
+  };
+  /** The key was saved: back to AI settings (the note stays). */
+  const closeSave = () => {
+    setNav(undefined);
+    setAfterSignIn(false);
   };
   const submit = (fn: () => void) => (e: FormEvent) => {
     e.preventDefault();
@@ -349,20 +375,7 @@ export function AiTab({ onDone }: { onDone?: () => void }) {
               </AiErrorBox>
             )}
             {aiActive && <ModelSelect provider={aiActive} remembered={prefs.models[aiActive]} list={asking ? (list?.for === asking ? list.state : 'loading') : undefined} disabled={busy} />}
-            <fieldset className="ai-keep" disabled={busy}>
-              <legend>{t.keep}</legend>
-              {([false, true] as const).map((saved) => (
-                <label key={String(saved)}>
-                  <input type="radio" name="ai-keep" checked={row.saved === saved} onChange={() => keepAs(saved)} aria-describedby={errors.keep ? 'ai-keep-err' : undefined} />
-                  {saved ? t.keepSaved : t.keepSession}
-                </label>
-              ))}
-              {errors.keep && (
-                <span id="ai-keep-err" className="err" role="alert">
-                  {errors.keep}
-                </span>
-              )}
-            </fieldset>
+            <KeepChoice name="ai-keep" saved={row.saved} onChange={keepAs} disabled={busy} error={errors.keep} />
             <div className="row">
               <button type="button" className="secondary" disabled={busy} onClick={() => void act(async () => form(await store.lock()), t.lockedNow)}>
                 {t.lockNow}
@@ -419,7 +432,7 @@ export function AiTab({ onDone }: { onDone?: () => void }) {
 
       {screen === 'passphrase' && (
         <>
-          <form id="ai-form" className="stack" onSubmit={submit(() => void act(() => saveWithNewPassphrase(store, active ?? '', pass, repeat), t.savedNote, () => setNav(undefined)))}>
+          <form id="ai-form" className="stack" onSubmit={submit(() => void act(() => saveWithNewPassphrase(store, active ?? '', pass, repeat), afterSignIn ? t.signIn.done(t.savedNote) : t.savedNote, closeSave))}>
             {title(t.saveTitle)}
             {top}
             <p>{t.saveNote}</p>
@@ -431,7 +444,7 @@ export function AiTab({ onDone }: { onDone?: () => void }) {
             </div>
           </form>
           <div className="p-foot sheet-foot">
-            <button type="button" className="secondary" disabled={busy} onClick={() => go(undefined)}>
+            <button type="button" className="secondary" disabled={busy} onClick={back}>
               {t.back}
             </button>
             <button type="submit" form="ai-form" disabled={busy}>
@@ -444,6 +457,7 @@ export function AiTab({ onDone }: { onDone?: () => void }) {
       {screen === 'unlock' && (
         <>
           <form id="ai-form" className="stack" onSubmit={submit(() => {
+            if (afterSignIn) return void act(() => unlockAndSave(store, 'openrouter', pass), t.signIn.done(t.savedNote), closeSave);
             const who = status.providers.find((p) => p.id === active && p.saved)?.id ?? status.providers.find((p) => p.saved)?.id;
             void act(() => unlock(store, pass), t.unlocked, () => setPicked(who));
           })}>
@@ -453,18 +467,21 @@ export function AiTab({ onDone }: { onDone?: () => void }) {
               {t.unlockYour} <span className="chip">{lockedName}</span> {t.unlockLocked}
             </p>
             <Secret id="ai-unlock" label={t.passphrase} value={pass} set={setPass} error={errors.pass} disabled={busy} />
-            <div className="ai-forget">
-              <span id="ai-forgot" className="hint muted">
-                {t.forgotIt}
-              </span>
-              <button type="button" className="danger" disabled={busy} aria-describedby="ai-forgot" onClick={() => setConfirming(true)}>
-                {t.forgetSaved}
-              </button>
-            </div>
+            {/* Saving a signed-in key: "Forget the saved key" would drop it too, so only Back (it stays until the browser closes). */}
+            {!afterSignIn && (
+              <div className="ai-forget">
+                <span id="ai-forgot" className="hint muted">
+                  {t.forgotIt}
+                </span>
+                <button type="button" className="danger" disabled={busy} aria-describedby="ai-forgot" onClick={() => setConfirming(true)}>
+                  {t.forgetSaved}
+                </button>
+              </div>
+            )}
           </form>
           <div className="p-foot sheet-foot">
-            <button type="button" className="secondary" disabled={busy} onClick={() => go('entry')}>
-              {t.anotherKey}
+            <button type="button" className="secondary" disabled={busy} onClick={() => (afterSignIn ? back() : go('entry'))}>
+              {afterSignIn ? t.back : t.anotherKey}
             </button>
             <button type="submit" form="ai-form" disabled={busy}>
               {t.unlock}

@@ -8,7 +8,7 @@ import { en } from './text/en';
 
 export type Screen = 'entry' | 'unlock' | 'manage' | 'passphrase' | 'change';
 /** A screen the user opened, over the one the store state gives. */
-export type Nav = 'entry' | 'passphrase' | 'change';
+export type Nav = 'entry' | 'passphrase' | 'change' | 'unlock';
 export type Field = 'key' | 'pass' | 'repeat' | 'current' | 'next' | 'keep' | 'form';
 export type Errors = Partial<Record<Field, string>>;
 
@@ -73,6 +73,18 @@ export async function saveWithNewPassphrase(store: Pick<KeyStore, 'status' | 'cr
 
 export async function unlock(store: Pick<KeyStore, 'unlock'>, pass: string): Promise<Errors | undefined> {
   return errorsOf(await store.unlock(pass), 'pass');
+}
+
+/** What saving a key in memory needs next (#31, "On this computer" chosen before sign-in): a passphrase, an unlock, or nothing. */
+export type SaveStep = 'passphrase' | 'unlock' | 'save';
+export function saveStepOf(status: KeyStatus): SaveStep {
+  if (!status.hasVault) return 'passphrase';
+  return status.locked ? 'unlock' : 'save';
+}
+
+/** Unlocks the saved keys, then saves the provider's key in memory with them (#31, over a locked vault). */
+export async function unlockAndSave(store: Pick<KeyStore, 'unlock' | 'keep'>, provider: Provider, pass: string): Promise<Errors | undefined> {
+  return (await unlock(store, pass)) ?? errorsOf(await store.keep(provider, { save: true }), 'pass');
 }
 
 /** Change passphrase: the new one and its repeat are checked first; a wrong current one goes under its field. */

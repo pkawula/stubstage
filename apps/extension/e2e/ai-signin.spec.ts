@@ -145,6 +145,15 @@ test('AC-2..AC-12, AC-14: sign in with OpenRouter, refuse, cancel, close, open a
     return !!(b.compareDocumentPosition(el.querySelector('#ai-key')!) & Node.DOCUMENT_POSITION_FOLLOWING);
   });
   expect(order).toBe(true);
+  // the "Keep the key" choice of a pasted key, before "Sign in": until the browser closes by default
+  const keepGroup = section(page).getByRole('group', { name: t.keep });
+  await expect(keepGroup.getByRole('radio', { name: t.keepSession })).toBeChecked();
+  await expect(keepGroup.getByRole('radio', { name: t.keepSaved })).not.toBeChecked();
+  const keepOrder = await section(page).evaluate((el) => {
+    const b = [...el.querySelectorAll('button')].find((x) => x.textContent === 'Sign in with OpenRouter')!;
+    return !!(el.querySelector('fieldset.ai-keep')!.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING);
+  });
+  expect(keepOrder).toBe(true);
 
   // AC-6: the limit field, default 5, its hint, and a bad value refused under it with no access asked
   const limit = page.getByLabel(s.limit, { exact: true });
@@ -247,6 +256,7 @@ test('AC-2..AC-12, AC-14: sign in with OpenRouter, refuse, cancel, close, open a
   await finish(worker, 6, { url: `${CALLBACK}?code=${CODE_B}` });
   await heading(page, t.title);
   await expect(section(page).locator('.ai-row').first()).toHaveText(`OpenRouter${t.keyEnding} …${KEY.slice(-4)}`);
+  await expect(section(page).getByRole('status')).toHaveText(s.done(t.sessionNote));
   await expect(page.getByRole('radio', { name: t.keepSession })).toBeChecked();
   await expect(page.getByRole('radio', { name: t.keepSaved })).toBeVisible();
   const ex = (await stub(worker)).exchanges;
@@ -430,4 +440,142 @@ test('#29 replace rule: over a locked saved OpenRouter key, Enter in the limit f
   expect((await keys())['stubstage:ai-keys']).toBeUndefined();
   await button(page, s.cancel).click();
   await heading(page, t.entryTitle);
+});
+
+/** The raw vault record from the extension's IndexedDB, bytes as plain number lists. */
+const vaultOf = (page: Page) =>
+  page.evaluate(
+    () =>
+      new Promise<unknown>((resolve, reject) => {
+        const req = indexedDB.open('stubstage-keys');
+        req.onerror = () => reject(req.error);
+        req.onsuccess = () => {
+          const db = req.result;
+          if (!db.objectStoreNames.contains('vault')) return resolve(undefined);
+          const get = db.transaction('vault').objectStore('vault').get('vault');
+          get.onsuccess = () => {
+            const plain = (x: unknown): unknown =>
+              x instanceof Uint8Array ? { bytes: [...x] } : x && typeof x === 'object' ? Object.fromEntries(Object.entries(x).map(([k, v]) => [k, plain(v)])) : x;
+            resolve(plain(get.result));
+            db.close();
+          };
+        };
+      }),
+  );
+
+test('#31 keep choice: "On this computer" before sign-in leads to the #29 save flow (passphrase, unlock or straight); Back keeps the key until the browser closes', async ({ context, worker }) => {
+  const consoleText: string[] = [];
+  context.on('console', (m) => consoleText.push(m.text()));
+  worker.on('console', (m) => consoleText.push(m.text()));
+  await stubWorker(worker);
+  await context.addInitScript({ content: AXE });
+  const page = await aiScreens(context, worker);
+  await answer(page, true);
+  const PASS = 'correct horse battery staple';
+  const ANT = 'sk-ant-SENTINEL31-keep-0123456789';
+  const codes = ['code-SENTINEL31-k1', 'code-SENTINEL31-k2', 'code-SENTINEL31-k3', 'code-SENTINEL31-k4'];
+  const keys = async () => (await worker.evaluate(() => chrome.storage.session.get('stubstage:ai-keys')))['stubstage:ai-keys'];
+  const note = section(page).getByRole('status');
+  const keepGroup = section(page).getByRole('group', { name: t.keep });
+  /** Chooses OpenRouter and "On this computer", signs in, and approves with the attempt's code. */
+  const signInSaving = async () => {
+    await page.getByLabel(t.provider).selectOption('openrouter');
+    await expect(keepGroup.getByRole('radio', { name: t.keepSession })).toBeChecked();
+    await keepGroup.getByRole('radio', { name: t.keepSaved }).check();
+    await button(page, s.button).click();
+  };
+  const approve = async (n: number) => {
+    await expect.poll(async () => (await stub(worker)).launches.length).toBe(n + 1);
+    await finish(worker, n, { url: `${CALLBACK}?code=${codes[n]}` });
+  };
+  const savePass = async () => {
+    await page.getByLabel(t.passphrase, { exact: true }).fill(PASS);
+    await page.getByLabel(t.repeat, { exact: true }).fill(PASS);
+    await button(page, t.saveKey).click();
+  };
+
+  // No passphrase yet: the passphrase step; Back keeps the key in memory only, and says so
+  await signInSaving();
+  await approve(0);
+  await heading(page, t.saveTitle);
+  expect(await keys()).toEqual({ openrouter: KEY });
+  await button(page, t.back).click();
+  await heading(page, t.title);
+  await expect(note).toHaveText(s.notSaved);
+  await expect(page.getByRole('radio', { name: t.keepSession })).toBeChecked();
+  expect(await vaultOf(page)).toBeUndefined();
+  expect(await keys()).toEqual({ openrouter: KEY });
+
+  // Again, through the passphrase step: saved, encrypted, nothing in plain text
+  await button(page, t.forget).click();
+  await heading(page, t.entryTitle);
+  await signInSaving();
+  await approve(1);
+  await heading(page, t.saveTitle);
+  await axe(page, 'passphrase step after sign-in');
+  await savePass();
+  await heading(page, t.title);
+  await expect(note).toHaveText(s.done(t.savedNote));
+  await expect(page.getByRole('radio', { name: t.keepSaved })).toBeChecked();
+  const vault = (await vaultOf(page)) as { salt: { bytes: number[] }; items: Record<string, { iv: { bytes: number[] }; data: { bytes: number[] } }> };
+  expect(Object.keys(vault.items)).toEqual(['openrouter']);
+  expect(vault.items.openrouter!.iv.bytes).toHaveLength(12);
+  const secrets = [KEY, KEY.slice(-5), ANT, ...codes];
+  const leaks = (text: string) => secrets.filter((x) => text.includes(x));
+  const vaultText = (v: unknown) => JSON.stringify(v) + String.fromCharCode(...JSON.stringify(v).match(/\d+/g)!.map(Number).filter((n) => n < 256));
+  expect(leaks(vaultText(vault))).toEqual([]);
+
+  // A locked vault (another provider saved): Replace, then the unlock step saves it with the others
+  await button(page, t.anotherProvider).click();
+  await page.getByLabel(t.provider).selectOption('anthropic');
+  await page.getByLabel(t.key, { exact: true }).fill(ANT);
+  await button(page, t.useKey).click();
+  await heading(page, t.title);
+  await page.getByRole('radio', { name: t.keepSaved }).click();
+  await expect(page.getByRole('radio', { name: t.keepSaved })).toBeChecked();
+  await button(page, t.lockNow).click();
+  await heading(page, t.unlockTitle);
+  await button(page, t.anotherKey).click();
+  await heading(page, t.entryTitle);
+  await signInSaving();
+  await page.getByRole('dialog', { name: t.replaceSavedTitle }).getByRole('button', { name: t.replaceSaved }).click();
+  await approve(2);
+  await heading(page, t.unlockTitle);
+  await expect(button(page, t.forgetSaved)).toHaveCount(0);
+  await axe(page, 'unlock step after sign-in');
+  await page.getByLabel(t.passphrase, { exact: true }).fill('not the passphrase');
+  await button(page, t.unlock).click();
+  await expect(page.locator('#ai-unlock-err')).toHaveText(t.wrongPassphrase);
+  expect(Object.keys(((await vaultOf(page)) as typeof vault).items)).toEqual(['anthropic']);
+  await page.getByLabel(t.passphrase, { exact: true }).fill(PASS);
+  await button(page, t.unlock).click();
+  await heading(page, t.title);
+  await expect(note).toHaveText(s.done(t.savedNote));
+  await expect(page.getByRole('radio', { name: t.keepSaved })).toBeChecked();
+  expect(Object.keys(((await vaultOf(page)) as typeof vault).items).sort()).toEqual(['anthropic', 'openrouter']);
+  expect(await keys()).toEqual({ anthropic: ANT, openrouter: KEY });
+
+  // An unlocked vault: saved straight away
+  await button(page, t.anotherProvider).click();
+  await signInSaving();
+  await approve(3);
+  await heading(page, t.title);
+  await expect(note).toHaveText(s.done(t.savedNote));
+  await expect(page.getByRole('radio', { name: t.keepSaved })).toBeChecked();
+  const last = (await vaultOf(page)) as typeof vault;
+  expect(Object.keys(last.items).sort()).toEqual(['anthropic', 'openrouter']);
+  expect(leaks(vaultText(last))).toEqual([]);
+
+  // The key, the codes and the verifiers are nowhere else: DOM, inputs, console, storage, worker messages, launches
+  const verifiers = (await stub(worker)).exchanges.map((e) => (JSON.parse(e.body) as { code_verifier: string }).code_verifier);
+  secrets.push(...verifiers);
+  expect(leaks(await page.content())).toEqual([]);
+  expect(leaks(await page.evaluate(() => [...document.querySelectorAll('input')].map((i) => i.value).join('|')))).toEqual([]);
+  expect(leaks(JSON.stringify(await worker.evaluate(() => chrome.storage.local.get(null))))).toEqual([]);
+  expect(await worker.evaluate(() => chrome.storage.sync.get(null))).toEqual({});
+  const sess = await worker.evaluate(() => chrome.storage.session.get(null));
+  expect(leaks(JSON.stringify(Object.entries(sess).filter(([k]) => k !== 'stubstage:ai-keys')))).toEqual([]);
+  expect(leaks(JSON.stringify((await stub(worker)).launches))).toEqual([]);
+  expect(leaks((await worker.evaluate(() => (globalThis as unknown as { stubstageMessages: string[] }).stubstageMessages)).join('\n'))).toEqual([]);
+  expect(leaks(consoleText.join('\n'))).toEqual([]);
 });

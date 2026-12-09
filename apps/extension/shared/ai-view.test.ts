@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { keyStore, type KeyStatus, type SessionArea, type Vault, type VaultArea } from './key-store';
-import { activeOf, addKey, changePassphrase, replacesLocked, saveWithNewPassphrase, screenOf, unlock } from './ai-view';
+import { activeOf, addKey, changePassphrase, replacesLocked, saveStepOf, saveWithNewPassphrase, screenOf, unlock, unlockAndSave } from './ai-view';
 import { UNLOCK_SESSION_KEY } from './keys';
 import { en } from './text/en';
 
@@ -91,6 +91,34 @@ describe('AI screens', { timeout: 60_000 }, () => {
     expect(activeOf(both, 'openrouter')).toBe('anthropic');
     expect(activeOf(st([{ id: 'openai', inMemory: false, saved: true }], true, true), undefined)).toBe('openai');
     expect(activeOf(st([]), 'openai')).toBe('openai');
+  });
+  it('#31 keep choice: after a sign-in with "On this computer", the #29 save flow goes on from the store state', () => {
+    const or = { id: 'openrouter', inMemory: true, saved: false, ending: 'cdef' };
+    expect(saveStepOf(st([or]))).toBe('passphrase');
+    expect(saveStepOf(st([or, { id: 'anthropic', inMemory: true, saved: true, ending: 'abcd' }], true, false))).toBe('save');
+    expect(saveStepOf(st([or, { id: 'anthropic', inMemory: false, saved: true }], true, true))).toBe('unlock');
+  });
+
+  it('#31 keep choice: a signed-in key (memory only) is saved encrypted by the passphrase step, or by unlocking the existing vault', async () => {
+    // no vault yet: a new passphrase saves it
+    const a = setup();
+    ok(await a.store.setKey('openrouter', KEY));
+    expect(saveStepOf(ok(await a.store.status()))).toBe('passphrase');
+    expect(await saveWithNewPassphrase(a.store, 'openrouter', PASS, PASS)).toBeUndefined();
+    expect(Object.keys(a.vault()!.items)).toEqual(['openrouter']);
+    expect(JSON.stringify(a.vault()) + new TextDecoder().decode(a.vault()!.items.openrouter!.data)).not.toContain(KEY);
+    // a locked vault of another provider: unlock, then save; a wrong passphrase saves nothing
+    const b = setup();
+    ok(await b.store.setKey('anthropic', 'sk-ant-0123456789'));
+    expect(await saveWithNewPassphrase(b.store, 'anthropic', PASS, PASS)).toBeUndefined();
+    ok(await b.store.lock());
+    ok(await b.store.setKey('openrouter', KEY));
+    expect(saveStepOf(ok(await b.store.status()))).toBe('unlock');
+    expect(await unlockAndSave(b.store, 'openrouter', 'not the passphrase')).toEqual({ pass: t.wrongPassphrase });
+    expect(Object.keys(b.vault()!.items)).toEqual(['anthropic']);
+    expect(await unlockAndSave(b.store, 'openrouter', PASS)).toBeUndefined();
+    expect(Object.keys(b.vault()!.items).sort()).toEqual(['anthropic', 'openrouter']);
+    expect(ok(await b.store.status()).providers.find((p) => p.id === 'openrouter')).toMatchObject({ inMemory: true, saved: true });
   });
 });
 

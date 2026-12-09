@@ -11,8 +11,11 @@ export type SignInPhase = 'form' | 'waiting' | 'failed';
  * Sign in with OpenRouter (#31), panel side. The worker does the PKCE flow; the panel asks for the grants straight from the
  * click, sends the limit and shows the outcome. Nothing secret reaches this side. The port closes when the panel does (AC-11).
  */
-export function useSignIn(onDone: () => void) {
+export function useSignIn(onDone: (save: boolean) => void) {
   const [limit, setLimit] = useState(DEFAULT_LIMIT);
+  /** "Keep the key" before signing in: until the browser closes (default, as a pasted key) or saved on this computer. */
+  const [save, setSaveState] = useState(false);
+  const saveRef = useRef(false);
   const [limitError, setLimitError] = useState<string>();
   const [phase, setPhaseState] = useState<SignInPhase>('form');
   const [refused, setRefused] = useState(false);
@@ -49,7 +52,11 @@ export function useSignIn(onDone: () => void) {
       port.current?.close();
       port.current = undefined;
       setPhase('form');
-      done.current();
+      const save = saveRef.current;
+      // The next sign-in asks again, from the default.
+      saveRef.current = false;
+      setSaveState(false);
+      done.current(save);
     },
     [setPhase],
   );
@@ -82,6 +89,11 @@ export function useSignIn(onDone: () => void) {
     limitError,
     phase,
     refused,
+    save,
+    setSave: (v: boolean) => {
+      saveRef.current = v;
+      setSaveState(v);
+    },
     start,
     /** AC-8: back to the form, the limit kept, no message. */
     cancel: () => {
@@ -129,7 +141,27 @@ function LimitField({ s, disabled, onStart }: { s: SignIn; disabled: boolean; on
   );
 }
 
-/** On the OpenRouter key-entry screen, above the key field (A-3): the limit and the button; paste stays below. */
+/** "Keep the key" (#29 AI settings), also asked before sign-in (#31): until the browser closes, or saved with a passphrase. */
+export function KeepChoice(p: { name: string; saved: boolean; onChange: (saved: boolean) => void; disabled: boolean; error?: string }) {
+  return (
+    <fieldset className="ai-keep" disabled={p.disabled}>
+      <legend>{en.ai.keep}</legend>
+      {([false, true] as const).map((saved) => (
+        <label key={String(saved)}>
+          <input type="radio" name={p.name} checked={p.saved === saved} onChange={() => p.onChange(saved)} aria-describedby={p.error ? `${p.name}-err` : undefined} />
+          {saved ? en.ai.keepSaved : en.ai.keepSession}
+        </label>
+      ))}
+      {p.error && (
+        <span id={`${p.name}-err`} className="err" role="alert">
+          {p.error}
+        </span>
+      )}
+    </fieldset>
+  );
+}
+
+/** On the OpenRouter key-entry screen, above the key field (A-3): the limit, how to keep the key and the button; paste stays below. */
 export function SignInStart({ s, disabled, onStart }: { s: SignIn; disabled: boolean; onStart: () => void }) {
   return (
     <div className="ai-signin">
@@ -139,6 +171,7 @@ export function SignInStart({ s, disabled, onStart }: { s: SignIn; disabled: boo
         </p>
       )}
       <LimitField s={s} disabled={disabled} onStart={onStart} />
+      <KeepChoice name="ai-signin-keep" saved={s.save} onChange={s.setSave} disabled={disabled} />
       <button type="button" disabled={disabled} onClick={onStart}>
         {t.button}
       </button>
