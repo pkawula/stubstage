@@ -1,8 +1,9 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import type { LanguageModelApi } from '../../shared/ai/types';
 import { askOnce, type AiReply } from '../../shared/ai-port';
-import { chromeAvailability, chromeState, ollamaHelp, ollamaState, ownOrigin, PULL_COMMAND, startCommand, startDownload, type Availability } from '../../shared/ai-local-view';
-import { withProvider, writePrefs, type AiPrefs, type ListState } from '../../shared/ai-settings-view';
+import { OLLAMA_ORIGIN, ollamaAddress } from '../../shared/ai/types';
+import { chromeAvailability, chromeState, detectOs, methodsFor, ollamaHelp, ollamaState, ownOrigin, PULL_COMMAND, startDownload, stepsFor, troubleFor, type Availability, type Method } from '../../shared/ai-local-view';
+import { ollamaOf, withOllama, withProvider, writePrefs, type AiPrefs, type ListState } from '../../shared/ai-settings-view';
 import { en } from '../../shared/text/en';
 import { AiErrorBox, connectAi, ModelSelect } from './AiParts';
 
@@ -29,6 +30,105 @@ function Command({ text, what }: { text: string; what: string }) {
   );
 }
 
+/** The steps to let Stubstage call Ollama, for the way Ollama runs on this computer; the user's own system first. */
+function Setup({ address }: { address: string }) {
+  const origin = ownOrigin((p) => browser.runtime.getURL(p as '/'));
+  const methods = methodsFor(detectOs(navigator as Parameters<typeof detectOs>[0]));
+  const [method, setMethod] = useState<Method>(methods[0]!);
+  return (
+    <div className="stack">
+      <div role="tablist" aria-label={l.methodLabel} className="tabs">
+        {methods.map((m) => (
+          <button key={m} type="button" role="tab" id={`ai-m-${m}`} aria-selected={m === method} aria-controls="ai-steps" onClick={() => setMethod(m)}>
+            {l.methods[m]}
+          </button>
+        ))}
+      </div>
+      <div role="tabpanel" id="ai-steps" aria-labelledby={`ai-m-${method}`} className="stack">
+        {stepsFor(method, origin, address).map((s) => (
+          <div key={s.id} className="stack">
+            <span>{l.steps[s.id].text}</span>
+            {s.command !== undefined && <Command text={s.command} what={l.steps[s.id].what ?? s.id} />}
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+/** Common problems, per system. Open by itself while Ollama is not running or refuses Stubstage; otherwise behind "Having trouble?". */
+function Trouble({ address, open }: { address: string; open: boolean }) {
+  const origin = ownOrigin((p) => browser.runtime.getURL(p as '/'));
+  const list = troubleFor(detectOs(navigator as Parameters<typeof detectOs>[0]), origin, address);
+  return (
+    <details open={open || undefined} key={open ? 'open' : 'closed'}>
+      <summary>{open ? l.troubleTitle : l.troubleOpen}</summary>
+      <div className="stack">
+        {list.map((item) => (
+          <div key={item.id} className="stack">
+            <strong>{l.troubleHeadings[item.id]}</strong>
+            {item.items.map((i) => (
+              <div key={i.key} className="stack">
+                <span>{l.trouble[i.key].text}</span>
+                {i.command !== undefined && <Command text={i.command} what={l.trouble[i.key].what ?? i.key} />}
+              </div>
+            ))}
+          </div>
+        ))}
+      </div>
+    </details>
+  );
+}
+
+/** The Ollama address: this computer only (KEY-STORAGE rule 5); kept with the AI settings, never with the keys. */
+function Address({ prefs }: { prefs: AiPrefs }) {
+  const current = ollamaOf(prefs);
+  const [typed, setTyped] = useState<{ for: string; text: string }>();
+  // What is typed counts only for the stored address it was typed over: a change from outside (Reset, another window) shows the stored one.
+  const text = typed?.for === current ? typed.text : current;
+  const setText = (v: string) => setTyped({ for: current, text: v });
+  const [error, setError] = useState<string>();
+  const save = async (value: string | undefined) => {
+    setError(undefined);
+    if (!(await writePrefs(browser.storage.local, (x) => withOllama(x, value)))) setError(l.addressNotSaved);
+  };
+  const submit = (e: FormEvent) => {
+    e.preventDefault();
+    const ok = ollamaAddress(text);
+    if (!ok) return setError(l.addressInvalid);
+    setText(ok);
+    void save(ok);
+  };
+  const reset = () => {
+    setText(OLLAMA_ORIGIN);
+    void save(undefined);
+  };
+  return (
+    <form className="stack" onSubmit={submit} noValidate>
+      <label className="field">
+        {l.addressLabel}
+        <input className="mono" value={text} onChange={(e) => setText(e.target.value)} spellCheck={false} autoComplete="off" aria-invalid={error ? true : undefined} aria-describedby={error ? 'ai-addr-err' : 'ai-addr-hint'} />
+      </label>
+      <span id="ai-addr-hint" className="muted hint">
+        {l.addressHint}
+      </span>
+      {error && (
+        <p id="ai-addr-err" role="alert" className="notice bad">
+          {error}
+        </p>
+      )}
+      <div className="row">
+        <button type="submit" className="secondary">
+          {l.addressSave}
+        </button>
+        <button type="button" className="secondary" disabled={current === OLLAMA_ORIGIN && text === OLLAMA_ORIGIN} onClick={reset}>
+          {l.addressReset}
+        </button>
+      </div>
+    </form>
+  );
+}
+
 /**
  * Design AiLocal: use Ollama or Chrome's built-in model. No key, no passphrase, no host grant (#32 AC-8, AC-13): Ollama is
  * reached with `OLLAMA_ORIGINS` (CORS) alone. The Chrome option is not shown when the browser has no usable model.
@@ -48,7 +148,7 @@ export function AiLocal({ prefs, onBack }: { prefs: AiPrefs; onBack: () => void 
     const ctl = new AbortController();
     void askOnce(connectAi, { type: 'models', provider: 'ollama' }, ctl.signal).then((r) => void (!ctl.signal.aborted && setList({ for: check, state: listOf(r) })));
     return () => ctl.abort();
-  }, [check, asked]);
+  }, [check, asked, prefs.ollama]);
   useEffect(() => {
     let live = true;
     void chromeAvailability(languageModel()).then((a) => live && setAvail(a));
@@ -87,17 +187,15 @@ export function AiLocal({ prefs, onBack }: { prefs: AiPrefs; onBack: () => void 
               {t.providers.ollama}
             </strong>
             {asked && (
-              <span className={`chip${ollama === 'ready' ? ' ok' : ''}`} role="status">
+              <span className={`chip${ollama === 'ready' ? ' ok' : ollama === 'offline' || ollama === 'blocked' ? ' warn' : ''}`} role="status">
                 {l.ollamaState[ollama]}
               </span>
             )}
           </div>
-          {help === 'start' && (
-            <>
-              <span>{l.startHelp}</span>
-              <Command text={startCommand(ownOrigin((p) => browser.runtime.getURL(p as '/')))} what={l.startWhat} />
-            </>
-          )}
+          {asked && (ollama === 'offline' || ollama === 'blocked') && <span>{ollama === 'offline' ? l.offlineHelp : l.blockedHelp}</span>}
+          {(help === 'offline' || help === 'blocked') && <Setup address={ollamaOf(prefs)} />}
+          <Address prefs={prefs} />
+          <Trouble address={ollamaOf(prefs)} open={asked && (ollama === 'offline' || ollama === 'blocked')} />
           {help === 'pull' && (
             <>
               <span>{l.pullHelp}</span>

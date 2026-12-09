@@ -1,6 +1,6 @@
 import type { SseEvent } from '@stubstage/core';
 import { asObject, Call, LOCAL_LIMITS, modelList, streamCall, type Decoder } from './call';
-import { OLLAMA_ORIGIN, type AiAdapter, type AiDeps, type GenerateRequest } from './types';
+import { OLLAMA_ORIGIN, ollamaAddress, type AiAdapter, type AiDeps, type GenerateRequest } from './types';
 
 // Ollama's native API (#32): `/api/chat` with `format` = the schema, streamed as NDJSON; `/api/tags` for the local models. No key.
 
@@ -40,18 +40,45 @@ function decoder(): Decoder {
   };
 }
 
+/** Whether anything answers at `origin`: a no-cors GET (no Origin header, so Ollama's origin check does not apply) settles when a server is there. */
+async function answers(deps: AiDeps, origin: string, signal: AbortSignal): Promise<boolean> {
+  try {
+    await deps.fetch(`${origin}/`, { method: 'GET', mode: 'no-cors', credentials: 'omit', redirect: 'manual', cache: 'no-store', signal: AbortSignal.any([signal, AbortSignal.timeout(3000)]) });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 export function ollama(deps: AiDeps): AiAdapter {
   const suggestedModel = 'qwen3:30b-a3b';
+  /** The address to call, checked now: nothing stored is the default; a stored address that is not loopback is refused before any fetch. */
+  const where = async (): Promise<string | undefined> => {
+    if (!deps.ollamaAddress) return OLLAMA_ORIGIN;
+    let raw: unknown;
+    try {
+      raw = await deps.ollamaAddress();
+    } catch {
+      return undefined;
+    }
+    return raw === undefined ? OLLAMA_ORIGIN : ollamaAddress(raw);
+  };
   return {
     id: 'ollama',
     origin: OLLAMA_ORIGIN,
     needsKey: false,
     suggestedModel,
     async listModels(_key, signal) {
-      const call = new Call(deps, OLLAMA_ORIGIN, signal, LOCAL_LIMITS);
+      const origin = await where();
+      if (!origin) return { ok: false, error: { kind: 'provider' } };
+      const call = new Call(deps, origin, signal, LOCAL_LIMITS);
       try {
-        const got = await call.getJson(`${OLLAMA_ORIGIN}/api/tags`, {}, 'ollama');
-        if (!got.ok) return { ok: false, error: got.error ?? { kind: 'offline' } };
+        const got = await call.getJson(`${origin}/api/tags`, {}, 'ollama');
+        if (!got.ok) {
+          // The browser hides a refused origin (403 without CORS headers) as a network failure: if something answers, it is the origin.
+          if (got.error?.kind === 'offline' && !signal.aborted && (await answers(deps, origin, signal))) return { ok: false, error: { kind: 'noAccess' } };
+          return { ok: false, error: got.error ?? { kind: 'offline' } };
+        }
         const models = obj(got.value).models;
         return modelList(
           (Array.isArray(models) ? models : []).flatMap((m) => {
@@ -65,7 +92,12 @@ export function ollama(deps: AiDeps): AiAdapter {
         call.done();
       }
     },
-    generate(req: GenerateRequest, _key, signal) {
+    async *generate(req: GenerateRequest, _key, signal) {
+      const origin = await where();
+      if (!origin) {
+        yield { type: 'error', error: { kind: 'provider' } };
+        return;
+      }
       const body = {
         model: req.model,
         messages: [
@@ -76,7 +108,7 @@ export function ollama(deps: AiDeps): AiAdapter {
         think: false,
         stream: true,
       };
-      return streamCall(deps, 'ollama', signal, '/api/chat', { method: 'POST', headers: HEADERS, body: JSON.stringify(body) }, decoder(), { ndjson: true, limits: LOCAL_LIMITS });
+      yield* streamCall(deps, 'ollama', signal, '/api/chat', { method: 'POST', headers: HEADERS, body: JSON.stringify(body) }, decoder(), { ndjson: true, limits: LOCAL_LIMITS, origin });
     },
   };
 }

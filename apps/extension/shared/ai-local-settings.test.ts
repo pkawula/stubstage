@@ -3,7 +3,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it, vi } from 'vitest';
 import { AI_HOSTS, makeAdapters, type LanguageModelApi } from './ai';
-import { chromeAvailability, chromeState, ollamaHelp, ollamaState, ownOrigin, PULL_COMMAND, startCommand, startDownload } from './ai-local-view';
+import { chromeAvailability, chromeState, detectOs, methodsFor, ollamaHelp, ollamaState, ownOrigin, PULL_COMMAND, startCommand, startDownload, stepsFor, troubleFor } from './ai-local-view';
 import { serveAiPort, type AiPort, type AiPortDeps } from './ai-port';
 import { afterAccess, connectionOf, errorText, modelView, parsePrefs, withModel, withProvider } from './ai-settings-view';
 import { manifestFor } from './manifest';
@@ -172,10 +172,11 @@ describe('#32 AC-9: Ollama models are offered, the pick is remembered per provid
 
 describe('#32 AC-10 / AC-11: help with the exact commands', () => {
   const off = { ok: false as const, error: { kind: 'offline' as const } };
-  it('offline or noAccess: start help with the origin command (Chrome id, Firefox uuid)', () => {
-    expect(ollamaHelp(off)).toBe('start');
-    expect(ollamaHelp({ ok: false, error: { kind: 'noAccess', status: 403 } })).toBe('start');
-    expect(ollamaState(off)).toBe('unreachable');
+  it('offline and refused are told apart; the run-yourself command has the origin (Chrome id, Firefox uuid)', () => {
+    expect(ollamaHelp(off)).toBe('offline');
+    expect(ollamaHelp({ ok: false, error: { kind: 'noAccess', status: 403 } })).toBe('blocked');
+    expect(ollamaState(off)).toBe('offline');
+    expect(ollamaState({ ok: false, error: { kind: 'noAccess' } })).toBe('blocked');
     expect(startCommand(ownOrigin(() => 'chrome-extension://lcbebgocohhmkefplkbcjjfaghdekncp/'))).toBe('OLLAMA_ORIGINS=chrome-extension://lcbebgocohhmkefplkbcjjfaghdekncp ollama serve');
     expect(startCommand(ownOrigin(() => 'moz-extension://8f1c2d3e-aaaa-bbbb-cccc-0123456789ab/'))).toBe('OLLAMA_ORIGINS=moz-extension://8f1c2d3e-aaaa-bbbb-cccc-0123456789ab ollama serve');
   });
@@ -242,5 +243,47 @@ describe('#32 AC-13: no localhost grant, no permissions.request', () => {
   it('the AiLocal screen source never calls permissions.request or reads a key', () => {
     const src = readFileSync(join(here, '../entrypoints/sidepanel/AiLocal.tsx'), 'utf8');
     expect(src).not.toMatch(/permissions|requestAccess|keyStore|getKey/);
+  });
+});
+
+describe('#32 fix: per-OS setup, address, troubleshooting', () => {
+  const O = 'chrome-extension://abc';
+  it('detectOs: userAgentData first, then platform', () => {
+    expect(detectOs({ userAgentData: { platform: 'macOS' }, platform: 'Win32' })).toBe('mac');
+    expect(detectOs({ platform: 'MacIntel' })).toBe('mac');
+    expect(detectOs({ platform: 'Win32' })).toBe('windows');
+    expect(detectOs({ userAgentData: { platform: 'Linux' } })).toBe('linux');
+    expect(detectOs({ platform: 'Linux x86_64' })).toBe('linux');
+    expect(detectOs({ userAgent: 'Mozilla/5.0 (X11; Linux x86_64)' })).toBe('linux');
+    expect(detectOs({ platform: 'iPhone' })).toBe('other');
+    expect(detectOs({})).toBe('other');
+  });
+  it('the user own system first; unknown: by hand first', () => {
+    expect(methodsFor('windows')).toEqual(['windows', 'mac', 'linux', 'manual']);
+    expect(methodsFor('mac')[0]).toBe('mac');
+    expect(methodsFor('other')).toEqual(['manual', 'mac', 'windows', 'linux']);
+  });
+  it('command texts carry the real origin (Chrome and Firefox)', () => {
+    const cmds = (m: Parameters<typeof stepsFor>[0], o = O, a?: string) => stepsFor(m, o, a).flatMap((s) => (s.command ? [s.command] : []));
+    expect(cmds('mac')).toEqual([`launchctl setenv OLLAMA_ORIGINS "${O}"`]);
+    expect(cmds('windows')).toEqual(['OLLAMA_ORIGINS', O]);
+    expect(cmds('linux')).toEqual(['sudo systemctl edit ollama.service', `[Service]\nEnvironment="OLLAMA_ORIGINS=${O}"`, 'sudo systemctl daemon-reload && sudo systemctl restart ollama']);
+    expect(cmds('manual')).toEqual([`OLLAMA_ORIGINS=${O} ollama serve`]);
+    expect(cmds('mac', 'moz-extension://u-u-i-d')[0]).toContain('moz-extension://u-u-i-d');
+  });
+  it('a non-default address adds OLLAMA_HOST everywhere', () => {
+    const A = 'http://localhost:12345';
+    expect(stepsFor('mac', O, A).map((s) => s.command)).toContain('launchctl setenv OLLAMA_HOST "127.0.0.1:12345"');
+    expect(stepsFor('windows', O, A).map((s) => s.command)).toEqual(expect.arrayContaining(['OLLAMA_HOST', '127.0.0.1:12345']));
+    expect(stepsFor('linux', O, A)[1]!.command).toBe(`[Service]\nEnvironment="OLLAMA_ORIGINS=${O}"\nEnvironment="OLLAMA_HOST=127.0.0.1:12345"`);
+    expect(startCommand(O, A)).toBe(`OLLAMA_HOST=127.0.0.1:12345 OLLAMA_ORIGINS=${O} ollama serve`);
+    expect(startCommand(O, 'http://[::1]:99')).toBe(`OLLAMA_HOST=[::1]:99 OLLAMA_ORIGINS=${O} ollama serve`);
+  });
+  it('troubleshooting: the user system first, with stop commands, start again and pull', () => {
+    const t1 = troubleFor('windows', O);
+    expect(t1.map((x) => x.id)).toEqual(['inUse', 'port', 'origin', 'models']);
+    expect(t1[0]!.items.flatMap((i) => (i.command ? [i.command] : []))).toEqual(['taskkill /IM "ollama app.exe" /F', 'taskkill /IM ollama.exe /F', 'pkill -x Ollama; pkill -x ollama', 'sudo systemctl stop ollama', `OLLAMA_ORIGINS=${O} ollama serve`]);
+    expect(troubleFor('linux', O)[0]!.items[1]!.command).toBe('sudo systemctl stop ollama');
+    expect(t1[3]!.items[0]!.command).toBe(PULL_COMMAND);
   });
 });

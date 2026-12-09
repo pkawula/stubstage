@@ -11,8 +11,22 @@ export const AI_ORIGINS = {
 } as const;
 /** The providers that need a key and live on `AI_ORIGINS`. The manifest and the 30b filters use only these. */
 export type RemoteProviderId = keyof typeof AI_ORIGINS;
-/** The one origin Ollama is called on (#32): fixed, never user-set, deliberately not in `AI_ORIGINS`. */
+/** The default Ollama address (#32). Deliberately not in `AI_ORIGINS`: the user may change the port (`ollamaAddress`), nothing else. */
 export const OLLAMA_ORIGIN = 'http://localhost:11434';
+const LOOPBACK = /^http:\/\/(localhost|127\.0\.0\.1|\[::1\])(?::(\d{1,5}))?\/?$/i;
+/**
+ * The Ollama address as a normalized origin, or undefined when it is not allowed. Only this computer: `http`, `localhost`,
+ * `127.0.0.1` or `[::1]`, an optional port 1-65535, no path, query, fragment or credentials (KEY-STORAGE rule 5: AI data never
+ * leaves this computer). Port 80 is left out (as `URL.origin` does).
+ */
+export function ollamaAddress(x: unknown): string | undefined {
+  if (typeof x !== 'string') return undefined;
+  const m = LOOPBACK.exec(x.trim());
+  if (!m) return undefined;
+  const port = m[2] === undefined ? undefined : Number(m[2]);
+  if (port !== undefined && (port < 1 || port > 65535)) return undefined;
+  return `http://${m[1]!.toLowerCase()}${port === undefined || port === 80 ? '' : `:${port}`}`;
+}
 /** Providers that run on this computer and need no key: Ollama (HTTP) and Chrome's built-in model (no origin). */
 export type LocalProviderId = 'ollama' | 'chrome';
 /** Providers that make HTTP calls through `Call`. */
@@ -96,6 +110,8 @@ export interface AiDeps {
   /** Chrome's built-in `LanguageModel` (Prompt API), when the browser has it. */
   languageModel?: LanguageModelApi;
   now?: () => number;
+  /** The stored Ollama address, read before every Ollama call and checked again (never trusted). Nothing stored: the default. */
+  ollamaAddress?: () => Promise<unknown>;
 }
 
 /** The part of Chrome's Prompt API used here. */
