@@ -18,8 +18,10 @@ const cues = (n: number): string => plural(n, 'cue', 'cues');
 const count = (n: number): string => n.toLocaleString('en-US');
 /** "840 B", "12 KB", "48.2 MB" */
 const fileSize = (bytes: number): string => (bytes < 1024 ? `${bytes} B` : bytes < 1024 * 1024 ? `${Math.max(1, Math.round(bytes / 1024))} KB` : `${(bytes / 1024 / 1024).toFixed(1)} MB`);
+const trueFalse = 'true or false';
+const sendWord = 'Send';
 /** JSON type name to plain words, for the API file checks. */
-const typeWord = (t: string): string => ({ string: thing(true), number: 'a number', integer: 'a whole number', boolean: 'true or false', array: 'a list', object: 'an object' })[t] ?? t;
+const typeWord = (t: string): string => ({ string: thing(true), number: 'a number', integer: 'a whole number', boolean: trueFalse, array: 'a list', object: 'an object' })[t] ?? t;
 const characters = (n: number): string => plural(n, 'character', 'characters');
 const items = (n: number): string => plural(n, 'item', 'items');
 /** "0:42", "12:05" (m:ss) */
@@ -618,7 +620,7 @@ const en = {
     format: 'Format',
     formats: { sse: 'Event stream (SSE)', ndjson: 'One JSON per line (NDJSON)', plain: 'Plain text' },
     ends: { close: common.close, error: common.fail, never: 'Stay open' },
-    stepLabels: { send: 'Send', wait: 'Wait', receive: 'Receive', reconnect: 'Reconnect', close: common.close, error: 'Error' },
+    stepLabels: { send: sendWord, wait: 'Wait', receive: 'Receive', reconnect: 'Reconnect', close: common.close, error: 'Error' },
     matchModes: { equals: 'Equals', contains: common.contains, regex: 'Matches regex' },
     realToo: 'Real server too',
     realTooHint: 'Connect to the real server as well. These steps add messages on top of its own.',
@@ -732,6 +734,29 @@ const en = {
     keepForChecks: 'Keep file for checks',
     keptFor: (name: string) => `Mocks are now checked against ${name}.`,
     tooBig: 'This API file is too big to keep for checks: it is over 4 MB once read. Nothing was kept.',
+  },
+  // What will be sent to an AI (issue 33): the preview before any AI call.
+  ai: {
+    previewTitle: 'Check what will be sent',
+    /** "To Anthropic for GET /api/orders/:id"; no provider yet: "For GET /api/orders/:id". */
+    previewFor: (provider: string | undefined, what: string) => (provider ? `To ${provider} for ${what}` : `For ${what}`),
+    fieldsLegend: 'Fields (names and types)',
+    /** The type of a field in plain words. */
+    typeWord: (t: string): string => t.split('|').map((x) => ({ string: thing(true), array: 'list', boolean: trueFalse, '…': 'too deep, cut' })[x] ?? x).join(' or '),
+    leftOutOn: (host: string) => `Left out on ${host}`,
+    leftOutRun: 'Left out for this run',
+    noFields: 'No body fields. Only the method, the path and the cue types are sent.',
+    examples: 'Also send example values from this mock',
+    removedTitle: 'Removed before sending',
+    removed: (n: number) => `${count(n)} removed (headers, cookies, tokens)`,
+    leftOut: (n: number) => `${count(n)} ${n === 1 ? 'field' : 'fields'} left out`,
+    tokens: (n: number) => `About ${count(n)} ${n === 1 ? 'token' : 'tokens'}`,
+    payloadLabel: 'What will be sent',
+    send: (provider: string | undefined) => (provider ? `${sendWord} to ${provider}` : sendWord),
+    loading: 'Reading the fields you left out…',
+    readError: 'Could not read the fields you left out, so nothing can be sent. Cancel and try again.',
+    saveError: (message?: string) => `Could not save the fields you left out${message ? `: ${message}` : ''}. Nothing can be sent. Cancel and try again.`,
+    runOnly: 'Stubstage cannot run on this page, so fields you leave out apply to this run only.',
   },
   // Sample data from the kept API file (issue 27): the "Fill body" menu of a response cue.
   sample: {

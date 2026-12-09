@@ -44,7 +44,8 @@ export const MAX_TEXT = 120;
 export const MAX_NOTE = 200;
 export const MAX_NOTES = 10;
 
-const SENSITIVE = /token|key|secret|password|auth|code|session|sig/i;
+/** Names whose values are secret-looking (query values in the log, field values sent to an AI). */
+export const SENSITIVE = /token|key|secret|password|auth|code|session|sig/i;
 const PLAIN = /^https?:\/\/[^@#?\\]*$/;
 const WEB = new Set(['http:', 'https:', 'ws:', 'wss:', 'ftp:']);
 
