@@ -66,3 +66,11 @@ export const AI_KEY = 'stubstage:ai';
  * a failed read is an error (nothing may be sent then).
  */
 export const AI_LEFT_OUT_KEY = 'stubstage:ai-left-out';
+
+/**
+ * The pending scenario pack (issue 34): what an AI run kept and dropped, waiting for review (#35). One at a time:
+ * `{ v: 1, packId, site, endpoint, apiName, provider, model, promptHash, seed, at, scenarios, dropped }` (`PendingPack` in
+ * `@stubstage/core/ai-scenarios`). Not part of the mock file, never exported, never read by the bridge or the page script.
+ * Read and written by the panel only (`shared/ai-pending.ts`). Missing or broken means no pack.
+ */
+export const AI_PENDING_KEY = 'stubstage:ai-pending';

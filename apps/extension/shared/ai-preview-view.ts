@@ -1,6 +1,11 @@
 import type { AiBuild } from '@stubstage/core/ai-payload';
 import { en } from './text/en';
 
+/** A scenario run (#34): the removed count is split by kind and the estimate is the first call's, with the instructions. */
+export interface RunPreview {
+  instructionsTokens: number;
+}
+
 // The preview of what is sent to an AI (issue 33), without the DOM. `AiPreview.tsx` shows it.
 
 /** `loading`: the left-out list is being read. `read-error` / `save-error`: nothing may be sent (D-7). */
@@ -43,7 +48,7 @@ export interface PreviewSite {
   host: string;
 }
 
-export function previewView(build: AiBuild, state: PreviewState, site: PreviewSite | undefined, provider?: string): PreviewView {
+export function previewView(build: AiBuild, state: PreviewState, site: PreviewSite | undefined, provider?: string, run?: RunPreview): PreviewView {
   const { method, path } = build.payload;
   const chip = site ? en.ai.leftOutOn(site.host) : en.ai.leftOutRun;
   const view: PreviewView = {
@@ -51,9 +56,9 @@ export function previewView(build: AiBuild, state: PreviewState, site: PreviewSi
     forLine: en.ai.previewFor(provider, `${method} ${path}`),
     showPayload: state.kind === 'ready' || state.kind === 'save-error',
     fields: build.fields.map((f) => ({ path: f.path, type: en.ai.typeWord(f.type), checked: !f.leftOut, disabled: f.leftOut && !f.chosen, ...(f.chosen ? { chip } : {}) })),
-    removed: en.ai.removed(build.removed),
+    removed: run ? en.ai.gen.removedBy(build.removedBy) : en.ai.removed(build.removed),
     leftOut: en.ai.leftOut(build.leftOut),
-    tokens: en.ai.tokens(build.tokenEstimate),
+    tokens: run ? en.ai.gen.tokensWith(run.instructionsTokens) : en.ai.tokens(build.tokenEstimate),
     text: build.text,
     canSend: state.kind === 'ready',
     sendLabel: en.ai.send(provider),

@@ -11,6 +11,7 @@ import { netSync, type NetApi } from '../shared/net-sync';
 import { pingReply } from '../shared/ping';
 import { requestLog } from '../shared/request-log';
 import { makeAdapters } from '../shared/ai';
+import { scripted } from '../shared/ai/fake';
 import type { LanguageModelApi } from '../shared/ai/types';
 import { LM_PORT, lmProxy, offscreenOnce, type LmPort } from '../shared/ai/chrome-bridge';
 import { serveAiPort, type AiPort } from '../shared/ai-port';
@@ -165,6 +166,8 @@ export default defineBackground(() => {
         )
       : undefined);
   const adapters = makeAdapters({ fetch: (input, init) => fetch(input, init), languageModel });
+  // Test build only (#34 AC-17): a fake provider behind the port replays recorded answers for Ollama when a test sets a script.
+  if (import.meta.env.MODE === 'e2e') adapters.ollama = scripted(adapters.ollama, browser.storage.local);
   browser.runtime.onConnect.addListener((port) => {
     serveAiPort(port as unknown as AiPort, {
       id: browser.runtime.id,

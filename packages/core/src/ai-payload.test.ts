@@ -147,6 +147,16 @@ describe('AC-3: headers, cookies, query, login, fragment, redirect never go, and
   it('a mock with none of them removes nothing', () => {
     expect(build(mock()).removed).toBe(0);
   });
+  // #34 AC-4: the count by kind
+  it('splits by kind (headers, cookies, tokens, other) and adds up to removed', () => {
+    const b = build(everyPlace(placeCues));
+    // headers: 1 match header + 1 cue header + 1 stream + 1 request op; cookies: match `cookie`, `set-cookie`, cut-body `cookie`, response op `Set-Cookie`
+    expect(b.removedBy).toEqual({ headers: 4, cookies: 4, tokens: 0, other: 8 });
+    expect(b.removedBy.headers + b.removedBy.cookies + b.removedBy.tokens + b.removedBy.other).toBe(b.removed);
+    const t = build(mock({}, [{ type: 'response', status: 200, headers: { a: '1', b: '2', c: '3', 'Set-Cookie': 'x=1' }, json: { ref: 'sk-live-0123456789abcdef' } }]), true);
+    expect(t.removedBy).toEqual({ headers: 3, cookies: 1, tokens: 1, other: 0 });
+    expect(build(mock()).removedBy).toEqual({ headers: 0, cookies: 0, tokens: 0, other: 0 });
+  });
   // R-1: values with no `scheme://` (contains / wildcard / param) drop the host and login too, and count login once.
   const hostCases: [string, string, string, number][] = [
     ['contains', `${SECRET.user}:${SECRET.pass}@api.corp.internal/v1/users`, '/v1/users', 1],

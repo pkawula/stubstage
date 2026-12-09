@@ -37,7 +37,8 @@ for (const build of BUILDS) {
     const MARK = 'Instance does not match any subschemas';
     const files = scripts(dir);
     const has = (f: string) => readFileSync(f, 'utf8').includes(MARK);
-    expect(files.filter((f) => /[/\\]chunks[/\\]sidepanel-/.test(f) || f.includes('sidepanel')).some(has)).toBe(true);
+    // A chunk shared with the test build page (AiPreview) is named after it.
+    expect(files.filter((f) => /[/\\]chunks[/\\](?:sidepanel|AiPreview)-/.test(f) || f.includes('sidepanel')).some(has)).toBe(true);
     for (const name of ['page.js', 'bridge.js']) expect(has(join(dir, 'content-scripts', name)), name).toBe(false);
   });
 
@@ -47,7 +48,8 @@ for (const build of BUILDS) {
     const MARK = 'sample.stubstage.test';
     const files = scripts(dir);
     const has = (f: string) => readFileSync(f, 'utf8').includes(MARK);
-    expect(files.filter((f) => /[/\\]chunks[/\\]sidepanel-/.test(f) || f.includes('sidepanel')).some(has)).toBe(true);
+    // A chunk shared with the test build page (AiPreview) is named after it.
+    expect(files.filter((f) => /[/\\]chunks[/\\](?:sidepanel|AiPreview)-/.test(f) || f.includes('sidepanel')).some(has)).toBe(true);
     for (const name of ['page.js', 'bridge.js']) expect(has(join(dir, 'content-scripts', name)), name).toBe(false);
   });
   // #33: the AI payload builder and the left-out list are never in the page script or the bridge.
@@ -55,7 +57,7 @@ for (const build of BUILDS) {
     const dir = fileURLToPath(new URL(`../.output/${build}`, import.meta.url));
     for (const name of ['page.js', 'bridge.js']) {
       const code = readFileSync(join(dir, 'content-scripts', name), 'utf8');
-      for (const mark of ['{param}', 'stubstage:ai-left-out']) expect(code.includes(mark), `${name} ${mark}`).toBe(false);
+      for (const mark of ['{param}', 'stubstage:ai-left-out', 'stubstage:ai-pending']) expect(code.includes(mark), `${name} ${mark}`).toBe(false);
     }
   });
 }

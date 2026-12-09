@@ -397,8 +397,8 @@ export interface AskRequest {
 export type AskResult = { ok: true; value: Record<string, unknown> } | { ok: false; error: unknown };
 export type SlotState = { slot: number; kind: Kind } & (
   | { state: 'checking'; tries: number; failure?: Failure }
-  | { state: 'kept'; tries: number; broken: boolean }
-  | { state: 'dropped'; failure: Failure }
+  | { state: 'kept'; tries: number; broken: boolean; name: string }
+  | { state: 'dropped'; failure: Failure; name: string }
 );
 export interface RunDeps {
   /** One AI call (through the worker port). Resolves an error result when the call fails; never rejects. */
@@ -488,14 +488,14 @@ export async function runScenarios(input: RunInput, deps: RunDeps): Promise<RunR
       const r = tryCheck(reply.get(slot.slot), slot, ctx);
       if (r.ok) {
         pack.scenarios.push({ id: `s${slot.slot + 1}`, name: r.scenario.name, kind: slot.kind, intent: r.scenario.intent, ...(r.scenario.breaks ? { breaks: r.scenario.breaks } : {}), tries, mock: r.scenario.mock });
-        deps.onSlot?.({ ...slot, state: 'kept', tries, broken: !!r.scenario.breaks });
+        deps.onSlot?.({ ...slot, state: 'kept', tries, broken: !!r.scenario.breaks, name: r.scenario.name });
         break;
       }
       last = r.failure;
       lastName = r.name ?? lastName;
       if (tries >= MAX_TRIES) {
         pack.dropped.push({ name: lastName ?? slot.kind, kind: slot.kind, field: last.field, rule: last.rule, message: last.message, tries: 3 });
-        deps.onSlot?.({ ...slot, state: 'dropped', failure: last });
+        deps.onSlot?.({ ...slot, state: 'dropped', failure: last, name: lastName ?? slot.kind });
         break;
       }
       deps.onSlot?.({ ...slot, state: 'checking', tries: tries + 1, failure: last });

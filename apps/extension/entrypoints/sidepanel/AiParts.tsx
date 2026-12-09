@@ -85,8 +85,8 @@ export function AiConnection({ provider, model, state, onSettings }: { provider:
 
 const store = keyStore({ session: browser.storage.session as unknown as SessionArea, vault: idbVault() });
 
-/** The AiHome row for the chosen provider (shown on the test build page until issue 34 builds AiHome). */
-export function AiHomeRow({ onSettings }: { onSettings?: () => void }) {
+/** The chosen provider with its model and whether it is ready (AiHome's connection row); undefined while it loads or nothing is chosen. */
+export function useConnection(): { provider: AiProviderId; model: string; state: Connection } | undefined {
   const prefs = usePrefs();
   const provider = prefs?.provider;
   const granted = useGranted(provider && !isLocalProvider(provider) ? provider : undefined);
@@ -99,8 +99,14 @@ export function AiHomeRow({ onSettings }: { onSettings?: () => void }) {
     return () => browser.storage.onChanged.removeListener(changed);
   }, []);
   const local = isLocalProvider(provider);
-  if (!provider || !status || (!local && granted === undefined)) return null;
-  return <AiConnection provider={provider} model={homeModel(prefs, provider)} state={connectionOf(status, provider, granted ?? true)} onSettings={onSettings} />;
+  if (!prefs || !provider || !status || (!local && granted === undefined)) return undefined;
+  return { provider, model: homeModel(prefs, provider), state: connectionOf(status, provider, granted ?? true) };
+}
+
+/** The AiHome row for the chosen provider. */
+export function AiHomeRow({ onSettings }: { onSettings?: () => void }) {
+  const c = useConnection();
+  return c ? <AiConnection provider={c.provider} model={c.model} state={c.state} onSettings={onSettings} /> : null;
 }
 
 /** Design AiManage "Model": the remembered pick per provider (AC-12), kept and marked when the provider no longer lists it (AC-13). */

@@ -344,7 +344,7 @@ test('AC-14, AC-16, AC-19..AC-22, AC-27, AC-3, AC-8..AC-12: the AI screens follo
   expect(leaks(consoleText.join('\n'))).toEqual([]);
 });
 
-test('AC-18: the AI screens are on the test build page only; the side panel hides the AI tab and the options page has no AI section', async ({ context, worker }) => {
+test('AC-18: the options page has no AI section; the side panel has the AI tab since #34 (no connection: the key screens), and the test build page shows them', async ({ context, worker }) => {
   const options = await context.newPage();
   await options.goto(`chrome-extension://${idOf(worker)}/options.html`);
   await expect(options.getByRole('heading', { name: 'Allowed sites' })).toBeVisible();
@@ -352,8 +352,7 @@ test('AC-18: the AI screens are on the test build page only; the side panel hide
   await expect(options.locator('input[type=password]')).toHaveCount(0);
   const panel = await context.newPage();
   await panel.goto(`chrome-extension://${idOf(worker)}/sidepanel.html`);
-  await expect(panel.getByRole('tab')).toHaveText(['Mocks', 'Log', 'Import']);
-  await expect(panel.getByRole('tab', { name: 'AI' })).toHaveCount(0);
+  await expect(panel.getByRole('tab')).toHaveText(['Mocks', 'Log', 'Import', 'AI']);
   const bed = await aiScreens(context, worker);
   await expect(bed.getByLabel(t.key, { exact: true })).toBeVisible();
 });

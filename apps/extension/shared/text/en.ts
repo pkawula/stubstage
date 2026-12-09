@@ -36,6 +36,10 @@ const localWord = 'Use a model on this computer';
 const settingsWord = 'Settings';
 const changeKeyWord = 'Change key';
 const discardWord = 'Discard';
+const stopWord = 'Stop';
+const checkSendWord = 'Check what will be sent';
+const nothingRemovedWord = 'Nothing removed';
+const aboutTokens = (n: number): string => `About ${count(n)} ${n === 1 ? 'token' : 'tokens'}`;
 /** A cut body whose size is not known. */
 const overCap = 'over 1 MB';
 const harFrom = (browser?: string): string => (browser ? `${harWord} from ${browser}` : `${harWord} file`);
@@ -293,7 +297,7 @@ const en = {
     },
     tryAgain: 'Try again',
     // What will be sent to an AI (issue 33): the preview before any AI call.
-    previewTitle: 'Check what will be sent',
+    previewTitle: checkSendWord,
     /** "To Anthropic for GET /api/orders/:id"; no provider yet: "For GET /api/orders/:id". */
     previewFor: (provider: string | undefined, what: string) => (provider ? `To ${provider} for ${what}` : `For ${what}`),
     fieldsLegend: 'Fields (names and types)',
@@ -306,13 +310,62 @@ const en = {
     removedTitle: 'Removed before sending',
     removed: (n: number) => `${count(n)} removed (headers, cookies, tokens)`,
     leftOut: (n: number) => `${count(n)} ${n === 1 ? 'field' : 'fields'} left out`,
-    tokens: (n: number) => `About ${count(n)} ${n === 1 ? 'token' : 'tokens'}`,
+    tokens: aboutTokens,
     payloadLabel: 'What will be sent',
     send: (provider: string | undefined) => (provider ? `${sendWord} to ${provider}` : sendWord),
     loading: 'Reading the fields you left out…',
     readError: 'Could not read the fields you left out, so nothing can be sent. Cancel and try again.',
     saveError: (message?: string) => `Could not save the fields you left out${message ? `: ${message}` : ''}. Nothing can be sent. Cancel and try again.`,
     runOnly: 'Stubstage cannot run on this page, so fields you leave out apply to this run only.',
+    // Write test scenarios (issue 34): designs AiEmpty, AiHome, AiProgress.
+    gen: {
+      emptyTitle: 'Import an API file first',
+      emptyText: 'Stubstage checks every AI scenario against your API file, so it needs one before it can write scenarios.',
+      worksWith: 'Works with',
+      worksWithText: 'OpenAPI 3.0, 3.1 and 3.2, and AsyncAPI 2 and 3.',
+      connectionReady: 'Your AI connection is ready:',
+      goImport: 'Go to Import',
+      homeTitle: 'Write test scenarios',
+      endpoint: 'Endpoint',
+      from: (name: string) => `From ${name}`,
+      kinds: 'Kinds',
+      kind: { normal: 'Normal reply', missing: 'Missing data', edge: 'Edge values', error: 'Errors', slow: 'Slow reply', goodBadGood: 'Good, bad, then good', stream: 'Streams' } as Record<string, string>,
+      streamOnly: 'Stream endpoints only',
+      noStatus: 'No listed status fits',
+      howMany: 'How many',
+      checkSend: checkSendWord,
+      noKind: 'Tick at least one kind.',
+      badCount: 'Use a whole number from 1 to 12.',
+      notReady: 'The AI connection is not ready. Open Settings above.',
+      // The preview of a run (#33 with #34's additions)
+      removedBy: (by: { headers: number; cookies: number; tokens: number; other: number }): string => {
+        const parts = [
+          by.headers > 0 ? `${count(by.headers)} ${by.headers === 1 ? 'header' : 'headers'}` : '',
+          by.cookies > 0 ? `${count(by.cookies)} ${by.cookies === 1 ? 'cookie' : 'cookies'}` : '',
+          by.tokens > 0 ? `${count(by.tokens)} ${by.tokens === 1 ? 'value that looks like a token' : 'values that look like a token'}` : '',
+          by.other > 0 ? `${count(by.other)} other ${by.other === 1 ? 'detail' : 'details'}` : '',
+        ].filter(Boolean);
+        return parts.length > 0 ? parts.join(', ') : nothingRemovedWord;
+      },
+      tokensWith: (n: number) => `${aboutTokens(n)} with instructions`,
+      // Progress
+      writing: (n: number) => `Writing ${n} ${n === 1 ? 'scenario' : 'scenarios'}`,
+      checked: (k: number, n: number, model: string) => `${k} of ${n} checked · ${model}`,
+      chip: { kept: 'Matches API', broken: 'Breaks on purpose', checking: 'Checking', dropped: 'Dropped' },
+      tryOf: (n: number, why: string) => `Try ${n} of 3: ${why}`,
+      more: (n: number) => `${n} more`,
+      review: 'Nothing is added until you review it.',
+      stop: stopWord,
+      announce: (name: string, chip: string) => `${name}: ${chip}`,
+      // After the run, until #35
+      pending: (ready: number, dropped: number) => `${ready} ready for review, ${dropped} dropped`,
+      pendingTitle: 'Scenarios are waiting',
+      pendingNote: 'Reviewing them comes next. Until then they stay here.',
+      discard: discardWord,
+      discardFailed: 'Could not discard the scenarios. Try again.',
+      keepExists: 'Another set of scenarios is already waiting. Discard it before writing new ones.',
+      keepFailed: 'Could not keep the scenarios on this computer, so they were not saved. Try again.',
+    },
   },
   header: {
     hidden: 'Click the Stubstage icon to use this page',
@@ -629,7 +682,7 @@ const en = {
     clock,
     banner: (host: string, time: string) => `Recording ${host} · ${time}`,
     bannerLabel: 'Recording',
-    stop: 'Stop',
+    stop: stopWord,
     stopLabel: 'Stop and pick requests',
     caught: 'Caught so far',
     requests,

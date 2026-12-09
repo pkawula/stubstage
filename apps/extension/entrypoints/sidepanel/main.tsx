@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import { createRoot } from 'react-dom/client';
 import { ImportTab } from './ImportTab';
-import { AiTab } from './AiTab';
+import { AiPanel } from './AiGenerate';
+import { useAiRun } from './ai-run-flow';
 import { useImport } from './import-flow';
 import { en } from '../../shared/text/en';
 import { useConfirmed } from '../../shared/Warning';
@@ -22,11 +23,9 @@ import { recordBlocked } from '../../shared/record-view';
 import '../../shared/theme.css';
 
 type TabName = 'Mocks' | 'Log' | 'Import' | 'AI';
-/** The AI tab (issue 29 key screens) stays hidden until issue 34 turns it on; the test build page shows its screens. */
-const AI_TAB: boolean = false;
-const TABS: readonly TabName[] = AI_TAB ? ['Mocks', 'Log', 'Import', 'AI'] : ['Mocks', 'Log', 'Import'];
+const TABS: readonly TabName[] = ['Mocks', 'Log', 'Import', 'AI'];
 
-/** The side panel: the site of the active tab with its switch, then Mocks, Log and Import. */
+/** The side panel: the site of the active tab with its switch, then Mocks, Log, Import and AI. */
 function Panel() {
   const target = useTarget();
   const site = useSite(target);
@@ -42,6 +41,8 @@ function Panel() {
   const tabs = useRef<HTMLDivElement>(null);
   // The import (a network log read in a worker, an API file, a mock file) stays here, so it goes on while another tab is shown.
   const imp = useImport(confirmed);
+  // An AI scenario run (#34) stays here too: it goes on while another tab is shown, and closing the panel cancels it.
+  const ai = useAiRun();
   // A recording of this panel's tab (#22): only in this panel's memory.
   const rec = useRecording(() => setTab('Mocks'));
   const recording = rec.phase.kind !== 'off';
@@ -229,7 +230,9 @@ function Panel() {
           </>
         )}
         {tab === 'Log' && <LogTab tabId={target.tabId} file={file} onCreated={onCreated} />}
-        {tab === 'AI' && <AiTab onDone={() => setTab('Mocks')} />}
+        {tab === 'AI' && (
+          <AiPanel flow={ai} api={apiFiles.openapi} site={site.state && site.state.kind !== 'unsupported' && site.state.kind !== 'hidden' && site.state.kind !== 'none' && site.state.kind !== 'allow' ? site.state.site : undefined} onImport={() => setTab('Import')} onDone={() => setTab('Mocks')} />
+        )}
         {tab === 'Import' && (
           <ImportTab imp={imp} file={file} blocked={data.status === 'problem' ? data.problem.text : undefined} />
         )}

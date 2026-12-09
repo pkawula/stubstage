@@ -49,12 +49,21 @@ export interface AiField {
   leftOut: boolean;
   chosen: boolean;
 }
+/** What was removed, by kind: headers, cookies, values that look like tokens, and other parts (query, login details, fragment, redirects). */
+export interface RemovedBy {
+  headers: number;
+  cookies: number;
+  tokens: number;
+  other: number;
+}
 export interface AiBuild {
   payload: AiPayload;
   /** The payload as sent: stable key order. */
   text: string;
   /** Items taken out (headers, cookies, query and login parts, token-like values): beside the payload, not in it. */
   removed: number;
+  /** `removed` split by kind (they add up to `removed`). */
+  removedBy: RemovedBy;
   /** Left-out paths that are fields of this payload. */
   leftOut: number;
   fields: AiField[];
@@ -106,7 +115,16 @@ type Shape = Map<string, Set<string>>;
 type Values = Map<string, Prim[]>;
 interface Ctx {
   removed: number;
+  by: RemovedBy;
 }
+const drop = (ctx: Ctx, kind: keyof RemovedBy, n = 1): void => {
+  ctx.removed += n;
+  ctx.by[kind] += n;
+};
+/** Header names of a record or of header changes: cookies (`cookie`, `set-cookie`) counted apart from other headers. */
+const dropHeaders = (ctx: Ctx, names: readonly string[] | undefined): void => {
+  for (const n of names ?? []) drop(ctx, /^(?:set-)?cookie$/i.test(n) ? 'cookies' : 'headers');
+};
 
 const typeOf = (v: unknown): string => (v === null ? 'null' : Array.isArray(v) ? 'array' : typeof v === 'object' ? 'object' : typeof v);
 const join = (path: string, key: string): string => (path === '' ? key : `${path}.${key}`);
@@ -118,7 +136,7 @@ const add = (shape: Shape, path: string, type: string) => {
 /** A key as sent: token-like keys are `{key}` and count. */
 const keyName = (key: string, ctx: Ctx | undefined): string => {
   if (!isTokenLike(key)) return key;
-  if (ctx) ctx.removed++;
+  if (ctx) drop(ctx, 'tokens');
   return '{key}';
 };
 
@@ -253,7 +271,7 @@ function bodyOf(raw: { json?: unknown; text?: string; base64?: string }, schema:
     const examples: Record<string, Prim> = {};
     for (const path of Object.keys(fields).sort()) {
       for (const v of values.get(path) ?? []) {
-        if (hidden(path, v)) { run.ctx.removed++; continue; }
+        if (hidden(path, v)) { drop(run.ctx, 'tokens'); continue; }
         if (!(path in examples)) examples[path] = v;
       }
     }
@@ -273,7 +291,7 @@ function stepsOf(cue: Extract<CueDef, { type: 'stream' }>, schema: Obj | undefin
         const out: AiStep = { do: 'send', ...bodyOf(step, schema, run) };
         if (step.event !== undefined) {
           if (EVENT.test(step.event) && !isTokenLike(step.event)) out.event = step.event;
-          else run.ctx.removed++;
+          else drop(run.ctx, 'tokens');
         }
         return out;
       }
@@ -297,13 +315,13 @@ const anyOf = (schemas: Obj[]): Obj | undefined => (schemas.length === 0 ? undef
 function cueOf(cue: CueDef, source: AiSource, endpoint: ApiEndpoint | undefined, run: Run): AiCue {
   switch (cue.type) {
     case 'response': {
-      run.ctx.removed += count(cue.headers);
+      dropHeaders(run.ctx, cue.headers && Object.keys(cue.headers));
       const schema = endpoint ? listedResponse(endpoint, cue.status)?.schema : undefined;
       return { type: 'response', status: cue.status, ...bodyOf(cue, schema, run) };
     }
     case 'fault': {
       if (cue.kind !== 'cut-body') return { type: 'fault', kind: cue.kind };
-      run.ctx.removed += count(cue.headers);
+      dropHeaders(run.ctx, cue.headers && Object.keys(cue.headers));
       const out: AiCue = { type: 'fault', kind: cue.kind, bytes: cue.bytes };
       if (cue.status !== undefined) out.status = cue.status;
       const schema = endpoint ? listedResponse(endpoint, cue.status ?? 200)?.schema : undefined;
@@ -313,7 +331,7 @@ function cueOf(cue: CueDef, source: AiSource, endpoint: ApiEndpoint | undefined,
       const out: AiCue = { type: 'stream', kind: cue.kind, end: cue.end };
       let schema: Obj | undefined;
       if (cue.kind === 'fetch') {
-        run.ctx.removed += count(cue.headers);
+        dropHeaders(run.ctx, cue.headers && Object.keys(cue.headers));
         if (cue.status !== undefined) out.status = cue.status;
         if (cue.format !== undefined) out.format = cue.format;
       }
@@ -341,15 +359,19 @@ function pathOf(mock: MockDef, ctx: Ctx): string {
   let s = url.value;
   const hash = s.indexOf('#');
   if (hash !== -1) {
-    if (hash < s.length - 1) ctx.removed++;
+    if (hash < s.length - 1) drop(ctx, 'other');
     s = s.slice(0, hash);
   }
   const q = s.indexOf('?');
   if (q !== -1) {
-    ctx.removed += s
-      .slice(q + 1)
-      .split('&')
-      .filter((p) => p !== '').length;
+    drop(
+      ctx,
+      'other',
+      s
+        .slice(q + 1)
+        .split('&')
+        .filter((p) => p !== '').length,
+    );
     s = s.slice(0, q);
   }
   // Scheme (`https://`, `*://`) or `//`: everything up to the next `/` is the host. No scheme and not starting with `/`
@@ -361,7 +383,7 @@ function pathOf(mock: MockDef, ctx: Ctx): string {
     const authority = slash === -1 ? rest : rest.slice(0, slash);
     // Scheme-less with no `/`: a host only when it looks like one (`.`, `:` port, `@` login); `orders`, `*` stay.
     if (scheme || slash !== -1 || /[.:@]/.test(authority)) {
-      if (authority.includes('@')) ctx.removed++;
+      if (authority.includes('@')) drop(ctx, 'other');
       s = slash !== -1 ? rest.slice(slash) : scheme ? '/' : '*';
     }
   }
@@ -375,7 +397,7 @@ function pathOf(mock: MockDef, ctx: Ctx): string {
         // tested as written
       }
       if (!isTokenLike(seg) && !isTokenLike(plain) && !EMAIL.test(plain)) return seg;
-      ctx.removed++;
+      drop(ctx, isTokenLike(seg) || isTokenLike(plain) ? 'tokens' : 'other');
       return '{param}';
     })
     .join('/');
@@ -383,25 +405,27 @@ function pathOf(mock: MockDef, ctx: Ctx): string {
 
 /** Everything the mock has that is never sent, counted (AC-3). */
 function countOthers(mock: MockDef, ctx: Ctx): void {
-  ctx.removed += count(mock.match.headers) + count(mock.match.query);
+  dropHeaders(ctx, mock.match.headers && Object.keys(mock.match.headers));
+  drop(ctx, 'other', count(mock.match.query));
   const req = mock.request;
   if (req) {
-    ctx.removed += (req.headers?.length ?? 0) + count(req.query?.set);
-    if (req.redirect !== undefined) ctx.removed++;
-    if (req.replaceUrl !== undefined) ctx.removed++;
+    dropHeaders(ctx, req.headers?.map((h) => h.name));
+    drop(ctx, 'other', count(req.query?.set));
+    if (req.redirect !== undefined) drop(ctx, 'other');
+    if (req.replaceUrl !== undefined) drop(ctx, 'other');
   }
-  ctx.removed += mock.response?.headers?.length ?? 0;
+  dropHeaders(ctx, mock.response?.headers?.map((h) => h.name));
 }
 
 /** The payload for one mock, its text, what was removed and left out, and the token estimate. Never throws on a valid mock. */
 export function buildAiPayload(source: AiSource, options: AiOptions): AiBuild {
-  const ctx: Ctx = { removed: 0 };
+  const ctx: Ctx = { removed: 0, by: { headers: 0, cookies: 0, tokens: 0, other: 0 } };
   const run: Run = { options, ctx, all: new Map() };
   const { mock } = source;
   const methods: string[] = [];
   for (const m of mock.match.methods ?? []) {
     if (METHOD.test(m)) methods.push(m.toUpperCase());
-    else ctx.removed++;
+    else drop(ctx, 'other');
   }
   const path = pathOf(mock, ctx);
   countOthers(mock, ctx);
@@ -411,5 +435,5 @@ export function buildAiPayload(source: AiSource, options: AiOptions): AiBuild {
   const text = stableJson(payload);
   const fields: AiField[] = [...run.all.keys()].sort().map((p) => ({ path: p, type: [...run.all.get(p)!].sort().join('|'), leftOut: isLeftOut(p, options.leftOut), chosen: options.leftOut.includes(p) }));
   const leftOut = new Set(options.leftOut.filter((l) => run.all.has(l))).size;
-  return { payload, text, removed: ctx.removed, leftOut, fields, tokenEstimate: tokenEstimate(text) };
+  return { payload, text, removed: ctx.removed, removedBy: ctx.by, leftOut, fields, tokenEstimate: tokenEstimate(text) };
 }

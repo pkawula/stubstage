@@ -44,14 +44,15 @@ const SCHEMA_NAME = /^[a-zA-Z0-9_-]{1,64}$/;
 function isRequest(r: unknown): r is GenerateRequest {
   return (
     isObj(r) &&
-    only(r, ['model', 'system', 'prompt', 'schema', 'schemaName']) &&
+    only(r, ['model', 'system', 'prompt', 'schema', 'schemaName', 'seed']) &&
     text(r.model, 200) &&
     (r.model as string).length > 0 &&
     text(r.system, 200_000) &&
     text(r.prompt, 1_000_000) &&
     isObj(r.schema) &&
     typeof r.schemaName === 'string' &&
-    SCHEMA_NAME.test(r.schemaName)
+    SCHEMA_NAME.test(r.schemaName) &&
+    (r.seed === undefined || (Number.isInteger(r.seed) && (r.seed as number) >= 0 && (r.seed as number) <= 2 ** 31 - 1))
   );
 }
 
