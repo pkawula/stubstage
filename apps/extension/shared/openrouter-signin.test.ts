@@ -81,7 +81,7 @@ function fakeIdentity(callback = CALLBACK) {
 function setup(over: Partial<SignInDeps> = {}) {
   const id = fakeIdentity();
   const fetch = vi.fn<(u: RequestInfo | URL, i?: RequestInit) => Promise<Response>>(async () => new Response(JSON.stringify({ key: KEY, user_id: 'u' }), { status: 200 }));
-  const setKey = vi.fn<(p: 'openrouter', k: string) => Promise<{ ok: boolean }>>(async () => ({ ok: true }));
+  const setKey = vi.fn<(p: 'openrouter', k: string, still: () => boolean) => Promise<{ ok: boolean }>>(async () => ({ ok: true }));
   const hasAccess = vi.fn(async () => true);
   let n = 0;
   const random = vi.fn((a: Uint8Array) => {
@@ -112,11 +112,12 @@ describe('AC-6: spending limit', () => {
     expect(parseLimit('')).toEqual({ ok: true });
     expect(parseLimit('   ')).toEqual({ ok: true });
   });
-  it('accepts a number > 0 with at most 2 decimals, as entered', () => {
-    for (const v of ['5', '2', '0.5', '12.50', '0.01', '999999.99', ' 25 ']) expect(parseLimit(v), v).toEqual({ ok: true, limit: v.trim() });
+  it('accepts a number > 0 with at most 2 decimals, normalized', () => {
+    const cases: [string, string][] = [['5', '5'], ['2', '2'], ['0.5', '0.5'], ['12.50', '12.5'], ['0.01', '0.01'], ['999999.99', '999999.99'], [' 25 ', '25'], ['05', '5'], ['.5', '0.5'], ['5.', '5'], ['007.10', '7.1'], ['0005', '5']];
+    for (const [v, want] of cases) expect(parseLimit(v), v).toEqual({ ok: true, limit: want });
   });
   it('refuses anything else', () => {
-    for (const v of ['0', '0.00', '-1', '1.234', 'abc', '1e3', '1,5', '.5', '5.', '01', 'Infinity', 'NaN', '0x10', '1 000', '1000000', '5000000']) expect(parseLimit(v), v).toEqual({ ok: false });
+    for (const v of ['0', '0.00', '00', '.', '-1', '1.234', 'abc', '1e3', '1,5', '..5', '5..', 'Infinity', 'NaN', '0x10', '1 000', '1000000', '5000000', '0999999.995', '1'.repeat(21)]) expect(parseLimit(v), v).toEqual({ ok: false });
   });
 });
 
@@ -237,7 +238,7 @@ describe('the worker port: one attempt at a time', () => {
     expect(body.code).toBe(CODE);
     expect(sha256b64url(body.code_verifier!)).toBe(q.get('code_challenge'));
     expect(l.url).not.toContain(body.code_verifier);
-    expect(setKey).toHaveBeenCalledWith('openrouter', KEY);
+    expect(setKey).toHaveBeenCalledWith('openrouter', KEY, expect.any(Function));
     expect(p.posted).toEqual([{ type: 'done' }]);
     expect(JSON.stringify(p.posted)).not.toMatch(/SENTINEL|code|verifier/);
   });
@@ -356,6 +357,31 @@ describe('the worker port: one attempt at a time', () => {
     answer(new Response(JSON.stringify({ key: KEY }), { status: 200 }));
     await flush();
     expect(setKey).not.toHaveBeenCalled();
+    expect(p.posted).toEqual([]);
+  });
+
+  it('AC-8: Cancel while the store is busy: its last check, right before it writes, says no; no reply', async () => {
+    const stored: string[] = [];
+    let release!: () => void;
+    // Like the key store: it waits (lock, reads), then asks `still` and writes in the same tick.
+    const setKey = vi.fn(async (_p: 'openrouter', k: string, still: () => boolean) => {
+      await new Promise<void>((r) => (release = r));
+      if (!still()) return { ok: false };
+      stored.push(k);
+      return { ok: true };
+    });
+    const { d, id } = setup({ setKey });
+    const p = fakePort(OWN);
+    serveSignInPort(p.port, d);
+    p.send({ type: 'start', limit: '5' });
+    await flush();
+    id.launches[0]!.resolve(`${CALLBACK}?code=${CODE}`);
+    await flush();
+    expect(setKey).toHaveBeenCalledOnce();
+    p.send({ type: 'cancel' });
+    release();
+    await flush();
+    expect(stored).toEqual([]);
     expect(p.posted).toEqual([]);
   });
 

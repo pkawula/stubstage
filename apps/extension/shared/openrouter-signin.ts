@@ -15,14 +15,16 @@ export const KEYS_URL = `${AI_ORIGINS.openrouter}/api/v1/auth/keys`;
 export const OPENROUTER_KEYS_PAGE = `${AI_ORIGINS.openrouter}/settings/keys`;
 export const DEFAULT_LIMIT = '5';
 /** OpenRouter's documented range for `limit`: positive, below 1,000,000, at most two decimals (else it silently uses no limit). */
-const LIMIT = /^(0|[1-9]\d{0,5})(\.\d{1,2})?$/;
+const LIMIT = /^\d*(\.\d{0,2})?$/;
 const LIMIT_MAX_TEXT = 20;
 
-/** The spending limit as typed: empty is no limit; else a number > 0 with at most 2 decimals, sent as entered. */
+/** The spending limit as typed: empty is no limit; else a number > 0, below 1,000,000, at most 2 decimals, sent normalized ("05" -> "5", ".5" -> "0.5", "5." -> "5"). */
 export function parseLimit(text: string): { ok: true; limit?: string } | { ok: false } {
   const v = text.trim();
   if (!v) return { ok: true };
-  return LIMIT.test(v) && Number(v) > 0 ? { ok: true, limit: v } : { ok: false };
+  if (v.length > LIMIT_MAX_TEXT || !LIMIT.test(v)) return { ok: false };
+  const n = Number(v);
+  return n > 0 && n < 1_000_000 ? { ok: true, limit: String(n) } : { ok: false };
 }
 
 export function base64url(bytes: Uint8Array): string {
@@ -124,7 +126,8 @@ export interface SignInDeps {
   /** Whether `identity` and the OpenRouter host are granted. */
   hasAccess(): Promise<boolean>;
   fetch: typeof fetch;
-  setKey(provider: 'openrouter', key: string): Promise<{ ok: boolean }>;
+  /** Stores the key; `still` is asked right before the store writes, in the same tick: false stores nothing (AC-8). */
+  setKey(provider: 'openrouter', key: string, still: () => boolean): Promise<{ ok: boolean }>;
   used: UsedCodes;
   random?: Random;
   digest?: Digest;
@@ -228,7 +231,10 @@ async function attempt(limitText: string, deps: SignInDeps, live: () => boolean,
   const got = await exchange(deps, code, verifier, signal);
   if (!live()) return undefined;
   if (!got.ok) return failed;
-  return (await deps.setKey('openrouter', got.key)).ok ? { type: 'done' } : failed;
+  // The last check is the store's, right before it writes: a Cancel after it cannot land before the key is stored.
+  const stored = await deps.setKey('openrouter', got.key, live);
+  if (!live()) return undefined;
+  return stored.ok ? { type: 'done' } : failed;
 }
 
 /** Page side: one sign-in port. `start` again abandons the attempt and starts another; `close` cancels (and disconnects). */

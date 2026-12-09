@@ -61,14 +61,17 @@ export function useSignIn(onDone: () => void) {
     port.current.start(text);
   };
 
-  /** "Sign in with OpenRouter" and "Try again": the grants are asked first, straight from the click (AC-2). */
+  /**
+   * "Sign in with OpenRouter" and "Try again": the grants are asked first, straight from the click (AC-2). The screens call it
+   * through their `onStart` (AiTab's startSignIn), which asks "Replace key" first over a locked saved key.
+   */
   const start = () => {
     const parsed = parseLimit(limit);
     if (!parsed.ok) return setLimitError(t.limitError);
     setLimitError(undefined);
     const asked = requestSignInAccess(browser);
     setRefused(false);
-    void asked.then((r) => (r === 'granted' ? begin(limit.trim()) : setRefused(true)));
+    void asked.then((r) => (r === 'granted' ? begin(parsed.limit ?? '') : setRefused(true)));
   };
   return {
     limit,
@@ -91,7 +94,7 @@ export function useSignIn(onDone: () => void) {
 }
 export type SignIn = ReturnType<typeof useSignIn>;
 
-function LimitField({ s, disabled }: { s: SignIn; disabled: boolean }) {
+function LimitField({ s, disabled, onStart }: { s: SignIn; disabled: boolean; onStart?: () => void }) {
   const described = ['ai-limit-hint', s.limitError ? 'ai-limit-err' : ''].filter(Boolean).join(' ');
   return (
     <div className="field">
@@ -105,10 +108,10 @@ function LimitField({ s, disabled }: { s: SignIn; disabled: boolean }) {
         value={s.limit}
         onChange={(e) => s.setLimit(e.target.value)}
         onKeyDown={(e) => {
-          // Enter here signs in, not "Use key" of the form around it.
+          // Enter here signs in like the button (same Replace-key check), not "Use key" of the form around it.
           if (e.key !== 'Enter') return;
           e.preventDefault();
-          if (!disabled) s.start();
+          if (!disabled) onStart?.();
         }}
         disabled={disabled}
         aria-invalid={s.limitError ? true : undefined}
@@ -135,7 +138,7 @@ export function SignInStart({ s, disabled, onStart }: { s: SignIn; disabled: boo
           {t.refused}
         </p>
       )}
-      <LimitField s={s} disabled={disabled} />
+      <LimitField s={s} disabled={disabled} onStart={onStart} />
       <button type="button" disabled={disabled} onClick={onStart}>
         {t.button}
       </button>
@@ -145,7 +148,7 @@ export function SignInStart({ s, disabled, onStart }: { s: SignIn; disabled: boo
 }
 
 /** Design AiOpenRouter: waiting for the auth window, or the sign-in failed (AC-7, AC-10). */
-export function SignInWait({ s, title }: { s: SignIn; title: (text: string) => ReactNode }) {
+export function SignInWait({ s, title, onStart }: { s: SignIn; title: (text: string) => ReactNode; onStart: () => void }) {
   return (
     <>
       <div className="stack">
@@ -168,7 +171,7 @@ export function SignInWait({ s, title }: { s: SignIn; title: (text: string) => R
           <div role="alert" className="ai-error">
             <strong>{t.failed}</strong>
             <span className="row">
-              <button type="button" className="secondary" onClick={s.start}>
+              <button type="button" className="secondary" onClick={onStart}>
                 {en.ai.tryAgain}
               </button>
             </span>

@@ -180,7 +180,7 @@ export default defineBackground(() => {
         identity: () => (browser as unknown as { identity?: IdentityApi }).identity,
         hasAccess: () => browser.permissions.contains({ permissions: [...SIGNIN_GRANTS.permissions], origins: [...SIGNIN_GRANTS.origins] }),
         fetch: (input, init) => fetch(input, init),
-        setKey: (provider, key) => aiKeys.setKey(provider, key),
+        setKey: (provider, key, still) => aiKeys.setKey(provider, key, { still }),
         used: signInCodes,
       })
     )

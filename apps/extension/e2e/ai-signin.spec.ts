@@ -372,3 +372,62 @@ test('AC-11, AC-13: closing the panel while waiting cancels; ports from a conten
   await settle();
   expect((await stub(worker)).launches).toHaveLength(1);
 });
+
+test('#29 replace rule: over a locked saved OpenRouter key, Enter in the limit field and "Try again" ask "Replace key" first, no access asked', async ({ context, worker }) => {
+  await stubWorker(worker);
+  const page = await aiScreens(context, worker);
+  await answer(page, true);
+  const keys = () => worker.evaluate(() => chrome.storage.session.get('stubstage:ai-keys'));
+  // a saved OpenRouter key, then locked
+  await page.getByLabel(t.provider).selectOption('openrouter');
+  await page.getByLabel(t.key, { exact: true }).fill('sk-or-v1-saved-locked-0123456789');
+  await button(page, t.useKey).click();
+  await heading(page, t.title);
+  await page.getByRole('radio', { name: t.keepSaved }).click();
+  await heading(page, t.saveTitle);
+  await page.getByLabel(t.passphrase, { exact: true }).fill('correct horse battery staple');
+  await page.getByLabel(t.repeat, { exact: true }).fill('correct horse battery staple');
+  await button(page, t.saveKey).click();
+  await heading(page, t.title);
+  await button(page, t.lockNow).click();
+  await heading(page, t.unlockTitle);
+  await button(page, t.anotherKey).click();
+  await heading(page, t.entryTitle);
+  await page.getByLabel(t.provider).selectOption('openrouter');
+  await page.evaluate(() => void ((window as unknown as { asked: unknown[] }).asked = []));
+
+  // Enter in the limit field: the confirm, nothing asked, no window, the saved key kept
+  const replace = page.getByRole('dialog', { name: t.replaceSavedTitle });
+  const limit = page.getByLabel(s.limit, { exact: true });
+  await limit.press('Enter');
+  await expect(replace).toContainText(t.replaceSavedText);
+  expect(await asked(page)).toEqual([]);
+  await replace.getByRole('button', { name: en.common.cancel }).click();
+  await expect(replace).toHaveCount(0);
+  await heading(page, t.entryTitle);
+  await settle();
+  expect(await asked(page)).toEqual([]);
+  expect((await stub(worker)).launches).toHaveLength(0);
+
+  // "Replace key" goes on: the grants asked from that click, the window opens (N-4: ".5" sent as 0.5); it fails, the saved key is still there
+  await limit.fill('.5');
+  await limit.press('Enter');
+  await replace.getByRole('button', { name: t.replaceSaved }).click();
+  await expect.poll(async () => (await stub(worker)).launches.length).toBe(1);
+  expect(await asked(page)).toEqual([GRANTS]);
+  expect(paramsOf((await stub(worker)).launches[0]!.url).get('limit')).toBe('0.5');
+  await finish(worker, 0, { error: 'Authorization page could not be loaded.' });
+  await expect(section(page).getByRole('alert').filter({ hasText: s.failed })).toBeVisible();
+  expect((await keys())['stubstage:ai-keys']).toBeUndefined();
+
+  // "Try again": the confirm again, nothing more asked, no window
+  await button(page, en.ai.tryAgain).click();
+  await expect(replace).toContainText(t.replaceSavedText);
+  await replace.getByRole('button', { name: en.common.cancel }).click();
+  await settle();
+  expect(await asked(page)).toEqual([GRANTS]);
+  expect((await stub(worker)).launches).toHaveLength(1);
+  expect((await keys())['stubstage:ai-keys']).toBeUndefined();
+  await button(page, s.cancel).click();
+  await heading(page, t.entryTitle);
+});

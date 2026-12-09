@@ -267,7 +267,7 @@ export function AiTab({ onDone }: { onDone?: () => void }) {
 
   return (
     <section className="flow ai" aria-labelledby="ai-h" aria-busy={busy}>
-      {screen === 'entry' && signIn.phase !== 'form' && <SignInWait s={signIn} title={title} />}
+      {screen === 'entry' && signIn.phase !== 'form' && <SignInWait s={signIn} title={title} onStart={startSignIn} />}
       {screen === 'entry' && signIn.phase === 'form' && (
         <>
           <form id="ai-form" className="stack" onSubmit={submit(() => {

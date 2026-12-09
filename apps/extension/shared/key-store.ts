@@ -135,11 +135,13 @@ export function keyStore({ session, vault: area }: { session: SessionArea; vault
   /**
    * Writes the vault (a record, or undefined to remove it), then the session (set, then remove). If any step fails, the
    * session keys it touched and the previous vault are put back, so memory, session and saved keys stay as they were.
-   * `before` is the stored record as read (also a broken one), put back as it was.
+   * `before` is the stored record as read (also a broken one), put back as it was. `still`, when given, is asked right before
+   * the first write, in the same tick: false writes nothing (a caller that gave up meanwhile, #31 AC-8).
    */
-  const commit = async (before: unknown, next: Vault | undefined | 'keep', sessionSet: Record<string, unknown>, sessionRemove: string[] = []) => {
+  const commit = async (before: unknown, next: Vault | undefined | 'keep', sessionSet: Record<string, unknown>, sessionRemove: string[] = [], still?: () => boolean) => {
     const touched = [...Object.keys(sessionSet), ...sessionRemove];
     const was = await session.get(touched);
+    if (still && !still()) refuse(en.ai.storeFailed);
     try {
       if (next !== 'keep') await (next ? area.write(next) : area.remove());
       if (Object.keys(sessionSet).length) await session.set(sessionSet);
@@ -154,7 +156,7 @@ export function keyStore({ session, vault: area }: { session: SessionArea; vault
   };
 
   /** Puts a provider's key in memory and, with `save`, in the vault; without, any saved copy goes (one key per provider). */
-  const put = async (provider: Provider, text: string, save: boolean, { keys, unlocked, vault }: Awaited<ReturnType<typeof readAll>>) => {
+  const put = async (provider: Provider, text: string, save: boolean, { keys, unlocked, vault }: Awaited<ReturnType<typeof readAll>>, still?: () => boolean) => {
     const before = vault === 'broken' ? undefined : vault;
     let next: Vault | undefined | 'keep' = 'keep';
     const remove: string[] = [];
@@ -169,7 +171,7 @@ export function keyStore({ session, vault: area }: { session: SessionArea; vault
       next = Object.keys(rest).length ? { ...before, items: rest } : undefined;
       if (!next) remove.push(UNLOCK_SESSION_KEY);
     }
-    await commit(before, next, { [KEYS_SESSION_KEY]: { ...keys, [provider]: text } }, remove);
+    await commit(before, next, { [KEYS_SESSION_KEY]: { ...keys, [provider]: text } }, remove, still);
   };
 
   const run = <T>(fn: () => Promise<T>, lock = true): Promise<KeyResult<T>> =>
@@ -195,13 +197,16 @@ export function keyStore({ session, vault: area }: { session: SessionArea; vault
         };
       }),
 
-    /** Sets the one key of a provider (trimmed). With `save`, also in the vault (needs a passphrase and the store unlocked); without, any saved one goes. */
-    setKey: (provider: Provider, key: string, { save = false }: { save?: boolean } = {}) =>
+    /**
+     * Sets the one key of a provider (trimmed). With `save`, also in the vault (needs a passphrase and the store unlocked);
+     * without, any saved one goes. `still` false right before the first write stores nothing (sign-in cancelled, #31).
+     */
+    setKey: (provider: Provider, key: string, { save = false, still }: { save?: boolean; still?: () => boolean } = {}) =>
       run(async () => {
         checkProvider(provider);
         const text = typeof key === 'string' ? key.trim() : '';
         if (!text) refuse(en.ai.emptyKey);
-        await put(provider, text, save, await readAll());
+        await put(provider, text, save, await readAll(), still);
       }),
 
     /**
