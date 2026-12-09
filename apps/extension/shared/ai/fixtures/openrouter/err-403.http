@@ -1,0 +1,6 @@
+source: docs
+doc: https://openrouter.ai/docs/api-reference/errors
+status: 403
+content-type: application/json
+---
+{"error":{"code":403,"message":"Key is disabled."}}

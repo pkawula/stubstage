@@ -1,0 +1,479 @@
+import { readdirSync, readFileSync } from 'node:fs';
+import { dirname, join, relative } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { AI_ORIGINS, Call, IDLE_MS, keyFor, makeAdapters, type AiAdapter, type AiEvent, type AiProviderId, type GenerateRequest } from './ai';
+
+const here = dirname(fileURLToPath(import.meta.url));
+const FIX = join(here, 'ai/fixtures');
+const KEY = 'test-key-SENTINEL-0123456789';
+const NOW = Date.parse('2026-12-09T12:00:00Z');
+const PROVIDERS: AiProviderId[] = ['anthropic', 'openai', 'openrouter'];
+const SCHEMA = { type: 'object', properties: { mocks: { type: 'array', items: { type: 'object' } } }, required: ['mocks'], additionalProperties: false };
+const REQ: GenerateRequest = { model: 'm-1', system: 'You write mocks.', prompt: 'Users API', schema: SCHEMA, schemaName: 'mock_list' };
+const ANSWER = { mocks: [{ path: '/users', status: 200 }] };
+
+interface Fixture { source: string; status: number; headers: Record<string, string>; body: string }
+/** A fixture file: `name: value` lines (`source`, `doc`, `status`, the rest are response headers), a `---` line, then the body as sent. */
+function fixture(provider: string, name: string): Fixture {
+  const text = readFileSync(join(FIX, provider, `${name}.http`), 'utf8');
+  const cut = text.indexOf('\n---\n');
+  const meta: Record<string, string> = {};
+  for (const line of text.slice(0, cut).split('\n')) {
+    const at = line.indexOf(': ');
+    meta[line.slice(0, at).toLowerCase()] = line.slice(at + 2);
+  }
+  delete meta.doc;
+  const { source = '', status = '200', ...headers } = meta;
+  return { source, status: Number(status), headers, body: text.slice(cut + 5) };
+}
+
+type Reply = Fixture | { hang: string } | { reject: true };
+interface Sent { url: string; init: RequestInit }
+/** A fetch that plays fixtures in order (the last one repeats), in small chunks; `hang` sends its text then never ends. Honors the signal. */
+function fakeFetch(...replies: Reply[]) {
+  const sent: Sent[] = [];
+  let i = 0;
+  const fn = (async (input: RequestInfo | URL, init: RequestInit = {}) => {
+    sent.push({ url: String(input), init });
+    const r = replies[Math.min(i++, replies.length - 1)]!;
+    const signal = init.signal;
+    if (signal?.aborted) throw new DOMException('aborted', 'AbortError');
+    if ('reject' in r) throw new TypeError('Failed to fetch');
+    const bytes = new TextEncoder().encode('hang' in r ? r.hang : r.body);
+    let at = 0;
+    const body = new ReadableStream<Uint8Array>({
+      start(c) {
+        signal?.addEventListener('abort', () => c.error(new DOMException('aborted', 'AbortError')), { once: true });
+      },
+      async pull(c) {
+        await Promise.resolve();
+        if (at < bytes.length) {
+          c.enqueue(bytes.slice(at, at + 23));
+          at += 23;
+        } else if (!('hang' in r)) c.close();
+        else await new Promise(() => {});
+      },
+    });
+    const status = 'hang' in r ? 200 : r.status;
+    return new Response(body, { status, headers: 'hang' in r ? { 'content-type': 'text/event-stream' } : r.headers });
+  }) as typeof fetch;
+  return { fn, sent };
+}
+
+async function collect(it: AsyncIterable<AiEvent>): Promise<AiEvent[]> {
+  const out: AiEvent[] = [];
+  for await (const e of it) out.push(e);
+  return out;
+}
+const adapter = (p: AiProviderId, fn: typeof fetch): AiAdapter => makeAdapters({ fetch: fn, now: () => NOW })[p];
+async function run(p: AiProviderId, ...replies: Reply[]) {
+  const f = fakeFetch(...replies);
+  const events = await collect(adapter(p, f.fn).generate(REQ, KEY, new AbortController().signal));
+  return { events, sent: f.sent };
+}
+const last = (events: AiEvent[]) => events[events.length - 1];
+const errorOf = (events: AiEvent[]) => {
+  const e = last(events);
+  return e?.type === 'error' ? e.error : undefined;
+};
+/** Replaces the SSE blocks holding `marker` with one block `block` (at the first one's place). */
+function swapBlocks(body: string, marker: string, block: string): string {
+  const blocks = body.split('\n\n');
+  const first = blocks.findIndex((b) => b.includes(marker));
+  return blocks.flatMap((b, i) => (i === first ? [block] : b.includes(marker) ? [] : [b])).join('\n\n');
+}
+const notObject: Record<AiProviderId, (body: string) => string> = {
+  anthropic: (b) => swapBlocks(b, 'input_json_delta', `event: content_block_delta\ndata: ${JSON.stringify({ type: 'content_block_delta', index: 0, delta: { type: 'input_json_delta', partial_json: '[1, 2]' } })}`),
+  openai: (b) => swapBlocks(b, '"content":"', `data: ${JSON.stringify({ choices: [{ index: 0, delta: { content: '"just text"' }, finish_reason: null }] })}`),
+  openrouter: (b) => swapBlocks(b, '"content":"', `data: ${JSON.stringify({ choices: [{ index: 0, delta: { content: '42' }, finish_reason: null }] })}`),
+};
+/** The body cut before the provider says the answer is complete. */
+const cutOff: Record<AiProviderId, (body: string) => string> = {
+  anthropic: (b) => b.slice(0, b.indexOf('event: message_delta')),
+  openai: (b) => b.slice(0, b.lastIndexOf('data: {', b.indexOf('"finish_reason":"stop"'))),
+  openrouter: (b) => b.slice(0, b.lastIndexOf('data: {', b.indexOf('"finish_reason":"stop"'))),
+};
+
+// AC-3: no test reaches the network. Adapters get the fake; anything that uses the real global fetch fails the test.
+let netCalls: string[] = [];
+const realFetch = globalThis.fetch;
+beforeEach(() => {
+  netCalls = [];
+  globalThis.fetch = (async (input: RequestInfo | URL) => {
+    netCalls.push(String(input));
+    throw new Error('network call in a test');
+  }) as typeof fetch;
+});
+afterEach(() => {
+  globalThis.fetch = realFetch;
+  vi.useRealTimers();
+  expect(netCalls, 'no test may call the real network').toEqual([]);
+});
+
+describe('#30 AC-1: calls and structured output', () => {
+  it('anthropic: fixed endpoint, auth headers, no credentials, streaming, one forced tool', async () => {
+    const { events, sent } = await run('anthropic', fixture('anthropic', 'stream-ok'));
+    expect(sent).toHaveLength(1);
+    const { url, init } = sent[0]!;
+    expect(url).toBe('https://api.anthropic.com/v1/messages');
+    expect(init.method).toBe('POST');
+    expect(init.credentials).toBe('omit');
+    const h = new Headers(init.headers);
+    expect(h.get('x-api-key')).toBe(KEY);
+    expect(h.get('anthropic-version')).toBe('2023-06-01');
+    expect(h.get('anthropic-dangerous-direct-browser-access')).toBe('true');
+    expect(h.get('authorization')).toBeNull();
+    const body = JSON.parse(String(init.body));
+    expect(body).toMatchObject({ model: 'm-1', system: 'You write mocks.', stream: true, messages: [{ role: 'user', content: 'Users API' }] });
+    expect(body.tools).toEqual([{ name: 'mock_list', description: expect.any(String), input_schema: SCHEMA }]);
+    expect(body.tool_choice).toEqual({ type: 'tool', name: 'mock_list' });
+    expectProgressThenResult(events);
+  });
+  for (const p of ['openai', 'openrouter'] as const) {
+    it(`${p}: fixed endpoint, Bearer, no credentials, streaming, json_schema strict`, async () => {
+      const { events, sent } = await run(p, fixture(p, 'stream-ok'));
+      expect(sent).toHaveLength(1);
+      const { url, init } = sent[0]!;
+      expect(url).toBe(p === 'openai' ? 'https://api.openai.com/v1/chat/completions' : 'https://openrouter.ai/api/v1/chat/completions');
+      expect(init.method).toBe('POST');
+      expect(init.credentials).toBe('omit');
+      const h = new Headers(init.headers);
+      expect(h.get('authorization')).toBe(`Bearer ${KEY}`);
+      expect(h.get('x-api-key')).toBeNull();
+      const body = JSON.parse(String(init.body));
+      expect(body).toMatchObject({ model: 'm-1', stream: true, messages: [{ role: 'system', content: 'You write mocks.' }, { role: 'user', content: 'Users API' }] });
+      expect(body.response_format).toEqual({ type: 'json_schema', json_schema: { name: 'mock_list', strict: true, schema: SCHEMA } });
+      if (p === 'openrouter') expect(body.provider).toEqual({ require_parameters: true });
+      else expect(body.provider).toBeUndefined();
+      expectProgressThenResult(events);
+    });
+  }
+  function expectProgressThenResult(events: AiEvent[]) {
+    expect(events.length).toBeGreaterThan(1);
+    expect(events.slice(0, -1).every((e) => e.type === 'progress')).toBe(true);
+    const chars = events.flatMap((e) => (e.type === 'progress' ? [e.chars] : []));
+    expect(chars).toEqual([...chars].sort((a, b) => a - b));
+    expect(last(events)).toEqual({ type: 'result', value: ANSWER });
+  }
+  it('never throws: a fetch that throws synchronously still ends with one error event', async () => {
+    const fn = (() => {
+      throw new Error('boom');
+    }) as unknown as typeof fetch;
+    for (const p of PROVIDERS) {
+      const events = await collect(adapter(p, fn).generate(REQ, KEY, new AbortController().signal));
+      expect(events).toHaveLength(1);
+      expect(events[0]!.type).toBe('error');
+    }
+  });
+});
+
+describe('#30 AC-2: cut off, refused or not an object -> output', () => {
+  for (const p of PROVIDERS) {
+    it(`${p}: cut off`, async () => {
+      const ok = fixture(p, 'stream-ok');
+      expect(errorOf((await run(p, { ...ok, body: cutOff[p](ok.body) })).events)).toEqual({ kind: 'output' });
+    });
+    it(`${p}: refused`, async () => {
+      expect(errorOf((await run(p, fixture(p, 'stream-refusal'))).events)).toEqual({ kind: 'output' });
+    });
+    it(`${p}: structured part is not a JSON object`, async () => {
+      const ok = fixture(p, 'stream-ok');
+      expect(errorOf((await run(p, { ...ok, body: notObject[p](ok.body) })).events)).toEqual({ kind: 'output' });
+    });
+  }
+  it('anthropic: stopped at max_tokens is cut off', async () => {
+    const ok = fixture('anthropic', 'stream-ok');
+    expect(errorOf((await run('anthropic', { ...ok, body: ok.body.replace('"stop_reason":"tool_use"', '"stop_reason":"max_tokens"') })).events)).toEqual({ kind: 'output' });
+  });
+  it('openai: finish_reason length is cut off', async () => {
+    const ok = fixture('openai', 'stream-ok');
+    expect(errorOf((await run('openai', { ...ok, body: ok.body.replace('"finish_reason":"stop"', '"finish_reason":"length"') })).events)).toEqual({ kind: 'output' });
+  });
+  it('free text is never parsed for JSON (anthropic text block holding JSON, no tool block)', async () => {
+    expect(errorOf((await run('anthropic', fixture('anthropic', 'stream-text-only'))).events)).toEqual({ kind: 'output' });
+  });
+});
+
+describe('#30 AC-3: fixtures and no network', () => {
+  const files = PROVIDERS.flatMap((p) => readdirSync(join(FIX, p)).map((f) => join(FIX, p, f)));
+  it('every provider has fixtures, each declaring source: recorded or source: docs', () => {
+    for (const p of PROVIDERS) expect(readdirSync(join(FIX, p)).length).toBeGreaterThan(3);
+    for (const f of files) expect(readFileSync(f, 'utf8'), relative(FIX, f)).toMatch(/^source: (recorded|docs)\n/);
+  });
+  it('fixtures hold no key, account or org id', () => {
+    for (const f of files) {
+      const t = readFileSync(f, 'utf8');
+      for (const bad of ['sk-', 'Bearer ', 'x-api-key', 'openai-organization', 'org-', 'user_id', 'anthropic-organization-id']) expect(t.includes(bad), `${relative(FIX, f)} has ${bad}`).toBe(false);
+    }
+  });
+  it('the ai:record script is dev only: no test or app code imports it, CI does not run it', () => {
+    const root = join(here, '../../..');
+    const pkg = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8')) as { scripts: Record<string, string> };
+    expect(pkg.scripts['ai:record']).toMatch(/ai-record\.mjs/);
+    for (const [name, cmd] of Object.entries(pkg.scripts)) if (name !== 'ai:record') expect(cmd, name).not.toMatch(/ai:record|ai-record/);
+    const walk = (d: string): string[] => readdirSync(d, { withFileTypes: true }).flatMap((e) => (e.name === 'node_modules' || e.name.startsWith('.') ? [] : e.isDirectory() ? walk(join(d, e.name)) : /\.(ts|tsx|mts|mjs)$/.test(e.name) ? [join(d, e.name)] : []));
+    for (const f of [...walk(join(root, 'apps/extension')), ...walk(join(root, 'packages'))]) if (!f.endsWith('ai-record.mjs') && !f.endsWith('ai.test.ts')) expect(readFileSync(f, 'utf8'), f).not.toMatch(/ai-record/);
+  });
+  it('a test that used the real fetch would fail (the trap records it)', async () => {
+    await expect(globalThis.fetch('https://api.openai.com/v1/models')).rejects.toThrow('network call');
+    expect(netCalls).toEqual(['https://api.openai.com/v1/models']);
+    netCalls = [];
+  });
+});
+
+describe('#30 AC-4: cancel', () => {
+  const partial = (p: AiProviderId) => cutOff[p](fixture(p, 'stream-ok').body);
+  for (const p of PROVIDERS) {
+    it(`${p}: abort by the caller aborts the fetch; nothing after, no late result`, async () => {
+      const f = fakeFetch({ hang: partial(p) });
+      const ctl = new AbortController();
+      const it = adapter(p, f.fn).generate(REQ, KEY, ctl.signal)[Symbol.asyncIterator]();
+      const first = await it.next();
+      expect(first.value).toMatchObject({ type: 'progress' });
+      const pending = it.next();
+      ctl.abort();
+      expect(await pending).toEqual({ done: true, value: undefined });
+      expect(f.sent[0]!.init.signal!.aborted).toBe(true);
+      expect(await it.next()).toEqual({ done: true, value: undefined });
+      await new Promise((r) => setTimeout(r, 20));
+      expect(await it.next()).toEqual({ done: true, value: undefined });
+    });
+    it(`${p}: the caller stopping the stream (port disconnect) aborts the fetch`, async () => {
+      const f = fakeFetch({ hang: partial(p) });
+      const it = adapter(p, f.fn).generate(REQ, KEY, new AbortController().signal)[Symbol.asyncIterator]();
+      await it.next();
+      await it.return?.(undefined);
+      expect(f.sent[0]!.init.signal!.aborted).toBe(true);
+      expect(await it.next()).toEqual({ done: true, value: undefined });
+    });
+  }
+  it('already aborted: no fetch, no event', async () => {
+    const f = fakeFetch(fixture('openai', 'stream-ok'));
+    const ctl = new AbortController();
+    ctl.abort();
+    expect(await collect(adapter('openai', f.fn).generate(REQ, KEY, ctl.signal))).toEqual([]);
+    expect(f.sent).toEqual([]);
+  });
+});
+
+describe('#30 AC-5: only the chosen provider', () => {
+  for (const p of PROVIDERS) {
+    it(`${p}: every request of listModels and generate goes to its own origin`, async () => {
+      const models = p === 'anthropic' ? [fixture(p, 'models-1'), fixture(p, 'models-2')] : [fixture(p, 'models')];
+      const f = fakeFetch(...models, fixture(p, 'stream-ok'));
+      const a = adapter(p, f.fn);
+      expect(a.origin).toBe(AI_ORIGINS[p]);
+      await a.listModels(KEY, new AbortController().signal);
+      await collect(a.generate(REQ, KEY, new AbortController().signal));
+      expect(f.sent.length).toBe(models.length + 1);
+      for (const s of f.sent) expect(new URL(s.url).origin).toBe(AI_ORIGINS[p]);
+      for (const s of f.sent) expect(s.init.redirect).toBe('error');
+    });
+  }
+  it('one fixed origin per provider, all https', () => {
+    expect(AI_ORIGINS).toEqual({ anthropic: 'https://api.anthropic.com', openai: 'https://api.openai.com', openrouter: 'https://openrouter.ai' });
+  });
+  it('a URL outside the provider origin is refused before fetch', async () => {
+    const f = fakeFetch(fixture('openai', 'models'));
+    for (const url of ['https://evil.test/v1/models', 'https://api.openai.com.evil.test/v1/models', 'http://api.openai.com/v1/models', 'https://openrouter.ai/api/v1/models']) {
+      const call = new Call({ fetch: f.fn }, 'https://api.openai.com', new AbortController().signal);
+      const r = await call.fetch(url, { method: 'GET', headers: { authorization: `Bearer ${KEY}` } });
+      call.done();
+      expect(r).toEqual({ ok: false, error: { kind: 'provider' } });
+    }
+    expect(f.sent).toEqual([]);
+  });
+});
+
+describe('#30 AC-11: models', () => {
+  // Expectations come from the fixtures, so they hold after `pnpm ai:record`; the filters are also checked on fixed lists below.
+  const data = (p: AiProviderId, name: string) => (JSON.parse(fixture(p, name).body) as { data: Record<string, unknown>[] }).data;
+  const byName = (ms: { id: string; name: string }[]) => [...ms].sort((a, b) => a.name.localeCompare(b.name, 'en') || a.id.localeCompare(b.id, 'en'));
+  const pre = (ms: { id: string }[], suggested: string) => (ms.some((m) => m.id === suggested) ? suggested : ms[0]?.id);
+  it('anthropic: all pages, sorted, suggested model preselected', async () => {
+    const f = fakeFetch(fixture('anthropic', 'models-1'), fixture('anthropic', 'models-2'));
+    const a = adapter('anthropic', f.fn);
+    const r = await a.listModels(KEY, new AbortController().signal);
+    const lastId = (JSON.parse(fixture('anthropic', 'models-1').body) as { last_id: string }).last_id;
+    expect(f.sent.map((s) => s.url)).toEqual(['https://api.anthropic.com/v1/models?limit=1000', `https://api.anthropic.com/v1/models?limit=1000&after_id=${encodeURIComponent(lastId)}`]);
+    for (const s of f.sent) expect(new Headers(s.init.headers).get('x-api-key')).toBe(KEY);
+    const want = byName([...data('anthropic', 'models-1'), ...data('anthropic', 'models-2')].map((m) => ({ id: String(m.id), name: String(m.display_name) })));
+    expect(want.length).toBeGreaterThan(2);
+    expect(r).toEqual({ ok: true, models: want, preselected: pre(want, a.suggestedModel) });
+    expect(a.suggestedModel).toBe('claude-sonnet-4-5');
+  });
+  it('anthropic: at most 10 pages', async () => {
+    const f = fakeFetch(fixture('anthropic', 'models-1'));
+    const r = await adapter('anthropic', f.fn).listModels(KEY, new AbortController().signal);
+    expect(f.sent).toHaveLength(10);
+    expect(r.ok).toBe(true);
+  });
+  it('openai: only text models with structured output, sorted', async () => {
+    const f = fakeFetch(fixture('openai', 'models'));
+    const a = adapter('openai', f.fn);
+    const r = await a.listModels(KEY, new AbortController().signal);
+    expect(f.sent.map((s) => s.url)).toEqual(['https://api.openai.com/v1/models']);
+    expect(new Headers(f.sent[0]!.init.headers).get('authorization')).toBe(`Bearer ${KEY}`);
+    const ids = data('openai', 'models').map((m) => String(m.id));
+    const kept = r.ok ? r.models.map((m) => m.id) : [];
+    expect(kept).toEqual([...kept].sort());
+    for (const id of kept) expect(ids).toContain(id);
+    for (const id of ['gpt-4o', 'gpt-4o-mini', 'gpt-4.1', 'gpt-5-mini']) if (ids.includes(id)) expect(kept).toContain(id);
+    for (const id of kept) expect(id).not.toMatch(/embedding|whisper|tts|dall-e|realtime|audio|transcribe|image|moderation|davinci|babbage|gpt-3\.5/);
+    expect(r).toMatchObject({ ok: true, preselected: pre(kept.map((id) => ({ id })), 'gpt-5-mini') });
+    expect(a.suggestedModel).toBe('gpt-5-mini');
+  });
+  it('openai: the filter on a fixed list', async () => {
+    const ids = ['gpt-5-mini', 'gpt-5.1', 'gpt-4o', 'gpt-4o-2024-05-13', 'gpt-4o-2024-08-06', 'gpt-4o-mini', 'gpt-4.1', 'gpt-4.1-nano', 'o3-mini', 'o4-mini', 'o1', 'o1-mini', 'o3-pro', 'gpt-4o-realtime-preview', 'gpt-4o-audio-preview', 'gpt-4o-mini-transcribe', 'gpt-4o-mini-tts', 'gpt-4o-search-preview', 'gpt-image-1', 'gpt-5-codex', 'gpt-3.5-turbo', 'gpt-4', 'gpt-4-turbo', 'text-embedding-3-small', 'whisper-1', 'tts-1', 'dall-e-3', 'omni-moderation-latest', 'davinci-002', 'chatgpt-4o-latest', 'gpt-5-chat-latest'];
+    const one = fixture('openai', 'models');
+    const r = await adapter('openai', fakeFetch({ ...one, body: JSON.stringify({ object: 'list', data: ids.map((id) => ({ id, object: 'model' })) }) }).fn).listModels(KEY, new AbortController().signal);
+    expect(r.ok && r.models.map((m) => m.id)).toEqual(['gpt-4.1', 'gpt-4.1-nano', 'gpt-4o', 'gpt-4o-2024-08-06', 'gpt-4o-mini', 'gpt-5-mini', 'gpt-5.1', 'o1', 'o3-mini', 'o4-mini']);
+  });
+  it('openrouter: only models with structured_outputs, sorted by name', async () => {
+    const f = fakeFetch(fixture('openrouter', 'models'));
+    const a = adapter('openrouter', f.fn);
+    const r = await a.listModels(KEY, new AbortController().signal);
+    expect(f.sent.map((s) => s.url)).toEqual(['https://openrouter.ai/api/v1/models?supported_parameters=structured_outputs']);
+    const want = byName(data('openrouter', 'models').filter((m) => (m.supported_parameters as string[]).includes('structured_outputs')).map((m) => ({ id: String(m.id), name: String(m.name) })));
+    expect(want.length).toBeGreaterThan(1);
+    expect(r).toEqual({ ok: true, models: want, preselected: pre(want, a.suggestedModel) });
+    expect(a.suggestedModel).toBe('openai/gpt-5-mini');
+  });
+  it('openrouter: the filter on a fixed list', async () => {
+    const list = [
+      { id: 'b/two', name: 'B Two', supported_parameters: ['structured_outputs'] },
+      { id: 'a/one', name: 'A One', supported_parameters: ['tools', 'structured_outputs'] },
+      { id: 'c/no', name: 'C No', supported_parameters: ['response_format', 'tools'] },
+      { id: 'd/none', name: 'D None' },
+    ];
+    const r = await adapter('openrouter', fakeFetch({ ...fixture('openrouter', 'models'), body: JSON.stringify({ data: list }) }).fn).listModels(KEY, new AbortController().signal);
+    expect(r).toEqual({ ok: true, models: [{ id: 'a/one', name: 'A One' }, { id: 'b/two', name: 'B Two' }], preselected: 'a/one' });
+  });
+  it('without the suggested model the first one is preselected; an empty list has none', async () => {
+    const one = fixture('openai', 'models');
+    const body = JSON.stringify({ object: 'list', data: [{ id: 'o3-mini' }, { id: 'gpt-4o' }] });
+    expect(await adapter('openai', fakeFetch({ ...one, body }).fn).listModels(KEY, new AbortController().signal)).toMatchObject({ ok: true, preselected: 'gpt-4o' });
+    expect(await adapter('openai', fakeFetch({ ...one, body: '{"data":[]}' }).fn).listModels(KEY, new AbortController().signal)).toEqual({ ok: true, models: [] });
+  });
+  it('a failing or broken list gives an error, never throws', async () => {
+    for (const p of PROVIDERS) {
+      expect(await adapter(p, fakeFetch(fixture(p, 'err-401')).fn).listModels(KEY, new AbortController().signal)).toEqual({ ok: false, error: { kind: 'key', status: 401 } });
+      expect(await adapter(p, fakeFetch({ reject: true }).fn).listModels(KEY, new AbortController().signal)).toEqual({ ok: false, error: { kind: 'offline' } });
+      const broken = { ...fixture(p, 'err-401'), status: 200, body: 'not json' };
+      expect(await adapter(p, fakeFetch(broken).fn).listModels(KEY, new AbortController().signal)).toEqual({ ok: false, error: { kind: 'provider', status: 200 } });
+    }
+  });
+});
+
+describe('#30 AC-14: errors', () => {
+  const table: [AiProviderId, string, object][] = [
+    ['anthropic', 'err-401', { kind: 'key', status: 401 }],
+    ['anthropic', 'err-403', { kind: 'key', status: 403 }],
+    ['anthropic', 'err-credit', { kind: 'credit', status: 400 }],
+    ['anthropic', 'err-429', { kind: 'limit', status: 429, retryAfterS: 17 }],
+    ['anthropic', 'err-429-reset', { kind: 'limit', status: 429, retryAfterS: 45 }],
+    ['anthropic', 'err-404', { kind: 'model', status: 404 }],
+    ['anthropic', 'err-529', { kind: 'provider', status: 529 }],
+    ['anthropic', 'err-500', { kind: 'provider', status: 500 }],
+    ['anthropic', 'stream-error', { kind: 'provider', status: 529 }],
+    ['openai', 'err-401', { kind: 'key', status: 401 }],
+    ['openai', 'err-quota', { kind: 'credit', status: 429 }],
+    ['openai', 'err-429', { kind: 'limit', status: 429, retryAfterS: 20 }],
+    ['openai', 'err-429-reset', { kind: 'limit', status: 429, retryAfterS: 360 }],
+    ['openai', 'err-404', { kind: 'model', status: 404 }],
+    ['openai', 'err-500', { kind: 'provider', status: 500 }],
+    ['openai', 'err-503', { kind: 'provider', status: 503 }],
+    ['openrouter', 'err-401', { kind: 'key', status: 401 }],
+    ['openrouter', 'err-403', { kind: 'key', status: 403 }],
+    ['openrouter', 'err-402', { kind: 'credit', status: 402 }],
+    ['openrouter', 'err-429', { kind: 'limit', status: 429, retryAfterS: 9 }],
+    ['openrouter', 'err-429-reset', { kind: 'limit', status: 429, retryAfterS: 60 }],
+    ['openrouter', 'err-404', { kind: 'model', status: 404 }],
+    ['openrouter', 'err-400-model', { kind: 'model', status: 400 }],
+    ['openrouter', 'err-502', { kind: 'provider', status: 502 }],
+    ['openrouter', 'stream-error', { kind: 'provider' }],
+  ];
+  for (const [p, name, want] of table) {
+    it(`${p} ${name} -> ${JSON.stringify(want)}`, async () => {
+      const { events } = await run(p, fixture(p, name));
+      expect(events.filter((e) => e.type !== 'progress')).toEqual([{ type: 'error', error: want }]);
+      expect(JSON.stringify(events)).not.toContain(KEY);
+    });
+  }
+  for (const p of PROVIDERS) {
+    it(`${p}: 429 with no retry-after and no reset header -> limit with no number`, async () => {
+      const f = fixture(p, 'err-429');
+      const headers = { 'content-type': 'application/json' };
+      expect(errorOf((await run(p, { ...f, headers, body: '{"error":{"code":429,"message":"slow down"}}' })).events)).toEqual({ kind: 'limit', status: 429 });
+    });
+    it(`${p}: network failure -> offline`, async () => {
+      expect((await run(p, { reject: true })).events).toEqual([{ type: 'error', error: { kind: 'offline' } }]);
+    });
+    it(`${p}: an unknown 4xx -> provider with status`, async () => {
+      expect(errorOf((await run(p, { ...fixture(p, 'err-401'), status: 400, body: '{}' })).events)).toEqual({ kind: 'provider', status: 400 });
+    });
+  }
+  it('retry-after as an HTTP date', async () => {
+    const f = fixture('openai', 'err-429');
+    const headers = { 'content-type': 'application/json', 'retry-after': new Date(NOW + 30_000).toUTCString() };
+    expect(errorOf((await run('openai', { ...f, headers })).events)).toEqual({ kind: 'limit', status: 429, retryAfterS: 30 });
+  });
+  it('missing key -> noKey; locked vault -> locked (from getKey undefined + status)', async () => {
+    const store = (key: string | undefined, locked: boolean, saved: boolean) => ({
+      getKey: async () => ({ ok: true as const, value: key }),
+      status: async () => ({ ok: true as const, value: { providers: saved ? [{ id: 'openai', inMemory: false, saved: true }] : [], hasVault: saved, locked } }),
+    });
+    expect(await keyFor(store(KEY, false, true), 'openai')).toEqual({ ok: true, key: KEY });
+    expect(await keyFor(store(undefined, false, false), 'openai')).toEqual({ ok: false, error: { kind: 'noKey' } });
+    expect(await keyFor(store(undefined, true, true), 'openai')).toEqual({ ok: false, error: { kind: 'locked' } });
+    expect(await keyFor(store(undefined, true, false), 'openai')).toEqual({ ok: false, error: { kind: 'noKey' } });
+    expect(await keyFor({ getKey: async () => ({ ok: false as const, error: 'x' }), status: async () => ({ ok: false as const, error: 'x' }) }, 'openai')).toEqual({ ok: false, error: { kind: 'noKey' } });
+    expect(await keyFor({ getKey: () => Promise.reject(new Error('x')), status: () => Promise.reject(new Error('x')) }, 'openai')).toEqual({ ok: false, error: { kind: 'noKey' } });
+  });
+});
+
+describe('#30 AC-16: 60 s without data -> offline', () => {
+  it('the limit is 60 s', () => expect(IDLE_MS).toBe(60_000));
+  for (const p of PROVIDERS) {
+    it(`${p}: a stream that goes quiet is aborted and ends with offline`, async () => {
+      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+      const f = fakeFetch({ hang: cutOff[p](fixture(p, 'stream-ok').body) });
+      const events: AiEvent[] = [];
+      let ended = false;
+      void collect(adapter(p, f.fn).generate(REQ, KEY, new AbortController().signal)).then((e) => {
+        events.push(...e);
+        ended = true;
+      });
+      await vi.advanceTimersByTimeAsync(IDLE_MS - 1);
+      expect(ended).toBe(false);
+      await vi.advanceTimersByTimeAsync(1);
+      await vi.waitFor(() => expect(ended).toBe(true));
+      expect(f.sent[0]!.init.signal!.aborted).toBe(true);
+      expect(last(events)).toEqual({ type: 'error', error: { kind: 'offline' } });
+    });
+  }
+  it('a server that never answers is also offline after 60 s', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    const fn = ((_: unknown, init: RequestInit) => new Promise((_r, reject) => init.signal!.addEventListener('abort', () => reject(new DOMException('aborted', 'AbortError'))))) as typeof fetch;
+    const done = collect(adapter('openai', fn).generate(REQ, KEY, new AbortController().signal));
+    await vi.advanceTimersByTimeAsync(IDLE_MS);
+    expect(await done).toEqual([{ type: 'error', error: { kind: 'offline' } }]);
+  });
+});
+
+describe('#30 AC-19: OpenRouter key check', () => {
+  it('GET /api/v1/key with Bearer and no credentials; 200 -> ok', async () => {
+    const f = fakeFetch(fixture('openrouter', 'key-ok'));
+    const a = adapter('openrouter', f.fn);
+    expect(await a.checkKey!(KEY, new AbortController().signal)).toEqual({ ok: true });
+    expect(f.sent).toHaveLength(1);
+    expect(f.sent[0]!.url).toBe('https://openrouter.ai/api/v1/key');
+    expect(f.sent[0]!.init.method).toBe('GET');
+    expect(f.sent[0]!.init.credentials).toBe('omit');
+    expect(new Headers(f.sent[0]!.init.headers).get('authorization')).toBe(`Bearer ${KEY}`);
+  });
+  it('401/403 -> key', async () => {
+    for (const name of ['err-401', 'err-403']) expect(await adapter('openrouter', fakeFetch(fixture('openrouter', name)).fn).checkKey!(KEY, new AbortController().signal)).toMatchObject({ ok: false, error: { kind: 'key' } });
+  });
+});

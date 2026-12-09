@@ -1,0 +1,6 @@
+source: docs
+doc: https://openrouter.ai/docs/api-reference/api-keys/get-current-key (label scrubbed)
+status: 200
+content-type: application/json
+---
+{"data":{"label":"Example key","limit":100,"usage":0.5,"is_free_tier":false,"limit_remaining":99.5,"is_provisioning_key":false}}

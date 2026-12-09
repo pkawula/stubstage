@@ -22,6 +22,10 @@ A browser extension cannot use the system key store without a separate helper ap
 4. Only the extension's background code calls AI providers.
 5. The extension may connect only to the AI providers it supports. This is enforced in its content security policy.
 6. OpenRouter users can [sign in](https://openrouter.ai/docs/guides/overview/auth/oauth) instead of pasting a key, and can set a spending limit. OpenRouter still returns a key, and the rules above apply to it.
+   - Callback check (#30, 2026-12-09), for #31. Question: does `https://openrouter.ai/auth?callback_url=...` accept the Chrome callback `https://lcbebgocohhmkefplkbcjjfaghdekncp.chromiumapp.org/` (from `identity.launchWebAuthFlow`) and Firefox's `https://<id>.extensions.allizom.org/`?
+   - Docs (OAuth PKCE page, read 2026-12-09): `callback_url` is any URL "pointing back to your site". No app registration or allowed list is mentioned. `https://` is advised, localhost works on any port, and with no `callback_url` the code is shown on screen to copy. Nothing names `chromiumapp.org` or `allizom.org`, for or against.
+   - Signed-out try (2026-12-09): `/auth` with either callback, and also with a broken `ftp://` one, sends the browser to sign-up and keeps the full callback in `redirect_url`. So any check happens after sign-in. We have no account in this session, so it is not tested.
+   - Finding: probably accepted (medium confidence), because the docs accept any `https://` callback without registration. `launchWebAuthFlow` catches the redirect to the `chromiumapp.org` address, so that host never has to load. Fallback if it is refused: the no-callback flow (the user pastes the code). #31 must confirm this with a signed-in try on both browsers before building on it.
 
 ## What this cannot protect against
 

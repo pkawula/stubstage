@@ -13,7 +13,8 @@
     "typecheck": "pnpm -r typecheck",
     "test": "vitest run",
     "test:e2e": "pnpm --filter @stubstage/extension test:e2e",
-    "check": "pnpm lint && pnpm typecheck && pnpm test && pnpm build && pnpm test:e2e"
+    "check": "pnpm lint && pnpm typecheck && pnpm test && pnpm build && pnpm test:e2e",
+    "ai:record": "node apps/extension/scripts/ai-record.mjs"
   },
   "devDependencies": {
     "@types/node": "^26.6.11",

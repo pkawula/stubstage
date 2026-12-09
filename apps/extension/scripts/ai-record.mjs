@@ -1,0 +1,115 @@
+// Dev only (#30 AC-3, AC-20): records real provider answers as test fixtures. Never run in CI; no test imports it.
+// Usage: ANTHROPIC_API_KEY=… OPENAI_API_KEY=… OPENROUTER_API_KEY=… pnpm ai:record
+// Providers without a key in the environment are skipped. Each fixture is written with `source: recorded`, only a few
+// headers kept, and the body scrubbed of keys, account and org ids; a fixture that still holds one is not written.
+// Fixtures for answers that cannot be asked for on demand (no credit, rate limit, 5xx, refusal, mid-stream error) are
+// listed at the end: they stay `source: docs` (AC-20 lists them for the user).
+import { mkdirSync, writeFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const DIR = join(dirname(fileURLToPath(import.meta.url)), '../shared/ai/fixtures');
+const ORIGIN = { anthropic: 'https://api.anthropic.com', openai: 'https://api.openai.com', openrouter: 'https://openrouter.ai' };
+const ENV = { anthropic: 'ANTHROPIC_API_KEY', openai: 'OPENAI_API_KEY', openrouter: 'OPENROUTER_API_KEY' };
+const MODEL = { anthropic: process.env.AI_RECORD_ANTHROPIC_MODEL ?? 'claude-sonnet-4-5', openai: process.env.AI_RECORD_OPENAI_MODEL ?? 'gpt-5-mini', openrouter: process.env.AI_RECORD_OPENROUTER_MODEL ?? 'openai/gpt-5-mini' };
+const KEEP = /^(content-type|retry-after|anthropic-ratelimit-[a-z-]+-reset|x-ratelimit-reset(-[a-z]+)?)$/i;
+const FORBIDDEN = ['sk-', 'Bearer ', 'x-api-key', 'openai-organization', 'org-', 'user_id', 'anthropic-organization-id'];
+const ONLY = process.env.AI_RECORD_ONLY?.split(',').map((s) => s.trim());
+
+// The same answer the contract tests expect (ai.test.ts ANSWER), and the same schema shape.
+const ANSWER = '{"mocks":[{"path":"/users","status":200}]}';
+const SCHEMA = {
+  type: 'object',
+  properties: { mocks: { type: 'array', items: { type: 'object', properties: { path: { type: 'string' }, status: { type: 'integer' } }, required: ['path', 'status'], additionalProperties: false } } },
+  required: ['mocks'],
+  additionalProperties: false,
+};
+const SYSTEM = 'You write API mocks. Follow the instructions exactly.';
+const PROMPT = `Return exactly this JSON and nothing else: ${ANSWER}`;
+
+const anthropicHeaders = (key) => ({ 'content-type': 'application/json', 'x-api-key': key, 'anthropic-version': '2023-06-01' });
+const bearer = (key) => ({ 'content-type': 'application/json', authorization: `Bearer ${key}` });
+const chatBody = (model, extra = {}) => ({
+  model,
+  messages: [{ role: 'system', content: SYSTEM }, { role: 'user', content: PROMPT }],
+  response_format: { type: 'json_schema', json_schema: { name: 'mock_list', strict: true, schema: SCHEMA } },
+  stream: true,
+  ...extra,
+});
+const anthropicBody = (model, tools = true) => ({
+  model,
+  max_tokens: 1024,
+  system: SYSTEM,
+  messages: [{ role: 'user', content: PROMPT }],
+  ...(tools ? { tools: [{ name: 'mock_list', description: 'Return the answer. Call this exactly once.', input_schema: SCHEMA }], tool_choice: { type: 'tool', name: 'mock_list' } } : {}),
+  stream: true,
+});
+
+/** [file name, path, init (key) => RequestInit, use a wrong key] */
+const SCENARIOS = {
+  anthropic: [
+    ['stream-ok', '/v1/messages', (k) => ({ method: 'POST', headers: anthropicHeaders(k), body: JSON.stringify(anthropicBody(MODEL.anthropic)) })],
+    ['stream-text-only', '/v1/messages', (k) => ({ method: 'POST', headers: anthropicHeaders(k), body: JSON.stringify(anthropicBody(MODEL.anthropic, false)) })],
+    ['models-1', '/v1/models?limit=2', (k) => ({ method: 'GET', headers: anthropicHeaders(k) })],
+    ['models-2', (prev) => `/v1/models?limit=2&after_id=${encodeURIComponent(JSON.parse(prev['models-1']).last_id)}`, (k) => ({ method: 'GET', headers: anthropicHeaders(k) })],
+    ['err-401', '/v1/messages', (k) => ({ method: 'POST', headers: anthropicHeaders(k), body: JSON.stringify(anthropicBody(MODEL.anthropic)) }), true],
+    ['err-404', '/v1/messages', (k) => ({ method: 'POST', headers: anthropicHeaders(k), body: JSON.stringify(anthropicBody('claude-removed-model')) })],
+  ],
+  openai: [
+    ['stream-ok', '/v1/chat/completions', (k) => ({ method: 'POST', headers: bearer(k), body: JSON.stringify(chatBody(MODEL.openai)) })],
+    ['models', '/v1/models', (k) => ({ method: 'GET', headers: bearer(k) })],
+    ['err-401', '/v1/chat/completions', (k) => ({ method: 'POST', headers: bearer(k), body: JSON.stringify(chatBody(MODEL.openai)) }), true],
+    ['err-404', '/v1/chat/completions', (k) => ({ method: 'POST', headers: bearer(k), body: JSON.stringify(chatBody('gpt-removed')) })],
+  ],
+  openrouter: [
+    ['stream-ok', '/api/v1/chat/completions', (k) => ({ method: 'POST', headers: bearer(k), body: JSON.stringify(chatBody(MODEL.openrouter, { provider: { require_parameters: true } })) })],
+    ['models', '/api/v1/models', (k) => ({ method: 'GET', headers: bearer(k) })],
+    ['key-ok', '/api/v1/key', (k) => ({ method: 'GET', headers: bearer(k) })],
+    ['err-401', '/api/v1/key', (k) => ({ method: 'GET', headers: bearer(k) }), true],
+    ['err-400-model', '/api/v1/chat/completions', (k) => ({ method: 'POST', headers: bearer(k), body: JSON.stringify(chatBody('removed/model', { provider: { require_parameters: true } })) })],
+  ],
+};
+const NOT_ON_DEMAND = {
+  anthropic: ['stream-refusal', 'stream-error', 'err-403', 'err-credit', 'err-429', 'err-429-reset', 'err-529', 'err-500'],
+  openai: ['stream-refusal', 'err-quota', 'err-429', 'err-429-reset', 'err-500', 'err-503'],
+  openrouter: ['stream-refusal', 'stream-error', 'err-403', 'err-402', 'err-429', 'err-429-reset', 'err-404', 'err-502'],
+};
+
+function scrub(text, key) {
+  let t = text.split(key).join('scrubbed');
+  t = t.replace(/sk-[A-Za-z0-9_-]+/g, 'scrubbed-key').replace(/Bearer /g, 'Bearer-scrubbed ').replace(/x-api-key/gi, 'api key');
+  t = t.replace(/org-[A-Za-z0-9]+/g, 'scrubbed-org').replace(/"(user_id|organization|organization_id|org_id|account_id|account)"\s*:\s*"[^"]*"/g, '"scrubbed":"scrubbed"');
+  return t;
+}
+
+async function record(provider, key) {
+  const prev = {};
+  for (const [name, path, init, wrongKey] of SCENARIOS[provider]) {
+    if (ONLY && !ONLY.includes(name)) continue;
+    const url = ORIGIN[provider] + (typeof path === 'function' ? path(prev) : path);
+    const used = wrongKey ? 'invalid-key-for-recording' : key;
+    const res = await fetch(url, { ...init(used), redirect: 'error' });
+    const body = await res.text();
+    prev[name] = body;
+    const headers = [...res.headers].filter(([h]) => KEEP.test(h)).map(([h, v]) => `${h}: ${v}`);
+    const text = scrub(['source: recorded', `doc: recorded ${new Date().toISOString().slice(0, 10)} ${init(used).method} ${new URL(url).pathname}`, `status: ${res.status}`, ...headers, '---', body].join('\n'), key);
+    const bad = FORBIDDEN.filter((f) => text.includes(f));
+    if (bad.length) {
+      console.error(`${provider}/${name}: not written, still holds ${bad.join(', ')}`);
+      continue;
+    }
+    mkdirSync(join(DIR, provider), { recursive: true });
+    writeFileSync(join(DIR, provider, `${name}.http`), text);
+    console.log(`${provider}/${name}: ${res.status}`);
+  }
+}
+
+for (const provider of Object.keys(ORIGIN)) {
+  const key = process.env[ENV[provider]]?.trim();
+  if (!key) {
+    console.log(`${provider}: skipped (no ${ENV[provider]})`);
+    continue;
+  }
+  await record(provider, key);
+  console.log(`${provider}: cannot be asked for on demand, still docs unless seen: ${NOT_ON_DEMAND[provider].join(', ')}`);
+}

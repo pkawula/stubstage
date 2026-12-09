@@ -1,0 +1,6 @@
+source: docs
+doc: https://openrouter.ai/docs/features/provider-routing#requiring-providers-to-support-all-parameters
+status: 404
+content-type: application/json
+---
+{"error":{"message":"No endpoints found that can handle the requested parameters.","code":404}}

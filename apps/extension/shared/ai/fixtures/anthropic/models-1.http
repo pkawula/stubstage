@@ -1,0 +1,6 @@
+source: docs
+doc: https://docs.anthropic.com/en/api/models-list
+status: 200
+content-type: application/json
+---
+{"data":[{"created_at":"2025-09-29T00:00:00Z","display_name":"Claude Sonnet 4.5","id":"claude-sonnet-4-5","type":"model"},{"created_at":"2025-08-05T00:00:00Z","display_name":"Claude Opus 4.1","id":"claude-opus-4-1","type":"model"}],"first_id":"claude-sonnet-4-5","has_more":true,"last_id":"claude-opus-4-1"}

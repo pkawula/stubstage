@@ -1,0 +1,9 @@
+source: docs
+doc: https://platform.openai.com/docs/guides/rate-limits#rate-limits-in-headers
+status: 429
+content-type: application/json
+retry-after: 20
+x-ratelimit-reset-requests: 1s
+x-ratelimit-reset-tokens: 6m0s
+---
+{"error":{"message":"Rate limit reached for gpt-5-mini on requests per min (RPM): Limit 3, Used 3, Requested 1.","type":"requests","param":null,"code":"rate_limit_exceeded"}}
