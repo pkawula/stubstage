@@ -11,7 +11,7 @@ export const EXTENSION_KEY =
   'MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEApuhh29huKQVXR6KyGRfN7J+u6yRRrMEv3A8qaE/XpSSi1lpnnBnjzpwgJeed+l+j5E94c8yqOeyxk+bO1fpMjSQ4czRF6SlwI2UOlReYiOOv929qX+fLDROJTSGGZX5tVgg1hQxVI3qLjMr5dPVX290j8uCnEuYiQZRImoohTfIMWTRJqT3Vzg/HoYhwsM6mFoafEmyL+ya9QSepgWBYUIF4cUfjclTrOu+jb474kLWF55WtfD+dhRC93V62NsRul1nrVNi3/Nv/kEG2q69M/dHLkT7K3NI9wkXqt5OXBvernYHAS4KxLp12L3PJnRwrcDRynCoThu9uQ4HSMqK+9wIDAQAB';
 
 /**
- * The extension pages' CSP (#30 A-1, decision D-1, provisional): none, so the browser's MV3 default applies, as before #30.
+ * The extension pages' CSP (#30, owner's decision: no connect-src limit, so OpenAPI files that point to other sites can still be loaded): none, so the browser's MV3 default applies, as before #30.
  * AI calls are limited to the chosen provider in code and by optional host grants. A later `connect-src` limit to the AI
  * provider origins is a change here only (remote `$ref` import, `shared/openapi-remote.ts`, must move first).
  */
