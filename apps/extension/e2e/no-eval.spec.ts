@@ -50,4 +50,13 @@ for (const build of BUILDS) {
     expect(files.filter((f) => /[/\\]chunks[/\\]sidepanel-/.test(f) || f.includes('sidepanel')).some(has)).toBe(true);
     for (const name of ['page.js', 'bridge.js']) expect(has(join(dir, 'content-scripts', name)), name).toBe(false);
   });
+  // #33: the AI payload builder and the left-out list are never in the page script or the bridge.
+  test(`${build}: the AI payload builder is not in the page script or the bridge`, () => {
+    const dir = fileURLToPath(new URL(`../.output/${build}`, import.meta.url));
+    for (const name of ['page.js', 'bridge.js']) {
+      const code = readFileSync(join(dir, 'content-scripts', name), 'utf8');
+      for (const mark of ['{param}', 'stubstage:ai-left-out']) expect(code.includes(mark), `${name} ${mark}`).toBe(false);
+    }
+  });
 }
+
