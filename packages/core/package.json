@@ -11,7 +11,9 @@
     "./har": "./src/har.ts",
     "./detect": "./src/detect.ts",
     "./check": "./src/check.ts",
-    "./sample": "./src/sample.ts"
+    "./sample": "./src/sample.ts",
+    "./ai-payload": "./src/ai-payload.ts",
+    "./ai-scenarios": "./src/ai-scenarios.ts"
   },
   "scripts": {
     "typecheck": "tsc --noEmit"

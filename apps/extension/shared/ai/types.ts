@@ -58,6 +58,8 @@ export interface GenerateRequest {
   schema: Record<string, unknown>;
   /** A short name for the schema (`^[a-zA-Z0-9_-]{1,64}$`), used as the tool / json_schema name. */
   schemaName: string;
+  /** Provenance seed (#34): passed on by adapters whose API takes one (Ollama); the others ignore it. Not a promise to replay. */
+  seed?: number;
 }
 
 /** `progress` (characters of the answer so far) any number of times, then exactly one `result` or `error`, unless the caller cancels. */

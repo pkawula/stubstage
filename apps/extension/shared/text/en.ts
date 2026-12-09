@@ -18,8 +18,10 @@ const cues = (n: number): string => plural(n, 'cue', 'cues');
 const count = (n: number): string => n.toLocaleString('en-US');
 /** "840 B", "12 KB", "48.2 MB" */
 const fileSize = (bytes: number): string => (bytes < 1024 ? `${bytes} B` : bytes < 1024 * 1024 ? `${Math.max(1, Math.round(bytes / 1024))} KB` : `${(bytes / 1024 / 1024).toFixed(1)} MB`);
+const trueFalse = 'true or false';
+const sendWord = 'Send';
 /** JSON type name to plain words, for the API file checks. */
-const typeWord = (t: string): string => ({ string: thing(true), number: 'a number', integer: 'a whole number', boolean: 'true or false', array: 'a list', object: 'an object' })[t] ?? t;
+const typeWord = (t: string): string => ({ string: thing(true), number: 'a number', integer: 'a whole number', boolean: trueFalse, array: 'a list', object: 'an object' })[t] ?? t;
 const characters = (n: number): string => plural(n, 'character', 'characters');
 const items = (n: number): string => plural(n, 'item', 'items');
 /** "0:42", "12:05" (m:ss) */
@@ -290,6 +292,27 @@ const en = {
       provider: (name: string, status?: number) => ({ title: status === undefined ? `${name} had a problem.` : `${name} had a problem (${status}).`, text: 'Try again in a moment.' }),
     },
     tryAgain: 'Try again',
+    // What will be sent to an AI (issue 33): the preview before any AI call.
+    previewTitle: 'Check what will be sent',
+    /** "To Anthropic for GET /api/orders/:id"; no provider yet: "For GET /api/orders/:id". */
+    previewFor: (provider: string | undefined, what: string) => (provider ? `To ${provider} for ${what}` : `For ${what}`),
+    fieldsLegend: 'Fields (names and types)',
+    /** The type of a field in plain words. */
+    typeWord: (t: string): string => t.split('|').map((x) => ({ string: thing(true), array: 'list', boolean: trueFalse, '…': 'too deep, cut' })[x] ?? x).join(' or '),
+    leftOutOn: (host: string) => `Left out on ${host}`,
+    leftOutRun: 'Left out for this run',
+    noFields: 'No body fields. Only the method, the path and the cue types are sent.',
+    examples: 'Also send example values from this mock',
+    removedTitle: 'Removed before sending',
+    removed: (n: number) => `${count(n)} removed (headers, cookies, tokens)`,
+    leftOut: (n: number) => `${count(n)} ${n === 1 ? 'field' : 'fields'} left out`,
+    tokens: (n: number) => `About ${count(n)} ${n === 1 ? 'token' : 'tokens'}`,
+    payloadLabel: 'What will be sent',
+    send: (provider: string | undefined) => (provider ? `${sendWord} to ${provider}` : sendWord),
+    loading: 'Reading the fields you left out…',
+    readError: 'Could not read the fields you left out, so nothing can be sent. Cancel and try again.',
+    saveError: (message?: string) => `Could not save the fields you left out${message ? `: ${message}` : ''}. Nothing can be sent. Cancel and try again.`,
+    runOnly: 'Stubstage cannot run on this page, so fields you leave out apply to this run only.',
   },
   header: {
     hidden: 'Click the Stubstage icon to use this page',
@@ -757,7 +780,7 @@ const en = {
     format: 'Format',
     formats: { sse: 'Event stream (SSE)', ndjson: 'One JSON per line (NDJSON)', plain: 'Plain text' },
     ends: { close: common.close, error: common.fail, never: 'Stay open' },
-    stepLabels: { send: 'Send', wait: 'Wait', receive: 'Receive', reconnect: 'Reconnect', close: common.close, error: 'Error' },
+    stepLabels: { send: sendWord, wait: 'Wait', receive: 'Receive', reconnect: 'Reconnect', close: common.close, error: 'Error' },
     matchModes: { equals: 'Equals', contains: common.contains, regex: 'Matches regex' },
     realToo: 'Real server too',
     realTooHint: 'Connect to the real server as well. These steps add messages on top of its own.',
@@ -812,6 +835,32 @@ const en = {
     add: (n: number) => `Add ${steps(n)}`,
     replace: (n: number) => `Replace ${steps(n)}`,
     replaceIdle: 'Replace steps',
+  },
+  // Why a generated scenario failed a try (issue 34): shown in the dropped row. The rules of the API file use `check` above.
+  scenarioCheck: {
+    statusKind: (kind: string, status: number) =>
+      kind === 'error'
+        ? `status ${status} is not a 4xx or 5xx the API file lists`
+        : kind === 'stream'
+          ? `status ${status} is not a streamed response the API file lists`
+          : kind === 'goodBadGood'
+            ? `status ${status} does not fit this step: the API file must list it as a 2xx (good) or a 4xx or 5xx (bad)`
+            : `status ${status} is not a 2xx the API file lists`,
+    shape: (reason: string) =>
+      ({
+        answer: 'the answer was not a scenario',
+        kind: 'the scenario has the wrong kind or slot',
+        name: 'the scenario has no name',
+        mark: 'the scenario is marked broken without naming the one field and rule it breaks',
+        cues: 'the scenario has the wrong number of responses',
+        body: 'the body is not JSON text',
+        bodySize: 'the body is larger than 64 KB',
+        delay: 'the delay is not between 2 and 30 seconds',
+        steps: 'a stream needs 1 to 50 steps of text',
+        stepSize: 'a step is larger than 64 KB',
+        notChecked: 'the scenario could not be matched to the endpoint',
+        noBody: 'the body is missing',
+      })[reason] ?? 'the scenario is not usable',
   },
   // Mock checks against an API file (issue 26). Messages follow the field name: "total must be a number".
   check: {

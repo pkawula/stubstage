@@ -1,0 +1,42 @@
+{
+  "source": "made",
+  "model": "hand-written",
+  "date": "2026-12-09",
+  "note": "A good SSE stream (the recorded qwen3 SSE runs put the event envelope in the text and were dropped).",
+  "endpoint": "feed",
+  "kinds": [
+    "stream"
+  ],
+  "count": 1,
+  "replies": [
+    {
+      "scenarios": [
+        {
+          "slot": 0,
+          "kind": "stream",
+          "name": "Three words",
+          "intent": "A short stream.",
+          "marked": "valid",
+          "breaksField": null,
+          "breaksRule": null,
+          "cues": [],
+          "streamStatus": 200,
+          "steps": [
+            {
+              "text": "{\"word\":\"one\"}",
+              "event": "word"
+            },
+            {
+              "text": "{\"word\":\"two\"}",
+              "event": null
+            },
+            {
+              "text": "{\"word\":\"three\"}",
+              "event": null
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

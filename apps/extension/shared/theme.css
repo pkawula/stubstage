@@ -369,3 +369,15 @@ button.danger { background: var(--bg); color: var(--bad); border-color: var(--ba
 .ai-cmd { display: flex; align-items: center; gap: 8px; }
 .ai-cmd code { flex: 1; min-width: 0; overflow-wrap: anywhere; padding: 8px; border-radius: 8px; background: var(--bg); }
 .ai-box progress { width: 100%; }
+/* What will be sent to an AI (issue 33) */
+dialog.ai-preview { width: calc(100vw - 32px); max-width: 420px; max-height: calc(100vh - 32px); }
+dialog.ai-preview p { margin: 0 0 10px; }
+.ai-preview .mono-line { font-family: var(--mono); font-size: 13px; overflow-wrap: anywhere; }
+.ai-fields { margin: 0 0 6px; padding: 0; border: 0; }
+.ai-fields legend { padding: 0 0 4px; font-weight: 600; }
+label.ai-field { display: flex; align-items: center; gap: 10px; min-height: 44px; }
+label.ai-field .grow { display: block; }
+label.ai-field .mono { overflow-wrap: anywhere; }
+.ai-out { text-decoration: line-through; }
+.ai-counts { display: flex; flex-direction: column; gap: 6px; margin: 8px 0; padding: 14px; border-radius: 10px; background: var(--sub); }
+pre.ai-payload { margin: 0 0 12px; padding: 8px; max-height: 240px; overflow: auto; border: 1px solid var(--muted); border-radius: 8px; font-size: 12px; white-space: pre-wrap; overflow-wrap: anywhere; }

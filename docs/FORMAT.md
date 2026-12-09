@@ -6,7 +6,7 @@ The committed JSON Schema is `packages/core/schema/mock-file.v1.schema.json`, ge
 
 ## Parts
 
-- **Scene**: `id`, `name`, `enabled`.
+- **Scene**: `id`, `name`, `enabled`, optional `generated` `{ packId, model, promptHash, seed, at }` (set when an AI wrote the scene: `promptHash` is 64 lowercase hex characters, `seed` a whole number from 0, `at` an ISO 8601 UTC timestamp; provenance only, it changes nothing about how the scene plays; files without it load as before).
 - **Mock**: `id`, `name`, `enabled`, optional `sceneId` (one scene at most), `match`, and at least one of `sequence`, `request`, `response`.
 - **match** (all given conditions must hold): `methods`, `url`, `query`, `headers`, `body`, `pageUrl`.
   - `url`, `pageUrl`: `{ type: exact | contains | wildcard | regex | param, value }`.

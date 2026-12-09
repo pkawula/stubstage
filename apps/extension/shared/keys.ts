@@ -58,3 +58,11 @@ export const VAULT_DB = 'stubstage-keys';
  * Read and written by the panel's AI settings (`shared/ai-settings-view.ts`). Missing or broken means nothing chosen.
  */
 export const AI_KEY = 'stubstage:ai';
+
+/**
+ * Fields the user left out of what is sent to an AI (issue 33): a JSON object of site pattern (`http://host/*`) -> field
+ * paths (`user.email`, `items[].sku`, `[]`). Not part of the mock file, never exported, never in the page copy. Read and
+ * written by the panel only; the page script and the bridge never use it. Missing or broken counts as nothing left out;
+ * a failed read is an error (nothing may be sent then).
+ */
+export const AI_LEFT_OUT_KEY = 'stubstage:ai-left-out';
