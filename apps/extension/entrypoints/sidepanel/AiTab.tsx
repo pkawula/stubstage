@@ -1,0 +1,369 @@
+import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
+import { Confirm } from './Confirm';
+import { keyStore, type KeyResult, type KeyStatus, type Provider, type SessionArea } from '../../shared/key-store';
+import { idbVault } from '../../shared/key-vault';
+import { activeOf, addKey, changePassphrase, saveWithNewPassphrase, screenOf, unlock, type Errors, type Nav } from '../../shared/ai-view';
+import { en } from '../../shared/text/en';
+
+const t = en.ai;
+/** The providers offered until issue 30 owns the list. */
+const PROVIDERS = Object.keys(t.providers);
+const nameOf = (id: string | undefined) => (id ? (t.providers[id] ?? id) : '');
+const form = (r: KeyResult<unknown>): Errors | undefined => (r.ok ? undefined : { form: r.error });
+
+const store = keyStore({ session: browser.storage.session as unknown as SessionArea, vault: idbVault() });
+
+/** A password field with its hint and its error under it (designs AiPassphrase, AiUnlock). */
+function Secret(p: { id: string; label: string; value: string; set: (v: string) => void; error?: string; hint?: string; fresh?: boolean; disabled: boolean }) {
+  const described = [p.hint ? `${p.id}-hint` : '', p.error ? `${p.id}-err` : ''].filter(Boolean).join(' ');
+  return (
+    <div className="field">
+      <label htmlFor={p.id}>{p.label}</label>
+      <input
+        id={p.id}
+        type="password"
+        autoComplete={p.fresh ? 'new-password' : 'off'}
+        spellCheck={false}
+        value={p.value}
+        onChange={(e) => p.set(e.target.value)}
+        disabled={p.disabled}
+        aria-invalid={p.error ? true : undefined}
+        aria-describedby={described || undefined}
+      />
+      {p.hint && (
+        <span id={`${p.id}-hint`} className="hint muted">
+          {p.hint}
+        </span>
+      )}
+      {p.error && (
+        <span id={`${p.id}-err`} className="err" role="alert">
+          {p.error}
+        </span>
+      )}
+    </div>
+  );
+}
+
+/**
+ * The AI tab (issue 29): the key stays on this computer, in memory or saved under a passphrase. Screens follow the designs
+ * AiManage ("AI settings"), AiPassphrase and AiUnlock; key entry and "Change passphrase" use the side panel parts. Of a key,
+ * only "Key ending …XXXX" is ever shown.
+ */
+export function AiTab({ onDone }: { onDone?: () => void }) {
+  const [status, setStatus] = useState<KeyStatus>();
+  const [picked, setPicked] = useState<Provider>();
+  const [nav, setNav] = useState<{ to: Nav; change?: boolean }>();
+  const [busy, setBusy] = useState(false);
+  const [errors, setErrors] = useState<Errors>({});
+  const [note, setNote] = useState<string>();
+  const [confirming, setConfirming] = useState(false);
+  const [provider, setProvider] = useState(PROVIDERS[0] ?? '');
+  const [key, setKey] = useState('');
+  const [pass, setPass] = useState('');
+  const [repeat, setRepeat] = useState('');
+  const [current, setCurrent] = useState('');
+  const heading = useRef<HTMLHeadingElement>(null);
+
+  const refresh = useCallback(() => store.status().then((r) => (r.ok ? setStatus(r.value) : setErrors({ form: r.error }))), []);
+  useEffect(() => {
+    void refresh();
+    // Another panel (or the browser) changed the keys.
+    const changed = (_c: unknown, area: string) => void (area === 'session' && refresh());
+    browser.storage.onChanged.addListener(changed);
+    return () => browser.storage.onChanged.removeListener(changed);
+  }, [refresh]);
+
+  const active = status ? activeOf(status, picked) : undefined;
+  const screen = status ? screenOf(status, active, nav?.to) : undefined;
+  const row = status?.providers.find((p) => p.id === active);
+
+  // A new screen: focus goes to its title (not on the first one, so opening the tab keeps focus on the tab).
+  const shown = useRef<string>(undefined);
+  useEffect(() => {
+    if (shown.current !== undefined && shown.current !== screen) heading.current?.focus();
+    if (screen) shown.current = screen;
+  }, [screen]);
+
+  /** Opens a screen with empty passphrase fields and no errors. */
+  const go = (to: Nav | undefined, change = false) => {
+    setNav(to ? { to, change } : undefined);
+    setErrors({});
+    setNote(undefined);
+    setPass('');
+    setRepeat('');
+    setCurrent('');
+  };
+
+  /** Runs one step with the busy state; passphrase fields are always emptied. */
+  const act = async (fn: () => Promise<Errors | undefined>, done: string, after?: () => void) => {
+    setBusy(true);
+    setErrors({});
+    setNote(undefined);
+    let bad: Errors | undefined;
+    try {
+      bad = await fn();
+    } catch {
+      bad = { form: t.storeFailed };
+    }
+    setPass('');
+    setRepeat('');
+    setCurrent('');
+    if (bad) setErrors(bad);
+    else {
+      setNote(done);
+      after?.();
+    }
+    await refresh();
+    setBusy(false);
+  };
+  const submit = (fn: () => void) => (e: FormEvent) => {
+    e.preventDefault();
+    if (!busy) fn();
+  };
+
+  if (!status || !screen) return null;
+  const unlockedVault = status.hasVault && !status.locked;
+  const lockedName = nameOf(status.providers.find((p) => p.id === active && p.saved)?.id ?? status.providers.find((p) => p.saved)?.id);
+
+  const keepAs = (saved: boolean) => {
+    if (!row || saved === row.saved) return;
+    if (!saved) return void act(async () => (await store.keep(row.id, { save: false })).ok ? undefined : { keep: t.storeFailed }, t.sessionNote);
+    if (!status.hasVault) return go('passphrase');
+    if (status.locked) return setErrors({ keep: t.unlockFirst });
+    void act(async () => {
+      const r = await store.keep(row.id, { save: true });
+      return r.ok ? undefined : { keep: r.error };
+    }, t.savedNote);
+  };
+
+  const top = (
+    <>
+      {errors.form && (
+        <p role="alert" className="notice bad">
+          {errors.form}
+        </p>
+      )}
+      <p role="status" className="muted ai-status">
+        {busy ? t.working : note}
+      </p>
+    </>
+  );
+  const title = (text: string) => (
+    <h2 id="ai-h" ref={heading} tabIndex={-1}>
+      {text}
+    </h2>
+  );
+
+  return (
+    <section className="flow ai" aria-labelledby="ai-h" aria-busy={busy}>
+      {screen === 'entry' && (
+        <>
+          <form id="ai-form" className="stack" onSubmit={submit(() => {
+            const k = key;
+            const p = nav?.change && active ? active : provider;
+            // The key field is emptied at every try (AC-16, AC-27).
+            setKey('');
+            void act(() => addKey(store, p, k, !!nav?.change && !!row?.saved), t.added(nameOf(p)), () => {
+              setPicked(p);
+              setNav(undefined);
+            });
+          })}>
+            {title(nav?.change ? t.changeKeyTitle : t.entryTitle)}
+            {top}
+            <p>{nav?.change ? null : t.entryNote}</p>
+            {nav?.change ? (
+              <p>
+                <strong>{nameOf(active)}</strong>
+              </p>
+            ) : (
+              <div className="field">
+                <label htmlFor="ai-provider">{t.provider}</label>
+                <select id="ai-provider" value={provider} onChange={(e) => setProvider(e.target.value)} disabled={busy}>
+                  {PROVIDERS.map((id) => (
+                    <option key={id} value={id}>
+                      {nameOf(id)}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            )}
+            <Secret id="ai-key" label={t.key} value={key} set={setKey} error={errors.key} disabled={busy} />
+          </form>
+          <div className="p-foot sheet-foot">
+            {nav && (
+              <button type="button" className="secondary" disabled={busy} onClick={() => go(undefined)}>
+                {t.back}
+              </button>
+            )}
+            <button type="submit" form="ai-form" disabled={busy}>
+              {t.useKey}
+            </button>
+          </div>
+        </>
+      )}
+
+      {screen === 'manage' && row && (
+        <>
+          <div className="stack">
+            {title(t.title)}
+            {top}
+            <div className="ai-row">
+              <span className="grow">
+                <strong>{nameOf(row.id)}</strong>
+                <span className="muted hint">
+                  {t.keyEnding} <span className="mono">…{row.ending}</span>
+                </span>
+              </span>
+              {row.saved && <span className="chip ok">{t.unlockedChip}</span>}
+            </div>
+            <fieldset className="ai-keep" disabled={busy}>
+              <legend>{t.keep}</legend>
+              {([false, true] as const).map((saved) => (
+                <label key={String(saved)}>
+                  <input type="radio" name="ai-keep" checked={row.saved === saved} onChange={() => keepAs(saved)} aria-describedby={errors.keep ? 'ai-keep-err' : undefined} />
+                  {saved ? t.keepSaved : t.keepSession}
+                </label>
+              ))}
+              {errors.keep && (
+                <span id="ai-keep-err" className="err" role="alert">
+                  {errors.keep}
+                </span>
+              )}
+            </fieldset>
+            <div className="row">
+              {unlockedVault && (
+                <button type="button" className="secondary" disabled={busy} onClick={() => void act(async () => form(await store.lock()), t.lockedNow)}>
+                  {t.lockNow}
+                </button>
+              )}
+              <button type="button" className="secondary" disabled={busy} onClick={() => go('entry', true)}>
+                {t.changeKey}
+              </button>
+              <button
+                type="button"
+                className="secondary"
+                disabled={busy}
+                onClick={() => {
+                  setProvider(PROVIDERS.find((id) => id !== row.id) ?? row.id);
+                  go('entry');
+                }}
+              >
+                {t.anotherProvider}
+              </button>
+              {unlockedVault && (
+                <button type="button" className="secondary" disabled={busy} onClick={() => go('change')}>
+                  {t.changePassphrase}
+                </button>
+              )}
+            </div>
+            <div className="ai-forget">
+              <button type="button" className="danger" disabled={busy} aria-describedby="ai-forget-help" onClick={() => void act(async () => form(await store.forget(row.id)), t.forgotten(nameOf(row.id)), () => setPicked(undefined))}>
+                {t.forget}
+              </button>
+              <span id="ai-forget-help" className="hint muted">
+                {t.forgetHelp}
+              </span>
+            </div>
+          </div>
+          <div className="p-foot sheet-foot">
+            <button type="button" disabled={busy} onClick={() => onDone?.()}>
+              {t.done}
+            </button>
+          </div>
+        </>
+      )}
+
+      {screen === 'passphrase' && (
+        <>
+          <form id="ai-form" className="stack" onSubmit={submit(() => void act(() => saveWithNewPassphrase(store, active ?? '', pass, repeat), t.savedNote, () => setNav(undefined)))}>
+            {title(t.saveTitle)}
+            {top}
+            <p>{t.saveNote}</p>
+            <Secret id="ai-pass" label={t.passphrase} hint={t.passphraseHint} value={pass} set={setPass} error={errors.pass} fresh disabled={busy} />
+            <Secret id="ai-repeat" label={t.repeat} value={repeat} set={setRepeat} error={errors.repeat} fresh disabled={busy} />
+            <div className="ai-box">
+              <strong>{t.noRecoveryTitle}</strong>
+              <span>{t.noRecovery}</span>
+            </div>
+          </form>
+          <div className="p-foot sheet-foot">
+            <button type="button" className="secondary" disabled={busy} onClick={() => go(undefined)}>
+              {t.back}
+            </button>
+            <button type="submit" form="ai-form" disabled={busy}>
+              {t.saveKey}
+            </button>
+          </div>
+        </>
+      )}
+
+      {screen === 'unlock' && (
+        <>
+          <form id="ai-form" className="stack" onSubmit={submit(() => {
+            const who = status.providers.find((p) => p.id === active && p.saved)?.id ?? status.providers.find((p) => p.saved)?.id;
+            void act(() => unlock(store, pass), t.unlocked, () => setPicked(who));
+          })}>
+            {title(t.unlockTitle)}
+            {top}
+            <p>
+              {t.unlockYour} <span className="chip">{lockedName}</span> {t.unlockLocked}
+            </p>
+            <Secret id="ai-unlock" label={t.passphrase} value={pass} set={setPass} error={errors.pass} disabled={busy} />
+            <div className="ai-forget">
+              <span id="ai-forgot" className="hint muted">
+                {t.forgotIt}
+              </span>
+              <button type="button" className="danger" disabled={busy} aria-describedby="ai-forgot" onClick={() => setConfirming(true)}>
+                {t.forgetSaved}
+              </button>
+            </div>
+          </form>
+          <div className="p-foot sheet-foot">
+            <button type="button" className="secondary" disabled={busy} onClick={() => go('entry')}>
+              {t.anotherKey}
+            </button>
+            <button type="submit" form="ai-form" disabled={busy}>
+              {t.unlock}
+            </button>
+          </div>
+        </>
+      )}
+
+      {screen === 'change' && (
+        <>
+          <form id="ai-form" className="stack" onSubmit={submit(() => void act(() => changePassphrase(store, current, pass, repeat), t.changed, () => setNav(undefined)))}>
+            {title(t.changePassphrase)}
+            {top}
+            <Secret id="ai-current" label={t.currentPassphrase} value={current} set={setCurrent} error={errors.current} disabled={busy} />
+            <Secret id="ai-next" label={t.newPassphrase} hint={t.passphraseHint} value={pass} set={setPass} error={errors.next} fresh disabled={busy} />
+            <Secret id="ai-repeat" label={t.repeatNew} value={repeat} set={setRepeat} error={errors.repeat} fresh disabled={busy} />
+          </form>
+          <div className="p-foot sheet-foot">
+            <button type="button" className="secondary" disabled={busy} onClick={() => go(undefined)}>
+              {t.back}
+            </button>
+            <button type="submit" form="ai-form" disabled={busy}>
+              {t.changePassphrase}
+            </button>
+          </div>
+        </>
+      )}
+
+      {confirming && (
+        <Confirm
+          title={t.forgetSavedTitle}
+          text={t.forgetSavedText}
+          action={t.forgetSaved}
+          onNo={() => setConfirming(false)}
+          onYes={() => {
+            setConfirming(false);
+            void act(async () => form(await store.forgetAllSaved()), t.forgetSavedDone, () => {
+              setPicked(undefined);
+              setNav(undefined);
+            });
+          }}
+        />
+      )}
+    </section>
+  );
+}

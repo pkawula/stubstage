@@ -345,3 +345,19 @@ button.fill-item[aria-disabled='true'] > strong { color: var(--muted); font-weig
 .menu-sep { height: 1px; margin: 2px 0; background: var(--line); }
 .menu .menu-why { margin: 0; padding: 0 4px; font-size: 14px; }
 button[aria-disabled='true'] { cursor: default; opacity: 0.6; }
+
+/* The AI tab (issue 29): designs AiManage, AiPassphrase, AiUnlock */
+.p-body:has(> .ai) { display: flex; flex-direction: column; }
+.ai { flex: 1; display: flex; flex-direction: column; }
+.ai > .stack { flex: 1; }
+.ai .field .hint { font-weight: 400; }
+.ai-status:empty { display: none; }
+button.danger { background: var(--bg); color: var(--bad); border-color: var(--bad); }
+.ai-row { display: flex; align-items: center; gap: 12px; padding-bottom: 11px; border-bottom: 1px solid var(--line); }
+.ai-keep { display: flex; flex-direction: column; gap: 4px; min-width: 0; margin: 0; padding: 0; border: 0; }
+.ai-keep legend { padding: 0 0 6px; font-weight: 600; }
+.ai-keep label { display: flex; align-items: center; gap: 10px; min-height: 44px; }
+.ai-keep input[type='radio'] { width: 20px; height: 20px; flex: none; margin: 0; accent-color: var(--btn); }
+.ai-forget { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; }
+.ai-row ~ .ai-forget { padding-top: 14px; border-top: 1px solid var(--line); }
+.ai-box { display: flex; flex-direction: column; gap: 6px; padding: 14px; border-radius: 10px; background: var(--sub); }

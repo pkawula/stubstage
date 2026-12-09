@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import { createRoot } from 'react-dom/client';
 import { ImportTab } from './ImportTab';
+import { AiTab } from './AiTab';
 import { useImport } from './import-flow';
 import { en } from '../../shared/text/en';
 import { useConfirmed } from '../../shared/Warning';
@@ -20,8 +21,10 @@ import { useRecording } from './record-flow';
 import { recordBlocked } from '../../shared/record-view';
 import '../../shared/theme.css';
 
-const TABS = ['Mocks', 'Log', 'Import'] as const;
-type TabName = (typeof TABS)[number];
+type TabName = 'Mocks' | 'Log' | 'Import' | 'AI';
+/** The AI tab (issue 29 key screens) stays hidden until issue 34 turns it on; the test build page shows its screens. */
+const AI_TAB: boolean = false;
+const TABS: readonly TabName[] = AI_TAB ? ['Mocks', 'Log', 'Import', 'AI'] : ['Mocks', 'Log', 'Import'];
 
 /** The side panel: the site of the active tab with its switch, then Mocks, Log and Import. */
 function Panel() {
@@ -226,6 +229,7 @@ function Panel() {
           </>
         )}
         {tab === 'Log' && <LogTab tabId={target.tabId} file={file} onCreated={onCreated} />}
+        {tab === 'AI' && <AiTab onDone={() => setTab('Mocks')} />}
         {tab === 'Import' && (
           <ImportTab imp={imp} file={file} blocked={data.status === 'problem' ? data.problem.text : undefined} />
         )}

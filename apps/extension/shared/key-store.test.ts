@@ -108,7 +108,7 @@ describe('key store', { timeout: 60_000 }, () => {
     const { store, session, vault } = setup();
     expect(ok(await store.status())).toEqual({ providers: [], hasVault: false, locked: false });
     ok(await store.setKey('openrouter', KEY));
-    expect(ok(await store.status())).toEqual({ providers: [{ id: 'openrouter', inMemory: true, saved: false }], hasVault: false, locked: false });
+    expect(ok(await store.status())).toEqual({ providers: [{ id: 'openrouter', inMemory: true, saved: false, ending: 'cdef' }], hasVault: false, locked: false });
     expect(ok(await store.getKey('openrouter'))).toBe(KEY);
     expect(ok(await store.getKey('anthropic'))).toBeUndefined();
     expect(vault.peek()).toBeUndefined();
@@ -207,9 +207,9 @@ describe('key store', { timeout: 60_000 }, () => {
     ok(await store.setKey('anthropic', KEY2, { save: true }));
     ok(await store.setKey('openai', 'sk-memory-only'));
     expect(ok(await store.status()).providers).toEqual([
-      { id: 'anthropic', inMemory: true, saved: true },
-      { id: 'openai', inMemory: true, saved: false },
-      { id: 'openrouter', inMemory: true, saved: true },
+      { id: 'anthropic', inMemory: true, saved: true, ending: 'tsrq' },
+      { id: 'openai', inMemory: true, saved: false, ending: 'only' },
+      { id: 'openrouter', inMemory: true, saved: true, ending: 'cdef' },
     ]);
     expect(await openItem(vault.peek()!, 'openrouter', PASS)).toBe(KEY);
     expect(await openItem(vault.peek()!, 'anthropic', PASS)).toBe(KEY2);
@@ -429,5 +429,91 @@ describe('key store', { timeout: 60_000 }, () => {
   it('provider ids must be plain non-empty strings', async () => {
     const { store } = setup();
     for (const bad of ['', ' x', '__proto__', 'a'.repeat(65), 'a b'] as const) expect(err(await store.setKey(bad, KEY))).toBe(en.ai.badProvider);
+  });
+  it('AC-16: status gives only the last 4 characters of a key in memory, and nothing when locked', async () => {
+    const { store } = setup();
+    ok(await store.setKey('openrouter', `  ${KEY}  `));
+    ok(await store.setKey('anthropic', 'sk-ключ-🔑abc'));
+    const st = ok(await store.status());
+    expect(st.providers).toEqual([
+      { id: 'anthropic', inMemory: true, saved: false, ending: '🔑abc' },
+      { id: 'openrouter', inMemory: true, saved: false, ending: KEY.slice(-4) },
+    ]);
+    expect(JSON.stringify(st)).not.toContain(KEY.slice(-5));
+    await saved(store, 'openai', KEY2);
+    ok(await store.lock());
+    const locked = ok(await store.status());
+    expect(locked.providers).toEqual([{ id: 'openai', inMemory: false, saved: true }]);
+    expect(JSON.stringify(locked)).not.toContain(KEY2.slice(-4));
+  });
+
+  it('keep: the key in memory is saved into the vault or loses its saved copy, without the page passing it again', async () => {
+    const { store, vault } = setup();
+    expect(err(await store.keep('openrouter', { save: true }))).toBe(en.ai.noKey);
+    ok(await store.setKey('openrouter', KEY));
+    expect(err(await store.keep('openrouter', { save: true }))).toBe(en.ai.needPassphrase);
+    ok(await store.createPassphrase(PASS));
+    ok(await store.keep('openrouter', { save: true }));
+    expect(await openItem(vault.peek()!, 'openrouter', PASS)).toBe(KEY);
+    expect(ok(await store.status()).providers).toEqual([{ id: 'openrouter', inMemory: true, saved: true, ending: 'cdef' }]);
+    ok(await store.keep('openrouter', { save: false }));
+    expect(vault.peek()).toBeUndefined();
+    expect(ok(await store.getKey('openrouter'))).toBe(KEY);
+    expect(ok(await store.status())).toEqual({ providers: [{ id: 'openrouter', inMemory: true, saved: false, ending: 'cdef' }], hasVault: false, locked: false });
+  });
+
+  it('AC-24: provider ids that are Object.prototype names have no key and forgetting them writes nothing', async () => {
+    const { store, session, vault } = setup();
+    for (const p of ['constructor', 'toString', '__proto__', 'hasOwnProperty', 'valueOf']) expect(ok(await store.getKey(p))).toBeUndefined();
+    await saved(store);
+    const writes = vault.writes;
+    const sessionWrites = session.writes.length;
+    const before = vault.peek();
+    for (const p of ['constructor', 'toString', '__proto__']) expect((await store.forget(p)).ok).toBe(true);
+    expect(vault.writes).toBe(writes);
+    expect(session.writes.length).toBe(sessionWrites);
+    expect(vault.peek()).toEqual(before);
+    expect(ok(await store.status()).providers.map((p) => p.id)).toEqual(['openrouter']);
+    // a key set for one of them is its own key, not the prototype's
+    ok(await store.setKey('constructor', KEY2));
+    expect(ok(await store.getKey('constructor'))).toBe(KEY2);
+    expect(ok(await store.getKey('toString'))).toBeUndefined();
+  });
+
+  describe('AC-25: when one step of a commit fails, memory, session and vault all stay as they were', () => {
+    type S = ReturnType<typeof setup>;
+    const snap = (s: S) => ({ session: s.session.dump(), vault: s.vault.peek() });
+    const cases: [string, (s: S) => Promise<void>, (s: S) => Promise<{ ok: boolean }>][] = [
+      ['forget the last saved key', async (s) => void (await saved(s.store)), (s) => s.store.forget('openrouter')],
+      ['forget one of two', async (s) => (await saved(s.store), void ok(await s.store.setKey('anthropic', KEY2, { save: true }))), (s) => s.store.forget('anthropic')],
+      ['keep: drop the last saved copy', async (s) => void (await saved(s.store)), (s) => s.store.keep('openrouter', { save: false })],
+      ['keep: save', async (s) => (await saved(s.store), void ok(await s.store.setKey('anthropic', KEY2))), (s) => s.store.keep('anthropic', { save: true })],
+      ['set a key without saving over the last saved one', async (s) => void (await saved(s.store)), (s) => s.store.setKey('openrouter', KEY2)],
+      ['set a key without saving over the last saved one, while locked', async (s) => (await saved(s.store), void ok(await s.store.lock())), (s) => s.store.setKey('openrouter', KEY2)],
+      ['save a new key', async (s) => void (await saved(s.store)), (s) => s.store.setKey('anthropic', KEY2, { save: true })],
+      ['change the passphrase', async (s) => void (await saved(s.store)), (s) => s.store.changePassphrase(PASS, PASS2)],
+      ['forget every saved key', async (s) => (await saved(s.store), void ok(await s.store.setKey('openai', 'sk-memory-only'))), (s) => s.store.forgetAllSaved()],
+    ];
+    for (const [name, arrange, act] of cases) {
+      for (const step of ['failWrite', 'failRemove', 'failSet', 'failSessionRemove'] as const) {
+        it(`${name}: ${step}`, async () => {
+          const s = setup();
+          await arrange(s);
+          const before = snap(s);
+          if (step === 'failSet') s.session.failSet = 1;
+          else if (step === 'failSessionRemove') s.session.failRemove = 1;
+          else s.vault[step] = 1;
+          const r = await act(s);
+          const used = step === 'failSet' ? s.session.failSet : step === 'failSessionRemove' ? s.session.failRemove : s.vault[step];
+          // a step the operation does not take cannot fail; then it simply succeeds
+          if (used === 1) return expect(r.ok).toBe(true);
+          expect(r.ok).toBe(false);
+          expect(snap(s)).toEqual(before);
+          const st = ok(await s.store.status());
+          for (const p of st.providers) expect(ok(await s.store.getKey(p.id)) !== undefined).toBe(p.inMemory);
+          if (before.vault) for (const p of Object.keys(before.vault.items)) expect(await openItem(s.vault.peek()!, p, PASS)).toBeTypeOf('string');
+        });
+      }
+    }
   });
 });

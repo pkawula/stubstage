@@ -10,20 +10,33 @@ const ID = 'lcbebgocohhmkefplkbcjjfaghdekncp';
 const t = en.ai;
 const SENTINEL = 'sk-or-v1-SENTINEL-7f3a9c1e2b4d6f80a1c3e5';
 const SENTINEL2 = 'sk-ant-SENTINEL2-0c9b8a7d6e5f4a3b2c1d';
+const SENTINEL3 = 'sk-or-v1-SENTINEL3-5d4c3b2a1f0e9d8c7b6a';
 const PASS = 'correct horse battery staple';
 const PASS2 = 'a different long passphrase';
-const secrets = [SENTINEL, SENTINEL2, btoa(SENTINEL), btoa(SENTINEL2), SENTINEL.slice(-12), SENTINEL2.slice(-12), PASS, PASS2];
+const secrets = [SENTINEL, SENTINEL2, SENTINEL3, ...[SENTINEL, SENTINEL2, SENTINEL3].flatMap((k) => [btoa(k), k.slice(-5)]), PASS, PASS2];
 const leaks = (text: string) => secrets.filter((s) => text.includes(s));
 
 const idOf = (worker: Worker) => new URL(worker.url()).host;
-const settings = async (context: import('@playwright/test').BrowserContext, worker: Worker) => {
+/** The AI tab screens on the test build page (the tab itself stays hidden until issue 34). */
+const aiScreens = async (context: import('@playwright/test').BrowserContext, worker: Worker) => {
   const page = await context.newPage();
-  await page.goto(`chrome-extension://${idOf(worker)}/options.html`);
-  await expect(page.getByRole('heading', { name: t.title })).toBeVisible();
+  await page.goto(`chrome-extension://${idOf(worker)}/testbed.html?ai`);
+  await expect(page.getByRole('heading', { name: t.entryTitle })).toBeVisible();
   return page;
 };
 const section = (page: Page) => page.locator('section.ai');
-const row = (page: Page, name: string) => section(page).locator('li.ai-key', { hasText: name });
+const heading = (page: Page, name: string) => expect(page.getByRole('heading', { name, exact: true })).toBeVisible();
+const button = (page: Page, name: string) => section(page).getByRole('button', { name, exact: true });
+/** A field's error: under it, role alert, and the field marked invalid and pointing at it. */
+const fieldError = async (page: Page, label: string, text: string) => {
+  const input = page.getByLabel(label, { exact: true });
+  await expect(input).toHaveAttribute('aria-invalid', 'true');
+  const id = page.locator(`#${await input.getAttribute('id')}-err`);
+  await expect(id).toHaveText(text);
+  await expect(id).toHaveAttribute('role', 'alert');
+  expect((await input.getAttribute('aria-describedby'))!.split(' ')).toContain(await id.getAttribute('id'));
+};
+const keyRow = (page: Page) => section(page).locator('.ai-row');
 const session = (worker: Worker) => worker.evaluate(() => chrome.storage.session.get(null));
 /** The raw vault record from the extension's IndexedDB, bytes as plain number lists. */
 const vaultOf = (page: Page) =>
@@ -45,6 +58,22 @@ const vaultOf = (page: Page) =>
         };
       }),
   );
+/** Key entry: provider, key, "Use key". */
+const enterKey = async (page: Page, provider: string | undefined, key: string) => {
+  if (provider) await page.getByLabel(t.provider).selectOption(provider);
+  await page.getByLabel(t.key, { exact: true }).fill(key);
+  await button(page, t.useKey).click();
+};
+/** "On this computer, with a passphrase" with no passphrase yet: the passphrase screen, then "Save key". */
+const saveWith = async (page: Page, pass: string) => {
+  await page.getByRole('radio', { name: t.keepSaved }).click();
+  await heading(page, t.saveTitle);
+  await page.getByLabel(t.passphrase, { exact: true }).fill(pass);
+  await page.getByLabel(t.repeat, { exact: true }).fill(pass);
+  await button(page, t.saveKey).click();
+  await heading(page, t.title);
+  await expect(keyRow(page).locator('.chip')).toHaveText(t.unlockedChip);
+};
 
 test('AC-17: the build has the store key, so the extension ID is fixed', async ({ worker }) => {
   expect(idOf(worker)).toBe(ID);
@@ -55,7 +84,7 @@ test('AC-17: the build has the store key, so the extension ID is fixed', async (
   }
 });
 
-test('AC-14, AC-16, AC-9, AC-8, AC-10, AC-11, AC-12: a key entered in AI settings never leaks and is never shown', async ({ context, worker, rig }) => {
+test('AC-14, AC-16, AC-19..AC-22, AC-27, AC-3, AC-8..AC-12: the AI screens follow the designs, and a key entered there never leaks', async ({ context, worker, rig }) => {
   const consoleText: string[] = [];
   context.on('console', (m) => consoleText.push(m.text()));
   worker.on('console', (m) => consoleText.push(m.text()));
@@ -64,38 +93,77 @@ test('AC-14, AC-16, AC-9, AC-8, AC-10, AC-11, AC-12: a key entered in AI setting
   const lab = await open(context, worker, rig, [mock('m', '/api/echo', cue(reply({ json: { via: 'mock' } })))]);
   await expect.poll(() => lab.evaluate(() => document.documentElement.getAttribute('data-stubstage-state'))).toBe('on');
   const dataBefore = await worker.evaluate(async (k) => (await chrome.storage.local.get(k))[k], DATA_KEY);
+  const text = (page: Page) => section(page).innerText();
 
-  const page = await settings(context, worker);
-  // AC-16: key and passphrase inputs are password fields with no autofill
+  const page = await aiScreens(context, worker);
+  // AC-16: the key input is a password field with no autofill
   const keyInput = page.getByLabel(t.key, { exact: true });
   await expect(keyInput).toHaveAttribute('type', 'password');
   await expect(keyInput).toHaveAttribute('autocomplete', 'off');
-  await page.getByLabel(t.provider).selectOption('openrouter');
-  await keyInput.fill(`  ${SENTINEL}  `);
-  await page.getByLabel(t.save).check();
-  const passInput = page.getByLabel(t.passphrase, { exact: true });
-  await expect(passInput).toHaveAttribute('type', 'password');
-  await expect(passInput).toHaveAttribute('autocomplete', 'new-password');
-  // AC-4: too short
-  await passInput.fill('short');
-  await page.getByRole('button', { name: t.add, exact: true }).click();
-  await expect(section(page).getByRole('alert')).toHaveText('Use at least 12 characters. This one has 5.');
-  await expect(passInput).toHaveValue('');
-  expect(await vaultOf(page)).toBeUndefined();
-  await passInput.fill(PASS);
-  await page.getByRole('button', { name: t.add, exact: true }).click();
-  await expect(section(page).getByRole('status')).toHaveText(t.added('OpenRouter'));
-  // AC-16: input cleared; the list shows the provider and "saved" only
+  // AC-2, AC-27: an empty key is refused under its field, and the field is emptied
+  await enterKey(page, 'openrouter', '   ');
+  await fieldError(page, t.key, t.emptyKey);
   await expect(keyInput).toHaveValue('');
-  await expect(row(page, 'OpenRouter')).toHaveText(new RegExp(`OpenRouter\\s*${t.saved}\\s*${t.forget}`));
-  // a memory-only key next to it
-  await page.getByLabel(t.provider).selectOption('anthropic');
-  await keyInput.fill(SENTINEL2);
-  await page.getByLabel(t.save).uncheck();
-  await page.getByRole('button', { name: t.add, exact: true }).click();
-  await expect(row(page, 'Anthropic')).toHaveText(new RegExp(`Anthropic\\s*${t.inMemory}`));
-  expect(leaks(await page.content())).toEqual([]);
+  await enterKey(page, 'openrouter', `  ${SENTINEL}  `);
+
+  // AC-21: "AI settings", the provider row with the last 4 characters only, no chip for a key in memory only
+  await heading(page, t.title);
+  await expect(keyRow(page)).toHaveText(`OpenRouter${t.keyEnding} …${SENTINEL.slice(-4)}`);
+  await expect(keyRow(page).locator('.chip')).toHaveCount(0);
+  await expect(page.getByRole('group', { name: t.keep }).getByRole('radio')).toHaveCount(2);
+  await expect(page.getByRole('radio', { name: t.keepSession })).toBeChecked();
+  for (const name of [t.changeKey, t.anotherProvider, t.forget, t.done]) await expect(button(page, name)).toBeVisible();
+  await expect(button(page, t.lockNow)).toHaveCount(0);
+  await expect(button(page, t.forget)).toHaveAccessibleDescription(t.forgetHelp);
+  expect(await text(page)).not.toContain(SENTINEL.slice(-5));
+
+  // AC-19: "Save the key on this computer"; Back saves nothing and keeps the key in memory
+  await page.getByRole('radio', { name: t.keepSaved }).click();
+  await heading(page, t.saveTitle);
+  for (const line of [t.saveNote, t.noRecoveryTitle, t.noRecovery]) await expect(section(page).getByText(line, { exact: true })).toBeVisible();
+  const passInput = page.getByLabel(t.passphrase, { exact: true });
+  const repeatInput = page.getByLabel(t.repeat, { exact: true });
+  for (const input of [passInput, repeatInput]) {
+    await expect(input).toHaveAttribute('type', 'password');
+    await expect(input).toHaveAttribute('autocomplete', 'new-password');
+  }
+  await expect(passInput).toHaveAccessibleDescription(t.passphraseHint);
+  await button(page, t.back).click();
+  await heading(page, t.title);
+  await expect(page.getByRole('radio', { name: t.keepSession })).toBeChecked();
+  expect(await vaultOf(page)).toBeUndefined();
+  expect((await session(worker))['stubstage:ai-keys']).toEqual({ openrouter: SENTINEL });
+  // AC-4: too short, then not repeated the same
+  await page.getByRole('radio', { name: t.keepSaved }).click();
+  await passInput.fill('short');
+  await repeatInput.fill('short');
+  await button(page, t.saveKey).click();
+  await fieldError(page, t.passphrase, 'Use at least 12 characters. This one has 5.');
+  await expect(passInput).toHaveValue('');
+  await passInput.fill(PASS);
+  await repeatInput.fill(`${PASS}!`);
+  await button(page, t.saveKey).click();
+  await fieldError(page, t.repeat, 'Passphrases do not match.');
+  expect(await vaultOf(page)).toBeUndefined();
+  expect((await session(worker))['stubstage:ai-unlock']).toBeUndefined();
+  await passInput.fill(PASS);
+  await repeatInput.fill(PASS);
+  await button(page, t.saveKey).click();
+  // AC-21: saved: chip "Unlocked", the radio follows; AC-22: "Lock now" and "Change passphrase" while unlocked
+  await heading(page, t.title);
+  await expect(keyRow(page).locator('.chip')).toHaveText(t.unlockedChip);
+  await expect(page.getByRole('radio', { name: t.keepSaved })).toBeChecked();
+  await expect(button(page, t.lockNow)).toHaveText('Lock now');
+  await expect(button(page, t.changePassphrase)).toBeVisible();
+
+  // AC-21: "Use another provider": a memory-only key next to it, which becomes the active one
+  await button(page, t.anotherProvider).click();
+  await heading(page, t.entryTitle);
+  await enterKey(page, 'anthropic', SENTINEL2);
+  await heading(page, t.title);
+  await expect(keyRow(page)).toHaveText(`Anthropic${t.keyEnding} …${SENTINEL2.slice(-4)}`);
   expect(await page.evaluate(() => [...document.querySelectorAll('input')].map((i) => i.value).join('|'))).not.toContain('SENTINEL');
+  expect(leaks(await page.content())).toEqual([]);
 
   // AC-5 (in the browser): the vault is in the extension's IndexedDB, in the documented shape, and holds no plain key
   const vault = (await vaultOf(page)) as { v: number; iterations: number; salt: { bytes: number[] }; items: Record<string, { iv: { bytes: number[] } }> };
@@ -137,67 +205,128 @@ test('AC-14, AC-16, AC-9, AC-8, AC-10, AC-11, AC-12: a key entered in AI setting
   expect(exported).toContain('"version": 1');
   expect(leaks(exported)).toEqual([]);
 
-  // AC-9: "Lock now" warns, removes every key (memory-only too) and the derived key; the vault stays
-  const lockButton = page.getByRole('button', { name: t.lockNow });
-  await expect(lockButton).toContainText('keys not saved are lost');
-  await lockButton.click();
-  await expect(row(page, 'OpenRouter')).toHaveText(new RegExp(`OpenRouter\\s*${t.locked}`));
-  await expect(row(page, 'Anthropic')).toHaveCount(0);
+  // AC-9: "Lock now" removes every key (memory-only too) and the derived key; the vault stays
+  await button(page, t.lockNow).click();
+  // AC-20: "Unlock your key"
+  await heading(page, t.unlockTitle);
+  await expect(section(page).getByText(/^Your/)).toHaveText(`${t.unlockYour} OpenRouter ${t.unlockLocked}`);
   expect(Object.keys(await session(worker)).filter((k) => k.startsWith('stubstage:ai-'))).toEqual([]);
   expect(await vaultOf(page)).toEqual(vault);
+  // AC-16: nothing of a key when locked
+  for (const k of [SENTINEL, SENTINEL2]) expect(await text(page)).not.toContain(k.slice(-4));
+  for (const name of [t.forgetSaved, t.anotherKey, t.unlock]) await expect(button(page, name)).toBeVisible();
+  await expect(button(page, t.forgetSaved)).toHaveAccessibleDescription(t.forgotIt);
+  // "Use another key": key entry, the vault stays locked; Back returns
+  await button(page, t.anotherKey).click();
+  await heading(page, t.entryTitle);
+  await button(page, t.back).click();
+  await heading(page, t.unlockTitle);
 
   // AC-8: wrong, then right passphrase
   const unlockInput = page.getByLabel(t.passphrase, { exact: true });
   await expect(unlockInput).toHaveAttribute('type', 'password');
+  await expect(unlockInput).toHaveAttribute('autocomplete', 'off');
   await unlockInput.fill('not my passphrase');
-  await page.getByRole('button', { name: t.unlock, exact: true }).click();
-  await expect(section(page).getByRole('alert')).toHaveText('Wrong passphrase. Try again.');
+  await button(page, t.unlock).click();
+  await fieldError(page, t.passphrase, 'Wrong passphrase. Try again.');
   expect(await vaultOf(page)).toEqual(vault);
   await unlockInput.fill(PASS);
-  await page.getByRole('button', { name: t.unlock, exact: true }).click();
-  await expect(row(page, 'OpenRouter')).toHaveText(new RegExp(`OpenRouter\\s*${t.saved}`));
+  await button(page, t.unlock).click();
+  await heading(page, t.title);
+  await expect(keyRow(page)).toHaveText(`OpenRouter${t.keyEnding} …${SENTINEL.slice(-4)}${t.unlockedChip}`);
   expect(await session(worker)).toMatchObject({ 'stubstage:ai-keys': { openrouter: SENTINEL }, 'stubstage:ai-unlock': { key: expect.any(String) } });
 
-  // AC-10: change the passphrase
-  const current = page.getByLabel(t.currentPassphrase);
-  const next = page.getByLabel(t.newPassphrase);
-  await expect(current).toHaveAttribute('type', 'password');
-  await expect(next).toHaveAttribute('autocomplete', 'new-password');
+  // AC-22: change the passphrase; errors under their fields
+  await button(page, t.changePassphrase).click();
+  await heading(page, t.changePassphrase);
+  const current = page.getByLabel(t.currentPassphrase, { exact: true });
+  const next = page.getByLabel(t.newPassphrase, { exact: true });
+  const again = page.getByLabel(t.repeatNew, { exact: true });
+  await expect(current).toHaveAttribute('autocomplete', 'off');
+  for (const input of [next, again]) await expect(input).toHaveAttribute('autocomplete', 'new-password');
+  await expect(next).toHaveAccessibleDescription(t.passphraseHint);
+  await current.fill(PASS);
+  await next.fill('short');
+  await again.fill('short');
+  await button(page, t.changePassphrase).click();
+  await fieldError(page, t.newPassphrase, 'Use at least 12 characters. This one has 5.');
   await current.fill(PASS);
   await next.fill(PASS2);
-  await page.getByRole('button', { name: t.changeTitle }).click();
+  await again.fill(PASS);
+  await button(page, t.changePassphrase).click();
+  await fieldError(page, t.repeatNew, 'Passphrases do not match.');
+  await current.fill('not my passphrase');
+  await next.fill(PASS2);
+  await again.fill(PASS2);
+  await button(page, t.changePassphrase).click();
+  await fieldError(page, t.currentPassphrase, 'Wrong passphrase. Try again.');
+  expect(await vaultOf(page)).toEqual(vault);
+  await current.fill(PASS);
+  await next.fill(PASS2);
+  await again.fill(PASS2);
+  await button(page, t.changePassphrase).click();
+  await heading(page, t.title);
   await expect(section(page).getByRole('status')).toHaveText(t.changed);
   const changed = (await vaultOf(page)) as typeof vault;
   expect(changed.salt).not.toEqual(vault.salt);
 
-  // AC-11: forget one key; the mocks stay
-  await page.getByRole('button', { name: t.forgetLabel('OpenRouter') }).click();
-  await expect(row(page, 'OpenRouter')).toHaveCount(0);
+  // AC-3: "Change key" replaces the key, in memory and in the vault
+  await button(page, t.changeKey).click();
+  await heading(page, t.changeKeyTitle);
+  await enterKey(page, undefined, SENTINEL3);
+  await heading(page, t.title);
+  await expect(keyRow(page)).toHaveText(`OpenRouter${t.keyEnding} …${SENTINEL3.slice(-4)}${t.unlockedChip}`);
+  expect((await session(worker))['stubstage:ai-keys']).toEqual({ openrouter: SENTINEL3 });
+  const replaced = (await vaultOf(page)) as typeof vault;
+  expect(replaced.items.openrouter!.iv).not.toEqual(changed.items.openrouter!.iv);
+
+  // AC-21: "Until the browser closes" drops the saved copy and keeps the key in memory
+  await page.getByRole('radio', { name: t.keepSession }).click();
+  await expect(keyRow(page).locator('.chip')).toHaveCount(0);
   expect(await vaultOf(page)).toBeUndefined();
+  expect((await session(worker))['stubstage:ai-keys']).toEqual({ openrouter: SENTINEL3 });
+
+  // AC-11: "Forget the key"; the mocks stay
+  await saveWith(page, PASS);
+  await button(page, t.forget).click();
+  await heading(page, t.entryTitle);
+  expect(await vaultOf(page)).toBeUndefined();
+  expect((await session(worker))['stubstage:ai-keys']).toEqual({});
   expect(await worker.evaluate(async (k) => (await chrome.storage.local.get(k))[k], DATA_KEY)).toEqual(dataBefore);
 
-  // AC-12: forget saved keys while locked (forgotten passphrase), with a confirm step
-  await page.getByLabel(t.provider).selectOption('openrouter');
-  await keyInput.fill(SENTINEL);
-  await page.getByLabel(t.save).check();
-  await page.getByLabel(t.passphrase, { exact: true }).fill(PASS);
-  await page.getByRole('button', { name: t.add, exact: true }).click();
-  await expect(row(page, 'OpenRouter')).toHaveText(new RegExp(`OpenRouter\\s*${t.saved}`));
-  await page.getByRole('button', { name: t.lockNow }).click();
-  await expect(page.getByRole('heading', { name: t.unlockTitle })).toBeVisible();
-  await page.getByRole('button', { name: t.forgetSaved, exact: true }).click();
+  // AC-12: forget the saved key while locked (forgotten passphrase), with a confirm step
+  await enterKey(page, 'openrouter', SENTINEL);
+  await saveWith(page, PASS);
+  await button(page, t.lockNow).click();
+  await heading(page, t.unlockTitle);
+  await button(page, t.forgetSaved).click();
   const dialog = page.getByRole('dialog', { name: t.forgetSavedTitle });
   await dialog.getByRole('button', { name: en.common.cancel }).click();
+  await expect(dialog).toHaveCount(0);
   expect(await vaultOf(page)).toBeDefined();
-  await page.getByRole('button', { name: t.forgetSaved, exact: true }).click();
+  await button(page, t.forgetSaved).click();
   await dialog.getByRole('button', { name: t.forgetSaved }).click();
-  await expect(section(page).getByText(t.none)).toBeVisible();
+  await heading(page, t.entryTitle);
   expect(await vaultOf(page)).toBeUndefined();
   expect(Object.keys(await session(worker)).filter((k) => k.startsWith('stubstage:ai-'))).toEqual([]);
   expect(await worker.evaluate(async (k) => (await chrome.storage.local.get(k))[k], DATA_KEY)).toEqual(dataBefore);
 
   // AC-14: console output of every context
   expect(leaks(consoleText.join('\n'))).toEqual([]);
+});
+
+test('AC-18: the AI screens are on the test build page only; the side panel hides the AI tab and the options page has no AI section', async ({ context, worker }) => {
+  const options = await context.newPage();
+  await options.goto(`chrome-extension://${idOf(worker)}/options.html`);
+  await expect(options.getByRole('heading', { name: 'Allowed sites' })).toBeVisible();
+  await expect(options.getByText(/AI settings|API key|passphrase/i)).toHaveCount(0);
+  await expect(options.locator('input[type=password]')).toHaveCount(0);
+  const panel = await context.newPage();
+  await panel.goto(`chrome-extension://${idOf(worker)}/sidepanel.html`);
+  await expect(panel.getByRole('tab')).toHaveText(['Mocks', 'Log', 'Import']);
+  await expect(panel.getByRole('tab', { name: 'AI' })).toHaveCount(0);
+  const bed = await aiScreens(context, worker);
+  await expect(bed.getByLabel(t.key, { exact: true })).toBeVisible();
 });
 
 test('AC-15: session stays trusted-only; key-store messages from a content script or a web page get no reply and no effect', async ({ context, worker, rig }) => {
@@ -208,11 +337,9 @@ test('AC-15: session stays trusted-only; key-store messages from a content scrip
   expect(marks).toContain('ss-session-closed');
   expect(marks).not.toContain('ss-session-readable');
 
-  const page = await settings(context, worker);
-  await page.getByLabel(t.provider).selectOption('openrouter');
-  await page.getByLabel(t.key, { exact: true }).fill(SENTINEL);
-  await page.getByRole('button', { name: t.add, exact: true }).click();
-  await expect(row(page, 'OpenRouter')).toBeVisible();
+  const page = await aiScreens(context, worker);
+  await enterKey(page, 'openrouter', SENTINEL);
+  await heading(page, t.title);
   const ai = async () => Object.fromEntries(Object.entries(await session(worker)).filter(([k]) => k.startsWith('stubstage:ai-')));
   const before = await ai();
 

@@ -39,7 +39,8 @@ export interface VaultArea {
 }
 
 export interface KeyStatus {
-  providers: { id: Provider; inMemory: boolean; saved: boolean }[];
+  /** `ending` is the last 4 characters of the key, only while it is in memory (the AI screens show "Key ending …XXXX"). */
+  providers: { id: Provider; inMemory: boolean; saved: boolean; ending?: string }[];
   hasVault: boolean;
   locked: boolean;
 }
@@ -107,6 +108,9 @@ const refuse = (message: string): never => {
 };
 
 const lengthOf = (s: string) => [...s].length;
+const has = (o: object, k: string) => Object.hasOwn(o, k);
+/** The last 4 characters (code points) of a key: all the screens may show of it. */
+const endingOf = (key: string) => [...key].slice(-4).join('');
 const checkNew = (p: string) => {
   if (lengthOf(p) < MIN_PASSPHRASE) refuse(en.ai.tooShort(lengthOf(p)));
 };
@@ -129,18 +133,43 @@ export function keyStore({ session, vault: area }: { session: SessionArea; vault
   };
 
   /**
-   * Writes the vault (a record, or undefined to remove it), then the session. If the session write fails, the previous vault
-   * is put back, so the saved keys stay as they were.
+   * Writes the vault (a record, or undefined to remove it), then the session (set, then remove). If any step fails, the
+   * session keys it touched and the previous vault are put back, so memory, session and saved keys stay as they were.
+   * `before` is the stored record as read (also a broken one), put back as it was.
    */
-  const commit = async (before: Vault | undefined, next: Vault | undefined | 'keep', sessionSet: Record<string, unknown>, sessionRemove: string[] = []) => {
-    if (next !== 'keep') await (next ? area.write(next) : area.remove());
+  const commit = async (before: unknown, next: Vault | undefined | 'keep', sessionSet: Record<string, unknown>, sessionRemove: string[] = []) => {
+    const touched = [...Object.keys(sessionSet), ...sessionRemove];
+    const was = await session.get(touched);
     try {
+      if (next !== 'keep') await (next ? area.write(next) : area.remove());
       if (Object.keys(sessionSet).length) await session.set(sessionSet);
       if (sessionRemove.length) await session.remove(sessionRemove);
     } catch (e) {
-      if (next !== 'keep') await (before ? area.write(before) : area.remove()).catch(() => {});
+      const gone = touched.filter((k) => !has(was, k));
+      if (Object.keys(was).length) await session.set(was).catch(() => {});
+      if (gone.length) await session.remove(gone).catch(() => {});
+      if (next !== 'keep') await (before !== undefined ? area.write(before as Vault) : area.remove()).catch(() => {});
       throw e;
     }
+  };
+
+  /** Puts a provider's key in memory and, with `save`, in the vault; without, any saved copy goes (one key per provider). */
+  const put = async (provider: Provider, text: string, save: boolean, { keys, unlocked, vault }: Awaited<ReturnType<typeof readAll>>) => {
+    const before = vault === 'broken' ? undefined : vault;
+    let next: Vault | undefined | 'keep' = 'keep';
+    const remove: string[] = [];
+    if (save) {
+      if (vault === 'broken') refuse(en.ai.broken);
+      const k = await keyFor(unlocked, vault);
+      if (!k) refuse(vault ? en.ai.unlockFirst : en.ai.needPassphrase);
+      next = { v: 1, salt: k!.salt, iterations: before?.iterations ?? ITERATIONS, items: { ...before?.items, [provider]: await seal(k!.key, provider, text) } };
+    } else if (before && has(before.items, provider)) {
+      const { [provider]: _gone, ...rest } = before.items;
+      void _gone;
+      next = Object.keys(rest).length ? { ...before, items: rest } : undefined;
+      if (!next) remove.push(UNLOCK_SESSION_KEY);
+    }
+    await commit(before, next, { [KEYS_SESSION_KEY]: { ...keys, [provider]: text } }, remove);
   };
 
   const run = <T>(fn: () => Promise<T>, lock = true): Promise<KeyResult<T>> =>
@@ -160,7 +189,7 @@ export function keyStore({ session, vault: area }: { session: SessionArea; vault
         const saved = vault && vault !== 'broken' ? Object.keys(vault.items) : [];
         const ids = [...new Set([...Object.keys(keys), ...saved])].sort();
         return {
-          providers: ids.map((id) => ({ id, inMemory: id in keys, saved: saved.includes(id) })),
+          providers: ids.map((id) => ({ id, inMemory: has(keys, id), saved: saved.includes(id), ...(has(keys, id) ? { ending: endingOf(keys[id]!) } : {}) })),
           hasVault: vault !== undefined,
           locked: vault !== undefined && (vault === 'broken' || !unlocked || unlocked.salt !== b64(vault.salt)),
         };
@@ -172,26 +201,27 @@ export function keyStore({ session, vault: area }: { session: SessionArea; vault
         checkProvider(provider);
         const text = typeof key === 'string' ? key.trim() : '';
         if (!text) refuse(en.ai.emptyKey);
-        const { keys, unlocked, vault } = await readAll();
-        const before = vault === 'broken' ? undefined : vault;
-        let next: Vault | undefined | 'keep' = 'keep';
-        const remove: string[] = [];
-        if (save) {
-          if (vault === 'broken') refuse(en.ai.broken);
-          const k = await keyFor(unlocked, vault);
-          if (!k) refuse(vault ? en.ai.unlockFirst : en.ai.needPassphrase);
-          next = { v: 1, salt: k!.salt, iterations: before?.iterations ?? ITERATIONS, items: { ...before?.items, [provider]: await seal(k!.key, provider, text) } };
-        } else if (before && provider in before.items) {
-          const { [provider]: _gone, ...rest } = before.items;
-          void _gone;
-          next = Object.keys(rest).length ? { ...before, items: rest } : undefined;
-          if (!next) remove.push(UNLOCK_SESSION_KEY);
-        }
-        await commit(before, next, { [KEYS_SESSION_KEY]: { ...keys, [provider]: text } }, remove);
+        await put(provider, text, save, await readAll());
+      }),
+
+    /**
+     * Keeps the provider's key that is in memory: with `save`, also in the vault (needs a passphrase and the store unlocked);
+     * without, the saved copy goes and the key stays in memory. The key never leaves the store (the screens do not read it).
+     */
+    keep: (provider: Provider, { save }: { save: boolean }) =>
+      run(async () => {
+        checkProvider(provider);
+        const state = await readAll();
+        if (!has(state.keys, provider)) refuse(en.ai.noKey);
+        await put(provider, state.keys[provider]!, save, state);
       }),
 
     /** The key of a provider, or undefined when there is none in memory (missing or locked). Only the worker calls it. */
-    getKey: (provider: Provider) => run(async (): Promise<string | undefined> => (await readKeys())[provider], false),
+    getKey: (provider: Provider) =>
+      run(async (): Promise<string | undefined> => {
+        const keys = await readKeys();
+        return typeof provider === 'string' && has(keys, provider) ? keys[provider] : undefined;
+      }, false),
 
     /** Sets the passphrase for saving (the vault is written with the first saved key). */
     createPassphrase: (passphrase: string) =>
@@ -242,11 +272,14 @@ export function keyStore({ session, vault: area }: { session: SessionArea; vault
       run(async () => {
         const { keys, vault } = await readAll();
         const before = vault === 'broken' ? undefined : vault;
+        const savedHere = !!before && has(before.items, provider);
+        // nothing of this provider: nothing to write
+        if (!has(keys, provider) && !savedHere) return;
         const { [provider]: _key, ...rest } = keys;
         void _key;
         let next: Vault | undefined | 'keep' = 'keep';
         const remove: string[] = [];
-        if (before && provider in before.items) {
+        if (before && savedHere) {
           const { [provider]: _item, ...items } = before.items;
           void _item;
           next = Object.keys(items).length ? { ...before, items } : undefined;
@@ -258,8 +291,8 @@ export function keyStore({ session, vault: area }: { session: SessionArea; vault
     /** Removes the vault without a passphrase (a forgotten one) and every key from memory: back to no keys. */
     forgetAllSaved: () =>
       run(async () => {
-        await area.remove();
-        await session.remove([KEYS_SESSION_KEY, UNLOCK_SESSION_KEY]);
+        const raw = await area.read();
+        await commit(raw, raw === undefined ? 'keep' : undefined, {}, [KEYS_SESSION_KEY, UNLOCK_SESSION_KEY]);
       }),
   };
 }
