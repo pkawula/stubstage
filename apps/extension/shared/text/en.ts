@@ -197,6 +197,9 @@ const en = {
     forgetSavedTitle: 'Forget the saved key?',
     forgetSavedText: 'The saved key is removed from this computer, and any key in use too. Scenarios you added stay.',
     anotherKey: 'Use another key',
+    replaceSavedTitle: 'Replace the saved key?',
+    replaceSavedText: 'This replaces your saved key.',
+    replaceSaved: 'Replace key',
     unlock: 'Unlock',
     // Change passphrase
     currentPassphrase: 'Current passphrase',

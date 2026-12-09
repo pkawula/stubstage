@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { keyStore, type KeyStatus, type SessionArea, type Vault, type VaultArea } from './key-store';
-import { activeOf, addKey, changePassphrase, saveWithNewPassphrase, screenOf, unlock } from './ai-view';
+import { activeOf, addKey, changePassphrase, replacesLocked, saveWithNewPassphrase, screenOf, unlock } from './ai-view';
 import { UNLOCK_SESSION_KEY } from './keys';
 import { en } from './text/en';
 
@@ -66,6 +66,15 @@ describe('AI screens', { timeout: 60_000 }, () => {
     expect(derive).not.toHaveBeenCalled();
     expect(await changePassphrase(s.store, 'wrong passphrase!', 'a new long passphrase', 'a new long passphrase')).toEqual({ current: t.wrongPassphrase });
     expect(await changePassphrase(s.store, PASS, 'a new long passphrase', 'a new long passphrase')).toBeUndefined();
+  });
+
+  it('AC-3, AC-20: a new key asks first only when it replaces a locked saved key of the same provider', () => {
+    const locked = st([{ id: 'anthropic', inMemory: false, saved: true }, { id: 'openai', inMemory: true, saved: false, ending: 'abcd' }], true, true);
+    expect(replacesLocked(locked, 'anthropic')).toBe(true);
+    expect(replacesLocked(locked, 'openai')).toBe(false);
+    expect(replacesLocked(locked, 'openrouter')).toBe(false);
+    expect(replacesLocked(st([{ id: 'anthropic', inMemory: true, saved: true, ending: 'abcd' }], true), 'anthropic')).toBe(false);
+    expect(replacesLocked(st([]), 'anthropic')).toBe(false);
   });
 
   it('AC-20, AC-21: the screen follows the store; the active provider is the last one set or unlocked', () => {

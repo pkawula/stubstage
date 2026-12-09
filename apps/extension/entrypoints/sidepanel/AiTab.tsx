@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
 import { Confirm } from './Confirm';
 import { keyStore, type KeyResult, type KeyStatus, type Provider, type SessionArea } from '../../shared/key-store';
 import { idbVault } from '../../shared/key-vault';
-import { activeOf, addKey, changePassphrase, saveWithNewPassphrase, screenOf, unlock, type Errors, type Nav } from '../../shared/ai-view';
+import { activeOf, addKey, changePassphrase, replacesLocked, saveWithNewPassphrase, screenOf, unlock, type Errors, type Nav } from '../../shared/ai-view';
 import { en } from '../../shared/text/en';
 
 const t = en.ai;
@@ -57,6 +57,8 @@ export function AiTab({ onDone }: { onDone?: () => void }) {
   const [errors, setErrors] = useState<Errors>({});
   const [note, setNote] = useState<string>();
   const [confirming, setConfirming] = useState(false);
+  /** A new key waiting for "Replace key": it would replace a locked saved key of the same provider. */
+  const [replacing, setReplacing] = useState<{ provider: Provider; key: string }>();
   const [provider, setProvider] = useState(PROVIDERS[0] ?? '');
   const [key, setKey] = useState('');
   const [pass, setPass] = useState('');
@@ -125,6 +127,12 @@ export function AiTab({ onDone }: { onDone?: () => void }) {
   const unlockedVault = status.hasVault && !status.locked;
   const lockedName = nameOf(status.providers.find((p) => p.id === active && p.saved)?.id ?? status.providers.find((p) => p.saved)?.id);
 
+  const add = (p: Provider, k: string) =>
+    void act(() => addKey(store, p, k, !!nav?.change && !!row?.saved), t.added(nameOf(p)), () => {
+      setPicked(p);
+      setNav(undefined);
+    });
+
   const keepAs = (saved: boolean) => {
     if (!row || saved === row.saved) return;
     if (!saved) return void act(async () => (await store.keep(row.id, { save: false })).ok ? undefined : { keep: t.storeFailed }, t.sessionNote);
@@ -163,14 +171,12 @@ export function AiTab({ onDone }: { onDone?: () => void }) {
             const p = nav?.change && active ? active : provider;
             // The key field is emptied at every try (AC-16, AC-27).
             setKey('');
-            void act(() => addKey(store, p, k, !!nav?.change && !!row?.saved), t.added(nameOf(p)), () => {
-              setPicked(p);
-              setNav(undefined);
-            });
+            if (k.trim() && replacesLocked(status, p)) setReplacing({ provider: p, key: k });
+            else add(p, k);
           })}>
             {title(nav?.change ? t.changeKeyTitle : t.entryTitle)}
             {top}
-            <p>{nav?.change ? null : t.entryNote}</p>
+            {!nav?.change && <p>{t.entryNote}</p>}
             {nav?.change ? (
               <p>
                 <strong>{nameOf(active)}</strong>
@@ -231,11 +237,9 @@ export function AiTab({ onDone }: { onDone?: () => void }) {
               )}
             </fieldset>
             <div className="row">
-              {unlockedVault && (
-                <button type="button" className="secondary" disabled={busy} onClick={() => void act(async () => form(await store.lock()), t.lockedNow)}>
-                  {t.lockNow}
-                </button>
-              )}
+              <button type="button" className="secondary" disabled={busy} onClick={() => void act(async () => form(await store.lock()), t.lockedNow)}>
+                {t.lockNow}
+              </button>
               <button type="button" className="secondary" disabled={busy} onClick={() => go('entry', true)}>
                 {t.changeKey}
               </button>
@@ -347,6 +351,19 @@ export function AiTab({ onDone }: { onDone?: () => void }) {
             </button>
           </div>
         </>
+      )}
+
+      {replacing && (
+        <Confirm
+          title={t.replaceSavedTitle}
+          text={t.replaceSavedText}
+          action={t.replaceSaved}
+          onNo={() => setReplacing(undefined)}
+          onYes={() => {
+            setReplacing(undefined);
+            add(replacing.provider, replacing.key);
+          }}
+        />
       )}
 
       {confirming && (

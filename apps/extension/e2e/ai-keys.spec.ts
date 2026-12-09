@@ -113,7 +113,8 @@ test('AC-14, AC-16, AC-19..AC-22, AC-27, AC-3, AC-8..AC-12: the AI screens follo
   await expect(page.getByRole('group', { name: t.keep }).getByRole('radio')).toHaveCount(2);
   await expect(page.getByRole('radio', { name: t.keepSession })).toBeChecked();
   for (const name of [t.changeKey, t.anotherProvider, t.forget, t.done]) await expect(button(page, name)).toBeVisible();
-  await expect(button(page, t.lockNow)).toHaveCount(0);
+  await expect(button(page, t.lockNow)).toBeVisible();
+  await expect(button(page, t.changePassphrase)).toHaveCount(0);
   await expect(button(page, t.forget)).toHaveAccessibleDescription(t.forgetHelp);
   expect(await text(page)).not.toContain(SENTINEL.slice(-5));
 
@@ -296,6 +297,34 @@ test('AC-14, AC-16, AC-19..AC-22, AC-27, AC-3, AC-8..AC-12: the AI screens follo
 
   // AC-12: forget the saved key while locked (forgotten passphrase), with a confirm step
   await enterKey(page, 'openrouter', SENTINEL);
+  await saveWith(page, PASS);
+  await button(page, t.lockNow).click();
+  await heading(page, t.unlockTitle);
+  // AC-21 (R-1): locked vault + a memory-only key for another provider: "Lock now" is there and leads back to Unlock
+  await button(page, t.anotherKey).click();
+  await enterKey(page, 'anthropic', SENTINEL2);
+  await heading(page, t.title);
+  await button(page, t.lockNow).click();
+  await heading(page, t.unlockTitle);
+  expect(Object.keys(await session(worker)).filter((k) => k.startsWith('stubstage:ai-'))).toEqual([]);
+  expect(await vaultOf(page)).toBeDefined();
+  // a new key for the provider of the locked saved key asks first; Cancel keeps the saved key, "Replace key" replaces it
+  const replace = page.getByRole('dialog', { name: t.replaceSavedTitle });
+  await button(page, t.anotherKey).click();
+  await enterKey(page, 'openrouter', SENTINEL3);
+  await expect(replace).toContainText(t.replaceSavedText);
+  await replace.getByRole('button', { name: en.common.cancel }).click();
+  await expect(replace).toHaveCount(0);
+  await heading(page, t.entryTitle);
+  expect(await vaultOf(page)).toBeDefined();
+  expect(Object.keys(await session(worker)).filter((k) => k.startsWith('stubstage:ai-'))).toEqual([]);
+  await enterKey(page, 'openrouter', SENTINEL3);
+  await replace.getByRole('button', { name: t.replaceSaved }).click();
+  await heading(page, t.title);
+  await expect(keyRow(page)).toHaveText(`OpenRouter${t.keyEnding} …${SENTINEL3.slice(-4)}`);
+  expect(await vaultOf(page)).toBeUndefined();
+  expect((await session(worker))['stubstage:ai-keys']).toEqual({ openrouter: SENTINEL3 });
+  // back to a locked saved key for the forgotten-passphrase case
   await saveWith(page, PASS);
   await button(page, t.lockNow).click();
   await heading(page, t.unlockTitle);

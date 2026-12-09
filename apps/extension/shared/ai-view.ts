@@ -30,6 +30,11 @@ export function screenOf(status: KeyStatus, active: Provider | undefined, nav?: 
   return 'entry';
 }
 
+/** A new key for this provider would replace its saved key while the vault is locked (asked first). */
+export function replacesLocked(status: KeyStatus, provider: Provider): boolean {
+  return status.hasVault && status.locked && status.providers.some((p) => p.id === provider && p.saved);
+}
+
 /** A new passphrase and its repeat, checked before any (slow) derivation. */
 export function checkNew(pass: string, repeat: string, fields: { pass: Field; repeat: Field } = { pass: 'pass', repeat: 'repeat' }): Errors | undefined {
   if (lengthOf(pass) < MIN_PASSPHRASE) return { [fields.pass]: t.tooShort(lengthOf(pass)) };
