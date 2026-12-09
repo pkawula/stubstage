@@ -323,7 +323,6 @@ const en = {
       emptyText: 'Stubstage checks every AI scenario against your API file, so it needs one before it can write scenarios.',
       worksWith: 'Works with',
       worksWithText: 'OpenAPI 3.0, 3.1 and 3.2, and AsyncAPI 2 and 3.',
-      connectionReady: 'Your AI connection is ready:',
       goImport: 'Go to Import',
       homeTitle: 'Write test scenarios',
       endpoint: 'Endpoint',

@@ -264,15 +264,7 @@ export function AiPanel({ flow, api, site, onImport, onDone }: { flow: AiRunFlow
     return (
       <AiEmpty
         onImport={onImport}
-        ready={
-          conn.state === 'ready' ? (
-            <p>
-              {t.connectionReady} <span className="chip">{nameOf(conn.provider)}</span>
-            </p>
-          ) : (
-            <AiConnection provider={conn.provider} model={conn.model} state={conn.state} onSettings={() => setSettings(true)} />
-          )
-        }
+        ready={<AiConnection provider={conn.provider} model={conn.model} state={conn.state} onSettings={() => setSettings(true)} />}
       />
     );
   }
