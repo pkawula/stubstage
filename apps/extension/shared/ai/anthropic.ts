@@ -52,7 +52,7 @@ function decoder(schemaName: string): Decoder {
 
 export function anthropic(deps: AiDeps): AiAdapter {
   const origin = AI_ORIGINS.anthropic;
-  const suggestedModel = 'claude-sonnet-4-5';
+  const suggestedModel = 'claude-sonnet-5-5';
   return {
     id: 'anthropic',
     origin,

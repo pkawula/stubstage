@@ -1,6 +1,0 @@
-source: docs
-doc: https://docs.anthropic.com/en/api/errors
-status: 403
-content-type: application/json
----
-{"type":"error","error":{"type":"permission_error","message":"Your API key does not have permission to use the specified resource."}}

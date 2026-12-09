@@ -3,7 +3,8 @@
 // Providers without a key in the environment are skipped. Each fixture is written with `source: recorded`, only a few
 // headers kept, and the body scrubbed of keys, account and org ids; a fixture that still holds one is not written.
 // Fixtures for answers that cannot be asked for on demand (no credit, rate limit, 5xx, refusal, mid-stream error) are
-// listed at the end: they stay `source: docs` (AC-20 lists them for the user).
+// listed at the end: they stay `source: docs` (AC-20 lists them for the user). 403 has no fixture: tests derive it from the
+// recorded err-401 with the status changed.
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -11,7 +12,9 @@ import { fileURLToPath } from 'node:url';
 const DIR = join(dirname(fileURLToPath(import.meta.url)), '../shared/ai/fixtures');
 const ORIGIN = { anthropic: 'https://api.anthropic.com', openai: 'https://api.openai.com', openrouter: 'https://openrouter.ai' };
 const ENV = { anthropic: 'ANTHROPIC_API_KEY', openai: 'OPENAI_API_KEY', openrouter: 'OPENROUTER_API_KEY' };
-const MODEL = { anthropic: process.env.AI_RECORD_ANTHROPIC_MODEL ?? 'claude-sonnet-4-5', openai: process.env.AI_RECORD_OPENAI_MODEL ?? 'gpt-5-mini', openrouter: process.env.AI_RECORD_OPENROUTER_MODEL ?? 'openai/gpt-5-mini' };
+const MODEL = { anthropic: process.env.AI_RECORD_ANTHROPIC_MODEL ?? 'claude-sonnet-5-5', openai: process.env.AI_RECORD_OPENAI_MODEL ?? 'gpt-5-mini', openrouter: process.env.AI_RECORD_OPENROUTER_MODEL ?? 'openai/gpt-5-mini' };
+// A real OpenRouter model without `structured_outputs`: with `require_parameters` it has no endpoint -> 404 (err-404).
+const NO_STRUCTURED = process.env.AI_RECORD_OPENROUTER_NO_SO_MODEL ?? 'openai/gpt-3.5-turbo-instruct';
 const KEEP = /^(content-type|retry-after|anthropic-ratelimit-[a-z-]+-reset|x-ratelimit-reset(-[a-z]+)?)$/i;
 const FORBIDDEN = ['sk-', 'Bearer ', 'x-api-key', 'openai-organization', 'org-', 'user_id', 'anthropic-organization-id'];
 const ONLY = process.env.AI_RECORD_ONLY?.split(',').map((s) => s.trim());
@@ -67,12 +70,13 @@ const SCENARIOS = {
     ['key-ok', '/api/v1/key', (k) => ({ method: 'GET', headers: bearer(k) })],
     ['err-401', '/api/v1/key', (k) => ({ method: 'GET', headers: bearer(k) }), true],
     ['err-400-model', '/api/v1/chat/completions', (k) => ({ method: 'POST', headers: bearer(k), body: JSON.stringify(chatBody('removed/model', { provider: { require_parameters: true } })) })],
+    ['err-404', '/api/v1/chat/completions', (k) => ({ method: 'POST', headers: bearer(k), body: JSON.stringify(chatBody(NO_STRUCTURED, { provider: { require_parameters: true } })) })],
   ],
 };
 const NOT_ON_DEMAND = {
-  anthropic: ['stream-refusal', 'stream-error', 'err-403', 'err-credit', 'err-429', 'err-429-reset', 'err-529', 'err-500'],
+  anthropic: ['stream-refusal', 'stream-error', 'err-credit', 'err-429', 'err-429-reset', 'err-529', 'err-500'],
   openai: ['stream-refusal', 'err-quota', 'err-429', 'err-429-reset', 'err-500', 'err-503'],
-  openrouter: ['stream-refusal', 'stream-error', 'err-403', 'err-402', 'err-429', 'err-429-reset', 'err-404', 'err-502'],
+  openrouter: ['stream-refusal', 'stream-error', 'err-402', 'err-429', 'err-429-reset', 'err-502'],
 };
 
 function scrub(text, key) {

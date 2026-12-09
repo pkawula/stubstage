@@ -4,7 +4,7 @@ type Obj = Record<string, unknown>;
 const obj = (v: unknown): Obj | undefined => (v && typeof v === 'object' && !Array.isArray(v) ? (v as Obj) : undefined);
 const str = (v: unknown): string => (typeof v === 'string' ? v : '');
 
-/** Seconds from now until `at` (ms), at least 1; undefined when not a future-ish number. */
+/** Seconds from now until `at` (ms), at least 1 (a time already past gives 1); undefined when `at` is not a finite number. */
 const until = (at: number, now: number): number | undefined => (Number.isFinite(at) ? Math.max(1, Math.ceil((at - now) / 1000)) : undefined);
 
 /** `retry-after`: seconds or an HTTP date. */
@@ -62,7 +62,10 @@ export function httpError(provider: AiProviderId, status: number, headers: Heade
 /** Anthropic's error types (in streams) to the status the same error has over HTTP. */
 const ANTHROPIC_STATUS: Record<string, number> = { invalid_request_error: 400, authentication_error: 401, permission_error: 403, not_found_error: 404, request_too_large: 413, rate_limit_error: 429, api_error: 500, overloaded_error: 529 };
 
-/** An error event in the middle of a stream: always `provider`, with a status when one can be told. */
+/**
+ * An error event in the middle of a stream: always `provider`, with a status when one can be told. OpenRouter's code may be a
+ * string (e.g. `server_error`): then no status is given (AC-14 "with status" only where the provider sends one).
+ */
 export function streamError(provider: AiProviderId, error: unknown): AiError {
   const e = obj(error);
   const status = provider === 'anthropic' ? ANTHROPIC_STATUS[str(e?.type)] : typeof e?.code === 'number' ? e.code : undefined;

@@ -65,6 +65,7 @@ export class Call {
     } catch {
       return { ok: false, error: { kind: 'provider' } };
     }
+    // A URL off the provider's origin is a programming error in an adapter, not a provider reply; refused before fetch.
     if (target.origin !== this.#origin) return { ok: false, error: { kind: 'provider' } };
     if (this.#ctl.signal.aborted) return this.#stop();
     try {
@@ -183,6 +184,8 @@ export async function* streamCall(deps: AiDeps, provider: AiProviderId, signal: 
     }
     let chars = 0;
     for await (const ev of call.sse(got.value)) {
+      // One network chunk can hold many events: once the caller cancels, none of the rest is sent.
+      if (signal.aborted) return;
       const r = decoder.push(ev);
       if (typeof r === 'number') {
         if (r === chars) continue;

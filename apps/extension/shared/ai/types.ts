@@ -47,7 +47,10 @@ export interface AiAdapter {
   /** The only origin this adapter calls. */
   origin: string;
   suggestedModel: string;
-  /** All usable models (structured output). Never throws. */
+  /**
+   * All usable models (structured output). Never throws. When `signal` is aborted it resolves `{ ok: false, error: { kind: 'offline' } }`
+   * (same for `checkKey`): the caller must drop results that arrive after it cancelled.
+   */
   listModels(key: string, signal: AbortSignal): Promise<ModelList>;
   /** Streams one structured answer. Never throws. Aborting `signal` (or stopping the iteration) aborts the request; no event follows. */
   generate(req: GenerateRequest, key: string, signal: AbortSignal): AsyncIterable<AiEvent>;
