@@ -149,12 +149,16 @@ describe('#32 AC-1: Ollama streamed answer', () => {
 describe('#32 AC-2: Ollama models', () => {
   const names = (f: Fixture) => (JSON.parse(f.body) as { models: { name: string }[] }).models.map((m) => m.name);
   it('GET /api/tags, every model sorted by name, qwen3:30b-a3b preselected', async () => {
-    const f = fakeFetch(fixture('tags'));
+    // The recorded reply lists one model; add two more (unsorted) so the sorting is exercised.
+    const rec = fixture('tags');
+    const one = (JSON.parse(rec.body) as { models: { name: string }[] }).models[0]!;
+    const many = { ...rec, body: JSON.stringify({ models: [{ ...one, name: 'zeta:1b', model: 'zeta:1b' }, one, { ...one, name: 'alpha:3b', model: 'alpha:3b' }] }) };
+    const f = fakeFetch(many);
     const r = await ollama(f.fn).listModels('', new AbortController().signal);
     expect(f.sent[0]!.url).toBe('http://localhost:11434/api/tags');
     expect(f.sent[0]!.init.method).toBe('GET');
     expect(f.sent[0]!.init.credentials).toBe('omit');
-    const want = names(fixture('tags')).sort((a, b) => a.localeCompare(b, 'en'));
+    const want = names(many).sort((a, b) => a.localeCompare(b, 'en'));
     expect(want.length).toBeGreaterThan(1);
     expect(r).toEqual({ ok: true, models: want.map((id) => ({ id, name: id })), preselected: 'qwen3:30b-a3b' });
   });

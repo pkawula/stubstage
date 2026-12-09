@@ -1,6 +1,6 @@
-source: docs
-doc: https://github.com/ollama/ollama/blob/main/docs/api.md#errors (model not found)
+source: recorded
+doc: recorded 2026-12-09 POST /api/chat
 status: 404
-content-type: application/json
+content-type: application/json; charset=utf-8
 ---
-{"error":"model \"removed-model\" not found, try pulling it first"}
+{"error":"model 'removed-model' not found"}
