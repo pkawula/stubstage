@@ -30,7 +30,7 @@ const clock = (ms: number): string => {
 const harWord = 'HAR';
 const backWord = 'Back';
 const readyWord = 'Ready';
-type StepName = 'macSet' | 'macHost' | 'macRestart' | 'macLasts' | 'winQuit' | 'winOpen' | 'winName' | 'winValue' | 'winHostName' | 'winHostValue' | 'winStart' | 'linEdit' | 'linAdd' | 'linRestart' | 'manQuit' | 'manRun';
+type StepName = 'macSet' | 'macHost' | 'macRestart' | 'macLasts' | 'winQuit' | 'winOpen' | 'winName' | 'winValue' | 'winHostName' | 'winHostValue' | 'winStart' | 'linEdit' | 'linAdd' | 'linRestart' | 'manQuit' | 'manRun' | 'manRunPs' | 'manRunCmd';
 const localWord = 'Use a model on this computer';
 const settingsWord = 'Settings';
 const changeKeyWord = 'Change key';
@@ -268,10 +268,12 @@ const en = {
         winHostValue: { text: 'and set it to:', what: 'the address variable value' },
         winStart: { text: 'Click OK, then start Ollama from the Start menu.' },
         linEdit: { text: 'Open the Ollama service settings:', what: 'the edit command' },
-        linAdd: { text: 'In the editor, add these lines, then save and exit:', what: 'the service lines' },
+        linAdd: { text: 'In the editor, add these lines at the top, above the line that says “Lines below this comment will be discarded”, then save and exit:', what: 'the service lines' },
         linRestart: { text: 'Reload and restart Ollama:', what: 'the restart command' },
         manQuit: { text: 'Quit the Ollama app first if it is running.' },
         manRun: { text: 'Then start it yourself:', what: 'the start command' },
+        manRunPs: { text: 'Then start it yourself. In PowerShell:', what: 'the PowerShell start command' },
+        manRunCmd: { text: 'Or in Command Prompt (cmd):', what: 'the Command Prompt start command' },
       } as Record<StepName, { text: string; what?: string }>,
       troubleOpen: 'Having trouble?',
       troubleTitle: 'Troubleshooting',
@@ -283,6 +285,8 @@ const en = {
         stopWindows: { text: 'Windows: quit Ollama from the taskbar tray, or stop it in a terminal:', what: 'the Windows stop command' },
         stopWindows2: { text: 'and:', what: 'the second Windows stop command' },
         startAgain: { text: 'Then start it with Stubstage allowed:', what: 'the command to start it again' },
+        startAgainPs: { text: 'Then start it with Stubstage allowed. In PowerShell:', what: 'the PowerShell command to start it again' },
+        startAgainCmd: { text: 'Or, in Command Prompt (cmd):', what: 'the Command Prompt command to start it again' },
         port: { text: 'Ollama listens on port 11434 unless OLLAMA_HOST says otherwise. If you changed it, enter that address in the Ollama address field. To see what is set:' },
         portMac: { text: 'Mac:', what: 'the Mac check command' },
         portLinux: { text: 'Linux:', what: 'the Linux check command' },
@@ -290,7 +294,7 @@ const en = {
         origin: { text: 'Ollama reads the allowed addresses only when it starts. If you set OLLAMA_ORIGINS after Ollama was running, quit Ollama and start it again.' },
         originMac: { text: 'On a Mac, launchctl setenv lasts until you restart your Mac: run the command again after a restart.' },
         models: { text: 'Ollama is running but has no model. Get one:', what: 'the model download command' },
-      } as Record<'inUse' | 'stopMac' | 'stopLinux' | 'stopWindows' | 'stopWindows2' | 'startAgain' | 'port' | 'portMac' | 'portLinux' | 'portWindows' | 'origin' | 'originMac' | 'models', { text: string; what?: string }>,
+      } as Record<'inUse' | 'stopMac' | 'stopLinux' | 'stopWindows' | 'stopWindows2' | 'startAgain' | 'startAgainPs' | 'startAgainCmd' | 'port' | 'portMac' | 'portLinux' | 'portWindows' | 'origin' | 'originMac' | 'models', { text: string; what?: string }>,
       addressLabel: 'Ollama address',
       addressHint: 'This computer only: http://localhost, 127.0.0.1 or [::1], with a port.',
       addressSave: 'Save address',

@@ -17,6 +17,8 @@ export interface AiPrefs {
   models: Partial<Record<AiProviderId, string>>;
   /** Where Ollama is (a loopback origin, only when not the default): not a secret, so it lives here, not with the keys. */
   ollama?: string;
+  /** A value is stored for the Ollama address but it is not a valid one (it is refused, never used). Never written back. */
+  ollamaBad?: true;
 }
 
 const isObj = (x: unknown): x is Record<string, unknown> => typeof x === 'object' && x !== null && !Array.isArray(x);
@@ -28,7 +30,8 @@ export function parsePrefs(x: unknown): AiPrefs {
   const models: AiPrefs['models'] = {};
   if (isObj(x.models)) for (const [id, m] of Object.entries(x.models)) if (isAiProvider(id) && MODEL(m)) models[id] = m;
   const ollama = ollamaAddress(x.ollama);
-  return { ...(isAiProvider(x.provider) ? { provider: x.provider } : {}), models, ...(ollama && ollama !== OLLAMA_ORIGIN ? { ollama } : {}) };
+  const bad = x.ollama !== undefined && !ollama;
+  return { ...(isAiProvider(x.provider) ? { provider: x.provider } : {}), models, ...(ollama && ollama !== OLLAMA_ORIGIN ? { ollama } : {}), ...(bad ? { ollamaBad: true as const } : {}) };
 }
 /** The address Ollama is called on: the stored one, else the default. */
 export const ollamaOf = (p: AiPrefs): string => p.ollama ?? OLLAMA_ORIGIN;
@@ -56,7 +59,9 @@ export async function readPrefs(local: PrefsArea): Promise<AiPrefs> {
 /** Reads, changes and writes the settings. False when it could not be written. */
 export async function writePrefs(local: Required<PrefsArea>, change: (p: AiPrefs) => AiPrefs): Promise<boolean> {
   try {
-    await local.set({ [AI_KEY]: change(await readPrefs(local)) });
+    const next = change(await readPrefs(local));
+    delete next.ollamaBad;
+    await local.set({ [AI_KEY]: next });
     return true;
   } catch {
     return false;

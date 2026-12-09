@@ -33,7 +33,8 @@ function Command({ text, what }: { text: string; what: string }) {
 /** The steps to let Stubstage call Ollama, for the way Ollama runs on this computer; the user's own system first. */
 function Setup({ address }: { address: string }) {
   const origin = ownOrigin((p) => browser.runtime.getURL(p as '/'));
-  const methods = methodsFor(detectOs(navigator as Parameters<typeof detectOs>[0]));
+  const os = detectOs(navigator as Parameters<typeof detectOs>[0]);
+  const methods = methodsFor(os);
   const [method, setMethod] = useState<Method>(methods[0]!);
   return (
     <div className="stack">
@@ -45,7 +46,7 @@ function Setup({ address }: { address: string }) {
         ))}
       </div>
       <div role="tabpanel" id="ai-steps" aria-labelledby={`ai-m-${method}`} className="stack">
-        {stepsFor(method, origin, address).map((s) => (
+        {stepsFor(method, origin, address, os).map((s) => (
           <div key={s.id} className="stack">
             <span>{l.steps[s.id].text}</span>
             {s.command !== undefined && <Command text={s.command} what={l.steps[s.id].what ?? s.id} />}
@@ -88,6 +89,7 @@ function Address({ prefs }: { prefs: AiPrefs }) {
   const text = typed?.for === current ? typed.text : current;
   const setText = (v: string) => setTyped({ for: current, text: v });
   const [error, setError] = useState<string>();
+  const shownError = error ?? (prefs.ollamaBad ? l.addressInvalid : undefined);
   const save = async (value: string | undefined) => {
     setError(undefined);
     if (!(await writePrefs(browser.storage.local, (x) => withOllama(x, value)))) setError(l.addressNotSaved);
@@ -107,21 +109,21 @@ function Address({ prefs }: { prefs: AiPrefs }) {
     <form className="stack" onSubmit={submit} noValidate>
       <label className="field">
         {l.addressLabel}
-        <input className="mono" value={text} onChange={(e) => setText(e.target.value)} spellCheck={false} autoComplete="off" aria-invalid={error ? true : undefined} aria-describedby={error ? 'ai-addr-err' : 'ai-addr-hint'} />
+        <input className="mono" value={text} onChange={(e) => setText(e.target.value)} spellCheck={false} autoComplete="off" aria-invalid={shownError ? true : undefined} aria-describedby={shownError ? 'ai-addr-err' : 'ai-addr-hint'} />
       </label>
       <span id="ai-addr-hint" className="muted hint">
         {l.addressHint}
       </span>
-      {error && (
+      {shownError && (
         <p id="ai-addr-err" role="alert" className="notice bad">
-          {error}
+          {shownError}
         </p>
       )}
       <div className="row">
         <button type="submit" className="secondary">
           {l.addressSave}
         </button>
-        <button type="button" className="secondary" disabled={current === OLLAMA_ORIGIN && text === OLLAMA_ORIGIN} onClick={reset}>
+        <button type="button" className="secondary" disabled={current === OLLAMA_ORIGIN && text === OLLAMA_ORIGIN && !prefs.ollamaBad} onClick={reset}>
           {l.addressReset}
         </button>
       </div>

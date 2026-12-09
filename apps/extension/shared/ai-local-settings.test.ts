@@ -3,7 +3,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it, vi } from 'vitest';
 import { AI_HOSTS, makeAdapters, type LanguageModelApi } from './ai';
-import { chromeAvailability, chromeState, detectOs, methodsFor, ollamaHelp, ollamaState, ownOrigin, PULL_COMMAND, startCommand, startDownload, stepsFor, troubleFor } from './ai-local-view';
+import { hostFor, chromeAvailability, chromeState, detectOs, methodsFor, ollamaHelp, ollamaState, ownOrigin, PULL_COMMAND, startCommand, startDownload, stepsFor, troubleFor } from './ai-local-view';
 import { serveAiPort, type AiPort, type AiPortDeps } from './ai-port';
 import { afterAccess, connectionOf, errorText, modelView, parsePrefs, withModel, withProvider } from './ai-settings-view';
 import { manifestFor } from './manifest';
@@ -269,6 +269,8 @@ describe('#32 fix: per-OS setup, address, troubleshooting', () => {
     expect(cmds('windows')).toEqual(['OLLAMA_ORIGINS', O]);
     expect(cmds('linux')).toEqual(['sudo systemctl edit ollama.service', `[Service]\nEnvironment="OLLAMA_ORIGINS=${O}"`, 'sudo systemctl daemon-reload && sudo systemctl restart ollama']);
     expect(cmds('manual')).toEqual([`OLLAMA_ORIGINS=${O} ollama serve`]);
+    expect(stepsFor('manual', O, undefined, 'windows').flatMap((s) => (s.command ? [s.command] : []))).toEqual([`$env:OLLAMA_ORIGINS="${O}"; ollama serve`, `set "OLLAMA_ORIGINS=${O}" && ollama serve`]);
+    expect(stepsFor('manual', O, undefined, 'mac').map((s) => s.id)).toEqual(['manQuit', 'manRun']);
     expect(cmds('mac', 'moz-extension://u-u-i-d')[0]).toContain('moz-extension://u-u-i-d');
   });
   it('a non-default address adds OLLAMA_HOST everywhere', () => {
@@ -277,12 +279,17 @@ describe('#32 fix: per-OS setup, address, troubleshooting', () => {
     expect(stepsFor('windows', O, A).map((s) => s.command)).toEqual(expect.arrayContaining(['OLLAMA_HOST', '127.0.0.1:12345']));
     expect(stepsFor('linux', O, A)[1]!.command).toBe(`[Service]\nEnvironment="OLLAMA_ORIGINS=${O}"\nEnvironment="OLLAMA_HOST=127.0.0.1:12345"`);
     expect(startCommand(O, A)).toBe(`OLLAMA_HOST=127.0.0.1:12345 OLLAMA_ORIGINS=${O} ollama serve`);
+    expect(startCommand(O, A, 'powershell')).toBe(`$env:OLLAMA_HOST="127.0.0.1:12345"; $env:OLLAMA_ORIGINS="${O}"; ollama serve`);
+    expect(startCommand(O, A, 'cmd')).toBe(`set "OLLAMA_HOST=127.0.0.1:12345" && set "OLLAMA_ORIGINS=${O}" && ollama serve`);
+    expect(hostFor('http://127.0.0.1:11434')).toBeUndefined();
+    expect(stepsFor('mac', O, 'http://127.0.0.1:11434').map((s) => s.id)).not.toContain('macHost');
     expect(startCommand(O, 'http://[::1]:99')).toBe(`OLLAMA_HOST=[::1]:99 OLLAMA_ORIGINS=${O} ollama serve`);
   });
   it('troubleshooting: the user system first, with stop commands, start again and pull', () => {
     const t1 = troubleFor('windows', O);
     expect(t1.map((x) => x.id)).toEqual(['inUse', 'port', 'origin', 'models']);
-    expect(t1[0]!.items.flatMap((i) => (i.command ? [i.command] : []))).toEqual(['taskkill /IM "ollama app.exe" /F', 'taskkill /IM ollama.exe /F', 'pkill -x Ollama; pkill -x ollama', 'sudo systemctl stop ollama', `OLLAMA_ORIGINS=${O} ollama serve`]);
+    expect(t1[0]!.items.flatMap((i) => (i.command ? [i.command] : []))).toEqual(['taskkill /IM "ollama app.exe" /F', 'taskkill /IM ollama.exe /F', 'pkill -x Ollama; pkill -x ollama', 'sudo systemctl stop ollama', `$env:OLLAMA_ORIGINS="${O}"; ollama serve`, `set "OLLAMA_ORIGINS=${O}" && ollama serve`]);
+    expect(troubleFor('mac', O)[0]!.items.at(-1)!.command).toBe(`OLLAMA_ORIGINS=${O} ollama serve`);
     expect(troubleFor('linux', O)[0]!.items[1]!.command).toBe('sudo systemctl stop ollama');
     expect(t1[3]!.items[0]!.command).toBe(PULL_COMMAND);
   });

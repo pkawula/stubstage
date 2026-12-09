@@ -25,8 +25,12 @@ describe('Ollama address in the AI settings', () => {
   it('kept normalized; the default is kept as nothing; a bad stored one is dropped', () => {
     expect(parsePrefs({ ollama: 'http://localhost:9000/' })).toEqual({ models: {}, ollama: 'http://localhost:9000' });
     expect(parsePrefs({ ollama: OLLAMA_ORIGIN })).toEqual({ models: {} });
-    expect(parsePrefs({ ollama: 'http://evil.com' })).toEqual({ models: {} });
+    expect(parsePrefs({ ollama: 'http://evil.com' })).toEqual({ models: {}, ollamaBad: true });
     expect(ollamaOf({ models: {} })).toBe(OLLAMA_ORIGIN);
+    expect(parsePrefs({ ollama: 'http://evil.com' }).ollamaBad).toBe(true);
+    expect(parsePrefs({ ollama: null }).ollamaBad).toBe(true);
+    expect(parsePrefs({}).ollamaBad).toBeUndefined();
+    expect(parsePrefs({ ollama: 'http://localhost:99' }).ollamaBad).toBeUndefined();
     expect(withOllama({ models: {}, provider: 'ollama' }, 'http://localhost:9000')).toEqual({ models: {}, provider: 'ollama', ollama: 'http://localhost:9000' });
     expect(withOllama({ models: {}, ollama: 'http://localhost:9000' }, undefined)).toEqual({ models: {} });
   });
