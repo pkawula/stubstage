@@ -959,6 +959,7 @@ const en = {
         kind: 'the scenario has the wrong kind or slot',
         name: 'the scenario has no name',
         mark: 'the scenario is marked broken without naming the one field and rule it breaks',
+        notBroken: 'the scenario is marked broken, but the field it names breaks no rule',
         cues: 'the scenario has the wrong number of responses',
         body: 'the body is not JSON text',
         bodySize: 'the body is larger than 64 KB',

@@ -16,127 +16,46 @@
           "slot": 0,
           "kind": "slow",
           "name": "Slow response",
-          "intent": "response",
-          "marked": "valid",
-          "breaksField": "",
-          "breaksRule": "",
-          "cues": [
-            {
-              "status": 200,
-              "body": "",
-              "delayMs": 5000
-            }
-          ],
-          "streamStatus": 200,
-          "steps": []
-        },
-        {
-          "slot": 1,
-          "kind": "goodBadGood",
-          "name": "GoodBadGood",
-          "intent": "response",
-          "marked": "valid",
-          "breaksField": "",
-          "breaksRule": "",
-          "cues": [
-            {
-              "status": 200,
-              "body": "",
-              "delayMs": 0
-            },
-            {
-              "status": 404,
-              "body": "",
-              "delayMs": 0
-            },
-            {
-              "status": 200,
-              "body": "",
-              "delayMs": 0
-            }
-          ],
-          "streamStatus": 200,
-          "steps": []
-        }
-      ]
-    },
-    {
-      "scenarios": [
-        {
-          "slot": 0,
-          "kind": "slow",
-          "name": "User with slow response",
           "intent": "slow",
-          "marked": "valid",
-          "breaksField": "",
-          "breaksRule": "",
-          "cues": [
-            {
-              "status": 200,
-              "body": "{\"age\": 30, \"email\": \"john.doe@example.com\", \"id\": 123, \"name\": \"John Doe\", \"role\": \"user\"}",
-              "delayMs": 5000
-            }
-          ],
-          "streamStatus": 200,
-          "steps": [
-            {
-              "text": "Fetch user data",
-              "event": "fetch"
-            }
-          ]
-        }
-      ]
-    },
-    {
-      "scenarios": [
-        {
-          "slot": 0,
-          "kind": "slow",
-          "name": "User with missing role",
-          "intent": "User with missing role",
-          "marked": "broken",
-          "breaksField": "role",
-          "breaksRule": "enum",
-          "cues": [
-            {
-              "status": 200,
-              "body": "{\"id\": 1, \"name\": \"John Doe\", \"email\": \"john@example.com\", \"age\": 30} \"role\": \"admin\"}]}",
-              "delayMs": 3000
-            }
-          ],
-          "streamStatus": 200,
-          "steps": []
-        }
-      ]
-    },
-    {
-      "scenarios": [
-        {
-          "slot": 1,
-          "kind": "goodBadGood",
-          "name": "User with valid data",
-          "intent": "Test response with valid user data",
           "marked": "valid",
           "breaksField": null,
           "breaksRule": null,
           "cues": [
             {
               "status": 200,
-              "body": "{\"id\": 1, \"name\": \"John Doe\", \"email\": \"john.doe@example.com\", \"age\": 30, \"role\": \"user\"}",
-              "delayMs": 0
+              "body": "{\"age\": 30, \"email\": \"user@example.com\", \"id\": 123, \"name\": \"John Doe\", \"role\": \"user\"}",
+              "delayMs": 5000
+            }
+          ],
+          "streamStatus": null,
+          "steps": []
+        },
+        {
+          "slot": 1,
+          "kind": "goodBadGood",
+          "name": "Success then error then success",
+          "intent": "goodBadGood",
+          "marked": "valid",
+          "breaksField": null,
+          "breaksRule": null,
+          "cues": [
+            {
+              "status": 200,
+              "body": "{\"age\": 25, \"email\": \"user2@example.com\", \"id\": 456, \"name\": \"Jane Smith\", \"role\": \"admin\"}",
+              "delayMs": null
             },
             {
               "status": 404,
               "body": "{\"message\": \"User not found\"}",
-              "delayMs": 0
+              "delayMs": null
             },
             {
               "status": 200,
-              "body": "{\"id\": 2, \"name\": \"Jane Smith\", \"email\": \"jane.smith@example.com\", \"age\": 25, \"role\": \"admin\"}",
-              "delayMs": 0
+              "body": "{\"age\": 25, \"email\": \"user2@example.com\", \"id\": 456, \"name\": \"Jane Smith\", \"role\": \"admin\"}",
+              "delayMs": null
             }
           ],
-          "streamStatus": 200,
+          "streamStatus": null,
           "steps": []
         }
       ]
@@ -144,49 +63,31 @@
     {
       "scenarios": [
         {
-          "slot": 1,
-          "kind": "goodBadGood",
-          "name": "User with valid role",
-          "intent": "to verify the frontend handles a successful user response with all required fields",
+          "slot": 0,
+          "kind": "slow",
+          "name": "User data with slow response",
+          "intent": "to test frontend handling of delayed responses",
           "marked": "valid",
-          "breaksField": "",
-          "breaksRule": "",
+          "breaksField": null,
+          "breaksRule": null,
           "cues": [
             {
               "status": 200,
-              "body": "{\"id\": 1, \"name\": \"John Doe\", \"email\": \"john.doe@example.com\", \"age\": 30, \"role\": \"admin\"} ",
-              "delayMs": 0
-            },
-            {
-              "status": 404,
-              "body": "{\"message\": \"User not found\"}",
-              "delayMs": 0
-            },
-            {
-              "status": 200,
-              "body": "{\"id\": 2, \"name\": \"Jane Smith\", \"email\": \"jane.smith@example.com\", \"age\": 25, \"role\": \"user\"}",
-              "delayMs": 0
+              "body": "{\"age\": 30, \"email\": \"user@example.com\", \"id\": 123, \"name\": \"John Doe\", \"role\": \"admin\"}",
+              "delayMs": 5000
             }
           ],
-          "streamStatus": 200,
+          "streamStatus": null,
           "steps": []
         }
       ]
     }
   ],
   "outcome": {
-    "kept": [],
-    "dropped": [
-      {
-        "kind": "slow",
-        "field": "marked",
-        "rule": "other"
-      },
-      {
-        "kind": "goodBadGood",
-        "field": "role",
-        "rule": "enum"
-      }
-    ]
+    "kept": [
+      "slow:User data with slow response",
+      "goodBadGood:Success then error then success"
+    ],
+    "dropped": []
   }
 }

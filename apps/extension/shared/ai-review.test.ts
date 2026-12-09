@@ -133,7 +133,7 @@ describe('AC-6: an edit is checked again and replaces the scenario', () => {
 describe('AC-12: the API file changed', () => {
   it('a replaced file that no longer agrees: "Doesn\'t match", unticked; the rest stays ticked', async () => {
     const pack = await packOf(named('users-default.json'));
-    const looser = { ...ENDPOINTS.users!, responses: ENDPOINTS.users!.responses.map((r) => (r.status === 200 ? { ...r, schema: { ...(r.schema as object), required: ['id', 'name', 'role'] } } : r)) };
+    const looser = { ...ENDPOINTS.users!, responses: ENDPOINTS.users!.responses.map((r) => (r.status === 200 ? { ...r, schema: { ...(r.schema as object), required: ['id', 'email', 'role'] } } : r)) };
     const v = reviewView(pack, api('users', { endpoints: [looser] }));
     const bad = v.rows.filter((r) => r.chip.text === en.check.chipBad);
     expect(bad.length).toBeGreaterThan(0);

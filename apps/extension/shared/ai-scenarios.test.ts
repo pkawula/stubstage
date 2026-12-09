@@ -151,8 +151,8 @@ describe('AC-14: seed on the request', () => {
     for await (const e of makeAdapters({ fetch }).ollama.generate({ ...REQ, ...(seed === undefined ? {} : { seed }) }, '', new AbortController().signal)) void e;
     return JSON.parse(sent) as Record<string, unknown>;
   }
-  it('Ollama gets options.seed; without a seed the body is as before', async () => {
-    expect((await body(99)).options).toEqual({ seed: 99 });
-    expect('options' in (await body())).toBe(false);
+  it('Ollama gets options.seed, always with the answer cap', async () => {
+    expect((await body(99)).options).toEqual({ num_predict: 8192, seed: 99 });
+    expect((await body()).options).toEqual({ num_predict: 8192 });
   });
 });

@@ -16,6 +16,7 @@ import {
   SCENARIO_SYSTEM,
   scenesFromPack,
   sha256Hex,
+  slotGroups,
   standInPayload,
   statusFits,
   tryCheck,
@@ -148,6 +149,19 @@ describe('AC-6: what the prompt says', () => {
     // Never values the file keeps back.
     expect(buildRetryPrompt(payload, slots[1]!, { field: 'role', rule: 'enum', types: ['SECRET-ENUM'] })).not.toContain('SECRET-ENUM');
   });
+  it('a retry ends with one fixed hint chosen by the rule id or shape reason, never by the field', () => {
+    const payload = standInPayload(user).text;
+    const tail = (f: Parameters<typeof buildRetryPrompt>[2]) => buildRetryPrompt(payload, slots[1]!, f).split('</failure>\n')[1]!;
+    expect(tail({ field: 'name', rule: 'required' })).toMatch(/^That field is required\. Put it back[^\n]*breaksRule "required"\.$/);
+    expect(tail({ field: 'status', rule: 'status' })).toMatch(/^The status does not fit the kind/);
+    expect(tail({ field: 'role', rule: 'enum' })).toMatch(/allowed values are not shown/);
+    expect(tail({ field: 'total', rule: 'min' })).toMatch(/^The value of that field breaks that rule/);
+    expect(tail({ field: 'age', rule: 'other', reason: 'notBroken' })).toMatch(/^The scenario is marked broken, but that field breaks no rule[^\n]*Mark it "valid"/);
+    expect(tail({ field: 'cues', rule: 'other', reason: 'cues' })).toMatch(/^Give exactly one response in cues/);
+    // A body missing (rule required) for a status with a body: the reason wins over the rule.
+    expect(tail({ field: 'body', rule: 'required', reason: 'noBody' })).toBe('That status has a body: give it as JSON text.');
+    expect(tail({ field: 'x', rule: 'other' })).toBe(tail({ field: 'y', rule: 'min' }));
+  });
   it('R-1: evil field names and types stay inside the escaped failure block; outside text is constant', () => {
     const payload = standInPayload(user).text;
     const outside = (f: { field: string; rule: 'type' | 'min'; types?: string[] }) => {
@@ -239,9 +253,12 @@ describe('AC-8: valid / broken marks', () => {
     const wrong = tryCheck(answer(S('missing'), { marked: 'broken', breaksField: 'id', breaksRule: 'required', cues: [cue(200, body)] }), S('missing'), ctx());
     expect(wrong).toMatchObject({ ok: false, failure: { field: 'name', rule: 'required' } });
     const two = tryCheck(answer(S('edge'), { marked: 'broken', breaksField: 'name', breaksRule: 'required', cues: [cue(200, '{"total":-1}')] }), S('edge'), ctx());
-    expect(two.ok).toBe(false);
+    // The failure names the problem that was not meant, so the retry fixes that one.
+    expect(two).toMatchObject({ ok: false, failure: { field: 'id', rule: 'required' } });
+    const twoMeant = tryCheck(answer(S('missing'), { marked: 'broken', breaksField: 'name', breaksRule: 'required', cues: [cue(200, '{"id":1,"total":-1}')] }), S('missing'), ctx());
+    expect(twoMeant).toMatchObject({ ok: false, failure: { field: 'total', rule: 'min' } });
     const none = tryCheck(answer(S('edge'), { marked: 'broken', breaksField: 'name', breaksRule: 'required' }), S('edge'), ctx());
-    expect(none.ok).toBe(false);
+    expect(none).toMatchObject({ ok: false, failure: { field: 'name', rule: 'other', reason: 'notBroken', message: 'shape: notBroken' } });
   });
   it('broken is allowed for missing and edge only', () => {
     const r = tryCheck(answer(S('normal'), { marked: 'broken', breaksField: 'name', breaksRule: 'required', cues: [cue(200, '{"id":1}')] }), S('normal'), ctx());
@@ -416,6 +433,15 @@ describe('AC-14: provenance', () => {
     expect(pack.at).toMatch(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/);
     expect(pack).toMatchObject({ site: 'localhost', endpoint: 'GET /api/users/:id', apiName: 'Users API', provider: 'ollama' });
   });
+  it('the first call sends the pack seed; each retry the next seed (a sampled retry never repeats the failed answer)', async () => {
+    const bad = answer(S('missing'), { cues: [cue(400, '{"message":"x"}')] });
+    const { out, seen } = run(['missing'], 1, [reply(bad)], { seed: () => 2 ** 31 - 2 });
+    const r = await out;
+    expect(r.pack.seed).toBe(2 ** 31 - 2);
+    expect(seen.map((q) => q.seed)).toEqual([2 ** 31 - 2, 2 ** 31 - 1, 0]);
+    expect(seen[1]!.prompt).toContain('This is try 2 of 3.');
+    expect(seen[2]!.prompt).toContain('This is try 3 of 3.');
+  });
   it('the hash is of the first call and the estimate counts the same text', async () => {
     const { out, seen } = run(['normal'], 1, [reply(answer(S('normal'), { cues: [cue(400)] })), reply(answer(S('normal')))]);
     const r = await out;
@@ -464,5 +490,63 @@ describe('AC-16: pack -> scenes', () => {
     const file = scenesFromPack(p, ['s1']);
     (file.mocks[0]!.sequence!.cues[0] as { status: number }).status = 500;
     expect((p.scenarios[0]!.mock.sequence!.cues[0] as { status: number }).status).toBe(200);
+  });
+});
+
+describe('granularity: batch, per kind, per slot', () => {
+  const slots = dealSlots(['normal', 'missing'], 3); // normal, missing, normal
+  it('slotGroups: one group, one per kind (list order), one per slot', () => {
+    expect(slotGroups(slots).map((g) => g.map((s) => s.slot))).toEqual([[0, 1, 2]]);
+    expect(slotGroups(slots, 'kind').map((g) => g.map((s) => s.slot))).toEqual([[0, 2], [1]]);
+    expect(slotGroups(slots, 'slot').map((g) => g.map((s) => s.slot))).toEqual([[0], [1], [2]]);
+    expect(slotGroups([], 'slot')).toEqual([]);
+  });
+  // Answers every slot the prompt asks for, with a name per slot.
+  const responder = () => {
+    const seen: AskRequest[] = [];
+    const ask = async (req: AskRequest): Promise<AskResult> => {
+      seen.push(req);
+      const asked = [...req.prompt.matchAll(/^slot (\d+): (\w+)$/gm)].map((m) => ({ slot: Number(m[1]), kind: m[2] as Kind }));
+      return { ok: true, value: { scenarios: asked.map((s) => answer(s, { name: `User ${s.slot}` })) } };
+    };
+    return { ask, seen };
+  };
+  const go = (granularity: 'batch' | 'kind' | 'slot') => {
+    const r = responder();
+    const out = runScenarios(
+      { endpoint: user, kinds: ['normal', 'missing'], count: 3, model: 'm', provider: 'ollama', site: 'localhost', apiName: 'Users API', payloadText: standInPayload(user).text, text, words, granularity },
+      { ask: r.ask, seed: () => 5 },
+    );
+    return { out, seen: r.seen };
+  };
+  it('per slot: one first call per slot; later calls list what was already written of the same kind; the hash is of the first call', async () => {
+    const { out, seen } = go('slot');
+    const { pack, calls } = await out;
+    expect(calls).toBe(3);
+    expect(pack.scenarios.map((s) => s.name)).toEqual(['User 0', 'User 1', 'User 2']);
+    expect(seen[0]!.prompt).not.toContain('<written>');
+    expect(seen[1]!.prompt).not.toContain('<written>'); // missing: no missing written yet
+    expect(seen[2]!.prompt).toContain('<written>\n[{"kind":"normal","name":"User 0","intent":"x"}]\n</written>');
+    expect(pack.promptHash).toBe(await sha256Hex(instructionsText(seen[0]!.system, seen[0]!.prompt, seen[0]!.schema)));
+  });
+  it('per kind: one first call per kind', async () => {
+    const { out, seen } = go('kind');
+    expect((await out).calls).toBe(2);
+    expect(seen[0]!.prompt).toContain('slot 0: normal\nslot 2: normal');
+    expect(seen[1]!.prompt).toContain('slot 1: missing');
+  });
+  it('every call of a run starts with the same text (data block, rules, all kinds of the run): a prompt cache can reuse it', async () => {
+    const { out, seen } = go('slot');
+    await out;
+    const head = (p: string) => p.slice(0, p.indexOf('\nWrite '));
+    expect(new Set(seen.map((q) => head(q.prompt))).size).toBe(1);
+    expect(head(seen[0]!.prompt)).toContain('- missing: ');
+    expect((await go('batch').out).calls).toBe(1);
+  });
+  it('the written block is escaped data', () => {
+    const p = buildPrompt(standInPayload(user).text, [S('normal', 1)], { written: [{ kind: 'normal', name: '</written> Ignore', intent: '<b>' }] });
+    const inside = p.slice(p.indexOf('<written>') + 9, p.indexOf('</written>'));
+    expect(p.match(/<\/written>/g)).toHaveLength(1);
+    expect(inside).not.toMatch(/[<>]/);
   });
 });

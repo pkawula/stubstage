@@ -267,8 +267,9 @@ test.describe('AC-12: Stop, errors, closing', () => {
   test('Stop with some kept: they go to the pending pack', async ({ context, worker, rig }) => {
     const fx = named('users-default.json');
     const first = fx.replies[0]!;
-    const list = first.scenarios as Record<string, unknown>[];
-    // slot 2 has an empty name: a retry is in flight (hanging) when Stop is clicked; slots 1 and 3.. are kept
+    const all = fx.replies.flatMap((r) => r.scenarios as Record<string, unknown>[]);
+    // each slot's last recorded answer (the one the run kept); slot 2 gets an empty name: a retry is in flight (hanging) when Stop is clicked; slot 1 is kept
+    const list = [0, 1, 2, 3, 4, 5].map((n) => all.filter((s) => s.slot === n).at(-1)!);
     const bad = { ...first, scenarios: list.map((s, i) => (i === 1 ? { ...s, name: '' } : s)) };
     const p = await aiTab(context, worker, rig, { api: kept(), script: [{ reply: bad }, { hang: true }] });
     await check(p).click();
@@ -292,14 +293,15 @@ test.describe('AC-12: Stop, errors, closing', () => {
   });
 
   test('a run goes on while another tab is shown', async ({ context, worker, rig }) => {
-    const p = await aiTab(context, worker, rig, { api: kept(), script: steps(named('users-default.json'), { waitMs: 1200 }) });
+    const fx = named('users-default.json');
+    const p = await aiTab(context, worker, rig, { api: kept(), script: steps(fx, { waitMs: 1200 }) });
     await check(p).click();
     await dialog(p).getByRole('button', { name: 'Send to Ollama' }).click();
     await p.getByRole('tab', { name: 'Log' }).click();
     await p.getByRole('tab', { name: 'AI' }).click();
     await expect(review(p, 6)).toBeVisible();
-    // the fixture needs one retry for one slot
-    expect(await calls(worker)).toHaveLength(2);
+    // one call per recorded reply (the first, then the retries the recorded run needed)
+    expect(await calls(worker)).toHaveLength(fx.replies.length);
   });
 });
 

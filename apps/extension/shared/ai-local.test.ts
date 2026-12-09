@@ -107,6 +107,7 @@ describe('#32 AC-1: Ollama streamed answer', () => {
       format: SCHEMA,
       think: false,
       stream: true,
+      options: { num_predict: 8192 },
     });
     expect(OLLAMA_ORIGIN).toBe('http://localhost:11434');
     expect(events.slice(0, -1).every((e) => e.type === 'progress')).toBe(true);

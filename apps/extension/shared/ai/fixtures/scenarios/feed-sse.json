@@ -14,71 +14,8 @@
         {
           "slot": 0,
           "kind": "stream",
-          "name": "Valid stream response",
-          "intent": "stream",
-          "marked": "valid",
-          "breaksField": null,
-          "breaksRule": null,
-          "cues": [],
-          "streamStatus": 200,
-          "steps": [
-            {
-              "text": "{\"data\": \"example data\", \"event\": \"message\"}",
-              "event": "message"
-            }
-          ]
-        }
-      ]
-    },
-    {
-      "scenarios": [
-        {
-          "slot": 0,
-          "kind": "stream",
-          "name": "Stream with valid data",
-          "intent": "Test frontend handling of a valid stream response",
-          "marked": "valid",
-          "breaksField": null,
-          "breaksRule": null,
-          "cues": [],
-          "streamStatus": 200,
-          "steps": [
-            {
-              "text": "{\"data\": \"example\", \"event\": \"update\"}",
-              "event": "update"
-            }
-          ]
-        }
-      ]
-    },
-    {
-      "scenarios": [
-        {
-          "slot": 0,
-          "kind": "stream",
-          "name": "Stream with valid data",
-          "intent": "Test frontend handling of a valid stream response",
-          "marked": "valid",
-          "breaksField": null,
-          "breaksRule": null,
-          "cues": [],
-          "streamStatus": 200,
-          "steps": [
-            {
-              "text": "{\"data\": \"example\", \"event\": \"update\"}",
-              "event": "update"
-            }
-          ]
-        }
-      ]
-    },
-    {
-      "scenarios": [
-        {
-          "slot": 1,
-          "kind": "stream",
-          "name": "Valid stream message",
-          "intent": "test valid stream response",
+          "name": "Stream with two messages",
+          "intent": "Test streaming behavior with two messages",
           "marked": "valid",
           "breaksField": "",
           "breaksRule": "",
@@ -86,29 +23,29 @@
           "streamStatus": 200,
           "steps": [
             {
-              "text": "{\"data\": \"example data\", \"event\": \"message\"}",
-              "event": "message"
+              "text": "{\"n\": 1, \"word\": \"hello\"}",
+              "event": null
+            },
+            {
+              "text": "{\"n\": 2, \"word\": \"world\"}",
+              "event": null
             }
           ]
-        }
-      ]
-    },
-    {
-      "scenarios": [
+        },
         {
           "slot": 1,
           "kind": "stream",
-          "name": "Stream with valid data",
-          "intent": "Verify the frontend handles a valid stream response",
+          "name": "Stream with one message",
+          "intent": "Test streaming behavior with a single message",
           "marked": "valid",
-          "breaksField": null,
-          "breaksRule": null,
+          "breaksField": "",
+          "breaksRule": "",
           "cues": [],
           "streamStatus": 200,
           "steps": [
             {
-              "text": "{\"data\": \"example\", \"event\": \"update\"}",
-              "event": "update"
+              "text": "{\"n\": 3, \"word\": \"example\"}",
+              "event": null
             }
           ]
         }
@@ -116,18 +53,10 @@
     }
   ],
   "outcome": {
-    "kept": [],
-    "dropped": [
-      {
-        "kind": "stream",
-        "field": "steps[0].word",
-        "rule": "required"
-      },
-      {
-        "kind": "stream",
-        "field": "steps[0].word",
-        "rule": "required"
-      }
-    ]
+    "kept": [
+      "stream:Stream with two messages",
+      "stream:Stream with one message"
+    ],
+    "dropped": []
   }
 }

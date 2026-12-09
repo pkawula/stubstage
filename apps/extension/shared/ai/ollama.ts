@@ -7,6 +7,8 @@ import { OLLAMA_ORIGIN, type AiAdapter, type AiDeps, type GenerateRequest } from
 type Obj = Record<string, unknown>;
 const obj = (v: unknown): Obj => (v && typeof v === 'object' && !Array.isArray(v) ? (v as Obj) : {});
 const HEADERS = { 'content-type': 'application/json' };
+/** Most tokens one answer may have. */
+export const NUM_PREDICT = 8192;
 
 /** Reads `message.content` of each line (never `message.thinking`). Ends with `done: true` and `done_reason: "stop"`; anything else is `output`. */
 function decoder(): Decoder {
@@ -75,7 +77,9 @@ export function ollama(deps: AiDeps): AiAdapter {
         format: req.schema,
         think: false,
         stream: true,
-        ...(req.seed === undefined ? {} : { options: { seed: req.seed } }),
+        // A cap on the answer: with grammar-constrained output a local model can loop (whitespace, digits) and Ollama keeps going
+        // without end (34c eval: a call ran for 13 minutes). Twelve scenarios need about 3000 tokens; a capped answer ends as `output`.
+        options: { num_predict: NUM_PREDICT, ...(req.seed === undefined ? {} : { seed: req.seed }) },
       };
       return streamCall(deps, 'ollama', signal, '/api/chat', { method: 'POST', headers: HEADERS, body: JSON.stringify(body) }, decoder(), { ndjson: true, limits: LOCAL_LIMITS });
     },

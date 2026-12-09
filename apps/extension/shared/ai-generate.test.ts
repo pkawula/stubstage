@@ -252,8 +252,11 @@ describe('AC-12, AC-13, AC-14, AC-17: a run through the worker port with a fake 
     // two slots; the first answer fails slot 1 once, so a retry call is in flight (hangs) while slot 0 is already kept
     const fx = named('users-default.json');
     const first = fx.replies[0]!;
-    const scenarios = (first.scenarios as Record<string, unknown>[]).slice(0, 2);
-    const bad = { ...first, scenarios: [scenarios[0], { ...scenarios[1], name: '' }] };
+    const all = fx.replies.flatMap((r) => r.scenarios as Record<string, unknown>[]);
+    // slot 0: the normal answer the recorded run kept (its last answer for slot 0); slot 1 without a name, so it is retried
+    const kept0 = all.filter((s) => s.slot === 0).at(-1)!;
+    const slot1 = all.find((s) => s.slot === 1)!;
+    const bad = { ...first, scenarios: [kept0, { ...slot1, name: '' }] };
     const p = provider([{ reply: bad }, { hang: true }]);
     const { area, data } = storage();
     const h = startRun(input(fx, { count: 2, kinds: ['normal', 'missing'] }), { connect: link(p.adapters).connect, area, provider: 'ollama' });

@@ -312,6 +312,14 @@ function stepsOf(cue: Extract<CueDef, { type: 'stream' }>, schema: Obj | undefin
 /** Merges the message schemas of a channel into one schema (fields of any message). */
 const anyOf = (schemas: Obj[]): Obj | undefined => (schemas.length === 0 ? undefined : schemas.length === 1 ? schemas[0] : { anyOf: schemas, $defs: Object.assign({}, ...schemas.map((s) => (isObj(s.$defs) ? s.$defs : {}))) });
 
+/** The schema of an SSE event's `data`: its `contentSchema`, else the `data` schema (with the item's `$defs`); an item without a `data` field as before. */
+function sseDataSchema(item: Obj): Obj {
+  const data = isObj(item.properties) ? item.properties.data : undefined;
+  if (!isObj(data)) return item;
+  const defs = isObj(item.$defs) ? { $defs: item.$defs } : {};
+  return isObj(data.contentSchema) ? { ...data.contentSchema, ...defs } : { ...data, ...defs };
+}
+
 function cueOf(cue: CueDef, source: AiSource, endpoint: ApiEndpoint | undefined, run: Run): AiCue {
   switch (cue.type) {
     case 'response': {
@@ -339,7 +347,11 @@ function cueOf(cue: CueDef, source: AiSource, endpoint: ApiEndpoint | undefined,
         if (cue.real) out.real = true;
         const channel = source.channels ? linkChannel(source.mock, source.channels) : undefined;
         schema = channel ? anyOf(channel.messages.flatMap((m) => (m.schema ? [m.schema] : []))) : undefined;
-      } else if (endpoint) schema = listedResponse(endpoint, cue.kind === 'fetch' ? (cue.status ?? 200) : 200)?.stream?.itemSchema;
+      } else if (endpoint) {
+        const item = listedResponse(endpoint, cue.kind === 'fetch' ? (cue.status ?? 200) : 200)?.stream?.itemSchema;
+        // SSE: a step's text is the event's `data` (as the check reads it), so its fields are those of `data`, not of the event.
+        schema = item && (cue.kind === 'eventsource' || cue.format === 'sse') ? sseDataSchema(item) : item;
+      }
       out.steps = stepsOf(cue, schema, run);
       return out;
     }

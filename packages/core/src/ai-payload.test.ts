@@ -80,6 +80,14 @@ describe('AC-2: names and types from the kept API schema', () => {
     const sse: ApiEndpoint = { method: 'GET', path: '/api/feed', responses: [{ status: 200, stream: { format: 'sse', itemSchema: { type: 'object', properties: { word: { type: 'string', enum: ['ENUM-PLANT'] } } } } }] };
     const s = build({ mock: mock({ match: { methods: ['GET'], url: { type: 'exact', value: '/api/feed' } } }, [{ type: 'stream', kind: 'eventsource', steps: [{ do: 'send', text: '{"x":1}' }], end: 'close' }]), endpoints: [sse] });
     expect(s.payload.cues[0]!.steps![0]!.fields).toEqual({ word: 'string' });
+    // An SSE item with event and data fields: the step text is the data, so the fields are those of data's contentSchema.
+    const envelope = { type: 'object', properties: { event: { type: 'string' }, data: { type: 'string', contentMediaType: 'application/json', contentSchema: { type: 'object', properties: { word: { type: 'string' }, n: { type: 'integer' } } } } } };
+    const sse2: ApiEndpoint = { method: 'GET', path: '/api/feed', responses: [{ status: 200, stream: { format: 'sse', itemSchema: envelope } }] };
+    for (const cue of [{ type: 'stream', kind: 'eventsource', steps: [{ do: 'send', text: '{}' }], end: 'close' }, { type: 'stream', kind: 'fetch', format: 'sse', steps: [{ do: 'send', text: '{}' }], end: 'close' }] as const)
+      expect(build({ mock: mock({ match: { methods: ['GET'], url: { type: 'exact', value: '/api/feed' } } }, [cue]), endpoints: [sse2] }).payload.cues[0]!.steps![0]!.fields).toEqual({ n: 'number', word: 'string' });
+    // NDJSON keeps the item schema as is.
+    const nd: ApiEndpoint = { method: 'GET', path: '/api/feed', responses: [{ status: 200, stream: { format: 'ndjson', itemSchema: envelope } }] };
+    expect(build({ mock: mock({ match: { methods: ['GET'], url: { type: 'exact', value: '/api/feed' } } }, [{ type: 'stream', kind: 'fetch', format: 'ndjson', steps: [{ do: 'send', text: '{}' }], end: 'close' }]), endpoints: [nd] }).payload.cues[0]!.steps![0]!.fields).toEqual({ data: 'string', event: 'string' });
     const ch: ApiChannel = { path: '/ws/chat', messages: [{ name: 'Msg', schema: { type: 'object', properties: { text: { type: 'string' } } } }] };
     const w = build({ mock: mock({ match: { url: { type: 'exact', value: '/ws/chat' } } }, [{ type: 'stream', kind: 'websocket', steps: [{ do: 'send', text: '{"y":1}' }], end: 'never' }]), channels: [ch] });
     expect(w.payload.cues[0]!.steps![0]!.fields).toEqual({ text: 'string' });

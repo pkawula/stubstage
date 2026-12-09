@@ -332,9 +332,9 @@ test.describe('AC-12: the API file changed', () => {
   test('a replaced file that no longer agrees: "Doesn\'t match" and unticked; Add counts the ticked ones', async ({ context, worker, rig }) => {
     const pack = await packOf(named('users-default.json'));
     const users = ENDPOINTS.users as { responses: { status: number; schema?: Record<string, unknown> }[] };
-    const looser = { ...users, responses: users.responses.map((x) => (x.status === 200 ? { ...x, schema: { ...x.schema, required: ['id', 'name', 'role'] } } : x)) };
+    const looser = { ...users, responses: users.responses.map((x) => (x.status === 200 ? { ...x, schema: { ...x.schema, required: ['id', 'email', 'role'] } } : x)) };
     const p = await reviewTab(context, worker, rig, { pack, api: kept([looser]) });
-    const bad = pack.scenarios.filter((s) => s.breaks?.field === 'email');
+    const bad = pack.scenarios.filter((s) => s.breaks?.field === 'name');
     expect(bad.length).toBeGreaterThan(0);
     for (const s of bad) {
       await expect(row(p, s.name).getByText(en.check.chipBad)).toBeVisible();
