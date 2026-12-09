@@ -38,7 +38,9 @@ describe('#30 AC-7: AI provider hosts are optional; nothing else changes', () =>
         expect(m.optional_host_permissions.filter((h) => PROVIDER_HOSTS.includes(h))).toEqual(AI_HOSTS);
         for (const h of PROVIDER_HOSTS) expect(m.host_permissions ?? []).not.toContain(h);
         expect(m.permissions).toEqual(browser === 'firefox' ? PERMISSIONS : [...PERMISSIONS, 'offscreen']);
-        expect('optional_permissions' in m).toBe(false);
+        // #31 AC-15: `identity` is optional only (sign in with OpenRouter); never in `permissions`.
+        expect(m.optional_permissions).toEqual(['identity']);
+        expect(m.permissions).not.toContain('identity');
         // The CSP is unchanged: the manifest has none today (MV3 default). A later connect-src limit is a change to EXTENSION_PAGES_CSP only (A-1).
         expect(EXTENSION_PAGES_CSP).toBeUndefined();
         expect('content_security_policy' in m).toBe(false);

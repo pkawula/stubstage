@@ -115,7 +115,8 @@ test('AC-14, AC-16, AC-19..AC-22, AC-27, AC-3, AC-8..AC-12: the AI screens follo
   for (const name of [t.changeKey, t.anotherProvider, t.forget, t.done]) await expect(button(page, name)).toBeVisible();
   await expect(button(page, t.lockNow)).toBeVisible();
   await expect(button(page, t.changePassphrase)).toHaveCount(0);
-  await expect(button(page, t.forget)).toHaveAccessibleDescription(t.forgetHelp);
+  // #31 AC-14: an OpenRouter key's helper also points to OpenRouter's key settings
+  await expect(button(page, t.forget)).toHaveAccessibleDescription(`${t.forgetHelp} ${t.signIn.deleteAt} ${t.signIn.keysPage} ${t.signIn.newTab}`);
   expect(await text(page)).not.toContain(SENTINEL.slice(-5));
 
   // AC-19: "Save the key on this computer"; Back saves nothing and keeps the key in memory

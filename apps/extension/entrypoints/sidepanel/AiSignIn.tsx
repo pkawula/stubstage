@@ -1,0 +1,204 @@
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
+import { DEFAULT_LIMIT, OPENROUTER_KEYS_PAGE, parseLimit, requestSignInAccess, signInPort, SIGNIN_PORT, type SignInPort, type SignInReply } from '../../shared/openrouter-signin';
+import { en } from '../../shared/text/en';
+
+const t = en.ai.signIn;
+const connect = (): SignInPort => browser.runtime.connect({ name: SIGNIN_PORT }) as unknown as SignInPort;
+
+export type SignInPhase = 'form' | 'waiting' | 'failed';
+
+/**
+ * Sign in with OpenRouter (#31), panel side. The worker does the PKCE flow; the panel asks for the grants straight from the
+ * click, sends the limit and shows the outcome. Nothing secret reaches this side. The port closes when the panel does (AC-11).
+ */
+export function useSignIn(onDone: () => void) {
+  const [limit, setLimit] = useState(DEFAULT_LIMIT);
+  const [limitError, setLimitError] = useState<string>();
+  const [phase, setPhaseState] = useState<SignInPhase>('form');
+  const [refused, setRefused] = useState(false);
+  const phaseRef = useRef<SignInPhase>('form');
+  const port = useRef<ReturnType<typeof signInPort>>(undefined);
+  const started = useRef('');
+  const done = useRef(onDone);
+  useEffect(() => {
+    done.current = onDone;
+  });
+  const setPhase = useCallback((p: SignInPhase) => {
+    phaseRef.current = p;
+    setPhaseState(p);
+  }, []);
+
+  useEffect(
+    () => () => {
+      port.current?.close();
+      port.current = undefined;
+    },
+    [],
+  );
+
+  const onReply = useCallback(
+    (r: SignInReply | { type: 'closed' }) => {
+      if (r.type === 'closed') {
+        port.current = undefined;
+        if (phaseRef.current === 'waiting') setPhase('failed');
+        return;
+      }
+      if (phaseRef.current !== 'waiting') return;
+      if (r.type === 'cancelled') return setPhase('form');
+      if (r.type === 'failed') return setPhase('failed');
+      port.current?.close();
+      port.current = undefined;
+      setPhase('form');
+      done.current();
+    },
+    [setPhase],
+  );
+
+  const begin = (text: string) => {
+    started.current = text;
+    setPhase('waiting');
+    port.current ??= signInPort(connect, onReply);
+    port.current.start(text);
+  };
+
+  /** "Sign in with OpenRouter" and "Try again": the grants are asked first, straight from the click (AC-2). */
+  const start = () => {
+    const parsed = parseLimit(limit);
+    if (!parsed.ok) return setLimitError(t.limitError);
+    setLimitError(undefined);
+    const asked = requestSignInAccess(browser);
+    setRefused(false);
+    void asked.then((r) => (r === 'granted' ? begin(limit.trim()) : setRefused(true)));
+  };
+  return {
+    limit,
+    setLimit: (v: string) => {
+      setLimit(v);
+      setLimitError(undefined);
+    },
+    limitError,
+    phase,
+    refused,
+    start,
+    /** AC-8: back to the form, the limit kept, no message. */
+    cancel: () => {
+      port.current?.cancel();
+      setPhase('form');
+    },
+    /** AC-9: the attempt is abandoned and a new one starts. */
+    again: () => begin(started.current),
+  };
+}
+export type SignIn = ReturnType<typeof useSignIn>;
+
+function LimitField({ s, disabled }: { s: SignIn; disabled: boolean }) {
+  const described = ['ai-limit-hint', s.limitError ? 'ai-limit-err' : ''].filter(Boolean).join(' ');
+  return (
+    <div className="field">
+      <label htmlFor="ai-limit">{t.limit}</label>
+      <input
+        id="ai-limit"
+        type="text"
+        inputMode="decimal"
+        autoComplete="off"
+        spellCheck={false}
+        value={s.limit}
+        onChange={(e) => s.setLimit(e.target.value)}
+        onKeyDown={(e) => {
+          // Enter here signs in, not "Use key" of the form around it.
+          if (e.key !== 'Enter') return;
+          e.preventDefault();
+          if (!disabled) s.start();
+        }}
+        disabled={disabled}
+        aria-invalid={s.limitError ? true : undefined}
+        aria-describedby={described}
+      />
+      <span id="ai-limit-hint" className="hint muted">
+        {t.limitHint}
+      </span>
+      {s.limitError && (
+        <span id="ai-limit-err" className="err" role="alert">
+          {s.limitError}
+        </span>
+      )}
+    </div>
+  );
+}
+
+/** On the OpenRouter key-entry screen, above the key field (A-3): the limit and the button; paste stays below. */
+export function SignInStart({ s, disabled, onStart }: { s: SignIn; disabled: boolean; onStart: () => void }) {
+  return (
+    <div className="ai-signin">
+      {s.refused && (
+        <p role="alert" className="notice bad">
+          {t.refused}
+        </p>
+      )}
+      <LimitField s={s} disabled={disabled} />
+      <button type="button" disabled={disabled} onClick={onStart}>
+        {t.button}
+      </button>
+      <span className="muted">{t.orPaste}</span>
+    </div>
+  );
+}
+
+/** Design AiOpenRouter: waiting for the auth window, or the sign-in failed (AC-7, AC-10). */
+export function SignInWait({ s, title }: { s: SignIn; title: (text: string) => ReactNode }) {
+  return (
+    <>
+      <div className="stack">
+        {title(t.title)}
+        <LimitField s={s} disabled />
+        {s.refused && (
+          <p role="alert" className="notice bad">
+            {t.refused}
+          </p>
+        )}
+        {s.phase === 'waiting' ? (
+          <div className="ai-box ai-wait">
+            <strong>{t.waitTitle}</strong>
+            <span>{t.waitText}</span>
+            <div className="ai-bar busy" role="progressbar" aria-label={t.waiting}>
+              <div />
+            </div>
+          </div>
+        ) : (
+          <div role="alert" className="ai-error">
+            <strong>{t.failed}</strong>
+            <span className="row">
+              <button type="button" className="secondary" onClick={s.start}>
+                {en.ai.tryAgain}
+              </button>
+            </span>
+          </div>
+        )}
+        <span className="muted hint">{t.keepNote}</span>
+      </div>
+      <div className="p-foot sheet-foot">
+        <button type="button" className="secondary" onClick={s.cancel}>
+          {t.cancel}
+        </button>
+        {s.phase === 'waiting' && (
+          <button type="button" onClick={s.again}>
+            {t.again}
+          </button>
+        )}
+      </div>
+    </>
+  );
+}
+
+/** AC-14: "Forget the key" for OpenRouter also says the key can be deleted at OpenRouter (no call to OpenRouter). */
+export function DeleteAtOpenRouter() {
+  return (
+    <span id="ai-forget-or" className="hint muted">
+      {t.deleteAt}{' '}
+      <a href={OPENROUTER_KEYS_PAGE} target="_blank" rel="noreferrer noopener">
+        {t.keysPage}
+      </a>{' '}
+      {t.newTab}
+    </span>
+  );
+}
