@@ -32,3 +32,22 @@ export const CONFIRM_KEY = 'stubstage:confirmed';
  * panel; the page script and the bridge never use it. Missing or unreadable means no API file.
  */
 export const API_KEY = 'stubstage:api';
+
+/**
+ * The AI provider keys in memory (issue 29): `{ [provider]: key }`. Only in `storage.session` (trusted contexts only, gone
+ * when the browser closes); never in `storage.local`, never exported. Read and written by `shared/key-store.ts` only.
+ */
+export const KEYS_SESSION_KEY = 'stubstage:ai-keys';
+
+/**
+ * The unlocked saved keys (issue 29): the vault's salt and the AES key bits derived from the passphrase, both base64. Only in
+ * `storage.session`, removed by "Lock now" and when the browser closes; never exported. Used by `shared/key-store.ts` only.
+ */
+export const UNLOCK_SESSION_KEY = 'stubstage:ai-unlock';
+
+/**
+ * The extension's own IndexedDB database holding the saved, encrypted keys (issue 29): one record in the `vault` store,
+ * `{ v, salt, iterations, items: { [provider]: { iv, data } } }`. Not `storage.local`, so content scripts cannot read it; never
+ * exported. Used by `shared/key-vault.ts` only.
+ */
+export const VAULT_DB = 'stubstage-keys';

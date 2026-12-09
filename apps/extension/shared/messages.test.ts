@@ -163,3 +163,15 @@ describe('gh-13-14 messages', () => {
     expect(calls).toEqual([]);
   });
 });
+
+describe('issue 29 AC-15: no message reaches the key store', () => {
+  it('key-store messages get no reply and no effect, from a content script or an extension page', () => {
+    const { d, calls } = deps();
+    const kinds = ['status', 'setKey', 'getKey', 'createPassphrase', 'unlock', 'lock', 'changePassphrase', 'forget', 'forgetAllSaved', 'key', 'keys'];
+    for (const type of kinds)
+      for (const sender of [script, extPage])
+        for (const m of [{ type }, { type, provider: 'openrouter' }, { type, provider: 'openrouter', key: 'sk-x', save: true }, { type, passphrase: 'x'.repeat(12) }])
+          expect(handleMessage(m, sender, d), `${type} ${sender.url}`).toBeUndefined();
+    expect(calls).toEqual([]);
+  });
+});

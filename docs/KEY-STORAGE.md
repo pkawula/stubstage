@@ -17,8 +17,8 @@ A browser extension cannot use the system key store without a separate helper ap
 ## Rules
 
 1. Default: `chrome.storage.session`. It is in memory, and web pages' content scripts cannot read it unless we allow that.
-2. Optional: save to `chrome.storage.local`, encrypted with AES-GCM. The encryption key comes from the passphrase through PBKDF2. The passphrase is never saved.
-3. Never use `storage.sync`. Never send the key to a page or content script.
+2. Optional: save in the extension's own IndexedDB (extension origin, not `chrome.storage.local`, which content scripts can read), encrypted with AES-GCM-256. The encryption key comes from the passphrase through PBKDF2-SHA256 (600,000 rounds, 16-byte random salt, 12-byte random nonce per key). The passphrase is never saved. While unlocked, the derived key is kept in `chrome.storage.session` until "Lock now" or the browser closes.
+3. Never use `storage.sync`. Never send the key to a page or content script. The extension's own screens show at most the last 4 characters of a key ("Key ending …4f2a"), and nothing of it while it is locked.
 4. Only the extension's background code calls AI providers.
 5. The extension may connect only to the AI providers it supports. This is enforced in its content security policy.
 6. OpenRouter users can [sign in](https://openrouter.ai/docs/guides/overview/auth/oauth) instead of pasting a key, and can set a spending limit. OpenRouter still returns a key, and the rules above apply to it.

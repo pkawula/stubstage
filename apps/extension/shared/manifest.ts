@@ -1,6 +1,13 @@
 /** The manifest parts that depend on the build (kept apart from wxt.config.ts so tests can read them). */
 export const LAB_ORIGINS = ['https://lab.stubstage.com/*', 'http://127.0.0.1/*', 'http://two.localhost/*'];
 
+/**
+ * The Chrome Web Store public key (issue 29). With it, dev, test and store builds share the ID `lcbebgocohhmkefplkbcjjfaghdekncp`,
+ * so the extension's own storage (saved AI keys in its IndexedDB) and the lab's allowed ID stay the same.
+ */
+export const EXTENSION_KEY =
+  'MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEApuhh29huKQVXR6KyGRfN7J+u6yRRrMEv3A8qaE/XpSSi1lpnnBnjzpwgJeed+l+j5E94c8yqOeyxk+bO1fpMjSQ4czRF6SlwI2UOlReYiOOv929qX+fLDROJTSGGZX5tVgg1hQxVI3qLjMr5dPVX290j8uCnEuYiQZRImoohTfIMWTRJqT3Vzg/HoYhwsM6mFoafEmyL+ya9QSepgWBYUIF4cUfjclTrOu+jb474kLWF55WtfD+dhRC93V62NsRul1nrVNi3/Nv/kEG2q69M/dHLkT7K3NI9wkXqt5OXBvernYHAS4KxLp12L3PJnRwrcDRynCoThu9uQ4HSMqK+9wIDAQAB';
+
 export function manifestFor({ mode, browser }: { mode: string; browser: string }) {
   return {
     name: 'Stubstage',
@@ -10,7 +17,7 @@ export function manifestFor({ mode, browser }: { mode: string; browser: string }
     optional_host_permissions: ['http://*/*', 'https://*/*'],
     // Browser tests cannot answer Chrome's permission question, so the test build has two sites allowed (127.0.0.1 and two.localhost; localhost stays not allowed).
     ...(mode === 'e2e' ? { host_permissions: ['http://127.0.0.1/*', 'http://two.localhost/*'] } : {}),
-    // The lab pings the worker to learn Stubstage is installed (gh-68). Chromium only: Firefox has no such key.
-    ...(browser === 'firefox' ? {} : { externally_connectable: { matches: LAB_ORIGINS } }),
+    // The lab pings the worker to learn Stubstage is installed (gh-68), and the fixed ID (issue 29). Chromium only: Firefox has no such keys.
+    ...(browser === 'firefox' ? {} : { externally_connectable: { matches: LAB_ORIGINS }, key: EXTENSION_KEY }),
   };
 }

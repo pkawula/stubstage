@@ -28,6 +28,8 @@ const clock = (ms: number): string => {
   return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
 };
 const harWord = 'HAR';
+const backWord = 'Back';
+const changeKeyWord = 'Change key';
 const discardWord = 'Discard';
 /** A cut body whose size is not known. */
 const overCap = 'over 1 MB';
@@ -152,6 +154,81 @@ const en = {
     none: 'No sites allowed yet',
     removeFailed: (label: string, error: string) => `${label}: ${error}`,
   },
+  ai: {
+    // Copy from the designs AiManage, AiPassphrase and AiUnlock (issue 29); the key entry, confirm and busy parts are not designed.
+    providers: { anthropic: 'Anthropic', openai: 'OpenAI', openrouter: 'OpenRouter' } as Record<string, string>,
+    // Key entry
+    entryTitle: 'Add your key',
+    entryNote: 'The key stays on this computer. Stubstage never receives it.',
+    changeKeyTitle: changeKeyWord,
+    provider: 'Provider',
+    key: 'API key',
+    useKey: 'Use key',
+    back: backWord,
+    // AI settings
+    title: 'AI settings',
+    keyEnding: 'Key ending',
+    unlockedChip: 'Unlocked',
+    keep: 'Keep the key',
+    keepSession: 'Until the browser closes',
+    keepSaved: 'On this computer, with a passphrase',
+    lockNow: 'Lock now',
+    changeKey: changeKeyWord,
+    anotherProvider: 'Use another provider',
+    changePassphrase: 'Change passphrase',
+    forget: 'Forget the key',
+    forgetHelp: 'Removes it from this computer. Scenarios you added stay.',
+    done: 'Done',
+    // Save the key on this computer
+    saveTitle: 'Save the key on this computer',
+    saveNote: 'The key is encrypted with your passphrase. You type it once each time the browser opens.',
+    passphrase: 'Passphrase',
+    passphraseHint: 'At least 12 characters.',
+    repeat: 'Repeat passphrase',
+    noRecoveryTitle: 'We cannot get it back.',
+    noRecovery: 'If you forget the passphrase, forget the key and paste it again.',
+    saveKey: 'Save key',
+    // Unlock your key
+    unlockTitle: 'Unlock your key',
+    unlockYour: 'Your',
+    unlockLocked: 'key is saved on this computer and locked.',
+    forgotIt: 'Forgot it?',
+    forgetSaved: 'Forget the saved key',
+    forgetSavedTitle: 'Forget the saved key?',
+    forgetSavedText: 'The saved key is removed from this computer, and any key in use too. Scenarios you added stay.',
+    anotherKey: 'Use another key',
+    replaceSavedTitle: 'Replace the saved key?',
+    replaceSavedText: 'This replaces your saved key.',
+    replaceSaved: 'Replace key',
+    unlock: 'Unlock',
+    // Change passphrase
+    currentPassphrase: 'Current passphrase',
+    newPassphrase: 'New passphrase',
+    repeatNew: 'Repeat new passphrase',
+    // What happened
+    working: 'Working…',
+    added: (name: string) => `${name} key in use`,
+    savedNote: 'Key saved on this computer',
+    sessionNote: 'Key kept until the browser closes',
+    unlocked: 'Key unlocked',
+    lockedNow: 'Key locked',
+    changed: 'Passphrase changed',
+    forgotten: (name: string) => `${name} key forgotten`,
+    forgetSavedDone: 'Saved key forgotten',
+    // Errors
+    emptyKey: 'Paste a key.',
+    noKey: 'There is no key to save. Paste it again.',
+    tooShort: (n: number) => `Use at least 12 characters. This one has ${n}.`,
+    mismatch: 'Passphrases do not match.',
+    wrongPassphrase: 'Wrong passphrase. Try again.',
+    unlockFirst: 'Unlock your saved key first.',
+    needPassphrase: 'Choose a passphrase first.',
+    hasPassphrase: 'A passphrase is already set.',
+    noVault: 'There is no saved key.',
+    broken: 'The saved key cannot be read. Forget it and paste the key again.',
+    badProvider: 'Unknown provider.',
+    storeFailed: 'Could not update the key. Try again.',
+  },
   header: {
     hidden: 'Click the Stubstage icon to use this page',
     notOn: 'Not turned on for this site',
@@ -161,7 +238,7 @@ const en = {
   panel: {
     label: 'Panel',
     loading: 'Loading mocks…',
-    tabs: { Mocks: mocksWord, Log: 'Log', Import: 'Import' },
+    tabs: { Mocks: mocksWord, Log: 'Log', Import: 'Import', AI: 'AI' },
     restartedAll: 'Every mock starts from cue 1 again in this tab',
     restartFailed: 'Could not restart the cues',
     startAll: 'Start all from cue 1',
@@ -482,7 +559,7 @@ const en = {
     stopPick: 'Stop and pick',
     nothing: 'Nothing was caught. Use the page, then stop.',
     again: 'Record again',
-    back: 'Back',
+    back: backWord,
     recorded: (host: string) => `Recorded ${host}`,
     /** "‹ Back to the recording" */
     recording: 'the recording',
