@@ -31,6 +31,8 @@ export interface AiPortDeps {
   keys: KeySource;
   /** Whether the provider's host grant is there (`permissions.contains`). */
   hasAccess(host: string): Promise<boolean>;
+  /** The chosen provider (`stubstage:ai`): the only one served (KEY-STORAGE rule 5). */
+  chosen(): Promise<AiProviderId | undefined>;
 }
 
 type Obj = Record<string, unknown>;
@@ -116,6 +118,10 @@ const fail = (error: AiError): AiReply => ({ type: 'error', error });
 
 async function run(ask: AiAsk, deps: AiPortDeps, signal: AbortSignal, send: (r: AiReply) => void): Promise<void> {
   try {
+    // Only the chosen provider is served, local ones too; checked before the key is read and any fetch (AC-10).
+    const chosen = await deps.chosen().catch(() => undefined);
+    if (signal.aborted) return;
+    if (chosen !== ask.provider) return send(fail({ kind: 'noAccess' }));
     const adapter = deps.adapters[ask.provider];
     let secret = '';
     // Remote providers: the grant is checked before the key is read and before any fetch (AC-10). Local ones (Ollama, the Chrome

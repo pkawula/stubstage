@@ -41,19 +41,22 @@ export function AiLocal({ prefs, onBack }: { prefs: AiPrefs; onBack: () => void 
   const [progress, setProgress] = useState<number>();
   const [failed, setFailed] = useState(false);
 
+  // The worker serves only the chosen provider (KEY-STORAGE rule 5): Ollama is checked once it is the chosen one ("Use Ollama").
+  const asked = prefs.provider === 'ollama';
   useEffect(() => {
+    if (!asked) return;
     const ctl = new AbortController();
     void askOnce(connectAi, { type: 'models', provider: 'ollama' }, ctl.signal).then((r) => void (!ctl.signal.aborted && setList({ for: check, state: listOf(r) })));
     return () => ctl.abort();
-  }, [check]);
+  }, [check, asked]);
   useEffect(() => {
     let live = true;
     void chromeAvailability(languageModel()).then((a) => live && setAvail(a));
     return () => void (live = false);
   }, []);
 
-  const state: ListState = list?.for === check ? list.state : 'loading';
-  const help = ollamaHelp(state);
+  const state: ListState = asked && list?.for === check ? list.state : 'loading';
+  const help = asked ? ollamaHelp(state) : undefined;
   const ollama = ollamaState(state);
   const cstate = progress !== undefined ? 'downloading' : chromeState(avail);
   const choose = (p: 'ollama' | 'chrome') => void writePrefs(browser.storage.local, (x) => withProvider(x, p));
@@ -83,9 +86,11 @@ export function AiLocal({ prefs, onBack }: { prefs: AiPrefs; onBack: () => void 
             <strong id="ai-ollama" className="grow">
               {t.providers.ollama}
             </strong>
-            <span className={`chip${ollama === 'ready' ? ' ok' : ''}`} role="status">
-              {l.ollamaState[ollama]}
-            </span>
+            {asked && (
+              <span className={`chip${ollama === 'ready' ? ' ok' : ''}`} role="status">
+                {l.ollamaState[ollama]}
+              </span>
+            )}
           </div>
           {help === 'start' && (
             <>
@@ -106,8 +111,8 @@ export function AiLocal({ prefs, onBack }: { prefs: AiPrefs; onBack: () => void 
               </button>
             </div>
           )}
-          {ollama === 'error' && typeof state === 'object' && !state.ok && <AiErrorBox error={state.error} provider="ollama" />}
-          {ollama === 'ready' && <ModelSelect provider="ollama" remembered={prefs.models.ollama} list={state} disabled={false} />}
+          {asked && ollama === 'error' && typeof state === 'object' && !state.ok && <AiErrorBox error={state.error} provider="ollama" />}
+          {asked && ollama === 'ready' && <ModelSelect provider="ollama" remembered={prefs.models.ollama} list={state} disabled={false} />}
           <div className="row">
             <button type="button" disabled={prefs.provider === 'ollama'} onClick={() => choose('ollama')}>
               {prefs.provider === 'ollama' ? l.using : l.useOllama}

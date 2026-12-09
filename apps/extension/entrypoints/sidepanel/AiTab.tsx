@@ -6,7 +6,7 @@ import { activeOf, addKey, changePassphrase, replacesLocked, saveWithNewPassphra
 import { en } from '../../shared/text/en';
 import { AI_PROVIDERS, isLocalProvider, isRemoteProvider, type RemoteProviderId } from '../../shared/ai/types';
 import { askOnce, type AiReply } from '../../shared/ai-port';
-import { afterAccess, readPrefs, removeAccess, requestAccess, withProvider, writePrefs, type AccessResult, type ListState } from '../../shared/ai-settings-view';
+import { afterAccess, defaultToKeep, readPrefs, removeAccess, requestAccess, withModel, withProvider, writePrefs, type AccessResult, type ListState } from '../../shared/ai-settings-view';
 import { AiErrorBox, connectAi, ModelSelect, useGranted, usePrefs } from './AiParts';
 import { AiLocal } from './AiLocal';
 
@@ -93,7 +93,9 @@ export function AiTab({ onDone }: { onDone?: () => void }) {
 
   // AI settings for a supported provider: its host grant, its model list and (OpenRouter) its key check, through the worker.
   const aiActive = screen === 'manage' && row && isRemoteProvider(row.id) ? row.id : undefined;
-  const granted = useGranted(aiActive);
+  // The worker serves only the chosen provider (KEY-STORAGE rule 5): another one shown here needs "Allow access" to become it.
+  const hostGranted = useGranted(aiActive);
+  const granted = hostGranted === undefined ? undefined : hostGranted && prefs?.provider === aiActive;
   // Answers are kept with the provider and key they are for: anything else counts as still loading.
   const asking = aiActive && granted === true ? `${aiActive}|${row?.ending ?? ''}` : undefined;
   const [list, setList] = useState<{ for: string; state: ListState }>();
@@ -102,7 +104,16 @@ export function AiTab({ onDone }: { onDone?: () => void }) {
     if (!asking) return;
     const provider = asking.split('|')[0] as RemoteProviderId;
     const ctl = new AbortController();
-    void askOnce(connectAi, { type: 'models', provider }, ctl.signal).then((r) => void (!ctl.signal.aborted && setList({ for: asking, state: listOf(r) })));
+    void askOnce(connectAi, { type: 'models', provider }, ctl.signal).then((r) => {
+      if (ctl.signal.aborted) return;
+      const state = listOf(r);
+      setList({ for: asking, state });
+      // Nothing picked and the list's default is not the suggested model: keep it, so the AiHome row shows the same one.
+      if (defaultToKeep(provider, undefined, state)) void writePrefs(browser.storage.local, (x) => {
+        const keep = defaultToKeep(provider, x.models[provider], state);
+        return keep ? withModel(x, provider, keep) : x;
+      });
+    });
     if (provider === 'openrouter') void askOnce(connectAi, { type: 'checkKey', provider }, ctl.signal).then((r) => void (!ctl.signal.aborted && setKeyError({ for: asking, ...(r.type === 'error' ? { error: r.error } : {}) })));
     return () => ctl.abort();
   }, [asking]);
@@ -170,9 +181,13 @@ export function AiTab({ onDone }: { onDone?: () => void }) {
   const settle = async (p: RemoteProviderId, asked: Promise<AccessResult>) => {
     const result = await asked;
     const [now, st] = await Promise.all([readPrefs(browser.storage.local), store.status()]);
-    if (!st.ok) return;
+    if (result === 'granted') {
+      await writePrefs(browser.storage.local, (x) => withProvider(x, p));
+      setPicked(p);
+    }
+    // The key status could not be read: a granted choice is kept above; the error shows.
+    if (!st.ok) return setErrors({ form: st.error });
     const after = afterAccess(now, p, result, st.value);
-    if (result === 'granted') await writePrefs(browser.storage.local, (x) => withProvider(x, p));
     setPicked(after.active);
     setAccessNote(after.note);
   };

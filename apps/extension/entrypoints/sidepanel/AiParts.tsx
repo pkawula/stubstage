@@ -1,7 +1,7 @@
 import { useEffect, useState, type ReactNode } from 'react';
-import { hostOf, isLocalProvider, SUGGESTED_MODELS, type AiError, type AiProviderId, type RemoteProviderId } from '../../shared/ai/types';
+import { hostOf, isLocalProvider, type AiError, type AiProviderId, type RemoteProviderId } from '../../shared/ai/types';
 import { AI_PORT, type AiPort } from '../../shared/ai-port';
-import { connectionOf, errorText, modelView, nameOf, readPrefs, withModel, writePrefs, type ListState, type AiPrefs, type Connection } from '../../shared/ai-settings-view';
+import { connectionOf, errorText, homeModel, modelView, nameOf, readPrefs, withModel, writePrefs, type ListState, type AiPrefs, type Connection } from '../../shared/ai-settings-view';
 import { keyStore, type KeyStatus, type SessionArea } from '../../shared/key-store';
 import { idbVault } from '../../shared/key-vault';
 import { AI_KEY } from '../../shared/keys';
@@ -100,7 +100,7 @@ export function AiHomeRow({ onSettings }: { onSettings?: () => void }) {
   }, []);
   const local = isLocalProvider(provider);
   if (!provider || !status || (!local && granted === undefined)) return null;
-  return <AiConnection provider={provider} model={prefs.models[provider] ?? SUGGESTED_MODELS[provider]} state={connectionOf(status, provider, granted ?? true)} onSettings={onSettings} />;
+  return <AiConnection provider={provider} model={homeModel(prefs, provider)} state={connectionOf(status, provider, granted ?? true)} onSettings={onSettings} />;
 }
 
 /** Design AiManage "Model": the remembered pick per provider (AC-12), kept and marked when the provider no longer lists it (AC-13). */

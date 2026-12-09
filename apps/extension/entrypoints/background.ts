@@ -13,6 +13,7 @@ import { requestLog } from '../shared/request-log';
 import { makeAdapters } from '../shared/ai';
 import type { LanguageModelApi } from '../shared/ai/types';
 import { serveAiPort, type AiPort } from '../shared/ai-port';
+import { readPrefs } from '../shared/ai-settings-view';
 import { keyStore, type SessionArea } from '../shared/key-store';
 import { idbVault } from '../shared/key-vault';
 
@@ -146,7 +147,7 @@ export default defineBackground(() => {
   });
 
   // AI calls (#30): only here, through the `stubstage:ai` port from this extension's own pages. The key is read here and never
-  // sent back; a provider is called only while its host grant is there.
+  // sent back; only the chosen provider is called, and only while its host grant is there.
   const aiKeys = keyStore({ session: browser.storage.session as unknown as SessionArea, vault: idbVault() });
   const adapters = makeAdapters({ fetch: (input, init) => fetch(input, init), languageModel: (globalThis as unknown as { LanguageModel?: LanguageModelApi }).LanguageModel });
   browser.runtime.onConnect.addListener((port) => {
@@ -156,6 +157,7 @@ export default defineBackground(() => {
       adapters,
       keys: aiKeys,
       hasAccess: (host) => browser.permissions.contains({ origins: [host] }),
+      chosen: () => readPrefs(browser.storage.local).then((p) => p.provider),
     });
   });
 

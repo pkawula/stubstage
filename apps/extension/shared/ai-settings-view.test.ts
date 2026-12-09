@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { exportText } from '@stubstage/core/format';
 import { describe, expect, it } from 'vitest';
 import { AI_ORIGINS, AI_PROVIDERS, SUGGESTED_MODELS, type AiError } from './ai/types';
-import { afterAccess, connectionOf, errorText, modelView, parsePrefs, readPrefs, removeAccess, requestAccess, withModel, withProvider, writePrefs, type AiPrefs } from './ai-settings-view';
+import { afterAccess, connectionOf, defaultToKeep, errorText, homeModel, modelView, parsePrefs, readPrefs, removeAccess, requestAccess, withModel, withProvider, writePrefs, type AiPrefs } from './ai-settings-view';
 import { AI_KEY } from './keys';
 import type { KeyStatus } from './key-store';
 import { en } from './text/en';
@@ -196,5 +196,22 @@ describe('#30 AC-17: the AiHome connection row', () => {
     expect(connectionOf(status([mem('openai')]), 'openai', true)).toBe('ready');
     // Key first: a locked key with no access is still "locked".
     expect(connectionOf(status([{ id: 'openai', inMemory: false, saved: true }], true, true), 'openai', false)).toBe('locked');
+  });
+  it('the row and the model select show the same model when nothing is picked', () => {
+    const none: AiPrefs = { provider: 'openai', models: {} };
+    // No list: both the suggested model.
+    expect(homeModel(none, 'openai')).toBe(modelView('openai', undefined, undefined).selected);
+    expect(homeModel(none, 'openai')).toBe(SUGGESTED_MODELS.openai);
+    expect(homeModel({ models: { openai: 'm-a' } }, 'openai')).toBe('m-a');
+    // A list without the suggested model: its default is kept as the pick, then the row shows it too.
+    const list = { ok: true as const, models: [{ id: 'm-a', name: 'A' }, { id: 'm-b', name: 'B' }], preselected: 'm-a' };
+    const kept = defaultToKeep('openai', undefined, list);
+    expect(kept).toBe('m-a');
+    expect(homeModel(withModel(none, 'openai', kept!), 'openai')).toBe(modelView('openai', kept, list).selected);
+    // Nothing to keep: the suggested model is the default, a pick exists, or no list.
+    expect(defaultToKeep('openai', undefined, { ok: true, models: [{ id: SUGGESTED_MODELS.openai, name: 'G' }], preselected: SUGGESTED_MODELS.openai })).toBeUndefined();
+    expect(defaultToKeep('openai', 'm-b', list)).toBeUndefined();
+    expect(defaultToKeep('openai', undefined, 'loading')).toBeUndefined();
+    expect(defaultToKeep('openai', undefined, { ok: false, error: { kind: 'offline' } })).toBeUndefined();
   });
 });

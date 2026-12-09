@@ -8,7 +8,7 @@ import { serveAiPort, type AiPort, type AiPortDeps } from './ai-port';
 import { afterAccess, connectionOf, errorText, modelView, parsePrefs, withModel, withProvider } from './ai-settings-view';
 import { manifestFor } from './manifest';
 import { en } from './text/en';
-import { AI_ORIGINS, hostOf, isAiHost, siteGrants } from './ai/types';
+import { AI_ORIGINS, hostOf, isAiHost, siteGrants, type AiProviderId } from './ai/types';
 
 // #32b: settings for Ollama and Chrome's built-in model (AC-6..13). No test calls Ollama or the network.
 const t = en.ai;
@@ -35,11 +35,11 @@ function port() {
   };
   return { p, posted, send: (m: unknown) => onMessage.forEach((cb) => cb(m)), get open() { return open; } };
 }
-function deps(opts: { fetch?: typeof fetch; languageModel?: LanguageModelApi } = {}) {
+function deps(opts: { fetch?: typeof fetch; languageModel?: LanguageModelApi; chosen?: AiProviderId } = {}) {
   const fetch = vi.fn(opts.fetch ?? (async () => new Response(tags('tags'), { status: 200 }))) as unknown as typeof globalThis.fetch;
   const keys = { getKey: vi.fn(async () => ({ ok: true as const, value: undefined as string | undefined })), status: vi.fn(async () => ({ ok: true as const, value: { providers: [], locked: false } })) };
   const hasAccess = vi.fn(async () => false);
-  const d: AiPortDeps = { id: ID, base: `chrome-extension://${ID}/`, adapters: makeAdapters({ fetch, ...(opts.languageModel ? { languageModel: opts.languageModel } : {}) }), keys, hasAccess };
+  const d: AiPortDeps = { id: ID, base: `chrome-extension://${ID}/`, adapters: makeAdapters({ fetch, ...(opts.languageModel ? { languageModel: opts.languageModel } : {}) }), keys, hasAccess, chosen: async () => opts.chosen ?? 'ollama' };
   return { d, fetch, keys, hasAccess };
 }
 const chromeApi = (a: 'unavailable' | 'downloadable' | 'downloading' | 'available', create?: LanguageModelApi['create']): LanguageModelApi => ({
@@ -56,7 +56,7 @@ describe('#32 AC-6: the Chrome model option follows availability()', () => {
   });
   it('available: ready, one fixed model (no picker): the list has exactly one model', async () => {
     expect(chromeState('available')).toBe('ready');
-    const { d } = deps({ languageModel: chromeApi('available') });
+    const { d } = deps({ languageModel: chromeApi('available'), chosen: 'chrome' });
     const r = port();
     serveAiPort(r.p, d);
     r.send({ type: 'models', provider: 'chrome' });
@@ -108,7 +108,7 @@ describe('#32 AC-7: download from the click, with progress', () => {
 
 describe('#32 AC-8: no key, no passphrase, no grant for local providers', () => {
   it.each(['ollama', 'chrome'] as const)('%s: models and generate never read the key store or the host grant, never noKey / locked / noAccess', async (provider) => {
-    const { d, keys, hasAccess } = deps({ languageModel: chromeApi('available') });
+    const { d, keys, hasAccess } = deps({ languageModel: chromeApi('available'), chosen: provider });
     for (const ask of [{ type: 'models', provider }, { type: 'generate', provider, request: { model: 'm', system: '', prompt: 'p', schema: { type: 'object' }, schemaName: 's' } }]) {
       const r = port();
       serveAiPort(r.p, d);
@@ -118,6 +118,17 @@ describe('#32 AC-8: no key, no passphrase, no grant for local providers', () => 
     }
     expect(keys.getKey).not.toHaveBeenCalled();
     expect(keys.status).not.toHaveBeenCalled();
+    expect(hasAccess).not.toHaveBeenCalled();
+  });
+  it.each(['ollama', 'chrome'] as const)('%s not chosen: refused with noAccess before anything is read or fetched', async (provider) => {
+    const { d, fetch, keys, hasAccess } = deps({ languageModel: chromeApi('available'), chosen: provider === 'ollama' ? 'chrome' : 'ollama' });
+    const r = port();
+    serveAiPort(r.p, d);
+    r.send({ type: 'models', provider });
+    await vi.waitFor(() => expect(r.open).toBe(false));
+    expect(r.posted).toEqual([{ type: 'error', error: { kind: 'noAccess' } }]);
+    expect(fetch).not.toHaveBeenCalled();
+    expect(keys.getKey).not.toHaveBeenCalled();
     expect(hasAccess).not.toHaveBeenCalled();
   });
   it('the AiHome row of a local provider is ready with no key and no grant', () => {
