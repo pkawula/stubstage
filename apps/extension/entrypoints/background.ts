@@ -12,6 +12,7 @@ import { pingReply } from '../shared/ping';
 import { requestLog } from '../shared/request-log';
 import { makeAdapters } from '../shared/ai';
 import type { LanguageModelApi } from '../shared/ai/types';
+import { LM_PORT, lmProxy, offscreenOnce, type LmPort } from '../shared/ai/chrome-bridge';
 import { serveAiPort, type AiPort } from '../shared/ai-port';
 import { readPrefs } from '../shared/ai-settings-view';
 import { keyStore, type SessionArea } from '../shared/key-store';
@@ -149,7 +150,21 @@ export default defineBackground(() => {
   // AI calls (#30): only here, through the `stubstage:ai` port from this extension's own pages. The key is read here and never
   // sent back; only the chosen provider is called, and only while its host grant is there.
   const aiKeys = keyStore({ session: browser.storage.session as unknown as SessionArea, vault: idbVault() });
-  const adapters = makeAdapters({ fetch: (input, init) => fetch(input, init), languageModel: (globalThis as unknown as { LanguageModel?: LanguageModelApi }).LanguageModel });
+  // Chrome's built-in model (#32 D-1): the worker's own `LanguageModel` when it has one, else an offscreen document runs it (Chrome only).
+  const offscreen = (chrome as unknown as { offscreen?: { hasDocument(): Promise<boolean>; createDocument(o: { url: string; reasons: string[]; justification: string }): Promise<void> } }).offscreen;
+  const ownModel = (globalThis as unknown as { LanguageModel?: LanguageModelApi }).LanguageModel;
+  const languageModel =
+    ownModel ??
+    (offscreen
+      ? lmProxy(
+          () => browser.runtime.connect({ name: LM_PORT }) as unknown as LmPort,
+          offscreenOnce({
+            has: () => offscreen.hasDocument(),
+            create: () => offscreen.createDocument({ url: browser.runtime.getURL('/offscreen.html'), reasons: ['WORKERS'], justification: 'Run the browser built-in language model, which only windows can use.' }),
+          }),
+        )
+      : undefined);
+  const adapters = makeAdapters({ fetch: (input, init) => fetch(input, init), languageModel });
   browser.runtime.onConnect.addListener((port) => {
     serveAiPort(port as unknown as AiPort, {
       id: browser.runtime.id,

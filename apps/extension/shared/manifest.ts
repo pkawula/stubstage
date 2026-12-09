@@ -22,7 +22,8 @@ export function manifestFor({ mode, browser }: { mode: string; browser: string }
     name: 'Stubstage',
     description: 'Decide what your API says next.',
     minimum_chrome_version: '116',
-    permissions: ['storage', 'scripting', 'sidePanel', 'activeTab', 'declarativeNetRequestWithHostAccess'],
+    // `offscreen` (Chrome only, no install warning): the window that runs Chrome's built-in model for the worker (#32 D-1).
+    permissions: ['storage', 'scripting', 'sidePanel', 'activeTab', 'declarativeNetRequestWithHostAccess', ...(browser === 'firefox' ? [] : ['offscreen'])],
     // AI providers (#30): asked for one at a time in AI settings, never required, never treated as sites.
     optional_host_permissions: ['http://*/*', 'https://*/*', ...AI_HOSTS],
     // Browser tests cannot answer Chrome's permission question, so the test build has two sites allowed (127.0.0.1 and two.localhost; localhost stays not allowed).
