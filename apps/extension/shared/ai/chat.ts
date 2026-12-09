@@ -51,6 +51,7 @@ function chat(deps: AiDeps, provider: 'openai' | 'openrouter', path: string, mod
   return {
     id: provider,
     origin,
+    needsKey: true,
     suggestedModel,
     async listModels(key, signal) {
       const call = new Call(deps, origin, signal);

@@ -1,0 +1,5 @@
+{
+  "source": "docs",
+  "doc": "https://developer.chrome.com/docs/ai/prompt-api (promptStreaming returns incremental text chunks; replaced by a recording from scripts/chrome-record.html)",
+  "chunks": ["{\"mocks\":", " [{\"path\": \"/us", "ers\", \"status\"", ": 200}]}"]
+}

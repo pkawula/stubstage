@@ -1,0 +1,21 @@
+source: recorded
+doc: recorded 2026-12-09 POST /api/chat
+status: 200
+content-type: application/x-ndjson
+---
+{"model":"qwen3:30b-a3b","created_at":"2026-12-09T11:17:23.226674Z","message":{"role":"assistant","content":"{\""},"done":false}
+{"model":"qwen3:30b-a3b","created_at":"2026-12-09T11:17:23.247598Z","message":{"role":"assistant","content":"mock"},"done":false}
+{"model":"qwen3:30b-a3b","created_at":"2026-12-09T11:17:23.267657Z","message":{"role":"assistant","content":"s"},"done":false}
+{"model":"qwen3:30b-a3b","created_at":"2026-12-09T11:17:23.287288Z","message":{"role":"assistant","content":"\":[{\""},"done":false}
+{"model":"qwen3:30b-a3b","created_at":"2026-12-09T11:17:23.307261Z","message":{"role":"assistant","content":"path"},"done":false}
+{"model":"qwen3:30b-a3b","created_at":"2026-12-09T11:17:23.326522Z","message":{"role":"assistant","content":"\":\"/"},"done":false}
+{"model":"qwen3:30b-a3b","created_at":"2026-12-09T11:17:23.345484Z","message":{"role":"assistant","content":"users"},"done":false}
+{"model":"qwen3:30b-a3b","created_at":"2026-12-09T11:17:23.364185Z","message":{"role":"assistant","content":"\",\""},"done":false}
+{"model":"qwen3:30b-a3b","created_at":"2026-12-09T11:17:23.38301Z","message":{"role":"assistant","content":"status"},"done":false}
+{"model":"qwen3:30b-a3b","created_at":"2026-12-09T11:17:23.401728Z","message":{"role":"assistant","content":"\":"},"done":false}
+{"model":"qwen3:30b-a3b","created_at":"2026-12-09T11:17:23.420765Z","message":{"role":"assistant","content":"2"},"done":false}
+{"model":"qwen3:30b-a3b","created_at":"2026-12-09T11:17:23.440413Z","message":{"role":"assistant","content":"0"},"done":false}
+{"model":"qwen3:30b-a3b","created_at":"2026-12-09T11:17:23.459538Z","message":{"role":"assistant","content":"0"},"done":false}
+{"model":"qwen3:30b-a3b","created_at":"2026-12-09T11:17:23.478475Z","message":{"role":"assistant","content":"}"},"done":false}
+{"model":"qwen3:30b-a3b","created_at":"2026-12-09T11:17:23.506213Z","message":{"role":"assistant","content":"]}"},"done":false}
+{"model":"qwen3:30b-a3b","created_at":"2026-12-09T11:17:23.525888Z","message":{"role":"assistant","content":""},"done":true,"done_reason":"stop","total_duration":10191186291,"load_duration":9397634708,"prompt_eval_count":48,"prompt_eval_cached_count":0,"prompt_eval_duration":395777000,"eval_count":16,"eval_duration":299061000}

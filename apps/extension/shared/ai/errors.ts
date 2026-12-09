@@ -1,4 +1,4 @@
-import type { AiError, AiProviderId } from './types';
+import type { AiError, NetProviderId, RemoteProviderId } from './types';
 
 type Obj = Record<string, unknown>;
 const obj = (v: unknown): Obj | undefined => (v && typeof v === 'object' && !Array.isArray(v) ? (v as Obj) : undefined);
@@ -29,7 +29,7 @@ const max = (xs: (number | undefined)[]): number | undefined => {
 };
 
 /** Each provider's documented reset time, when there is no `retry-after`. The latest one wins (the limit that was hit lifts by then). */
-function resetAfter(provider: AiProviderId, headers: Headers, body: Obj | undefined, now: number): number | undefined {
+function resetAfter(provider: RemoteProviderId, headers: Headers, body: Obj | undefined, now: number): number | undefined {
   if (provider === 'anthropic') return max(['requests', 'tokens', 'input-tokens', 'output-tokens'].map((k) => headers.get(`anthropic-ratelimit-${k}-reset`)).map((v) => (v ? until(Date.parse(v), now) : undefined)));
   if (provider === 'openai') return max(['requests', 'tokens'].map((k) => headers.get(`x-ratelimit-reset-${k}`)).map((v) => (v ? duration(v) : undefined)));
   const meta = obj(obj(obj(obj(body?.error)?.metadata)?.headers));
@@ -42,10 +42,12 @@ function resetAfter(provider: AiProviderId, headers: Headers, body: Obj | undefi
  * 401/403 key; no credit (Anthropic 400 credit balance, OpenAI 429 insufficient_quota, 402) credit; other 429 limit; 404 or
  * OpenRouter's invalid model model; anything else provider.
  */
-export function httpError(provider: AiProviderId, status: number, headers: Headers, body: unknown, now: number): AiError {
+export function httpError(provider: NetProviderId, status: number, headers: Headers, body: unknown, now: number): AiError {
   const b = obj(body);
   const err = obj(b?.error);
   const message = str(err?.message);
+  // Ollama has no key: 403 means it refused this origin (OLLAMA_ORIGINS), not a bad key.
+  if (provider === 'ollama') return status === 403 ? { kind: 'noAccess', status } : status === 404 ? { kind: 'model', status } : { kind: 'provider', status };
   if (status === 401 || status === 403) return { kind: 'key', status };
   if (status === 402) return { kind: 'credit', status };
   if (provider === 'anthropic' && status === 400 && /credit balance/i.test(message)) return { kind: 'credit', status };
@@ -66,7 +68,7 @@ const ANTHROPIC_STATUS: Record<string, number> = { invalid_request_error: 400, a
  * An error event in the middle of a stream: always `provider`, with a status when one can be told. OpenRouter's code may be a
  * string (e.g. `server_error`): then no status is given (AC-14 "with status" only where the provider sends one).
  */
-export function streamError(provider: AiProviderId, error: unknown): AiError {
+export function streamError(provider: RemoteProviderId, error: unknown): AiError {
   const e = obj(error);
   const status = provider === 'anthropic' ? ANTHROPIC_STATUS[str(e?.type)] : typeof e?.code === 'number' ? e.code : undefined;
   return status === undefined ? { kind: 'provider' } : { kind: 'provider', status };

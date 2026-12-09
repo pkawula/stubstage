@@ -1,0 +1,24 @@
+<!doctype html>
+<!-- Dev only (#32 AC-16): records the chunks Chrome's built-in model streams, as fixtures/chrome/stream-ok.json. Never run in CI.
+     Open this file in Chrome with the Prompt API (chrome://flags or a supported device), click Record, copy the JSON. -->
+<meta charset="utf-8" />
+<title>Record Chrome model chunks</title>
+<button id="go">Record</button>
+<pre id="out"></pre>
+<script>
+  const SCHEMA = {
+    type: 'object',
+    properties: { mocks: { type: 'array', items: { type: 'object', properties: { path: { type: 'string' }, status: { type: 'integer' } }, required: ['path', 'status'], additionalProperties: false } } },
+    required: ['mocks'],
+    additionalProperties: false,
+  };
+  document.getElementById('go').onclick = async () => {
+    const out = document.getElementById('out');
+    if (typeof LanguageModel === 'undefined') return void (out.textContent = 'No LanguageModel in this browser.');
+    const session = await LanguageModel.create({ initialPrompts: [{ role: 'system', content: 'You write API mocks. Follow the instructions exactly.' }] });
+    const chunks = [];
+    for await (const c of session.promptStreaming('Return exactly this JSON and nothing else: {"mocks":[{"path":"/users","status":200}]}', { responseConstraint: SCHEMA })) chunks.push(c);
+    session.destroy();
+    out.textContent = JSON.stringify({ source: 'recorded', doc: `recorded ${new Date().toISOString().slice(0, 10)} ${navigator.userAgent}`, chunks }, null, 2);
+  };
+</script>

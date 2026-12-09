@@ -9,19 +9,27 @@ export const AI_ORIGINS = {
   openai: 'https://api.openai.com',
   openrouter: 'https://openrouter.ai',
 } as const;
-export type AiProviderId = keyof typeof AI_ORIGINS;
-export const AI_PROVIDERS = Object.keys(AI_ORIGINS) as AiProviderId[];
-export const isAiProvider = (x: unknown): x is AiProviderId => typeof x === 'string' && Object.hasOwn(AI_ORIGINS, x);
+/** The providers that need a key and live on `AI_ORIGINS`. The manifest and the 30b filters use only these. */
+export type RemoteProviderId = keyof typeof AI_ORIGINS;
+/** The one origin Ollama is called on (#32): fixed, never user-set, deliberately not in `AI_ORIGINS`. */
+export const OLLAMA_ORIGIN = 'http://localhost:11434';
+/** Providers that run on this computer and need no key: Ollama (HTTP) and Chrome's built-in model (no origin). */
+export type LocalProviderId = 'ollama' | 'chrome';
+/** Providers that make HTTP calls through `Call`. */
+export type NetProviderId = RemoteProviderId | 'ollama';
+export type AiProviderId = RemoteProviderId | LocalProviderId;
+export const AI_PROVIDERS = Object.keys(AI_ORIGINS) as RemoteProviderId[];
+export const isAiProvider = (x: unknown): x is RemoteProviderId => typeof x === 'string' && Object.hasOwn(AI_ORIGINS, x);
 
 /** The model preselected when the provider lists it (and used when the list cannot load and nothing was picked). */
-export const SUGGESTED_MODELS: Record<AiProviderId, string> = {
+export const SUGGESTED_MODELS: Record<RemoteProviderId, string> = {
   anthropic: 'claude-sonnet-5-5',
   openai: 'gpt-5-mini',
   openrouter: 'openai/gpt-5-mini',
 };
 
 /** The host permission pattern of a provider (an optional host grant, never a site: #30 AC-9). */
-export const hostOf = (id: AiProviderId): string => `${AI_ORIGINS[id]}/*`;
+export const hostOf = (id: RemoteProviderId): string => `${AI_ORIGINS[id]}/*`;
 export const AI_HOSTS: readonly string[] = AI_PROVIDERS.map(hostOf);
 export const isAiHost = (pattern: string): boolean => AI_HOSTS.includes(pattern);
 /** Chrome's granted origins without the AI provider grants: what counts as sites (scripts, network rules, popup, sites list). */
@@ -60,8 +68,10 @@ export type AiResult = { ok: true } | { ok: false; error: AiError };
 
 export interface AiAdapter {
   id: AiProviderId;
-  /** The only origin this adapter calls. */
-  origin: string;
+  /** The only origin this adapter calls; none for the Chrome built-in model. */
+  origin?: string;
+  /** Whether a key is needed: false for local providers, which ignore the `key` argument. */
+  needsKey: boolean;
   suggestedModel: string;
   /**
    * All usable models (structured output). Never throws. When `signal` is aborted it resolves `{ ok: false, error: { kind: 'offline' } }`
@@ -77,5 +87,17 @@ export interface AiAdapter {
 /** What the adapters need from outside: `fetch` (fakes in tests) and a clock for rate limit reset times. */
 export interface AiDeps {
   fetch: typeof fetch;
+  /** Chrome's built-in `LanguageModel` (Prompt API), when the browser has it. */
+  languageModel?: LanguageModelApi;
   now?: () => number;
+}
+
+/** The part of Chrome's Prompt API used here. */
+export interface LanguageModelSession {
+  promptStreaming(input: string, options?: { signal?: AbortSignal; responseConstraint?: Record<string, unknown> }): ReadableStream<string>;
+  destroy(): void;
+}
+export interface LanguageModelApi {
+  availability(options?: Record<string, unknown>): Promise<'unavailable' | 'downloadable' | 'downloading' | 'available'>;
+  create(options?: { signal?: AbortSignal; initialPrompts?: { role: 'system' | 'user' | 'assistant'; content: string }[]; expectedInputs?: unknown[]; expectedOutputs?: unknown[] }): Promise<LanguageModelSession>;
 }

@@ -1,6 +1,7 @@
 // Dev only (#30 AC-3, AC-20): records real provider answers as test fixtures. Never run in CI; no test imports it.
 // Usage: ANTHROPIC_API_KEY=… OPENAI_API_KEY=… OPENROUTER_API_KEY=… pnpm ai:record
-// Providers without a key in the environment are skipped. Each fixture is written with `source: recorded`, only a few
+// Providers without a key in the environment are skipped. Ollama (#32) needs no key: it is recorded when it answers on
+// http://localhost:11434 (model: AI_RECORD_OLLAMA_MODEL, else qwen3:30b-a3b when pulled, else the first one), else skipped. Each fixture is written with `source: recorded`, only a few
 // headers kept, and the body scrubbed of keys, account and org ids; a fixture that still holds one is not written.
 // Fixtures for answers that cannot be asked for on demand (no credit, rate limit, 5xx, refusal, mid-stream error) are
 // listed at the end: they stay `source: docs` (AC-20 lists them for the user). 403 has no fixture: tests derive it from the
@@ -12,11 +13,12 @@ import { fileURLToPath } from 'node:url';
 const DIR = join(dirname(fileURLToPath(import.meta.url)), '../shared/ai/fixtures');
 const ORIGIN = { anthropic: 'https://api.anthropic.com', openai: 'https://api.openai.com', openrouter: 'https://openrouter.ai' };
 const ENV = { anthropic: 'ANTHROPIC_API_KEY', openai: 'OPENAI_API_KEY', openrouter: 'OPENROUTER_API_KEY' };
-const MODEL = { anthropic: process.env.AI_RECORD_ANTHROPIC_MODEL ?? 'claude-sonnet-5-5', openai: process.env.AI_RECORD_OPENAI_MODEL ?? 'gpt-5-mini', openrouter: process.env.AI_RECORD_OPENROUTER_MODEL ?? 'openai/gpt-5-mini' };
+const OLLAMA = 'http://localhost:11434';
+const MODEL = { ollama: process.env.AI_RECORD_OLLAMA_MODEL, anthropic: process.env.AI_RECORD_ANTHROPIC_MODEL ?? 'claude-sonnet-5-5', openai: process.env.AI_RECORD_OPENAI_MODEL ?? 'gpt-5-mini', openrouter: process.env.AI_RECORD_OPENROUTER_MODEL ?? 'openai/gpt-5-mini' };
 // A real OpenRouter model without `structured_outputs`: with `require_parameters` it has no endpoint -> 404 (err-404).
 const NO_STRUCTURED = process.env.AI_RECORD_OPENROUTER_NO_SO_MODEL ?? 'openai/gpt-3.5-turbo-instruct';
 const KEEP = /^(content-type|retry-after|anthropic-ratelimit-[a-z-]+-reset|x-ratelimit-reset(-[a-z]+)?)$/i;
-const FORBIDDEN = ['sk-', 'Bearer ', 'x-api-key', 'openai-organization', 'org-', 'user_id', 'anthropic-organization-id'];
+const FORBIDDEN = ['sk-', 'Bearer ', 'x-api-key', 'openai-organization', 'org-', 'user_id', 'anthropic-organization-id', '/Users/', '/home/', 'C:\\'];
 const ONLY = process.env.AI_RECORD_ONLY?.split(',').map((s) => s.trim());
 
 // The same answer the contract tests expect (ai.test.ts ANSWER), and the same schema shape.
@@ -73,17 +75,59 @@ const SCENARIOS = {
     ['err-404', '/api/v1/chat/completions', (k) => ({ method: 'POST', headers: bearer(k), body: JSON.stringify(chatBody(NO_STRUCTURED, { provider: { require_parameters: true } })) })],
   ],
 };
+// Ollama: native /api/chat, schema as `format`, NDJSON; no key, no auth header.
+const ollamaBody = (model) => ({ model, messages: [{ role: 'system', content: SYSTEM }, { role: 'user', content: PROMPT }], format: SCHEMA, think: false, stream: true });
+const json = { 'content-type': 'application/json' };
+const OLLAMA_SCENARIOS = [
+  ['tags', '/api/tags', () => ({ method: 'GET' })],
+  ['stream-ok', '/api/chat', (m) => ({ method: 'POST', headers: json, body: JSON.stringify(ollamaBody(m)) })],
+  ['err-404', '/api/chat', () => ({ method: 'POST', headers: json, body: JSON.stringify(ollamaBody('removed-model')) })],
+];
 const NOT_ON_DEMAND = {
+  ollama: ['stream-thinking', 'stream-length', 'stream-error', 'tags-no-preferred', 'tags-empty', 'err-403 (needs a wrong OLLAMA_ORIGINS)', 'err-500'],
   anthropic: ['stream-refusal', 'stream-error', 'err-credit', 'err-429', 'err-429-reset', 'err-529', 'err-500'],
   openai: ['stream-refusal', 'err-quota', 'err-429', 'err-429-reset', 'err-500', 'err-503'],
   openrouter: ['stream-refusal', 'stream-error', 'err-402', 'err-429', 'err-429-reset', 'err-502'],
 };
 
 function scrub(text, key) {
-  let t = text.split(key).join('scrubbed');
+  let t = key ? text.split(key).join('scrubbed') : text;
   t = t.replace(/sk-[A-Za-z0-9_-]+/g, 'scrubbed-key').replace(/Bearer /g, 'Bearer-scrubbed ').replace(/x-api-key/gi, 'api key');
   t = t.replace(/org-[A-Za-z0-9]+/g, 'scrubbed-org').replace(/"(user_id|organization|organization_id|org_id|account_id|account)"\s*:\s*"[^"]*"/g, '"scrubbed":"scrubbed"');
-  return t;
+  return t.replace(/(\/Users\/|\/home\/)[^\s"',]*/g, 'scrubbed-path').replace(/[A-Za-z]:\\\\[^\s"',]*/g, 'scrubbed-path');
+}
+
+/** Ollama: no key. Skipped when it does not answer. */
+async function recordOllama() {
+  let tags;
+  try {
+    tags = await (await fetch(`${OLLAMA}/api/tags`, { redirect: 'error', signal: AbortSignal.timeout(3000) })).json();
+  } catch {
+    console.log(`ollama: skipped (not answering on ${OLLAMA})`);
+    return;
+  }
+  const names = (tags.models ?? []).map((m) => m.name);
+  const model = MODEL.ollama ?? (names.includes('qwen3:30b-a3b') ? 'qwen3:30b-a3b' : names[0]);
+  if (!model) {
+    console.log('ollama: skipped (no model pulled)');
+    return;
+  }
+  mkdirSync(join(DIR, 'ollama'), { recursive: true });
+  for (const [name, path, init] of OLLAMA_SCENARIOS) {
+    if (ONLY && !ONLY.includes(name)) continue;
+    const res = await fetch(OLLAMA + path, { ...init(model), redirect: 'error' });
+    const body = await res.text();
+    const headers = [...res.headers].filter(([h]) => KEEP.test(h)).map(([h, v]) => `${h}: ${v}`);
+    const text = scrub(['source: recorded', `doc: recorded ${new Date().toISOString().slice(0, 10)} ${init(model).method} ${path}`, `status: ${res.status}`, ...headers, '---', body].join('\n'), '');
+    const bad = FORBIDDEN.filter((f) => text.includes(f));
+    if (bad.length) {
+      console.error(`ollama/${name}: not written, still holds ${bad.join(', ')}`);
+      continue;
+    }
+    writeFileSync(join(DIR, 'ollama', `${name}.http`), text);
+    console.log(`ollama/${name}: ${res.status}`);
+  }
+  console.log(`ollama: cannot be asked for on demand, still docs unless seen: ${NOT_ON_DEMAND.ollama.join(', ')}`);
 }
 
 async function record(provider, key) {
@@ -108,6 +152,7 @@ async function record(provider, key) {
   }
 }
 
+await recordOllama();
 for (const provider of Object.keys(ORIGIN)) {
   const key = process.env[ENV[provider]]?.trim();
   if (!key) {
