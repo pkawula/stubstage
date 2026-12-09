@@ -1,4 +1,4 @@
-import { hostOf, isAiProvider, isLocalProvider, SUGGESTED_MODELS, type AiError, type AiModel, type AiProviderId, type ModelList, type RemoteProviderId } from './ai/types';
+import { hostOf, isAiProvider, isLocalProvider, OLLAMA_ORIGIN, ollamaAddress, SUGGESTED_MODELS, type AiError, type AiModel, type AiProviderId, type ModelList, type RemoteProviderId } from './ai/types';
 import { AI_KEY } from './keys';
 import type { KeyStatus } from './key-store';
 import { en } from './text/en';
@@ -15,6 +15,10 @@ export const nameOf = (id: string): string => t.providers[id] ?? id;
 export interface AiPrefs {
   provider?: AiProviderId;
   models: Partial<Record<AiProviderId, string>>;
+  /** Where Ollama is (a loopback origin, only when not the default): not a secret, so it lives here, not with the keys. */
+  ollama?: string;
+  /** A value is stored for the Ollama address but it is not a valid one (it is refused, never used). Never written back. */
+  ollamaBad?: true;
 }
 
 const isObj = (x: unknown): x is Record<string, unknown> => typeof x === 'object' && x !== null && !Array.isArray(x);
@@ -25,8 +29,17 @@ export function parsePrefs(x: unknown): AiPrefs {
   if (!isObj(x)) return { models: {} };
   const models: AiPrefs['models'] = {};
   if (isObj(x.models)) for (const [id, m] of Object.entries(x.models)) if (isAiProvider(id) && MODEL(m)) models[id] = m;
-  return isAiProvider(x.provider) ? { provider: x.provider, models } : { models };
+  const ollama = ollamaAddress(x.ollama);
+  const bad = x.ollama !== undefined && !ollama;
+  return { ...(isAiProvider(x.provider) ? { provider: x.provider } : {}), models, ...(ollama && ollama !== OLLAMA_ORIGIN ? { ollama } : {}), ...(bad ? { ollamaBad: true as const } : {}) };
 }
+/** The address Ollama is called on: the stored one, else the default. */
+export const ollamaOf = (p: AiPrefs): string => p.ollama ?? OLLAMA_ORIGIN;
+/** Keeps `address` (already checked by `ollamaAddress`); the default is stored as nothing. */
+export const withOllama = (p: AiPrefs, address: string | undefined): AiPrefs => {
+  const next: AiPrefs = { models: p.models, ...(p.provider ? { provider: p.provider } : {}) };
+  return address && address !== OLLAMA_ORIGIN ? { ...next, ollama: address } : next;
+};
 export const withProvider = (p: AiPrefs, provider: AiProviderId): AiPrefs => ({ ...p, provider, models: { ...p.models } });
 export const withModel = (p: AiPrefs, provider: AiProviderId, model: string): AiPrefs => ({ ...p, models: { ...p.models, [provider]: model } });
 
@@ -46,7 +59,9 @@ export async function readPrefs(local: PrefsArea): Promise<AiPrefs> {
 /** Reads, changes and writes the settings. False when it could not be written. */
 export async function writePrefs(local: Required<PrefsArea>, change: (p: AiPrefs) => AiPrefs): Promise<boolean> {
   try {
-    await local.set({ [AI_KEY]: change(await readPrefs(local)) });
+    const next = change(await readPrefs(local));
+    delete next.ollamaBad;
+    await local.set({ [AI_KEY]: next });
     return true;
   } catch {
     return false;
@@ -112,14 +127,16 @@ export function errorText(e: AiError, name: string, local = false): { title: str
   switch (e.kind) {
     case 'offline':
       return (local ? x.localOffline : x.offline)(name);
+    case 'noAccess':
+      return (local ? x.localNoAccess : x.noAccess)(name);
     case 'key':
     case 'credit':
     case 'model':
     case 'noKey':
     case 'locked':
-    case 'noAccess':
     case 'output':
     case 'download':
+    case 'addressInvalid':
       return x[e.kind](name);
     case 'limit':
       return x.limit(name, typeof e.retryAfterS === 'number' && Number.isFinite(e.retryAfterS) ? e.retryAfterS : undefined);
