@@ -38,7 +38,19 @@ const Range = (item: v.GenericSchema<number>) =>
   );
 
 // --- Scene ---
-export const SceneSchema = v.strictObject({ id: Id, name: Name, enabled: v.boolean() });
+/** Where a scene came from when an AI wrote it (#34): provenance only, nothing plays differently. `promptHash` is lowercase SHA-256 hex. */
+const Generated = v.strictObject({
+  packId: Id,
+  model: Id,
+  promptHash: v.pipe(v.string(), v.regex(/^[0-9a-f]{64}$/, 'Must be 64 lowercase hex characters')),
+  seed: v.pipe(v.number(), v.integer(), v.minValue(0)),
+  at: v.pipe(
+    v.string(),
+    v.regex(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,9})?Z$/, 'Must be an ISO 8601 UTC timestamp'),
+    v.check((s) => !Number.isNaN(Date.parse(s)), 'Must be an ISO 8601 UTC timestamp'),
+  ),
+});
+export const SceneSchema = v.strictObject({ id: Id, name: Name, enabled: v.boolean(), generated: v.optional(Generated) });
 
 // --- Match ---
 const UrlPattern = v.variant('type', [

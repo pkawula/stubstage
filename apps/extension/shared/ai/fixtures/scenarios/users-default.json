@@ -1,0 +1,215 @@
+{
+  "source": "recorded",
+  "model": "qwen3:30b-a3b",
+  "date": "2026-12-09",
+  "note": "Default kinds on a plain endpoint.",
+  "endpoint": "users",
+  "kinds": [
+    "normal",
+    "missing",
+    "edge",
+    "error"
+  ],
+  "count": 6,
+  "replies": [
+    {
+      "scenarios": [
+        {
+          "slot": 0,
+          "kind": "normal",
+          "name": "User with all fields",
+          "intent": "Verify frontend handles typical user data response",
+          "marked": "valid",
+          "breaksField": "",
+          "breaksRule": "",
+          "cues": [
+            {
+              "status": 200,
+              "body": "{\"id\": 123, \"name\": \"John Doe\", \"email\": \"john.doe@example.com\", \"age\": 30, \"role\": \"admin\"}",
+              "delayMs": 0
+            }
+          ],
+          "streamStatus": 0,
+          "steps": [
+            {
+              "text": "Send GET /api/users/123",
+              "event": "request"
+            },
+            {
+              "text": "Receive 200 response with user data",
+              "event": "response"
+            }
+          ]
+        },
+        {
+          "slot": 1,
+          "kind": "missing",
+          "name": "User without email",
+          "intent": "Test frontend behavior when email field is missing",
+          "marked": "broken",
+          "breaksField": "email",
+          "breaksRule": "required",
+          "cues": [
+            {
+              "status": 200,
+              "body": "{\"id\": 123, \"name\": \"John Doe\", \"age\": 30, \"role\": \"admin\"}",
+              "delayMs": 0
+            }
+          ],
+          "streamStatus": 0,
+          "steps": [
+            {
+              "text": "Send GET /api/users/123",
+              "event": "request"
+            },
+            {
+              "text": "Receive 200 response without email field",
+              "event": "response"
+            }
+          ]
+        },
+        {
+          "slot": 2,
+          "kind": "edge",
+          "name": "User with extreme age",
+          "intent": "Check frontend handles edge case of extreme age value",
+          "marked": "valid",
+          "breaksField": "",
+          "breaksRule": "",
+          "cues": [
+            {
+              "status": 200,
+              "body": "{\"id\": 123, \"name\": \"John Doe\", \"email\": \"john.doe@example.com\", \"age\": 120, \"role\": \"admin\"}",
+              "delayMs": 0
+            }
+          ],
+          "streamStatus": 0,
+          "steps": [
+            {
+              "text": "Send GET /api/users/123",
+              "event": "request"
+            },
+            {
+              "text": "Receive 200 response with age 120",
+              "event": "response"
+            }
+          ]
+        },
+        {
+          "slot": 3,
+          "kind": "error",
+          "name": "User not found",
+          "intent": "Test frontend error handling for 404 response",
+          "marked": "valid",
+          "breaksField": "",
+          "breaksRule": "",
+          "cues": [
+            {
+              "status": 404,
+              "body": "{\"message\": \"User not found\"}",
+              "delayMs": 0
+            }
+          ],
+          "streamStatus": 0,
+          "steps": [
+            {
+              "text": "Send GET /api/users/999",
+              "event": "request"
+            },
+            {
+              "text": "Receive 404 response with error message",
+              "event": "response"
+            }
+          ]
+        },
+        {
+          "slot": 4,
+          "kind": "normal",
+          "name": "User with different role",
+          "intent": "Verify frontend handles different role in response",
+          "marked": "valid",
+          "breaksField": "",
+          "breaksRule": "",
+          "cues": [
+            {
+              "status": 200,
+              "body": "{\"id\": 456, \"name\": \"Jane Smith\", \"email\": \"jane.smith@example.com\", \"age\": 25, \"role\": \"user\"}",
+              "delayMs": 0
+            }
+          ],
+          "streamStatus": 0,
+          "steps": [
+            {
+              "text": "Send GET /api/users/456",
+              "event": "request"
+            },
+            {
+              "text": "Receive 200 response with user role",
+              "event": "response"
+            }
+          ]
+        },
+        {
+          "slot": 5,
+          "kind": "missing",
+          "name": "User without role",
+          "intent": "Test frontend behavior when role field is missing",
+          "marked": "broken",
+          "breaksField": "role",
+          "breaksRule": "required",
+          "cues": [
+            {
+              "status": 200,
+              "body": "{\"id\": 789, \"name\": \"Alice Johnson\", \"email\": \"alice.j@example.com\", \"age\": 28}",
+              "delayMs": 0
+            }
+          ],
+          "streamStatus": 0,
+          "steps": [
+            {
+              "text": "Send GET /api/users/789",
+              "event": "request"
+            },
+            {
+              "text": "Receive 200 response without role field",
+              "event": "response"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "scenarios": [
+        {
+          "slot": 4,
+          "kind": "normal",
+          "name": "User with role",
+          "intent": "Test successful response with all required fields",
+          "marked": "valid",
+          "breaksField": "",
+          "breaksRule": "",
+          "cues": [
+            {
+              "status": 200,
+              "body": "{\"id\": 1, \"name\": \"John Doe\", \"email\": \"john.doe@example.com\", \"age\": 30, \"role\": \"admin\"}",
+              "delayMs": 0
+            }
+          ],
+          "streamStatus": 0,
+          "steps": []
+        }
+      ]
+    }
+  ],
+  "outcome": {
+    "kept": [
+      "normal:User with all fields",
+      "missing:User without email",
+      "edge:User with extreme age",
+      "error:User not found",
+      "normal:User with role",
+      "missing:User without role"
+    ],
+    "dropped": []
+  }
+}

@@ -75,6 +75,7 @@ export function ollama(deps: AiDeps): AiAdapter {
         format: req.schema,
         think: false,
         stream: true,
+        ...(req.seed === undefined ? {} : { options: { seed: req.seed } }),
       };
       return streamCall(deps, 'ollama', signal, '/api/chat', { method: 'POST', headers: HEADERS, body: JSON.stringify(body) }, decoder(), { ndjson: true, limits: LOCAL_LIMITS });
     },

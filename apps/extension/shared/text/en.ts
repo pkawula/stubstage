@@ -676,6 +676,32 @@ const en = {
     replace: (n: number) => `Replace ${steps(n)}`,
     replaceIdle: 'Replace steps',
   },
+  // Why a generated scenario failed a try (issue 34): shown in the dropped row. The rules of the API file use `check` above.
+  scenarioCheck: {
+    statusKind: (kind: string, status: number) =>
+      kind === 'error'
+        ? `status ${status} is not a 4xx or 5xx the API file lists`
+        : kind === 'stream'
+          ? `status ${status} is not a streamed response the API file lists`
+          : kind === 'goodBadGood'
+            ? `status ${status} does not fit this step: the API file must list it as a 2xx (good) or a 4xx or 5xx (bad)`
+            : `status ${status} is not a 2xx the API file lists`,
+    shape: (reason: string) =>
+      ({
+        answer: 'the answer was not a scenario',
+        kind: 'the scenario has the wrong kind or slot',
+        name: 'the scenario has no name',
+        mark: 'the scenario is marked broken without naming the one field and rule it breaks',
+        cues: 'the scenario has the wrong number of responses',
+        body: 'the body is not JSON text',
+        bodySize: 'the body is larger than 64 KB',
+        delay: 'the delay is not between 2 and 30 seconds',
+        steps: 'a stream needs 1 to 50 steps of text',
+        stepSize: 'a step is larger than 64 KB',
+        notChecked: 'the scenario could not be matched to the endpoint',
+        noBody: 'the body is missing',
+      })[reason] ?? 'the scenario is not usable',
+  },
   // Mock checks against an API file (issue 26). Messages follow the field name: "total must be a number".
   check: {
     statusNotListed: (status: number, listed: readonly number[]) =>

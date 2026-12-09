@@ -1,0 +1,131 @@
+{
+  "source": "recorded",
+  "model": "qwen3:30b-a3b",
+  "date": "2026-12-09",
+  "note": "Stream on an NDJSON endpoint.",
+  "endpoint": "events",
+  "kinds": [
+    "stream",
+    "error"
+  ],
+  "count": 2,
+  "replies": [
+    {
+      "scenarios": [
+        {
+          "slot": 0,
+          "kind": "error",
+          "name": "Invalid API Key",
+          "intent": "response",
+          "marked": "valid",
+          "breaksField": null,
+          "breaksRule": null,
+          "cues": [],
+          "streamStatus": null,
+          "steps": []
+        },
+        {
+          "slot": 1,
+          "kind": "stream",
+          "name": "Event Stream",
+          "intent": "response",
+          "marked": "valid",
+          "breaksField": null,
+          "breaksRule": null,
+          "cues": [],
+          "streamStatus": null,
+          "steps": []
+        }
+      ]
+    },
+    {
+      "scenarios": [
+        {
+          "slot": 0,
+          "kind": "error",
+          "name": "Too Many Requests",
+          "intent": "error",
+          "marked": "valid",
+          "breaksField": null,
+          "breaksRule": null,
+          "cues": [
+            {
+              "status": 429,
+              "body": "{\"message\": \"Too many requests\"}",
+              "delayMs": 0
+            }
+          ],
+          "streamStatus": 200,
+          "steps": []
+        }
+      ]
+    },
+    {
+      "scenarios": [
+        {
+          "slot": 1,
+          "kind": "stream",
+          "name": "Stream with valid response",
+          "intent": "Test how frontend handles a valid stream response",
+          "marked": "valid",
+          "breaksField": "",
+          "breaksRule": "",
+          "cues": [],
+          "streamStatus": 200,
+          "steps": [
+            {
+              "text": "{\"kind\": \"number\", \"value\": \"number\"}",
+              "event": null
+            }
+          ]
+        },
+        {
+          "slot": 2,
+          "kind": "error",
+          "name": "Error with rate limit",
+          "intent": "Test frontend handling of rate limit error",
+          "marked": "valid",
+          "breaksField": "",
+          "breaksRule": "",
+          "cues": [
+            {
+              "status": 429,
+              "body": "{\"message\": \"Rate limit exceeded\"}",
+              "delayMs": 0
+            }
+          ],
+          "streamStatus": 0,
+          "steps": []
+        }
+      ]
+    },
+    {
+      "scenarios": [
+        {
+          "slot": 1,
+          "kind": "stream",
+          "name": "Stream with valid number",
+          "intent": "stream",
+          "marked": "valid",
+          "breaksField": null,
+          "breaksRule": null,
+          "cues": [],
+          "streamStatus": 200,
+          "steps": [
+            {
+              "text": "{\"kind\": \"number\", \"value\": 42}",
+              "event": null
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "outcome": {
+    "kept": [
+      "error:Too Many Requests",
+      "stream:Stream with valid number"
+    ],
+    "dropped": []
+  }
+}

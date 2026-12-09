@@ -52,7 +52,8 @@ const each = (inner: Walk): Walk => (x) => (Array.isArray(x) ? x.map(inner) : x)
 /** The field order of every part of the format. A test compares them with the committed JSON Schema. */
 export const FIELD_ORDERS = {
   file: ['$schema', 'version', 'mocks', 'scenes'],
-  scene: ['id', 'name', 'enabled'],
+  scene: ['id', 'name', 'enabled', 'generated'],
+  generated: ['packId', 'model', 'promptHash', 'seed', 'at'],
   mock: ['id', 'name', 'enabled', 'sceneId', 'match', 'sequence', 'request', 'response'],
   match: ['methods', 'url', 'query', 'headers', 'body', 'pageUrl'],
   pattern: ['type', 'value'],
@@ -112,7 +113,7 @@ const mock: Walk = (x) =>
       }),
     response: (r) => shaped(r, O.response, { body: change, headers: each(headerOp) }),
   });
-const scene: Walk = (x) => shaped(x, O.scene);
+const scene: Walk = (x) => shaped(x, O.scene, { generated: (g) => shaped(g, O.generated) });
 
 export type Selection = { kind: 'all' } | { kind: 'mock'; id: string } | { kind: 'scene'; id: string };
 
