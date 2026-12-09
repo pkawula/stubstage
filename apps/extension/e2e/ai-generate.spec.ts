@@ -88,6 +88,23 @@ test.describe('AC-1: the tab and its gate', () => {
     await expect(p.getByRole('button', { name: en.ai.forget })).toBeVisible();
   });
 
+  for (const [where, api] of [['AiEmpty', undefined], ['AiHome', kept()]] as const) {
+    test(`${where}, chosen provider with no key: Settings shows its key entry with the provider selected; Back returns with focus on Settings`, async ({ context, worker, rig }) => {
+      const p = await aiTab(context, worker, rig, { ...(api ? { api } : {}), prefs: { provider: 'openrouter', models: {} } });
+      const settings = p.getByLabel(en.ai.connectionLabel).getByRole('button', { name: 'Settings' });
+      await expect(p.getByLabel(en.ai.connectionLabel)).toContainText(en.ai.connection.needsKey);
+      await settings.click();
+      await expect(p.getByRole('heading', { name: en.ai.entryTitle })).toBeVisible();
+      await expect(p.getByLabel(en.ai.provider)).toHaveValue('openrouter');
+      await axe(p, `${where} key entry`);
+      await p.getByRole('button', { name: en.ai.back }).focus();
+      await p.keyboard.press('Enter');
+      await expect(p.getByRole('heading', { name: en.ai.entryTitle })).toHaveCount(0);
+      await expect(p.getByLabel(en.ai.connectionLabel)).toBeVisible();
+      await expect(settings).toBeFocused();
+    });
+  }
+
   test('an AsyncAPI-only file counts as no API file', async ({ context, worker, rig }) => {
     const asyncOnly = { ...kept([]), asyncapi: { ...kept([]), format: 'AsyncAPI 3', channels: [{ path: '/ws', messages: [{ name: 'hi' }] }] } };
     const p = await aiTab(context, worker, rig, { api: asyncOnly });
