@@ -177,8 +177,8 @@ describe('#32 AC-10 / AC-11: help with the exact commands', () => {
     expect(ollamaHelp({ ok: false, error: { kind: 'noAccess', status: 403 } })).toBe('blocked');
     expect(ollamaState(off)).toBe('offline');
     expect(ollamaState({ ok: false, error: { kind: 'noAccess' } })).toBe('blocked');
-    expect(startCommand(ownOrigin(() => 'chrome-extension://lcbebgocohhmkefplkbcjjfaghdekncp/'))).toBe('OLLAMA_ORIGINS=chrome-extension://lcbebgocohhmkefplkbcjjfaghdekncp ollama serve');
-    expect(startCommand(ownOrigin(() => 'moz-extension://8f1c2d3e-aaaa-bbbb-cccc-0123456789ab/'))).toBe('OLLAMA_ORIGINS=moz-extension://8f1c2d3e-aaaa-bbbb-cccc-0123456789ab ollama serve');
+    expect(startCommand(ownOrigin(() => 'chrome-extension://lcbebgocohhmkefplkbcjjfaghdekncp/'))).toBe('OLLAMA_ORIGINS="chrome-extension://lcbebgocohhmkefplkbcjjfaghdekncp" ollama serve');
+    expect(startCommand(ownOrigin(() => 'moz-extension://8f1c2d3e-aaaa-bbbb-cccc-0123456789ab/'))).toBe('OLLAMA_ORIGINS="moz-extension://8f1c2d3e-aaaa-bbbb-cccc-0123456789ab" ollama serve');
   });
   it('Check again: a later good list hides the help', () => {
     expect(ollamaHelp({ ok: true, models: [{ id: 'a', name: 'a' }] })).toBeUndefined();
@@ -203,7 +203,7 @@ describe('#32 AC-10 / AC-11: help with the exact commands', () => {
 
 describe('#32 AC-12: error words come from en.ts only, Ollama offline is not "you are offline"', () => {
   it('every error kind for a local provider is our text; the provider text never appears', () => {
-    for (const kind of ['offline', 'noAccess', 'model', 'output', 'provider', 'download'] as const) {
+    for (const kind of ['offline', 'noAccess', 'model', 'output', 'provider', 'download', 'addressInvalid'] as const) {
       const { title, text } = errorText({ kind, status: 500 }, 'Ollama', true);
       expect(title + text).not.toMatch(/SENTINEL/);
     }
@@ -211,7 +211,18 @@ describe('#32 AC-12: error words come from en.ts only, Ollama offline is not "yo
     expect(off).toEqual(t.errors.localOffline('Ollama'));
     expect(off.title).toBe('Ollama is not reachable.');
     expect(JSON.stringify(off)).not.toMatch(/connection|offline/i);
+    expect(errorText({ kind: 'noAccess' }, 'Ollama', true)).toEqual(t.errors.localNoAccess('Ollama'));
+    expect(errorText({ kind: 'noAccess' }, 'Ollama', true).title).toBe('Something answers at this address but refuses Stubstage.');
+    expect(errorText({ kind: 'noAccess' }, 'OpenAI')).toEqual(t.errors.noAccess('OpenAI'));
+    expect(errorText({ kind: 'addressInvalid' }, 'Ollama', true)).toEqual(t.errors.addressInvalid('Ollama'));
     expect(errorText({ kind: 'offline' }, 'OpenAI')).toEqual(t.errors.offline('OpenAI'));
+  });
+});
+
+describe('#32 AC-20: status texts', () => {
+  it('offline and noAccess read as the spec says', () => {
+    expect(t.local.ollamaState.offline).toBe('Ollama is not running at this address');
+    expect(t.local.ollamaState.blocked).toBe('Something answers at this address but refuses Stubstage');
   });
 });
 
@@ -268,7 +279,7 @@ describe('#32 fix: per-OS setup, address, troubleshooting', () => {
     expect(cmds('mac')).toEqual([`launchctl setenv OLLAMA_ORIGINS "${O}"`]);
     expect(cmds('windows')).toEqual(['OLLAMA_ORIGINS', O]);
     expect(cmds('linux')).toEqual(['sudo systemctl edit ollama.service', `[Service]\nEnvironment="OLLAMA_ORIGINS=${O}"`, 'sudo systemctl daemon-reload && sudo systemctl restart ollama']);
-    expect(cmds('manual')).toEqual([`OLLAMA_ORIGINS=${O} ollama serve`]);
+    expect(cmds('manual')).toEqual([`OLLAMA_ORIGINS="${O}" ollama serve`]);
     expect(stepsFor('manual', O, undefined, 'windows').flatMap((s) => (s.command ? [s.command] : []))).toEqual([`$env:OLLAMA_ORIGINS="${O}"; ollama serve`, `set "OLLAMA_ORIGINS=${O}" && ollama serve`]);
     expect(stepsFor('manual', O, undefined, 'mac').map((s) => s.id)).toEqual(['manQuit', 'manRun']);
     expect(cmds('mac', 'moz-extension://u-u-i-d')[0]).toContain('moz-extension://u-u-i-d');
@@ -278,19 +289,20 @@ describe('#32 fix: per-OS setup, address, troubleshooting', () => {
     expect(stepsFor('mac', O, A).map((s) => s.command)).toContain('launchctl setenv OLLAMA_HOST "127.0.0.1:12345"');
     expect(stepsFor('windows', O, A).map((s) => s.command)).toEqual(expect.arrayContaining(['OLLAMA_HOST', '127.0.0.1:12345']));
     expect(stepsFor('linux', O, A)[1]!.command).toBe(`[Service]\nEnvironment="OLLAMA_ORIGINS=${O}"\nEnvironment="OLLAMA_HOST=127.0.0.1:12345"`);
-    expect(startCommand(O, A)).toBe(`OLLAMA_HOST=127.0.0.1:12345 OLLAMA_ORIGINS=${O} ollama serve`);
+    expect(startCommand(O, A)).toBe(`OLLAMA_HOST=127.0.0.1:12345 OLLAMA_ORIGINS="${O}" ollama serve`);
     expect(startCommand(O, A, 'powershell')).toBe(`$env:OLLAMA_HOST="127.0.0.1:12345"; $env:OLLAMA_ORIGINS="${O}"; ollama serve`);
     expect(startCommand(O, A, 'cmd')).toBe(`set "OLLAMA_HOST=127.0.0.1:12345" && set "OLLAMA_ORIGINS=${O}" && ollama serve`);
     expect(hostFor('http://127.0.0.1:11434')).toBeUndefined();
     expect(stepsFor('mac', O, 'http://127.0.0.1:11434').map((s) => s.id)).not.toContain('macHost');
-    expect(startCommand(O, 'http://[::1]:99')).toBe(`OLLAMA_HOST=[::1]:99 OLLAMA_ORIGINS=${O} ollama serve`);
+    expect(startCommand(O, 'http://[::1]:99')).toBe(`OLLAMA_HOST=[::1]:99 OLLAMA_ORIGINS="${O}" ollama serve`);
   });
   it('troubleshooting: the user system first, with stop commands, start again and pull', () => {
     const t1 = troubleFor('windows', O);
-    expect(t1.map((x) => x.id)).toEqual(['inUse', 'port', 'origin', 'models']);
-    expect(t1[0]!.items.flatMap((i) => (i.command ? [i.command] : []))).toEqual(['taskkill /IM "ollama app.exe" /F', 'taskkill /IM ollama.exe /F', 'pkill -x Ollama; pkill -x ollama', 'sudo systemctl stop ollama', `$env:OLLAMA_ORIGINS="${O}"; ollama serve`, `set "OLLAMA_ORIGINS=${O}" && ollama serve`]);
-    expect(troubleFor('mac', O)[0]!.items.at(-1)!.command).toBe(`OLLAMA_ORIGINS=${O} ollama serve`);
-    expect(troubleFor('linux', O)[0]!.items[1]!.command).toBe('sudo systemctl stop ollama');
-    expect(t1[3]!.items[0]!.command).toBe(PULL_COMMAND);
+    expect(t1.map((x) => x.id)).toEqual(['offline', 'blocked', 'inUse', 'addressBad', 'port', 'origin', 'models']);
+    expect(t1.map((x) => t.local.troubleHeadings[x.id])).toEqual(['Not running', 'Not allowed', t.local.troubleHeadings.inUse, 'Address invalid: fix or Reset', t.local.troubleHeadings.port, t.local.troubleHeadings.origin, t.local.troubleHeadings.models]);
+    expect(t1[2]!.items.flatMap((i) => (i.command ? [i.command] : []))).toEqual(['taskkill /IM "ollama app.exe" /F', 'taskkill /IM ollama.exe /F', 'pkill -x Ollama; pkill -x ollama', 'sudo systemctl stop ollama', `$env:OLLAMA_ORIGINS="${O}"; ollama serve`, `set "OLLAMA_ORIGINS=${O}" && ollama serve`]);
+    expect(troubleFor('mac', O)[2]!.items.at(-1)!.command).toBe(`OLLAMA_ORIGINS="${O}" ollama serve`);
+    expect(troubleFor('linux', O)[2]!.items[1]!.command).toBe('sudo systemctl stop ollama');
+    expect(t1[6]!.items[0]!.command).toBe(PULL_COMMAND);
   });
 });

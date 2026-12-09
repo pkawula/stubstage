@@ -70,7 +70,7 @@ export function ollama(deps: AiDeps): AiAdapter {
     suggestedModel,
     async listModels(_key, signal) {
       const origin = await where();
-      if (!origin) return { ok: false, error: { kind: 'provider' } };
+      if (!origin) return { ok: false, error: { kind: 'addressInvalid' } };
       const call = new Call(deps, origin, signal, LOCAL_LIMITS);
       try {
         const got = await call.getJson(`${origin}/api/tags`, {}, 'ollama');
@@ -95,7 +95,7 @@ export function ollama(deps: AiDeps): AiAdapter {
     async *generate(req: GenerateRequest, _key, signal) {
       const origin = await where();
       if (!origin) {
-        yield { type: 'error', error: { kind: 'provider' } };
+        yield { type: 'error', error: { kind: 'addressInvalid' } };
         return;
       }
       const body = {

@@ -20,7 +20,7 @@ export const startCommand = (origin: string, address: string = OLLAMA_ORIGIN, sh
   const host = hostFor(address);
   if (shell === 'powershell') return `${host ? `$env:OLLAMA_HOST="${host}"; ` : ''}$env:OLLAMA_ORIGINS="${origin}"; ollama serve`;
   if (shell === 'cmd') return `${host ? `set "OLLAMA_HOST=${host}" && ` : ''}set "OLLAMA_ORIGINS=${origin}" && ollama serve`;
-  return `${host ? `OLLAMA_HOST=${host} ` : ''}OLLAMA_ORIGINS=${origin} ollama serve`;
+  return `${host ? `OLLAMA_HOST=${host} ` : ''}OLLAMA_ORIGINS="${origin}" ollama serve`;
 };
 export const PULL_COMMAND = `ollama pull ${OLLAMA_MODEL}`;
 
@@ -85,8 +85,8 @@ export function stepsFor(method: Method, origin: string, address: string = OLLAM
   }
 }
 
-export type TroubleId = 'inUse' | 'port' | 'origin' | 'models';
-export type TroubleKey = 'inUse' | 'stopMac' | 'stopLinux' | 'stopWindows' | 'stopWindows2' | 'startAgain' | 'startAgainPs' | 'startAgainCmd' | 'port' | 'portMac' | 'portLinux' | 'portWindows' | 'origin' | 'originMac' | 'models';
+export type TroubleId = 'offline' | 'blocked' | 'addressBad' | 'inUse' | 'port' | 'origin' | 'models';
+export type TroubleKey = 'offline' | 'blocked' | 'addressBad' | 'inUse' | 'stopMac' | 'stopLinux' | 'stopWindows' | 'stopWindows2' | 'startAgain' | 'startAgainPs' | 'startAgainCmd' | 'port' | 'portMac' | 'portLinux' | 'portWindows' | 'origin' | 'originMac' | 'models';
 export interface Trouble { id: TroubleId; items: { key: TroubleKey; command?: string }[] }
 const STOP: Record<'mac' | 'linux' | 'windows', { key: TroubleKey; command: string }[]> = {
   // Quitting the app (menu bar, tray) and `systemctl stop ollama` are in the Ollama docs; the process names are the app's own.
@@ -103,7 +103,10 @@ const PORT: Record<'mac' | 'linux' | 'windows', { key: TroubleKey; command: stri
 export function troubleFor(os: Os, origin: string, address: string = OLLAMA_ORIGIN): Trouble[] {
   const systems = methodsFor(os).filter((m): m is 'mac' | 'linux' | 'windows' => m !== 'manual');
   return [
+    { id: 'offline', items: [{ key: 'offline' }] },
+    { id: 'blocked', items: [{ key: 'blocked' }] },
     { id: 'inUse', items: [{ key: 'inUse' }, ...systems.flatMap((m) => STOP[m]), ...(os === 'windows' ? [{ key: 'startAgainPs' as const, command: startCommand(origin, address, 'powershell') }, { key: 'startAgainCmd' as const, command: startCommand(origin, address, 'cmd') }] : [{ key: 'startAgain' as const, command: startCommand(origin, address) }])] },
+    { id: 'addressBad', items: [{ key: 'addressBad' }] },
     { id: 'port', items: [{ key: 'port' }, ...systems.map((m) => PORT[m])] },
     { id: 'origin', items: [{ key: 'origin' }, { key: 'originMac' }] },
     { id: 'models', items: [{ key: 'models', command: PULL_COMMAND }] },

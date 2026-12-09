@@ -52,7 +52,7 @@ test('Ollama not running: says so, shows the steps with this extension origin an
   await expect(page.getByText(l.offlineHelp)).toBeVisible();
   const origin = `chrome-extension://${idOf(worker)}`;
   await page.getByRole('tab', { name: l.methods.manual }).click();
-  await expect(page.getByRole('tabpanel').getByText(`OLLAMA_ORIGINS=${origin} ollama serve`)).toBeVisible();
+  await expect(page.getByRole('tabpanel').getByText(`OLLAMA_ORIGINS="${origin}" ollama serve`)).toBeVisible();
   await expect(page.getByText(l.steps.manQuit.text)).toBeVisible();
   await page.getByRole('tab', { name: l.methods.mac }).click();
   await expect(page.getByText(`launchctl setenv OLLAMA_ORIGINS "${origin}"`)).toBeVisible();
@@ -90,9 +90,9 @@ test('Ollama address: only this computer, a new port is used, Reset goes back', 
   await expect(chip(page)).toHaveText(l.ollamaState.offline);
   const field = page.getByLabel(l.addressLabel);
   await expect(field).toHaveValue('http://localhost:11434');
-  for (const bad of ['http://evil.com', 'http://localhost.evil.com:11434', 'https://localhost:11434', 'http://user@localhost:11434']) {
+  for (const bad of ['http://evil.com', 'http://localhost', 'http://localhost.evil.com:11434', 'https://localhost:11434', 'http://user@localhost:11434']) {
     await field.fill(bad);
-    await page.getByRole('button', { name: l.addressSave }).click();
+    await expect(page.getByRole('button', { name: l.addressSave })).toBeDisabled();
     await expect(page.getByRole('alert').filter({ hasText: l.addressInvalid })).toBeVisible();
     await expect(field).toHaveAttribute('aria-invalid', 'true');
   }
@@ -100,6 +100,7 @@ test('Ollama address: only this computer, a new port is used, Reset goes back', 
   expect((await calls(worker)).some((c) => c.includes('evil'))).toBe(false);
 
   await field.fill('http://127.0.0.1:12345/');
+  await expect(page.getByRole('button', { name: l.addressSave })).toBeEnabled();
   await page.getByRole('button', { name: l.addressSave }).click();
   await expect(page.getByLabel(t.model, { exact: true })).toBeVisible();
   expect(await prefs(worker)).toEqual({ provider: 'ollama', models: {}, ollama: 'http://127.0.0.1:12345' });
@@ -119,6 +120,6 @@ test('a stored address that is not this computer is refused by the worker before
   const page = await context.newPage();
   await page.goto(`chrome-extension://${idOf(worker)}/testbed.html?ai`);
   await expect(page.getByRole('heading', { name: l.title, exact: true })).toBeVisible();
-  await expect(page.getByRole('alert').filter({ hasText: /had a problem/ })).toBeVisible();
+  await expect(page.getByRole('alert').filter({ hasText: t.errors.addressInvalid('Ollama').title })).toBeVisible();
   expect(await calls(worker)).toEqual([]);
 });

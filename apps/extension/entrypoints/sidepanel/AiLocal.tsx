@@ -89,7 +89,7 @@ function Address({ prefs }: { prefs: AiPrefs }) {
   const text = typed?.for === current ? typed.text : current;
   const setText = (v: string) => setTyped({ for: current, text: v });
   const [error, setError] = useState<string>();
-  const shownError = error ?? (prefs.ollamaBad ? l.addressInvalid : undefined);
+  const shownError = error ?? (prefs.ollamaBad || !ollamaAddress(text) ? l.addressInvalid : undefined);
   const save = async (value: string | undefined) => {
     setError(undefined);
     if (!(await writePrefs(browser.storage.local, (x) => withOllama(x, value)))) setError(l.addressNotSaved);
@@ -120,7 +120,7 @@ function Address({ prefs }: { prefs: AiPrefs }) {
         </p>
       )}
       <div className="row">
-        <button type="submit" className="secondary">
+        <button type="submit" className="secondary" disabled={!ollamaAddress(text)}>
           {l.addressSave}
         </button>
         <button type="button" className="secondary" disabled={current === OLLAMA_ORIGIN && text === OLLAMA_ORIGIN && !prefs.ollamaBad} onClick={reset}>

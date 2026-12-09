@@ -10,11 +10,10 @@ describe('Ollama address: this computer only (KEY-STORAGE rule 5)', () => {
     ['http://127.0.0.1:1', 'http://127.0.0.1:1'],
     ['http://127.0.0.1:65535', 'http://127.0.0.1:65535'],
     ['http://[::1]:11435', 'http://[::1]:11435'],
-    ['http://localhost', 'http://localhost'],
     ['http://localhost:80', 'http://localhost'],
   ];
   it.each(accept)('accepts %s', (input, out) => expect(ollamaAddress(input)).toBe(out));
-  const refuse = ['http://evil.com', 'http://evil.com:11434', 'http://localhost.evil.com:11434', 'http://127.0.0.2:11434', 'http://127.0.0.1.evil.com', 'https://localhost:11434', 'localhost:11434', 'ftp://localhost', 'http://user@localhost:11434', 'http://user:pw@localhost:11434', 'http://localhost:11434/api', 'http://localhost:11434/?a=1', 'http://localhost:11434#x', 'http://localhost:0', 'http://localhost:65536', 'http://localhost:99999999', 'http://localhost:-1', 'http://localhost:abc', 'http://[::2]:11434', 'http://0.0.0.0:11434', 'http://localhost@evil.com', 'http://localhost:11434@evil.com', '', '   ', 'http://localhost :11434'];
+  const refuse = ['http://evil.com', 'http://evil.com:11434', 'http://localhost.evil.com:11434', 'http://127.0.0.2:11434', 'http://127.0.0.1.evil.com', 'https://localhost:11434', 'localhost:11434', 'ftp://localhost', 'http://user@localhost:11434', 'http://user:pw@localhost:11434', 'http://localhost:11434/api', 'http://localhost:11434/?a=1', 'http://localhost:11434#x', 'http://localhost:0', 'http://localhost:65536', 'http://localhost:99999999', 'http://localhost:-1', 'http://localhost:abc', 'http://[::2]:11434', 'http://0.0.0.0:11434', 'http://localhost@evil.com', 'http://localhost:11434@evil.com', '', '   ', 'http://localhost :11434', 'http://localhost', 'http://127.0.0.1', 'http://[::1]', 'http://localhost:', 'http://localhost.:11434', 'http://127.1:11434', 'http://2130706433:11434', 'http://0x7f000001:11434', 'http://[::]:11434', 'http://[::ffff:127.0.0.1]:11434', 'http://ｌocalhost:11434', 'http:\\\\localhost:11434', 'http://localhost\\@evil.com:11434', 'http://localhost\\@evil.com', 'http://127.0.0.1:11434@evil.com', 'http://127.0.0.1:11434@evil.com:80', 'http://%6cocalhost:11434', 'http://localhost%2e:11434', 'http://%2e:11434', '//localhost:11434', 'http://localhost:\n11434', 'http://local\nhost:11434', 'http://::1:11434', 'http://::1', '::1', '[::1]:11434'];
   it.each(refuse)('refuses %j', (input) => expect(ollamaAddress(input)).toBeUndefined());
   it('refuses non-strings', () => {
     for (const x of [undefined, null, 5, {}, ['http://localhost:1']]) expect(ollamaAddress(x)).toBeUndefined();
@@ -50,16 +49,16 @@ describe('the worker checks the stored address before every call', () => {
   it.each(['http://evil.com', 'http://localhost.evil.com:11434', 'https://localhost', 'http://localhost:11434/x', 5, null])('a tampered stored address %j: no fetch at all, list and generate', async (bad) => {
     const f = vi.fn<(...a: unknown[]) => Promise<Response>>(async () => tags());
     const a = makeAdapters({ fetch: f as unknown as typeof fetch, ollamaAddress: async () => bad }).ollama;
-    expect(await a.listModels('', sig())).toEqual({ ok: false, error: { kind: 'provider' } });
+    expect(await a.listModels('', sig())).toEqual({ ok: false, error: { kind: 'addressInvalid' } });
     const events = [];
     for await (const e of a.generate({ model: 'm', system: '', prompt: 'p', schema: {}, schemaName: 's' }, '', sig())) events.push(e);
-    expect(events).toEqual([{ type: 'error', error: { kind: 'provider' } }]);
+    expect(events).toEqual([{ type: 'error', error: { kind: 'addressInvalid' } }]);
     expect(f).not.toHaveBeenCalled();
   });
   it('an unreadable storage refuses too', async () => {
     const f = vi.fn<(...a: unknown[]) => Promise<Response>>(async () => tags());
     const r = await makeAdapters({ fetch: f as unknown as typeof fetch, ollamaAddress: async () => Promise.reject(new Error('x')) }).ollama.listModels('', sig());
-    expect(r).toEqual({ ok: false, error: { kind: 'provider' } });
+    expect(r).toEqual({ ok: false, error: { kind: 'addressInvalid' } });
     expect(f).not.toHaveBeenCalled();
   });
 });
@@ -82,5 +81,15 @@ describe('refused origin versus not running', () => {
     const f = vi.fn(async () => new Response('forbidden', { status: 403 }));
     expect(await makeAdapters({ fetch: f as unknown as typeof fetch }).ollama.listModels('', sig())).toMatchObject({ ok: false, error: { kind: 'noAccess' } });
     expect(f).toHaveBeenCalledTimes(1);
+  });
+  it('AbortSignal.any missing (older browser): offline, not a crash', async () => {
+    const orig = AbortSignal.any;
+    const f = vi.fn(async (u: unknown) => (String(u).endsWith('/api/tags') ? Promise.reject(new TypeError('Failed to fetch')) : new Response('', { status: 200 })));
+    Object.defineProperty(AbortSignal, 'any', { value: undefined, configurable: true, writable: true });
+    try {
+      expect(await makeAdapters({ fetch: f as unknown as typeof fetch }).ollama.listModels('', sig())).toEqual({ ok: false, error: { kind: 'offline' } });
+    } finally {
+      Object.defineProperty(AbortSignal, 'any', { value: orig, configurable: true, writable: true });
+    }
   });
 });

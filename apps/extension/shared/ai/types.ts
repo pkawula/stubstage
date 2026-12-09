@@ -13,19 +13,19 @@ export const AI_ORIGINS = {
 export type RemoteProviderId = keyof typeof AI_ORIGINS;
 /** The default Ollama address (#32). Deliberately not in `AI_ORIGINS`: the user may change the port (`ollamaAddress`), nothing else. */
 export const OLLAMA_ORIGIN = 'http://localhost:11434';
-const LOOPBACK = /^http:\/\/(localhost|127\.0\.0\.1|\[::1\])(?::(\d{1,5}))?\/?$/i;
+const LOOPBACK = /^http:\/\/(localhost|127\.0\.0\.1|\[::1\]):(\d{1,5})\/?$/i;
 /**
  * The Ollama address as a normalized origin, or undefined when it is not allowed. Only this computer: `http`, `localhost`,
- * `127.0.0.1` or `[::1]`, an optional port 1-65535, no path, query, fragment or credentials (KEY-STORAGE rule 5: AI data never
+ * `127.0.0.1` or `[::1]`, a required port 1-65535, no path, query, fragment or credentials (KEY-STORAGE rule 5: AI data never
  * leaves this computer). Port 80 is left out (as `URL.origin` does).
  */
 export function ollamaAddress(x: unknown): string | undefined {
   if (typeof x !== 'string') return undefined;
   const m = LOOPBACK.exec(x.trim());
   if (!m) return undefined;
-  const port = m[2] === undefined ? undefined : Number(m[2]);
-  if (port !== undefined && (port < 1 || port > 65535)) return undefined;
-  return `http://${m[1]!.toLowerCase()}${port === undefined || port === 80 ? '' : `:${port}`}`;
+  const port = Number(m[2]);
+  if (port < 1 || port > 65535) return undefined;
+  return `http://${m[1]!.toLowerCase()}${port === 80 ? '' : `:${port}`}`;
 }
 /** Providers that run on this computer and need no key: Ollama (HTTP) and Chrome's built-in model (no origin). */
 export type LocalProviderId = 'ollama' | 'chrome';
@@ -57,7 +57,7 @@ export const siteGrants = (origins: readonly string[]): string[] => origins.filt
 
 /** What went wrong, as a value. Never holds provider text or a key: the UI shows its own words for each kind. */
 export interface AiError {
-  kind: 'key' | 'credit' | 'limit' | 'offline' | 'model' | 'noKey' | 'locked' | 'noAccess' | 'output' | 'provider' | 'download';
+  kind: 'key' | 'credit' | 'limit' | 'offline' | 'model' | 'noKey' | 'locked' | 'noAccess' | 'output' | 'provider' | 'download' | 'addressInvalid';
   /** Seconds until a `limit` lifts, when the provider says. */
   retryAfterS?: number;
   /** The HTTP status, for errors that came with one. */

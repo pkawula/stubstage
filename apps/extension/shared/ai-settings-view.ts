@@ -127,14 +127,16 @@ export function errorText(e: AiError, name: string, local = false): { title: str
   switch (e.kind) {
     case 'offline':
       return (local ? x.localOffline : x.offline)(name);
+    case 'noAccess':
+      return (local ? x.localNoAccess : x.noAccess)(name);
     case 'key':
     case 'credit':
     case 'model':
     case 'noKey':
     case 'locked':
-    case 'noAccess':
     case 'output':
     case 'download':
+    case 'addressInvalid':
       return x[e.kind](name);
     case 'limit':
       return x.limit(name, typeof e.retryAfterS === 'number' && Number.isFinite(e.retryAfterS) ? e.retryAfterS : undefined);
