@@ -47,7 +47,8 @@ test('AC-7: the built manifests have the provider hosts as optional only, no new
       expect(m.optional_host_permissions, dir).toContain(h);
       expect(m.host_permissions ?? [], dir).not.toContain(h);
     }
-    expect(m.permissions).toEqual(['storage', 'scripting', 'sidePanel', 'activeTab', 'declarativeNetRequestWithHostAccess']);
+    expect(m.permissions).toEqual(['storage', 'scripting', 'sidePanel', 'activeTab', 'declarativeNetRequestWithHostAccess', 'offscreen']); // offscreen: Chrome-only (#32b D-13)
+    if (dir === 'chrome-mv3') expect(JSON.stringify([m.host_permissions ?? [], m.optional_host_permissions]), dir).not.toContain('localhost'); // the e2e build adds test hosts
     expect('content_security_policy' in m, dir).toBe(false);
   }
   expect(seen).toBeGreaterThan(0);
