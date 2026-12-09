@@ -1,0 +1,6 @@
+source: docs
+doc: https://github.com/ollama/ollama/blob/main/docs/api.md#list-local-models (names and details adapted)
+status: 200
+content-type: application/json
+---
+{"models":[{"name":"qwen3:30b-a3b","model":"qwen3:30b-a3b","modified_at":"2026-12-01T09:00:00.0000000+00:00","size":18556701696,"digest":"0b28110b7a33d8e5c8b2a4d6f1e3c5a7b9d1f3e5a7c9b1d3f5e7a9c1b3d5f7e9","details":{"parent_model":"","format":"gguf","family":"qwen3moe","families":["qwen3moe"],"parameter_size":"30.5B","quantization_level":"Q4_K_M"}},{"name":"llama3.2:3b","model":"llama3.2:3b","modified_at":"2026-11-20T09:00:00.0000000+00:00","size":2019393189,"digest":"a80c4f17acd55265feec403c7aef86be0c25983ab279d83f3bcd3abbcb5b8b72","details":{"parent_model":"","format":"gguf","family":"llama","families":["llama"],"parameter_size":"3.2B","quantization_level":"Q4_K_M"}},{"name":"gemma3:12b","model":"gemma3:12b","modified_at":"2026-11-25T09:00:00.0000000+00:00","size":8149190253,"digest":"f4031aab637d1ffa37b42570452ae0e4fad0314754d17ded67322e4b95836f8a","details":{"parent_model":"","format":"gguf","family":"gemma3","families":["gemma3"],"parameter_size":"12.2B","quantization_level":"Q4_K_M"}}]}

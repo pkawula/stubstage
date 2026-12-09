@@ -56,6 +56,7 @@ export function anthropic(deps: AiDeps): AiAdapter {
   return {
     id: 'anthropic',
     origin,
+    needsKey: true,
     suggestedModel,
     async listModels(key, signal) {
       const call = new Call(deps, origin, signal);

@@ -2,13 +2,13 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { dirname, join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { AI_ORIGINS, Call, IDLE_MS, keyFor, makeAdapters, type AiAdapter, type AiEvent, type AiProviderId, type GenerateRequest } from './ai';
+import { AI_ORIGINS, Call, IDLE_MS, keyFor, makeAdapters, type AiAdapter, type AiEvent, type RemoteProviderId, type GenerateRequest } from './ai';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const FIX = join(here, 'ai/fixtures');
 const KEY = 'test-key-SENTINEL-0123456789';
 const NOW = Date.parse('2026-12-09T12:00:00Z');
-const PROVIDERS: AiProviderId[] = ['anthropic', 'openai', 'openrouter'];
+const PROVIDERS: RemoteProviderId[] = ['anthropic', 'openai', 'openrouter'];
 const SCHEMA = { type: 'object', properties: { mocks: { type: 'array', items: { type: 'object' } } }, required: ['mocks'], additionalProperties: false };
 const REQ: GenerateRequest = { model: 'm-1', system: 'You write mocks.', prompt: 'Users API', schema: SCHEMA, schemaName: 'mock_list' };
 const ANSWER = { mocks: [{ path: '/users', status: 200 }] };
@@ -67,8 +67,8 @@ async function collect(it: AsyncIterable<AiEvent>): Promise<AiEvent[]> {
   for await (const e of it) out.push(e);
   return out;
 }
-const adapter = (p: AiProviderId, fn: typeof fetch): AiAdapter => makeAdapters({ fetch: fn, now: () => NOW })[p];
-async function run(p: AiProviderId, ...replies: Reply[]) {
+const adapter = (p: RemoteProviderId, fn: typeof fetch): AiAdapter => makeAdapters({ fetch: fn, now: () => NOW })[p];
+async function run(p: RemoteProviderId, ...replies: Reply[]) {
   const f = fakeFetch(...replies);
   const events = await collect(adapter(p, f.fn).generate(REQ, KEY, new AbortController().signal));
   return { events, sent: f.sent };
@@ -84,19 +84,19 @@ function swapBlocks(body: string, marker: string, block: string): string {
   const first = blocks.findIndex((b) => b.includes(marker));
   return blocks.flatMap((b, i) => (i === first ? [block] : b.includes(marker) ? [] : [b])).join('\n\n');
 }
-const notObject: Record<AiProviderId, (body: string) => string> = {
+const notObject: Record<RemoteProviderId, (body: string) => string> = {
   anthropic: (b) => swapBlocks(b, 'input_json_delta', `event: content_block_delta\ndata: ${JSON.stringify({ type: 'content_block_delta', index: 0, delta: { type: 'input_json_delta', partial_json: '[1, 2]' } })}`),
   openai: (b) => swapBlocks(b, '"content":"', `data: ${JSON.stringify({ choices: [{ index: 0, delta: { content: '"just text"' }, finish_reason: null }] })}`),
   openrouter: (b) => swapBlocks(b, '"content":"', `data: ${JSON.stringify({ choices: [{ index: 0, delta: { content: '42' }, finish_reason: null }] })}`),
 };
 /** One mid-stream error event per provider (Anthropic's documented `error` event; OpenAI/OpenRouter `data: {"error": …}`). */
-const midStreamError: Record<AiProviderId, string> = {
+const midStreamError: Record<RemoteProviderId, string> = {
   anthropic: `event: error\ndata: ${JSON.stringify({ type: 'error', error: { type: 'overloaded_error', message: 'Overloaded' } })}`,
   openai: `data: ${JSON.stringify({ error: { message: 'The server had an error while processing your request.', type: 'server_error', code: 500 } })}`,
   openrouter: `data: ${JSON.stringify({ error: { code: 502, message: 'Provider disconnected unexpectedly' }, choices: [{ index: 0, delta: { content: '' }, finish_reason: 'error' }] })}`,
 };
 /** The body cut before the provider says the answer is complete. */
-const cutOff: Record<AiProviderId, (body: string) => string> = {
+const cutOff: Record<RemoteProviderId, (body: string) => string> = {
   anthropic: (b) => b.slice(0, b.indexOf('event: message_delta')),
   openai: (b) => b.slice(0, b.lastIndexOf('data: {', b.indexOf('"finish_reason":"stop"'))),
   openrouter: (b) => b.slice(0, b.lastIndexOf('data: {', b.indexOf('"finish_reason":"stop"'))),
@@ -230,7 +230,7 @@ describe('#30 AC-3: fixtures and no network', () => {
 });
 
 describe('#30 AC-4: cancel', () => {
-  const partial = (p: AiProviderId) => cutOff[p](fixture(p, 'stream-ok').body);
+  const partial = (p: RemoteProviderId) => cutOff[p](fixture(p, 'stream-ok').body);
   for (const p of PROVIDERS) {
     it(`${p}: abort by the caller aborts the fetch; nothing after, no late result`, async () => {
       const f = fakeFetch({ hang: partial(p) });
@@ -325,7 +325,7 @@ describe('#30 AC-5: only the chosen provider', () => {
 
 describe('#30 AC-11: models', () => {
   // Expectations come from the fixtures, so they hold after `pnpm ai:record`; the filters are also checked on fixed lists below.
-  const data = (p: AiProviderId, name: string) => (JSON.parse(fixture(p, name).body) as { data: Record<string, unknown>[] }).data;
+  const data = (p: RemoteProviderId, name: string) => (JSON.parse(fixture(p, name).body) as { data: Record<string, unknown>[] }).data;
   const byName = (ms: { id: string; name: string }[]) => [...ms].sort((a, b) => a.name.localeCompare(b.name, 'en') || a.id.localeCompare(b.id, 'en'));
   const pre = (ms: { id: string }[], suggested: string) => (ms.some((m) => m.id === suggested) ? suggested : ms[0]?.id);
   it('anthropic: all pages, sorted, suggested model preselected', async () => {
@@ -404,7 +404,7 @@ describe('#30 AC-11: models', () => {
 });
 
 describe('#30 AC-14: errors', () => {
-  const table: [AiProviderId, string, object][] = [
+  const table: [RemoteProviderId, string, object][] = [
     ['anthropic', 'err-401', { kind: 'key', status: 401 }],
     ['anthropic', 'err-credit', { kind: 'credit', status: 400 }],
     ['anthropic', 'err-429', { kind: 'limit', status: 429, retryAfterS: 17 }],

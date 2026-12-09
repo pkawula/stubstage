@@ -1,15 +1,27 @@
 import { sseParser, type SseEvent } from '@stubstage/core';
 import { httpError } from './errors';
-import { AI_ORIGINS, type AiDeps, type AiError, type AiEvent, type AiProviderId } from './types';
+import { AI_ORIGINS, OLLAMA_ORIGIN, type AiDeps, type AiError, type AiEvent, type NetProviderId } from './types';
 
 /** A call with no data for this long is aborted and ends with `offline` (#30 AC-16). */
 export const IDLE_MS = 60_000;
 /** Largest JSON body read (a full OpenRouter model list is a few MB). */
+/** Local providers (Ollama, #32 AC-4): a 30B model can take minutes to load, so 180 s to the first byte, then 60 s between bytes. A timeout is `provider`, not `offline`. */
+export const LOCAL_LIMITS: CallLimits = { firstMs: 180_000, betweenMs: 60_000, onTimeout: 'provider' };
 const JSON_CAP = 16 * 1024 * 1024;
 
 const STOP = Symbol('stop');
 /** `ok: false` with no `error` means the caller cancelled: nothing more is sent. */
 export type Got<T> = { ok: true; value: T } | { ok: false; error?: AiError };
+
+export interface CallLimits {
+  /** Quiet time allowed before the first byte of the body. */
+  firstMs: number;
+  /** Quiet time allowed between bytes after that. */
+  betweenMs: number;
+  /** The error a timeout ends with. */
+  onTimeout: 'offline' | 'provider';
+}
+const REMOTE_LIMITS: CallLimits = { firstMs: IDLE_MS, betweenMs: IDLE_MS, onTimeout: 'offline' };
 
 export interface CallInit {
   method: 'GET' | 'POST';
@@ -29,11 +41,15 @@ export class Call {
   readonly #caller: AbortSignal;
   readonly #stopped: Promise<typeof STOP>;
   #timer: ReturnType<typeof setTimeout> | undefined;
+  readonly #limits: CallLimits;
   #net = false;
+  #timedOut = false;
+  #bytes = false;
   readonly #onAbort = (): void => this.#ctl.abort();
 
-  constructor(deps: AiDeps, origin: string, caller: AbortSignal) {
+  constructor(deps: AiDeps, origin: string, caller: AbortSignal, limits: CallLimits = REMOTE_LIMITS) {
     this.#deps = deps;
+    this.#limits = limits;
     this.#origin = origin;
     this.#caller = caller;
     this.#stopped = new Promise((resolve) => this.#ctl.signal.addEventListener('abort', () => resolve(STOP), { once: true }));
@@ -42,15 +58,22 @@ export class Call {
     else this.#touch();
   }
 
-  /** Data arrived: the 60 s start again. */
+  /** Data arrived: the quiet-time limit starts again (the long first-byte limit until the body's first byte). */
   #touch(): void {
     clearTimeout(this.#timer);
-    this.#timer = setTimeout(() => this.#ctl.abort(), IDLE_MS);
+    this.#timer = setTimeout(() => {
+      this.#timedOut = true;
+      this.#ctl.abort();
+    }, this.#bytes ? this.#limits.betweenMs : this.#limits.firstMs);
+  }
+
+  #timeoutError(): AiError {
+    return { kind: this.#limits.onTimeout };
   }
 
   /** Why the call stopped early: nothing to send when the caller cancelled, else `offline` (quiet for 60 s, or the network failed). */
   #stop<T>(): Got<T> {
-    return this.#caller.aborted ? { ok: false } : { ok: false, error: { kind: 'offline' } };
+    return this.#caller.aborted ? { ok: false } : { ok: false, error: this.#timedOut ? this.#timeoutError() : { kind: 'offline' } };
   }
 
   async #race<T>(p: Promise<T>): Promise<T | typeof STOP> {
@@ -86,6 +109,7 @@ export class Call {
       for (;;) {
         const r = await this.#race(reader.read());
         if (r === STOP || r.done) return;
+        this.#bytes = true;
         this.#touch();
         yield r.value;
         if (this.#ctl.signal.aborted) return;
@@ -95,6 +119,26 @@ export class Call {
     } finally {
       reader.cancel().catch(() => {});
     }
+  }
+
+  /** The body as NDJSON: one JSON value per line (lines that are not JSON are skipped). */
+  async *ndjson(res: Response): AsyncGenerator<unknown> {
+    const decoder = new TextDecoder();
+    let rest = '';
+    const lines = function* (text: string, flush: boolean): Generator<unknown> {
+      const parts = text.split('\n');
+      rest = flush ? '' : (parts.pop() ?? '');
+      for (const l of parts) {
+        if (!l.trim()) continue;
+        try {
+          yield JSON.parse(l) as unknown;
+        } catch {
+          // a line that is not JSON
+        }
+      }
+    };
+    for await (const bytes of this.#chunks(res)) yield* lines(rest + decoder.decode(bytes, { stream: true }), false);
+    yield* lines(rest + decoder.decode(), true);
   }
 
   /** The body as SSE events. */
@@ -110,6 +154,7 @@ export class Call {
   /** How reading ended: `ok` when the body ended by itself, `cancel` when the caller cancelled, else the error. */
   get outcome(): 'ok' | 'cancel' | AiError {
     if (this.#caller.aborted) return 'cancel';
+    if (this.#timedOut) return this.#timeoutError();
     return this.#net || this.#ctl.signal.aborted ? { kind: 'offline' } : 'ok';
   }
 
@@ -138,14 +183,14 @@ export class Call {
   }
 
   /** An HTTP error response as an AiError (its body is read only to tell kinds apart). */
-  async httpError(provider: AiProviderId, res: Response): Promise<Got<never>> {
+  async httpError(provider: NetProviderId, res: Response): Promise<Got<never>> {
     const body = await this.json(res);
     if (!body.ok && !body.error) return { ok: false };
     return { ok: false, error: httpError(provider, res.status, res.headers, body.ok ? body.value : undefined, (this.#deps.now ?? Date.now)()) };
   }
 
   /** GET a JSON document; HTTP errors mapped, a body that is not JSON is a `provider` error. */
-  async getJson(url: string, headers: Record<string, string>, provider: AiProviderId): Promise<Got<unknown>> {
+  async getJson(url: string, headers: Record<string, string>, provider: NetProviderId): Promise<Got<unknown>> {
     const got = await this.fetch(url, { method: 'GET', headers });
     if (!got.ok) return got;
     if (!got.value.ok) return this.httpError(provider, got.value);
@@ -168,11 +213,19 @@ export interface Decoder {
   end(): AiEvent;
 }
 
+export interface StreamOptions {
+  /** Time limits (default: 60 s of quiet, `offline`). */
+  limits?: CallLimits;
+  /** The body is NDJSON, not SSE: each line is given to the decoder as `data`. */
+  ndjson?: boolean;
+}
+
 /** One streamed POST, as events: progress, then one result or error. Nothing after the caller cancels. Never throws. */
-export async function* streamCall(deps: AiDeps, provider: AiProviderId, signal: AbortSignal, path: string, init: CallInit, decoder: Decoder): AsyncGenerator<AiEvent> {
-  const call = new Call(deps, AI_ORIGINS[provider], signal);
+export async function* streamCall(deps: AiDeps, provider: NetProviderId, signal: AbortSignal, path: string, init: CallInit, decoder: Decoder, opts: StreamOptions = {}): AsyncGenerator<AiEvent> {
+  const origin = provider === 'ollama' ? OLLAMA_ORIGIN : AI_ORIGINS[provider];
+  const call = new Call(deps, origin, signal, opts.limits);
   try {
-    const got = await call.fetch(AI_ORIGINS[provider] + path, init);
+    const got = await call.fetch(origin + path, init);
     if (!got.ok) {
       if (got.error) yield { type: 'error', error: got.error };
       return;
@@ -183,7 +236,8 @@ export async function* streamCall(deps: AiDeps, provider: AiProviderId, signal: 
       return;
     }
     let chars = 0;
-    for await (const ev of call.sse(got.value)) {
+    const events: AsyncIterable<SseEvent> = opts.ndjson ? lineEvents(call.ndjson(got.value)) : call.sse(got.value);
+    for await (const ev of events) {
       // One network chunk can hold many events: once the caller cancels, none of the rest is sent.
       if (signal.aborted) return;
       const r = decoder.push(ev);
@@ -204,6 +258,10 @@ export async function* streamCall(deps: AiDeps, provider: AiProviderId, signal: 
   } finally {
     call.done();
   }
+}
+
+async function* lineEvents(lines: AsyncIterable<unknown>): AsyncGenerator<SseEvent> {
+  for await (const l of lines) yield { type: 'message', data: JSON.stringify(l), lastEventId: '' };
 }
 
 /** The answer text as a JSON object, else `output`. */
