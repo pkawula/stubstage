@@ -183,8 +183,8 @@ function Panel() {
           }}
         />
       )}
-      <div role="status" aria-live="polite" className="sr-only">
-        {announce}
+      <div aria-live="polite" className="sr-only">
+        {announce && <p role="status">{announce}</p>}
       </div>
       <div role="tabpanel" id="tabpanel" aria-labelledby={`tab-${tab}`} className="p-body">
         {tab === 'Mocks' && (
