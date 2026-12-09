@@ -360,6 +360,8 @@ const en = {
       kind: { normal: 'Normal reply', missing: 'Missing data', edge: 'Edge values', error: 'Errors', slow: 'Slow reply', goodBadGood: 'Good, bad, then good', stream: 'Streams' } as Record<string, string>,
       streamOnly: 'Stream endpoints only',
       noStatus: 'No listed status fits',
+      plainNeedsJson: 'Needs a JSON reply; this endpoint only streams',
+      noKindHere: 'None of the ticked kinds fit this endpoint. Tick another kind.',
       howMany: 'How many',
       checkSend: checkSendWord,
       noKind: 'Tick at least one kind.',

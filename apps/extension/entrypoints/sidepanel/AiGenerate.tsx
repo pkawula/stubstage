@@ -72,7 +72,7 @@ function AiHome({ flow, endpoints, api, site, conn, focus, onSettings }: { flow:
   const ref = useTitleFocus(focus);
   const source = useMemo(() => (endpoint ? { mock: standInMock(endpoint), endpoints: [endpoint] } : undefined), [endpoint]);
   const chosenKey = view.chosen.join(',');
-  const slots = useMemo(() => (view.count === undefined ? [] : dealSlots(chosenKey.split(',').filter(Boolean) as ScenarioKind[], view.count)), [chosenKey, view.count]);
+  const slots = useMemo(() => (view.count === undefined ? [] : dealSlots(chosenKey.split(',').filter(Boolean) as ScenarioKind[], view.count, endpoint)), [chosenKey, view.count, endpoint]);
   const forRun = useMemo(() => ({ slots }), [slots]);
   const errId = useId();
   const whyId = useId();

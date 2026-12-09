@@ -110,7 +110,15 @@ describe('AC-2, AC-3: the form', () => {
     const by = (k: Kind) => v.kinds.find((x) => x.kind === k)!;
     expect(by('error')).toMatchObject({ disabled: true, checked: false, reason: 'No listed status fits' });
     expect(by('goodBadGood')).toMatchObject({ disabled: true, checked: false });
-    expect(v.chosen).toEqual(['normal', 'stream']);
+    expect(v.chosen).toEqual(['stream']);
+  });
+  it('stream-only endpoint: plain kinds disabled with a reason, only those ticked -> nothing chosen and a clear message', () => {
+    const v = formView(all, form({ endpoint: 'GET /api/feed', kinds: ['normal', 'missing', 'edge', 'slow', 'goodBadGood'] }), 'ready', 'f');
+    for (const k of ['normal', 'missing', 'edge', 'slow', 'goodBadGood'] as const) expect(v.kinds.find((x) => x.kind === k)).toMatchObject({ disabled: true, checked: false, reason: 'Needs a JSON reply; this endpoint only streams' });
+    expect(v.chosen).toEqual([]);
+    expect(v).toMatchObject({ canCheck: false, reason: 'None of the ticked kinds fit this endpoint. Tick another kind.' });
+    const u = formView(all, form({ endpoint: 'GET /api/users/:id' }), 'ready', 'f');
+    expect(u.kinds.find((x) => x.kind === 'normal')).toMatchObject({ disabled: false });
   });
   it('no kind, or a count outside 1..12 or not whole: the button is off with the reason; connection not ready too', () => {
     expect(formView(all, form({ kinds: [] }), 'ready', 'f')).toMatchObject({ canCheck: false, reason: 'Tick at least one kind.' });

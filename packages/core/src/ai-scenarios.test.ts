@@ -6,7 +6,9 @@ import {
   answersBySlot,
   buildPrompt,
   buildRetryPrompt,
+  KINDS,
   dealSlots,
+  streamOnly,
   escapeData,
   instructionsText,
   instructionsTokens,
@@ -226,6 +228,25 @@ describe('AC-7: kind status rule', () => {
     expect(kindAvailable('stream', feed)).toBe(true);
     expect(kindAvailable('goodBadGood', feed)).toBe(false);
     expect(kindAvailable('goodBadGood', user)).toBe(true);
+  });
+  it('stream-only endpoint: plain kinds are not allowed, error (when listed) and stream are; mixed keeps all', () => {
+    const feedErr: ApiEndpoint = { ...feed, responses: [...feed.responses, { status: 503 }] };
+    const mixed: ApiEndpoint = { ...user, responses: [...user.responses, { status: 206, stream: { format: 'ndjson' } }] };
+    for (const k of ['normal', 'missing', 'edge', 'slow', 'goodBadGood'] as const) {
+      expect(kindAvailable(k, feed), k).toBe(false);
+      expect(kindAvailable(k, feedErr), k).toBe(false);
+      expect(kindAvailable(k, user), k).toBe(true);
+    }
+    expect(kindAvailable('error', feed)).toBe(false);
+    expect(kindAvailable('error', feedErr)).toBe(true);
+    expect(kindAvailable('stream', feedErr)).toBe(true);
+    expect(streamOnly(feed)).toBe(true);
+    expect(streamOnly(mixed)).toBe(false);
+    expect(kindAvailable('normal', mixed)).toBe(true);
+    const all = [...KINDS];
+    expect(dealSlots(all, 6, feedErr).map((x) => x.kind)).toEqual(['error', 'stream', 'error', 'stream', 'error', 'stream']);
+    expect(dealSlots(['normal', 'edge'], 3, feed)).toEqual([]);
+    expect(slotGroups(dealSlots(all, 4, feedErr), 'kind').flat().every((x) => x.kind === 'error' || x.kind === 'stream')).toBe(true);
   });
   it.each([400, 210])('a missing scenario with status %i fails with rule status', (status) => {
     const r = tryCheck(answer(S('missing'), { cues: [cue(status, '{"message":"x"}')] }), S('missing'), ctx());

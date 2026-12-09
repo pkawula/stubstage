@@ -1,5 +1,5 @@
 import type { ApiEndpoint } from '@stubstage/core/check';
-import { KINDS, MAX_COUNT, MAX_TRIES, MIN_COUNT, endpointLabel, kindAvailable, type Kind, type SlotState } from '@stubstage/core/ai-scenarios';
+import { KINDS, MAX_COUNT, MAX_TRIES, MIN_COUNT, endpointLabel, kindAvailable, streamOnly, type Kind, type SlotState } from '@stubstage/core/ai-scenarios';
 import type { Connection } from './ai-settings-view';
 import { en } from './text/en';
 
@@ -56,13 +56,13 @@ export function formView(endpoints: readonly ApiEndpoint[], form: RunForm, conne
       label: t.kind[kind]!,
       checked: available && form.kinds.includes(kind),
       disabled: !available,
-      ...(available ? {} : { reason: kind === 'stream' ? t.streamOnly : t.noStatus }),
+      ...(available ? {} : { reason: kind === 'stream' ? t.streamOnly : endpoint && streamOnly(endpoint) && kind !== 'error' ? t.plainNeedsJson : t.noStatus }),
     };
   });
   const chosen = kinds.filter((k) => k.checked).map((k) => k.kind);
   const n = /^\d{1,3}$/.test(form.count.trim()) ? Number(form.count.trim()) : NaN;
   const countOk = Number.isInteger(n) && n >= MIN_COUNT && n <= MAX_COUNT;
-  const reason = connection !== 'ready' ? t.notReady : chosen.length === 0 ? t.noKind : !countOk ? t.badCount : undefined;
+  const reason = connection !== 'ready' ? t.notReady : chosen.length === 0 ? (form.kinds.length > 0 && endpoint ? t.noKindHere : t.noKind) : !countOk ? t.badCount : undefined;
   return {
     endpoints: endpoints.map((e) => ({
       value: endpointLabel(e),

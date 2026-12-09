@@ -110,6 +110,14 @@ test.describe('AC-2, AC-3: AiHome', () => {
     await expect(streams).toBeEnabled();
     await expect(p.getByRole('checkbox', { name: 'Errors' })).toBeDisabled();
     await expect(p.getByText(t.noStatus).first()).toBeVisible();
+    // a stream-only endpoint offers no plain-reply kinds: they test nothing
+    for (const name of ['Normal reply', 'Missing data', 'Edge values', 'Slow reply', 'Good, bad, then good']) await expect(p.getByRole('checkbox', { name })).toBeDisabled();
+    await expect(p.getByText(t.plainNeedsJson).first()).toBeVisible();
+    await streams.check();
+    await expect(check(p)).toBeEnabled();
+    await streams.uncheck();
+    await expect(check(p)).toBeDisabled();
+    await expect(p.getByText(t.noKindHere)).toBeVisible();
     // no kind, then a bad count
     await ep.selectOption('GET /api/users/:id');
     for (const name of ['Normal reply', 'Missing data', 'Edge values', 'Errors']) await p.getByRole('checkbox', { name }).uncheck();
@@ -237,7 +245,7 @@ test.describe('AC-12: Stop, errors, closing', () => {
   test('Stop cancels the call through the port; with nothing kept the form returns with its choices', async ({ context, worker, rig }) => {
     const p = await aiTab(context, worker, rig, { api: kept(), script: [{ hang: true }] });
     await p.getByLabel(t.endpoint, { exact: true }).selectOption('GET /api/feed');
-    await p.getByRole('checkbox', { name: 'Edge values' }).uncheck();
+    await p.getByRole('checkbox', { name: /Streams/ }).check();
     await p.getByLabel(t.howMany).fill('3');
     await check(p).click();
     await dialog(p).getByRole('button', { name: 'Send to Ollama' }).click();
@@ -246,7 +254,7 @@ test.describe('AC-12: Stop, errors, closing', () => {
     await p.getByRole('button', { name: t.stop }).click();
     await expect(check(p)).toBeVisible();
     await expect(p.getByLabel(t.endpoint, { exact: true })).toHaveValue('GET /api/feed');
-    await expect(p.getByRole('checkbox', { name: 'Edge values' })).not.toBeChecked();
+    await expect(p.getByRole('checkbox', { name: /Streams/ })).toBeChecked();
     await expect(p.getByLabel(t.howMany)).toHaveValue('3');
     await expect.poll(() => get(worker, 'testAiAborted')).toBe(1);
     expect(await get(worker, PENDING)).toBeUndefined();

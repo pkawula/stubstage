@@ -29,9 +29,9 @@ export interface Slot {
   kind: Kind;
 }
 
-/** `count` slots, kinds dealt round-robin in `KINDS` order. No slots for a count outside 1..12 or no kind. */
-export function dealSlots(kinds: readonly Kind[], count: number): Slot[] {
-  const chosen = KINDS.filter((k) => kinds.includes(k));
+/** `count` slots, kinds dealt round-robin in `KINDS` order. No slots for a count outside 1..12 or no kind. With an `endpoint`, kinds it does not allow (`kindAvailable`) are skipped. */
+export function dealSlots(kinds: readonly Kind[], count: number, endpoint?: ApiEndpoint): Slot[] {
+  const chosen = KINDS.filter((k) => kinds.includes(k) && (!endpoint || kindAvailable(k, endpoint)));
   if (!Number.isInteger(count) || count < MIN_COUNT || count > MAX_COUNT || chosen.length === 0) return [];
   return Array.from({ length: count }, (_, i) => ({ slot: i, kind: chosen[i % chosen.length]! }));
 }
@@ -55,8 +55,18 @@ export function statusFits(role: StatusRole, endpoint: ApiEndpoint, status: numb
   return endpoint.responses.some((r) => r.status === status) || !!endpoint.ranges?.some((r) => r.status === Math.floor(status / 100) * 100);
 }
 
-/** Does the endpoint have a status this kind can use at all? (The AI tab disables a kind that has none.) `goodBadGood` needs both a good and a bad one. */
+/** An endpoint whose every 2xx response is a stream (SSE / NDJSON) and that lists at least one. */
+export function streamOnly(endpoint: ApiEndpoint): boolean {
+  const ok = endpoint.responses.filter((r) => r.status >= 200 && r.status <= 299);
+  return ok.length > 0 && ok.every((r) => r.stream !== undefined);
+}
+
+/** Kinds that need a plain (JSON) 2xx reply: on a stream-only endpoint it has no schema, so its check could never fail. */
+export const PLAIN_KINDS: readonly Kind[] = ['normal', 'missing', 'edge', 'slow', 'goodBadGood'];
+
+/** The one place that decides which kinds an endpoint allows. Stream-only endpoints keep `error` (a listed 4xx/5xx is checked) and `stream`; they lose the plain-reply kinds. Otherwise: does the endpoint have a status this kind can use at all? `goodBadGood` needs both a good and a bad one. */
 export function kindAvailable(kind: Kind, endpoint: ApiEndpoint): boolean {
+  if (streamOnly(endpoint) && PLAIN_KINDS.includes(kind)) return false;
   const has = (role: StatusRole) => {
     if (role === 'bad') return endpoint.responses.some((r) => r.status >= 400) || !!endpoint.ranges?.some((r) => r.status === 400 || r.status === 500);
     return endpoint.responses.some((r) => statusFits(role, endpoint, r.status));
@@ -511,7 +521,7 @@ const defaultSeed = (): number => globalThis.crypto.getRandomValues(new Uint32Ar
 
 /** Each group of slots (`slotGroups`) is asked for in one call, then each failing slot is retried on its own, at most twice: calls <= groups + 2 x N (batch: 1 + 2 x N). */
 export async function runScenarios(input: RunInput, deps: RunDeps): Promise<RunResult> {
-  const slots = dealSlots(input.kinds, input.count);
+  const slots = dealSlots(input.kinds, input.count, input.endpoint);
   const uuid = deps.uuid ?? (() => globalThis.crypto.randomUUID());
   const seed = (deps.seed ?? defaultSeed)();
   const system = SCENARIO_SYSTEM;
