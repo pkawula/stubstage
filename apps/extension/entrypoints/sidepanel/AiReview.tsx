@@ -1,0 +1,197 @@
+import { useEffect, useId, useMemo, useRef, useState } from 'react';
+import type { MockDef } from '@stubstage/core/format';
+import type { PendingPack } from '@stubstage/core/ai-scenarios';
+import { discardPending, updatePending } from '../../shared/ai-pending';
+import { defaultTicks, editedPack, formOf, marksOfScenario, mockOf, reviewView, scenesToAdd, type Chip, type RowView } from '../../shared/ai-review-view';
+import type { RunForm } from '../../shared/ai-run-view';
+import type { KeptApi, KeptFiles } from '../../shared/api-check';
+import type { Draft, J } from '../../shared/editor';
+import type { LocalArea } from '../../shared/off';
+import { problemOf } from '../../shared/panel-view';
+import { store, type StoreResult } from '../../shared/store';
+import { en } from '../../shared/text/en';
+import { Confirm } from './Confirm';
+import { Editor } from './Editor';
+
+const t = en.ai.gen.reviewScreen;
+const local = () => browser.storage.local as unknown as LocalArea;
+const toneClass = (c: Chip): string => (c.tone === 'ok' ? 'chip ok' : c.tone === 'bad' ? 'chip bad' : c.tone === 'warn' ? 'chip cue' : 'chip');
+
+function Row({ row, ticked, onTick, onEdit }: { row: RowView; ticked: boolean; onTick: (on: boolean) => void; onEdit: () => void }) {
+  const chip = useId();
+  return (
+    <li className="ai-row ai-review-row">
+      <input type="checkbox" className="ai-tick" checked={ticked} aria-label={t.addLabel(row.name)} aria-describedby={chip} onChange={(e) => onTick(e.currentTarget.checked)} />
+      <strong className="grow">{row.name}</strong>
+      <span id={chip} className={toneClass(row.chip)}>
+        {row.chip.text}
+      </span>
+      <button type="button" className="link" data-edit={row.id} aria-label={t.editLabel(row.name)} onClick={onEdit}>
+        {t.edit}
+      </button>
+    </li>
+  );
+}
+
+/**
+ * Design AiDropped and AiEdit (#35): what the AI wrote and what it dropped, an edit of any kept scenario in the mock editor, and
+ * the ones the user ticks becoming scenes. Nothing is written to the mocks until Add; an edit changes the pending pack only.
+ */
+export function AiReview({ pack, api, focus, onAdded, onRetry }: { pack: PendingPack; api: KeptApi | undefined; focus: boolean; onAdded: (firstMock: string, scenes: number) => void; onRetry: (form: RunForm) => void }) {
+  const view = useMemo(() => reviewView(pack, api), [pack, api]);
+  const [ticks, setTicks] = useState<ReadonlySet<string>>(() => new Set(defaultTicks(view)));
+  const [draft, setDraft] = useState<Draft>();
+  const [error, setError] = useState<string>();
+  const [busy, setBusy] = useState(false);
+  const [asking, setAsking] = useState(false);
+  const back = useRef<string>(undefined);
+  const title = useRef<HTMLHeadingElement>(null);
+  useEffect(() => {
+    if (focus) title.current?.focus();
+  }, [focus]);
+  // Back from the editor: focus goes to that row's Edit button.
+  useEffect(() => {
+    if (back.current === undefined || draft) return;
+    document.querySelector<HTMLElement>(`[data-edit="${CSS.escape(back.current)}"]`)?.focus();
+    back.current = undefined;
+  }, [draft]);
+
+  const chosen = view.rows.filter((r) => ticks.has(r.id));
+  const tick = (id: string, on: boolean) =>
+    setTicks((old) => {
+      const next = new Set(old);
+      if (on) next.add(id);
+      else next.delete(id);
+      return next;
+    });
+
+  const editing = draft ? pack.scenarios.find((s) => s.id === draft.id) : undefined;
+  if (draft && editing) {
+    const row = view.rows.find((r) => r.id === editing.id)!;
+    const files: KeptFiles | undefined = api ? { openapi: { ...api, marks: marksOfScenario(editing, api) } } : undefined;
+    return (
+      <>
+        {error && (
+          <p role="alert" className="notice bad">
+            {error}
+          </p>
+        )}
+        <Editor
+          draft={draft}
+          setDraft={setDraft}
+          file={undefined}
+          locked={false}
+          tabId={undefined}
+          played={undefined}
+          confirmed={[]}
+          files={files}
+          save={async (run) => {
+            const r = await run();
+            setError(r.ok ? undefined : problemOf(r.error).text);
+            return r.ok;
+          }}
+          onLeave={(to) => {
+            setError(undefined);
+            back.current = to;
+          }}
+          ai={{
+            chip: row.chip,
+            save: async (mock: MockDef, marks, result): Promise<StoreResult<unknown>> => {
+              const r = await updatePending(local(), (cur) => editedPack(cur, editing.id, mock, marks, result));
+              return r === 'saved' ? { ok: true, value: undefined } : { ok: false, error: { type: 'write-failed', message: r === 'gone' ? t.gone : en.ai.gen.keepFailed } };
+            },
+          }}
+        />
+      </>
+    );
+  }
+
+  const add = async () => {
+    if (busy || chosen.length === 0) return;
+    setBusy(true);
+    setError(undefined);
+    const { file, marks } = scenesToAdd(pack, chosen.map((r) => r.id), api);
+    let r: StoreResult<unknown>;
+    try {
+      r = await store().addScenes(file, marks);
+    } catch (e) {
+      r = { ok: false, error: { type: 'write-failed', message: en.common.couldNotSave(e instanceof Error ? e.message : String(e)) } };
+    }
+    if (!r.ok) {
+      setError(problemOf(r.error).text);
+      setBusy(false);
+      return;
+    }
+    await discardPending(browser.storage.local);
+    onAdded(file.mocks[0]!.id, file.scenes.length);
+  };
+  const retry = async () => {
+    setAsking(false);
+    if (!(await discardPending(browser.storage.local))) {
+      setError(en.ai.gen.discardFailed);
+      return;
+    }
+    onRetry(formOf(pack));
+  };
+
+  return (
+    <section className="flow ai" aria-labelledby="ai-h">
+      <div className="stack">
+        <h2 id="ai-h" ref={title} tabIndex={-1}>
+          {view.title}
+        </h2>
+        {error && (
+          <p role="alert" className="notice bad">
+            {error}
+          </p>
+        )}
+        {view.rows.length > 0 && (
+          <ul className="plain ai-rows">
+            {view.rows.map((row) => (
+              <Row
+                key={row.id}
+                row={row}
+                ticked={ticks.has(row.id)}
+                onTick={(on) => tick(row.id, on)}
+                onEdit={() => {
+                  const s = pack.scenarios.find((x) => x.id === row.id)!;
+                  const mock = mockOf(s) as unknown as J;
+                  setError(undefined);
+                  setDraft({ id: s.id, isNew: false, start: mock, mock, view: 'form' });
+                }}
+              />
+            ))}
+          </ul>
+        )}
+        {view.dropped.length > 0 && (
+          <details open className="ai-dropped">
+            <summary>{t.dropped(view.dropped.length)}</summary>
+            <ul className="plain stack tight-s">
+              {view.dropped.map((d) => (
+                <li key={d.key} className="ai-box">
+                  <span className="row">
+                    <strong className="grow">{d.name}</strong>
+                    <span className="chip bad">{t.droppedChip}</span>
+                  </span>
+                  <span>
+                    <span className="mono">{d.field}</span> {d.words} {t.stillWrong}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          </details>
+        )}
+        <p className="muted hint">{t.note}</p>
+      </div>
+      <div className="p-foot sheet-foot">
+        <button type="button" className="secondary" disabled={busy} onClick={() => (pack.scenarios.length === 0 ? void retry() : setAsking(true))}>
+          {t.tryAgain}
+        </button>
+        <button type="button" disabled={busy || chosen.length === 0} onClick={() => void add()}>
+          {t.add(chosen.length)}
+        </button>
+      </div>
+      {asking && <Confirm title={t.discardTitle(pack.scenarios.length)} text={t.discardText} action={t.discardYes} onYes={() => void retry()} onNo={() => setAsking(false)} />}
+    </section>
+  );
+}

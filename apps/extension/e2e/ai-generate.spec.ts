@@ -54,6 +54,8 @@ const axe = async (page: Page, label: string) => {
 };
 const calls = async (worker: Worker) => ((await get(worker, 'testAiCalls')) ?? []) as { model: string; seed?: number; system: string; prompt: string }[];
 const check = (p: Page) => p.getByRole('button', { name: t.checkSend });
+const EP = 'GET /api/users/:id';
+const review = (p: Page, n: number) => p.getByRole('heading', { name: t.reviewScreen.title(n, EP) });
 const dialog = (p: Page) => p.getByRole('dialog', { name: t.checkSend });
 
 test.describe('AC-1: the tab and its gate', () => {
@@ -166,8 +168,8 @@ test.describe('AC-11, AC-13, AC-14, AC-16, AC-17: a run', () => {
     await expect(p.getByText(t.review)).toBeVisible();
     await expect(p.getByRole('button', { name: t.stop })).toBeVisible();
     await axe(p, 'AiProgress');
-    await expect(p.getByText(t.pending(6, 0))).toBeVisible();
-    // one run at a time: the form is gone, only the placeholder
+    await expect(review(p, 6)).toBeVisible();
+    // one run at a time: the form is gone, the review shows
     await expect(check(p)).toHaveCount(0);
     expect(await stored(worker)).toEqual(before);
     const pack = (await get(worker, PENDING)) as PendingPack;
@@ -182,7 +184,7 @@ test.describe('AC-11, AC-13, AC-14, AC-16, AC-17: a run', () => {
     // stays after the panel is opened again
     await p.reload();
     await p.getByRole('tab', { name: 'AI' }).click();
-    await expect(p.getByText(t.pending(6, 0))).toBeVisible();
+    await expect(review(p, 6)).toBeVisible();
 
     // AC-16: #35 turns the pack into scenes; they play on the lab page, the AI fake would fail the test if called
     const asked = (await calls(worker)).length;
@@ -203,13 +205,14 @@ test.describe('AC-11, AC-13, AC-14, AC-16, AC-17: a run', () => {
     expect((await calls(worker)).length).toBe(asked);
   });
 
-  test('Discard clears the pack and the form comes back', async ({ context, worker, rig }) => {
+  test('Try again discards the pack (after a confirm) and the form comes back', async ({ context, worker, rig }) => {
     const p = await aiTab(context, worker, rig, { api: kept(), script: steps(named('users-default.json')) });
     await check(p).click();
     await dialog(p).getByRole('button', { name: 'Send to Ollama' }).click();
-    await expect(p.getByText(t.pending(6, 0))).toBeVisible();
-    await expect(p.getByRole('heading', { name: t.pendingTitle })).toBeFocused();
-    await p.getByRole('button', { name: t.discard }).click();
+    await expect(review(p, 6)).toBeVisible();
+    await expect(review(p, 6)).toBeFocused();
+    await p.getByRole('button', { name: t.reviewScreen.tryAgain }).click();
+    await p.getByRole('dialog').getByRole('button', { name: t.reviewScreen.discardYes }).click();
     await expect(check(p)).toBeVisible();
     expect(await get(worker, PENDING)).toBeUndefined();
   });
@@ -225,7 +228,7 @@ test.describe('AC-11, AC-13, AC-14, AC-16, AC-17: a run', () => {
     await dialog(p).getByRole('button', { name: 'Send to Ollama' }).click();
     await expect(p.getByText(/Try 2 of 3: /)).toBeVisible();
     await expect(p.locator('.ai-slot').filter({ hasText: 'Checking' })).toBeVisible();
-    await expect(p.getByText(t.pending(1, 0))).toBeVisible();
+    await expect(review(p, 1)).toBeVisible();
     expect(await calls(worker)).toHaveLength(2);
   });
 });
@@ -272,7 +275,7 @@ test.describe('AC-12: Stop, errors, closing', () => {
     await dialog(p).getByRole('button', { name: 'Send to Ollama' }).click();
     await expect(p.getByText(/Try 2 of 3: /)).toBeVisible();
     await p.getByRole('button', { name: t.stop }).click();
-    await expect(p.getByRole('heading', { name: t.pendingTitle })).toBeVisible();
+    await expect(p.getByRole('heading', { name: /scenarios? for GET/ })).toBeVisible();
     const pack = (await get(worker, PENDING)) as PendingPack;
     expect(pack.scenarios.length).toBeGreaterThan(0);
     expect(pack.scenarios.length).toBeLessThan(6);
@@ -294,7 +297,7 @@ test.describe('AC-12: Stop, errors, closing', () => {
     await dialog(p).getByRole('button', { name: 'Send to Ollama' }).click();
     await p.getByRole('tab', { name: 'Log' }).click();
     await p.getByRole('tab', { name: 'AI' }).click();
-    await expect(p.getByText(t.pending(6, 0))).toBeVisible();
+    await expect(review(p, 6)).toBeVisible();
     // the fixture needs one retry for one slot
     expect(await calls(worker)).toHaveLength(2);
   });
@@ -307,7 +310,7 @@ test.describe('AC-17: no network, no key', () => {
     const p = await aiTab(context, worker, rig, { api: kept(), script: steps(named('users-default.json')) });
     await check(p).click();
     await dialog(p).getByRole('button', { name: 'Send to Ollama' }).click();
-    await expect(p.getByText(t.pending(6, 0))).toBeVisible();
+    await expect(review(p, 6)).toBeVisible();
     expect(seen.filter((u) => /anthropic|openai|openrouter|localhost:11434/.test(u))).toEqual([]);
     expect(await worker.evaluate(async () => Object.keys(await chrome.storage.session.get(null)))).not.toContain('stubstage:ai-keys');
   });

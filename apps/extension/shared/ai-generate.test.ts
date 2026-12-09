@@ -233,7 +233,6 @@ describe('AC-12, AC-13, AC-14, AC-17: a run through the worker port with a fake 
     expect(out.kind).toBe('pending');
     const pack = data.get(AI_PENDING_KEY) as PendingPack;
     expect([pack.scenarios.length, pack.dropped.length]).toEqual([0, 1]);
-    expect(en.ai.gen.pending(pack.scenarios.length, pack.dropped.length)).toBe('0 ready for review, 1 dropped');
   });
 
   it('Stop cancels the call in flight through the port: nothing later is used; none kept -> back to the form, nothing stored', async () => {

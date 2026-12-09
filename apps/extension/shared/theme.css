@@ -388,6 +388,12 @@ pre.ai-payload { margin: 0 0 12px; padding: 8px; max-height: 240px; overflow: au
 .ai-kind.off { color: var(--muted); }
 .ai-count { display: flex; align-items: center; gap: 10px; }
 .ai-count input { width: 80px; }
+.ai-rows { display: flex; flex-direction: column; margin: 0; }
+.ai-review-row { min-height: 44px; padding-bottom: 0; }
+.ai-tick { width: 20px; height: 20px; flex: none; margin: 0; accent-color: var(--btn); }
+.ai-review-row button.link { min-width: 44px; }
+.ai-dropped summary { display: flex; align-items: center; min-height: 44px; font-weight: 700; cursor: pointer; }
+.ai-dropped ul { margin-top: 4px; }
 .ai-bar { height: 8px; border-radius: 4px; background: var(--line); overflow: hidden; }
 .ai-bar > div { height: 100%; background: var(--btn); }
 .ai-rows { display: flex; flex-direction: column; }

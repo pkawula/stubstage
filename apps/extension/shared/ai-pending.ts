@@ -57,3 +57,20 @@ export async function discardPending(area: { remove(key: string): Promise<void> 
     return false;
   }
 }
+
+/** `gone`: no pack is there any more (discarded elsewhere), nothing was written. */
+export type PendingUpdate = 'saved' | 'gone' | 'failed';
+
+/** Replaces the waiting pack with `change(pack)` (the review's edit, #35). Read and written under the same lock as `savePending`. */
+export function updatePending(area: LocalArea, change: (pack: PendingPack) => PendingPack): Promise<PendingUpdate> {
+  return locked(async (): Promise<PendingUpdate> => {
+    try {
+      const have = parsePending((await area.get(AI_PENDING_KEY))[AI_PENDING_KEY]);
+      if (!have) return 'gone';
+      await area.set({ [AI_PENDING_KEY]: change(have) });
+      return 'saved';
+    } catch {
+      return 'failed';
+    }
+  });
+}

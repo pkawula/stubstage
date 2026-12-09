@@ -1,12 +1,12 @@
 import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react';
 import { stableJson } from '@stubstage/core/ai-payload';
-import { dealSlots, standInMock, type Kind as ScenarioKind, type PendingPack } from '@stubstage/core/ai-scenarios';
+import { dealSlots, standInMock, type Kind as ScenarioKind } from '@stubstage/core/ai-scenarios';
 import type { ApiEndpoint } from '@stubstage/core/check';
 import { AiPreview } from './AiPreview';
+import { AiReview } from './AiReview';
 import { AiTab } from './AiTab';
 import { AiConnection, AiErrorBox, useConnection, usePrefs } from './AiParts';
 import { usePending, type AiRunFlow } from './ai-run-flow';
-import { discardPending } from '../../shared/ai-pending';
 import { endpointOf, formView, progressView, type KindRow } from '../../shared/ai-run-view';
 import { nameOf } from '../../shared/ai-settings-view';
 import type { KeptApi } from '../../shared/api-check';
@@ -207,38 +207,11 @@ function AiProgress({ flow }: { flow: AiRunFlow }) {
   );
 }
 
-/** Until #35 reviews it: how many are ready and dropped, and Discard. */
-function AiPending({ pack, focus }: { pack: PendingPack; focus: boolean }) {
-  const [failed, setFailed] = useState(false);
-  const ref = useTitleFocus(focus);
-  return (
-    <section className="flow ai" aria-labelledby="ai-h">
-      <div className="stack">
-        <h2 id="ai-h" ref={ref} tabIndex={-1}>
-          {t.pendingTitle}
-        </h2>
-        <p role="status">{t.pending(pack.scenarios.length, pack.dropped.length)}</p>
-        <p className="muted">{t.pendingNote}</p>
-        {failed && (
-          <p role="alert" className="notice bad">
-            {t.discardFailed}
-          </p>
-        )}
-      </div>
-      <div className="p-foot sheet-foot">
-        <button type="button" className="secondary" onClick={() => void discardPending(browser.storage.local).then((ok) => setFailed(!ok))}>
-          {t.discard}
-        </button>
-      </div>
-    </section>
-  );
-}
-
 /**
  * The AI tab (issue 34). Settings (#29, #30) while there is no connection; AiEmpty without an API file; AiHome to start a run;
- * AiProgress while it goes; the pending pack's placeholder after it, until #35 reviews it.
+ * AiProgress while it goes; the review of the pending pack after it (#35).
  */
-export function AiPanel({ flow, api, site, onImport, onDone }: { flow: AiRunFlow; api: KeptApi | undefined; site?: Site; onImport: () => void; onDone: () => void }) {
+export function AiPanel({ flow, api, site, onImport, onDone, onAdded }: { flow: AiRunFlow; api: KeptApi | undefined; site?: Site; onImport: () => void; onDone: () => void; onAdded: (firstMock: string, scenes: number) => void }) {
   const prefs = usePrefs();
   const conn = useConnection();
   const pending = usePending();
@@ -247,7 +220,7 @@ export function AiPanel({ flow, api, site, onImport, onDone }: { flow: AiRunFlow
   const ran = flow.ran;
   if (!prefs || !pending.loaded) return null;
   if (flow.phase.kind === 'running') return <AiProgress flow={flow} />;
-  if (pending.pack) return <AiPending pack={pending.pack} focus={ran} />;
+  if (pending.pack) return <AiReview pack={pending.pack} api={api} focus={ran} onAdded={onAdded} onRetry={flow.setForm} />;
   if (!prefs.provider || settings) {
     return (
       <AiTab

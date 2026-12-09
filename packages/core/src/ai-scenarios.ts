@@ -343,6 +343,8 @@ export interface PackScenario {
   kind: Kind;
   intent: string;
   breaks?: { field: string; rule: Rule };
+  /** Set by an edit in the review (#35) that leaves more than one problem kept on purpose, or problems left open ("Save anyway"). */
+  edit?: { marked: { field: string; rule: Rule }[]; open: { field: string; rule: Rule }[] };
   /** Tries used, 1..3. */
   tries: number;
   mock: Made;

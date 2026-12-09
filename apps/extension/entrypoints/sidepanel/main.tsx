@@ -129,6 +129,18 @@ function Panel() {
     [setDraft],
   );
   const onRestored = useCallback(() => setBack(undefined), []);
+  // The AI review added scenes (#35): the Mocks tab shows them, focus goes to the first new one, and the count is announced.
+  const [announce, setAnnounce] = useState('');
+  const onAdded = useCallback(
+    (firstMock: string, scenes: number) => {
+      void reload();
+      setTab('Mocks');
+      setBack(firstMock);
+      setQuery('');
+      setAnnounce(en.ai.gen.reviewScreen.added(scenes));
+    },
+    [reload],
+  );
 
   const restart = async () => {
     if (target.tabId === undefined) return;
@@ -171,6 +183,9 @@ function Panel() {
           }}
         />
       )}
+      <div role="status" aria-live="polite" className="sr-only">
+        {announce}
+      </div>
       <div role="tabpanel" id="tabpanel" aria-labelledby={`tab-${tab}`} className="p-body">
         {tab === 'Mocks' && (
           <>
@@ -231,7 +246,7 @@ function Panel() {
         )}
         {tab === 'Log' && <LogTab tabId={target.tabId} file={file} onCreated={onCreated} />}
         {tab === 'AI' && (
-          <AiPanel flow={ai} api={apiFiles.openapi} site={site.state && site.state.kind !== 'unsupported' && site.state.kind !== 'hidden' && site.state.kind !== 'none' && site.state.kind !== 'allow' ? site.state.site : undefined} onImport={() => setTab('Import')} onDone={() => setTab('Mocks')} />
+          <AiPanel flow={ai} api={apiFiles.openapi} site={site.state && site.state.kind !== 'unsupported' && site.state.kind !== 'hidden' && site.state.kind !== 'none' && site.state.kind !== 'allow' ? site.state.site : undefined} onImport={() => setTab('Import')} onDone={() => setTab('Mocks')} onAdded={onAdded} />
         )}
         {tab === 'Import' && (
           <ImportTab imp={imp} file={file} blocked={data.status === 'problem' ? data.problem.text : undefined} />

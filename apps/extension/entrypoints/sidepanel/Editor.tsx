@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import type { MockDef, MockFile } from '@stubstage/core/format';
 import { applyFix, type MockCheck, type Problem } from '@stubstage/core/check';
+import type { Chip } from '../../shared/ai-review-view';
 import { kindOfMock, markOf, openProblems, sameMark, type KeptFiles, type Mark } from '../../shared/api-check';
 import { checkOne } from '../../shared/api-keep';
 import { conflictOf, cuesOf, describe, isDirty, loaderErrors, parseText, pretty, saveErrors, type Draft, type FieldError, type J } from '../../shared/editor';
@@ -12,6 +13,13 @@ import { CheckBox, type CheckMode } from './CheckBox';
 import { Form } from './Form';
 import { Leave } from './Leave';
 
+/** The editor on a scenario of the AI review (#35): the scenario is saved into the pending pack, not into the mocks. */
+export interface AiEditing {
+  /** The chip of the scenario's row. */
+  chip: Chip;
+  /** "Save scenario", after the check (and "Save anyway"): the draft, the problems kept on purpose, and the check result (none without an API file). */
+  save(mock: MockDef, marks: Mark[], result: MockCheck | undefined): Promise<StoreResult<unknown>>;
+}
 export type SetDraft = (next: Draft | undefined | ((old: Draft | undefined) => Draft | undefined)) => void;
 interface Props {
   draft: Draft;
@@ -29,10 +37,12 @@ interface Props {
   confirmed: readonly string[];
   /** The kept API files (issue 26; one per kind since issue 25): Save checks the draft against the one of its kind. */
   files?: KeptFiles;
+  /** The AI review's edit mode (#35). */
+  ai?: AiEditing;
 }
 
 /** The editor of one mock: the form or the JSON, with checks on save, a draft that survives, and care for changes made elsewhere. */
-export function Editor({ draft, setDraft, file, locked, tabId, played, save, onLeave, confirmed, files }: Props) {
+export function Editor({ draft, setDraft, file, locked, tabId, played, save, onLeave, confirmed, files, ai }: Props) {
   const scenes = file?.scenes ?? [];
   const [submitted, setSubmitted] = useState(false);
   const [bad, setBadState] = useState<Record<string, string>>({});
@@ -113,7 +123,9 @@ export function Editor({ draft, setDraft, file, locked, tabId, played, save, onL
       return old[path] === message ? old : { ...old, [path]: message };
     });
 
-  const errors: FieldError[] = submitted ? (jsonProblem ? [{ path: '', message: jsonProblem }] : saveErrors(draft.mock, scenes, draft.id)) : [];
+  // A scenario in the AI review needs a name: its scene is named after it (#35).
+  const noName: FieldError[] = ai && typeof draft.mock.name === 'string' && draft.mock.name.trim() === '' ? [{ path: 'name', message: en.ai.gen.reviewScreen.nameNeeded }] : [];
+  const errors: FieldError[] = submitted ? (jsonProblem ? [{ path: '', message: jsonProblem }] : [...saveErrors(draft.mock, scenes, draft.id), ...noName]) : [];
   const all = [...errors, ...Object.entries(bad).map(([path, message]) => ({ path, message }))];
 
   const toJson = () => {
@@ -140,7 +152,7 @@ export function Editor({ draft, setDraft, file, locked, tabId, played, save, onL
   /** Checks, then saves. True when saved. `anyway`: saves with problems against the API file left (AC-13). */
   const submit = async (anyway = false): Promise<boolean> => {
     setSubmitted(true);
-    const problems = jsonProblem ? [jsonProblem] : [...saveErrors(draft.mock, scenes, draft.id).map((e) => e.message), ...Object.values(bad)];
+    const problems = jsonProblem ? [jsonProblem] : [...saveErrors(draft.mock, scenes, draft.id).map((e) => e.message), ...noName.map((e) => e.message), ...Object.values(bad)];
     if (problems.length > 0) {
       setTick((n) => n + 1);
       return false;
@@ -156,8 +168,12 @@ export function Editor({ draft, setDraft, file, locked, tabId, played, save, onL
     const start = draft.start as unknown as MockDef;
     const keep = pending;
     setSaving(mock as unknown as J);
-    const ok = await save(() => (wasNew ? store().createMock(mock, undefined, keep) : store().updateMock(start, mock, keep)));
+    const ok = await save(() => (ai ? ai.save(mock, keep ?? savedMarks, result) : wasNew ? store().createMock(mock, undefined, keep) : store().updateMock(start, mock, keep)));
     setSaving(undefined);
+    if (ok && ai) {
+      done(draft.id);
+      return true;
+    }
     if (ok) {
       setSubmitted(false);
       setNote(en.editor.saved);
@@ -227,7 +243,7 @@ export function Editor({ draft, setDraft, file, locked, tabId, played, save, onL
     }
   };
 
-  const hasStream = cuesOf(draft.mock).some((c) => c.type === 'stream');
+  const hasStream = !ai && cuesOf(draft.mock).some((c) => c.type === 'stream');
   // "Play again" runs the saved mock: the restart message, then a reload of the tab so the stream starts from step 1.
   const playWhy = draft.isNew || dirty ? en.editor.playAgainDirty : tabId === undefined ? en.editor.playAgainNoTab : undefined;
   const playAgain = async () => {
@@ -250,7 +266,7 @@ export function Editor({ draft, setDraft, file, locked, tabId, played, save, onL
     onLeave(returnTo);
   };
   // Where the mock sends requests, as typed now (gh-55). Saving stays allowed: the mock then waits for the confirm.
-  const warn = warnView(draft.mock as unknown as MockDef, confirmed);
+  const warn = ai ? undefined : warnView(draft.mock as unknown as MockDef, confirmed);
   // An unsaved draft is saved and confirmed in one write (Amendment A2); a clean saved mock is confirmed and switched on.
   const unsaved = dirty || draft.isNew;
   const confirmProblems = warn && unsaved ? (jsonProblem ? [jsonProblem] : saveErrors(draft.mock, scenes, draft.id).map((e) => `${describe(e.path)}: ${e.message}`)) : [];
@@ -291,8 +307,15 @@ export function Editor({ draft, setDraft, file, locked, tabId, played, save, onL
 
   return (
     <section className="stack editor" aria-label={en.editor.label}>
-      <h2 ref={title} tabIndex={-1}>
-        {draft.isNew ? en.common.newMock : name}
+      {ai && (
+        <div>
+          <button className="link back" onClick={leave}>
+            {en.ai.gen.reviewScreen.backToList}
+          </button>
+        </div>
+      )}
+      <h2 ref={title} tabIndex={-1} className={ai ? 'sr-only' : undefined}>
+        {ai ? en.ai.gen.reviewScreen.editTitle(name) : draft.isNew ? en.common.newMock : name}
       </h2>
       <p role="status" className="status">
         {dirty ? <span className="chip cue">{en.editor.unsaved}</span> : (note ?? '')}
@@ -324,11 +347,17 @@ export function Editor({ draft, setDraft, file, locked, tabId, played, save, onL
           </ul>
         </div>
       )}
+      {ai && (
+        <div className="row wrap">
+          {kept && <span className="chip">{en.check.checkedAgainst(kept.name)}</span>}
+          <span className={`chip ${ai.chip.tone === 'ok' ? 'ok' : ai.chip.tone === 'bad' ? 'bad' : ai.chip.tone === 'warn' ? 'cue' : ''}`.trim()}>{ai.chip.text}</span>
+        </div>
+      )}
       <div className="row">
         <button className="secondary" onClick={json ? toForm : toJson}>
           {json ? en.editor.editAsForm : en.editor.editAsJson}
         </button>
-        {!draft.isNew && (
+        {!draft.isNew && !ai && (
           <button className="secondary" disabled={tabId === undefined} onClick={() => void restart()}>
             {en.editor.startFromCue}
           </button>
@@ -366,7 +395,7 @@ export function Editor({ draft, setDraft, file, locked, tabId, played, save, onL
           )}
         </div>
       ) : (
-        <Form mock={draft.mock} change={change} errors={errors} bad={bad} setBad={setBad} scenes={scenes} played={lastPlayed} fill={kept ? { endpoints: kept.endpoints, seed, setSeed } : undefined} />
+        <Form hideScene={!!ai} mock={draft.mock} change={change} errors={errors} bad={bad} setBad={setBad} scenes={scenes} played={lastPlayed} fill={kept ? { endpoints: kept.endpoints, seed, setSeed } : undefined} />
       )}
       {hasStream && (
         <p id="pa-why" className="muted hint">
@@ -382,6 +411,7 @@ export function Editor({ draft, setDraft, file, locked, tabId, played, save, onL
           result={check.result}
           marks={marks}
           busy={saving !== undefined}
+          ai={!!ai}
           onFix={fix}
           onMark={mark}
           onUndo={unmark}
@@ -400,10 +430,10 @@ export function Editor({ draft, setDraft, file, locked, tabId, played, save, onL
           </button>
         )}
         <button ref={saveRef} disabled={locked || conflict !== 'none'} onClick={() => void submit()}>
-          {en.common.save}
+          {ai ? en.ai.gen.reviewScreen.save : en.common.save}
         </button>
         <button className="secondary" onClick={leave}>
-          {draft.isNew ? en.common.cancel : en.editor.back}
+          {draft.isNew || ai ? en.common.cancel : en.editor.back}
         </button>
       </div>
       )}
@@ -416,7 +446,7 @@ export function Editor({ draft, setDraft, file, locked, tabId, played, save, onL
           }}
           onSave={() => {
             setLeaving(false);
-            void submit().then((ok) => ok && done(draft.id));
+            void submit().then((ok) => ok && !ai && done(draft.id));
           }}
         />
       )}

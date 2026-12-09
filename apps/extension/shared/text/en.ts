@@ -6,6 +6,13 @@ const plural = (n: number, one: string, many: string): string => `${n} ${n === 1
 const requests = (n: number): string => plural(n, 'request', 'requests');
 const mocks = (n: number): string => plural(n, 'mock', 'mocks');
 const steps = (n: number): string => plural(n, 'step', 'steps');
+const scenarios = (n: number): string => plural(n, 'scenario', 'scenarios');
+const scenes = (n: number): string => plural(n, 'scene', 'scenes');
+const matchesWord = 'Matches API';
+const brokenWord = 'Breaks on purpose';
+const droppedWord = 'Dropped';
+const tryAgainWord = 'Try again';
+const notCheckedWord = 'Not checked';
 const endpoints = (n: number): string => plural(n, 'endpoint', 'endpoints');
 const channels = (n: number): string => plural(n, 'channel', 'channels');
 const messages = (n: number): string => plural(n, 'message', 'messages');
@@ -295,7 +302,7 @@ const en = {
       download: (name: string) => ({ title: `${name} needs a one-time download.`, text: 'Download it in AI settings, then try again.' }),
       provider: (name: string, status?: number) => ({ title: status === undefined ? `${name} had a problem.` : `${name} had a problem (${status}).`, text: 'Try again in a moment.' }),
     },
-    tryAgain: 'Try again',
+    tryAgain: tryAgainWord,
     // What will be sent to an AI (issue 33): the preview before any AI call.
     previewTitle: checkSendWord,
     /** "To Anthropic for GET /api/orders/:id"; no provider yet: "For GET /api/orders/:id". */
@@ -349,19 +356,44 @@ const en = {
       },
       tokensWith: (n: number) => `${aboutTokens(n)} with instructions`,
       // Progress
-      writing: (n: number) => `Writing ${n} ${n === 1 ? 'scenario' : 'scenarios'}`,
+      writing: (n: number) => `Writing ${scenarios(n)}`,
       checked: (k: number, n: number, model: string) => `${k} of ${n} checked · ${model}`,
-      chip: { kept: 'Matches API', broken: 'Breaks on purpose', checking: 'Checking', dropped: 'Dropped' },
+      chip: { kept: matchesWord, broken: brokenWord, checking: 'Checking', dropped: droppedWord },
       tryOf: (n: number, why: string) => `Try ${n} of 3: ${why}`,
       more: (n: number) => `${n} more`,
       review: 'Nothing is added until you review it.',
       stop: stopWord,
       announce: (name: string, chip: string) => `${name}: ${chip}`,
-      // After the run, until #35
-      pending: (ready: number, dropped: number) => `${ready} ready for review, ${dropped} dropped`,
-      pendingTitle: 'Scenarios are waiting',
-      pendingNote: 'Reviewing them comes next. Until then they stay here.',
-      discard: discardWord,
+      // Review after the run (#35, designs AiDropped and AiEdit)
+      reviewScreen: {
+        title: (n: number, endpoint: string) => (n === 0 ? 'No scenarios to add' : `${scenarios(n)} for ${endpoint}`),
+        add: (n: number) => `Add ${scenarios(n)}`,
+        addLabel: (name: string) => `Add ${name}`,
+        edit: 'Edit',
+        editLabel: (name: string) => `Edit ${name}`,
+        dropped: (n: number) => `Dropped (${n})`,
+        droppedChip: droppedWord,
+        stillWrong: 'Still wrong after 3 tries.',
+        note: 'Each scenario becomes its own scene. Only the first starts on.',
+        tryAgain: tryAgainWord,
+        discardTitle: (n: number) => `Discard these ${scenarios(n)}?`,
+        discardText: 'They are removed from this computer. Nothing was added to your mocks.',
+        discardYes: discardWord,
+        chipMatches: matchesWord,
+        chipBroken: brokenWord,
+        chipNotChecked: notCheckedWord,
+        cues: (n: number) => `${n} cues`,
+        steps,
+        added: (n: number) => `${scenes(n)} added`,
+        addFailed: 'Nothing was added. Try again.',
+        editTitle: (name: string) => `Edit scenario ${name}`,
+        backToList: '← Back to scenarios',
+        save: 'Save scenario',
+        nameNeeded: 'Give the scenario a name.',
+        gone: 'These scenarios were removed in another panel. Nothing was saved.',
+        required: 'is required',
+        requiredNote: 'Left out on purpose. The app should handle it.',
+      },
       discardFailed: 'Could not discard the scenarios. Try again.',
       keepExists: 'Another set of scenarios is already waiting. Discard it before writing new ones.',
       keepFailed: 'Could not keep the scenarios on this computer, so they were not saved. Try again.',
@@ -620,7 +652,7 @@ const en = {
     harName: harWord,
     stubstageName: 'a Stubstage file',
     facts: (bytes: number, looks?: string) => [fileSize(bytes), ...(looks ? [`looks like ${looks}`] : [])].join(' · '),
-    stubFacts: (m: number, s: number) => `Stubstage file · ${mocks(m)} · ${plural(s, 'scene', 'scenes')}`,
+    stubFacts: (m: number, s: number) => `Stubstage file · ${mocks(m)} · ${scenes(s)}`,
     excerpt: 'The lines around the problem',
     badLine: 'Problem on this line: ',
     otherTitle: 'Other things that go wrong',
@@ -968,7 +1000,7 @@ const en = {
     keptOnPurpose: 'Kept on purpose',
     undo: 'Undo',
     saveAnyway: 'Save anyway',
-    notCheckedTitle: 'Not checked',
+    notCheckedTitle: notCheckedWord,
     checkMine: 'Check my mocks against this file',
     keepForChecks: 'Keep file for checks',
     keptFor: (name: string) => `Mocks are now checked against ${name}.`,
