@@ -243,6 +243,15 @@ export function AiPanel({ flow, api, site, onImport, onDone }: { flow: AiRunFlow
   const conn = useConnection();
   const pending = usePending();
   const [settings, setSettings] = useState(false);
+  // Leaving settings puts focus back on the Settings button that opened them.
+  const opened = useRef(false);
+  useEffect(() => {
+    if (settings) opened.current = true;
+    else if (opened.current) {
+      opened.current = false;
+      document.querySelector<HTMLButtonElement>('.ai-home button')?.focus();
+    }
+  }, [settings, prefs, pending.loaded]);
   // Screens that replace the progress screen take focus; opening the tab does not.
   const ran = flow.ran;
   if (!prefs || !pending.loaded) return null;
@@ -251,6 +260,7 @@ export function AiPanel({ flow, api, site, onImport, onDone }: { flow: AiRunFlow
   if (!prefs.provider || settings) {
     return (
       <AiTab
+        {...(prefs.provider ? { onBack: () => setSettings(false) } : {})}
         onDone={() => {
           setSettings(false);
           if (!prefs.provider) onDone();
@@ -264,15 +274,7 @@ export function AiPanel({ flow, api, site, onImport, onDone }: { flow: AiRunFlow
     return (
       <AiEmpty
         onImport={onImport}
-        ready={
-          conn.state === 'ready' ? (
-            <p>
-              {t.connectionReady} <span className="chip">{nameOf(conn.provider)}</span>
-            </p>
-          ) : (
-            <AiConnection provider={conn.provider} model={conn.model} state={conn.state} onSettings={() => setSettings(true)} />
-          )
-        }
+        ready={<AiConnection provider={conn.provider} model={conn.model} state={conn.state} onSettings={() => setSettings(true)} />}
       />
     );
   }

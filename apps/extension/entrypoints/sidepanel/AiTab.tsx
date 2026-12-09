@@ -56,7 +56,7 @@ function Secret(p: { id: string; label: string; value: string; set: (v: string) 
  * AiManage ("AI settings"), AiPassphrase and AiUnlock; key entry and "Change passphrase" use the side panel parts. Of a key,
  * only "Key ending …XXXX" is ever shown.
  */
-export function AiTab({ onDone }: { onDone?: () => void }) {
+export function AiTab({ onDone, onBack }: { onDone?: () => void; onBack?: () => void }) {
   const [status, setStatus] = useState<KeyStatus>();
   const [picked, setPicked] = useState<Provider>();
   const [nav, setNav] = useState<{ to: Nav; change?: boolean }>();
@@ -73,12 +73,15 @@ export function AiTab({ onDone }: { onDone?: () => void }) {
   /** The passphrase or unlock screen was opened to save a signed-in key ("On this computer" chosen before sign-in, #31). */
   const [afterSignIn, setAfterSignIn] = useState(false);
   const prefs = usePrefs();
-  const [provider, setProvider] = useState(PROVIDERS[0] ?? '');
+  const [pickedProvider, setProvider] = useState<string>();
   const [key, setKey] = useState('');
   const [pass, setPass] = useState('');
   const [repeat, setRepeat] = useState('');
   const [current, setCurrent] = useState('');
   const heading = useRef<HTMLHeadingElement>(null);
+  // The chosen provider is the one the key entry offers (not the first in the list).
+  const chosen = prefs?.provider;
+  const provider = pickedProvider ?? (chosen && PROVIDERS.includes(chosen) ? chosen : (PROVIDERS[0] ?? ''));
 
   const refresh = useCallback(() => store.status().then((r) => (r.ok ? setStatus(r.value) : setErrors({ form: r.error }))), []);
   useEffect(() => {
@@ -209,7 +212,7 @@ export function AiTab({ onDone }: { onDone?: () => void }) {
   if (localOpen ?? isLocalProvider(prefs.provider)) {
     return (
       <section className="flow ai" aria-labelledby="ai-h">
-        <AiLocal prefs={prefs} onBack={() => setLocalOpen(false)} />
+        <AiLocal prefs={prefs} onBack={() => (localOpen === undefined && onBack ? onBack() : setLocalOpen(false))} />
       </section>
     );
   }
@@ -330,8 +333,8 @@ export function AiTab({ onDone }: { onDone?: () => void }) {
             <Secret id="ai-key" label={t.key} value={key} set={setKey} error={errors.key} disabled={busy} />
           </form>
           <div className="p-foot sheet-foot">
-            {nav && (
-              <button type="button" className="secondary" disabled={busy} onClick={() => go(undefined)}>
+            {(nav || onBack) && (
+              <button type="button" className="secondary" disabled={busy} onClick={() => (nav ? go(undefined) : onBack?.())}>
                 {t.back}
               </button>
             )}
@@ -480,9 +483,22 @@ export function AiTab({ onDone }: { onDone?: () => void }) {
             )}
           </form>
           <div className="p-foot sheet-foot">
-            <button type="button" className="secondary" disabled={busy} onClick={() => (afterSignIn ? back() : go('entry'))}>
-              {afterSignIn ? t.back : t.anotherKey}
-            </button>
+            {afterSignIn ? (
+              <button type="button" className="secondary" disabled={busy} onClick={back}>
+                {t.back}
+              </button>
+            ) : (
+              <>
+                {onBack && (
+                  <button type="button" className="secondary" disabled={busy} onClick={onBack}>
+                    {t.back}
+                  </button>
+                )}
+                <button type="button" className="secondary" disabled={busy} onClick={() => go('entry')}>
+                  {t.anotherKey}
+                </button>
+              </>
+            )}
             <button type="submit" form="ai-form" disabled={busy}>
               {t.unlock}
             </button>
