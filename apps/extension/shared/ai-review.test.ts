@@ -3,7 +3,7 @@ import { checkMock } from '@stubstage/core/check';
 import { loadMockFile } from '@stubstage/core/format';
 import { runScenarios, standInPayload, type AskResult, type PendingPack } from '@stubstage/core/ai-scenarios';
 import { ENDPOINTS, loadFixtures, type ScenarioFixture } from './ai-scenario-fixtures';
-import { editedPack, defaultTicks, expectedOf, formOf, marksOfScenario, mockOf, reviewView, scenesToAdd } from './ai-review-view';
+import { editedPack, defaultTicks, expectedOf, formOf, marksOfScenario, mockOf, reviewView, scenesToAdd, addThenClear, ticksAfterApi } from './ai-review-view';
 import { checkOne } from './api-keep';
 import type { KeptApi } from './api-check';
 import { createStore, DATA_KEY, type StoreApi } from './store';
@@ -199,6 +199,24 @@ describe('AC-8, AC-9, AC-10: Add writes in one go', () => {
       const c = checkMock(mm, [ENDPOINTS.users!], en.check);
       expect(c.state).toBe('checked');
     }
+  });
+  it('nit 1: the scenes added but the pack not cleared is `stuck` (Add locks); a failed add is `failed`', async () => {
+    const ok = async () => ({ ok: true });
+    expect(await addThenClear(ok, async () => false)).toBe('stuck');
+    expect(await addThenClear(ok, async () => true)).toBe('added');
+    let cleared = false;
+    expect(await addThenClear(async () => ({ ok: false }), async () => ((cleared = true), true))).toBe('failed');
+    expect(cleared).toBe(false);
+  });
+  it('nit 2: when the API file loads after the pack, drifted rows are unticked unless the user already ticked', async () => {
+    const pack = await packOf(named('users-default.json'));
+    const withApi = reviewView(pack, api('users', { updated: 2 }));
+    const withoutApi = reviewView(pack, undefined);
+    const drifted = withApi.rows.filter((r) => r.drift).map((r) => r.id);
+    const before = new Set(defaultTicks(withoutApi));
+    expect(ticksAfterApi(before, false, withApi)).toEqual(new Set(defaultTicks(withApi)));
+    for (const id of drifted) expect(ticksAfterApi(before, false, withApi).has(id)).toBe(false);
+    expect(ticksAfterApi(before, true, withApi)).toBe(before);
   });
   it('a failed write adds nothing: no scenes, no marks; the pack stays', async () => {
     const pack = await packOf(named('users-default.json'));

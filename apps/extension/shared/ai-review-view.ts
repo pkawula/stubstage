@@ -109,6 +109,16 @@ export function reviewView(pack: PendingPack, api: KeptApi | undefined): ReviewV
 /** The ids ticked when the review opens: all, except the ones that drifted (AC-12). */
 export const defaultTicks = (view: ReviewView): string[] => view.rows.filter((r) => !r.drift).map((r) => r.id);
 
+/** The ticks once the API file has loaded after the pack showed: re-seeded (drifted rows off) unless the user already changed them. */
+export const ticksAfterApi = (current: ReadonlySet<string>, touched: boolean, view: ReviewView): ReadonlySet<string> => (touched ? current : new Set(defaultTicks(view)));
+
+/** Add's outcome: `failed` added nothing; `stuck` added the scenes but the pack could not be cleared (Add must not run again). */
+export async function addThenClear(add: () => Promise<{ ok: boolean }>, clear: () => Promise<boolean>): Promise<'failed' | 'added' | 'stuck'> {
+  const r = await add();
+  if (!r.ok) return 'failed';
+  return (await clear()) ? 'added' : 'stuck';
+}
+
 /** The marks the editor opens a scenario with: its problems kept on purpose, with the status of each cue. */
 export function marksOfScenario(s: PackScenario, api: KeptApi | undefined): Mark[] {
   const check = checkScenario(s, api);

@@ -394,6 +394,7 @@ const en = {
         required: 'is required',
         requiredNote: 'Left out on purpose. The app should handle it.',
       },
+      addedNotCleared: 'The scenarios were added, but the review could not be closed. Use Try again to clear it; do not add them twice.',
       discardFailed: 'Could not discard the scenarios. Try again.',
       keepExists: 'Another set of scenarios is already waiting. Discard it before writing new ones.',
       keepFailed: 'Could not keep the scenarios on this computer, so they were not saved. Try again.',

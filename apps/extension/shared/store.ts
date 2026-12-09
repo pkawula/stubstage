@@ -293,7 +293,6 @@ export function createStore(api: StoreApi) {
         marks && { id: next.id, list: marks },
       ),
 
-    /** `marks`: the problems of this mock kept on purpose (issue 26), written with it when an API file is kept. */
     /**
      * The AI review's "Add" (#35): the scenes and their mocks of `incoming` (as `scenesFromPack` made them) at the end, and the
      * marks of the mocks that break the API file on purpose, in one write: a failure adds nothing.
@@ -305,6 +304,7 @@ export function createStore(api: StoreApi) {
         incoming.mocks.map((m) => ({ id: m.id, list: marks.filter((x) => x.mock === m.id) })),
       ),
 
+    /** `marks`: the problems of this mock kept on purpose (issue 26), written with it when an API file is kept. */
     createMock: (mock: MockDef, index?: number, marks?: readonly Mark[]) => change((file) => add(file, mock, index), undefined, marks && { id: mock.id, list: marks }),
 
     /** `base` is the copy the editor started from. If the saved item differs, nothing is saved. `marks`: as in `createMock`. */

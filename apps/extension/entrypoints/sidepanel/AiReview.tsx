@@ -2,7 +2,7 @@ import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import type { MockDef } from '@stubstage/core/format';
 import type { PendingPack } from '@stubstage/core/ai-scenarios';
 import { discardPending, updatePending } from '../../shared/ai-pending';
-import { defaultTicks, editedPack, formOf, marksOfScenario, mockOf, reviewView, scenesToAdd, type Chip, type RowView } from '../../shared/ai-review-view';
+import { addThenClear, defaultTicks, editedPack, formOf, marksOfScenario, mockOf, reviewView, scenesToAdd, ticksAfterApi, type Chip, type RowView } from '../../shared/ai-review-view';
 import type { RunForm } from '../../shared/ai-run-view';
 import type { KeptApi, KeptFiles } from '../../shared/api-check';
 import type { Draft, J } from '../../shared/editor';
@@ -43,6 +43,9 @@ export function AiReview({ pack, api, focus, onAdded, onRetry }: { pack: Pending
   const [draft, setDraft] = useState<Draft>();
   const [error, setError] = useState<string>();
   const [busy, setBusy] = useState(false);
+  const [added, setAdded] = useState(false);
+  const touched = useRef(false);
+  const seenApi = useRef(api);
   const [asking, setAsking] = useState(false);
   const back = useRef<string>(undefined);
   const title = useRef<HTMLHeadingElement>(null);
@@ -56,14 +59,23 @@ export function AiReview({ pack, api, focus, onAdded, onRetry }: { pack: Pending
     back.current = undefined;
   }, [draft]);
 
+  // The API file loads after the pack can show: when it first arrives, drifted rows are unticked unless the user already ticked.
+  useEffect(() => {
+    const first = seenApi.current === undefined && api !== undefined;
+    seenApi.current = api;
+    if (first) setTicks((old) => ticksAfterApi(old, touched.current, view));
+  }, [api, view]);
+
   const chosen = view.rows.filter((r) => ticks.has(r.id));
-  const tick = (id: string, on: boolean) =>
+  const tick = (id: string, on: boolean) => {
+    touched.current = true;
     setTicks((old) => {
       const next = new Set(old);
       if (on) next.add(id);
       else next.delete(id);
       return next;
     });
+  };
 
   const editing = draft ? pack.scenarios.find((s) => s.id === draft.id) : undefined;
   if (draft && editing) {
@@ -107,22 +119,35 @@ export function AiReview({ pack, api, focus, onAdded, onRetry }: { pack: Pending
   }
 
   const add = async () => {
-    if (busy || chosen.length === 0) return;
+    if (busy || added || chosen.length === 0) return;
     setBusy(true);
     setError(undefined);
     const { file, marks } = scenesToAdd(pack, chosen.map((r) => r.id), api);
-    let r: StoreResult<unknown>;
-    try {
-      r = await store().addScenes(file, marks);
-    } catch (e) {
-      r = { ok: false, error: { type: 'write-failed', message: en.common.couldNotSave(e instanceof Error ? e.message : String(e)) } };
-    }
-    if (!r.ok) {
-      setError(problemOf(r.error).text);
+    let failure: StoreResult<unknown> | undefined;
+    const out = await addThenClear(
+      async () => {
+        try {
+          const r = await store().addScenes(file, marks);
+          if (!r.ok) failure = r;
+          return r;
+        } catch (e) {
+          failure = { ok: false, error: { type: 'write-failed', message: en.common.couldNotSave(e instanceof Error ? e.message : String(e)) } };
+          return failure;
+        }
+      },
+      () => discardPending(browser.storage.local),
+    );
+    if (out === 'failed') {
+      setError(failure && !failure.ok ? problemOf(failure.error).text : undefined);
       setBusy(false);
       return;
     }
-    await discardPending(browser.storage.local);
+    if (out === 'stuck') {
+      setAdded(true);
+      setError(en.ai.gen.addedNotCleared);
+      setBusy(false);
+      return;
+    }
     onAdded(file.mocks[0]!.id, file.scenes.length);
   };
   const retry = async () => {
@@ -187,7 +212,7 @@ export function AiReview({ pack, api, focus, onAdded, onRetry }: { pack: Pending
         <button type="button" className="secondary" disabled={busy} onClick={() => (pack.scenarios.length === 0 ? void retry() : setAsking(true))}>
           {t.tryAgain}
         </button>
-        <button type="button" disabled={busy || chosen.length === 0} onClick={() => void add()}>
+        <button type="button" disabled={busy || added || chosen.length === 0} onClick={() => void add()}>
           {t.add(chosen.length)}
         </button>
       </div>
