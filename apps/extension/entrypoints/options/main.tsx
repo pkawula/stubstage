@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import '../../shared/theme.css';
 import { Share } from '../../shared/Share';
+import { AiSettings } from './AiSettings';
 import { en } from '../../shared/text/en';
 import { listGrants, removeSite, watchGrants, type Grant, type SiteApi } from '../../shared/site';
 
@@ -42,6 +43,7 @@ function Settings() {
       {error && <p role="alert">{error}</p>}
       {removed && <p role="status">{en.site.reloadNote}</p>}
       <Share />
+      <AiSettings />
     </main>
   );
 }
