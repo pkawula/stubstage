@@ -34,12 +34,15 @@ const locked = <T>(fn: () => Promise<T>): Promise<T> => (typeof navigator !== 'u
 /** `exists`: another pack is waiting (one at a time), nothing was written. */
 export type PendingSave = 'saved' | 'exists' | 'failed';
 
-/** Keeps a pack when none is waiting. Read and written under a lock, so two panels cannot both keep one. */
-export function savePending(area: LocalArea, pack: PendingPack): Promise<PendingSave> {
+/** Keeps a pack when none is waiting (and `keep()` still holds). Read and written under a lock, so two panels cannot both keep one. */
+export function savePending(area: LocalArea, pack: PendingPack, keep: () => boolean = () => true): Promise<PendingSave> {
   return locked(async (): Promise<PendingSave> => {
     try {
+      // `keep` is asked once the lock is ours and again right before the write: a panel that closed meanwhile stores nothing.
+      if (!keep()) return 'failed';
       const have = (await area.get(AI_PENDING_KEY))[AI_PENDING_KEY];
       if (have !== undefined && parsePending(have) !== undefined) return 'exists';
+      if (!keep()) return 'failed';
       await area.set({ [AI_PENDING_KEY]: pack });
       return 'saved';
     } catch {

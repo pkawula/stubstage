@@ -284,6 +284,14 @@ describe('AC-12, AC-13, AC-14, AC-17: a run through the worker port with a fake 
     expect(data.size).toBe(0);
   });
 
+  it('savePending writes nothing when keep() turns false while it waits for the lock', async () => {
+    const { area, data } = storage();
+    let ok = true;
+    const slow = { ...area, get: async (k: string) => { ok = false; return area.get(k); } };
+    expect(await savePending(slow, { v: 1 } as unknown as PendingPack, () => ok)).toBe('failed');
+    expect(data.size).toBe(0);
+  });
+
   it('closing the panel mid-run (dispose) cancels and stores nothing', async () => {
     const fx = named('users-default.json');
     const p = provider([{ hang: true }]);

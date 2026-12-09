@@ -226,7 +226,7 @@ function AiPending({ pack, focus }: { pack: PendingPack; focus: boolean }) {
         )}
       </div>
       <div className="p-foot sheet-foot">
-        <button type="button" className="secondary" onClick={() => void discardPending(browser.storage.local).then((ok) => setFailed(!ok))}>
+        <button type="button" className="secondary" onClick={() => void discardPending(local() as unknown as { remove(key: string): Promise<void> }).then((ok) => setFailed(!ok))}>
           {t.discard}
         </button>
       </div>

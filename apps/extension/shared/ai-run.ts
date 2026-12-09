@@ -71,7 +71,7 @@ export function startRun(input: RunInput, ports: RunPorts): RunHandle {
     const cut = result.cancelled || result.error !== undefined;
     // A normal end always keeps the pack (even with nothing kept: the dropped ones are shown). A Stop or an AI error keeps it only when something was kept.
     if (cut && result.pack.scenarios.length === 0) return { kind: 'form', ...(result.error !== undefined && isAiError(result.error) ? { error: result.error } : result.error !== undefined ? { error: { kind: 'provider' } as AiError } : {}) };
-    const saved = await savePending(ports.area, result.pack);
+    const saved = await savePending(ports.area, result.pack, () => !disposed);
     if (disposed) return { kind: 'closed' };
     return saved === 'saved' ? { kind: 'pending', pack: result.pack } : { kind: 'form', keep: saved };
   })();

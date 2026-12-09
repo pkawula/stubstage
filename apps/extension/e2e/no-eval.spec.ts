@@ -61,3 +61,16 @@ for (const build of BUILDS) {
     }
   });
 }
+
+// #34 D-12: the scripted fake AI provider is in the test build only. The production build (background.js and every chunk) has none of its markers.
+test('chrome-mv3: no fake AI provider in the production build', () => {
+  const dir = fileURLToPath(new URL('../.output/chrome-mv3', import.meta.url));
+  expect(existsSync(dir), `${dir} is missing: run pnpm build and pnpm test:e2e`).toBe(true);
+  const files = scripts(dir);
+  expect(files.some((f) => f.endsWith('background.js'))).toBe(true);
+  const found = files.flatMap((f) => {
+    const code = readFileSync(f, 'utf8');
+    return ['testAiScript', 'testAiCalls', 'testAiAborted', 'scripted'].filter((m) => code.includes(m)).map((m) => `${f}: ${m}`);
+  });
+  expect(found).toEqual([]);
+});
