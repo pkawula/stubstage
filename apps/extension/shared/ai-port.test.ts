@@ -62,7 +62,8 @@ function deps(over: Partial<AiPortDeps> = {}) {
     status: vi.fn(async () => ({ ok: true as const, value: { providers: [{ id: 'openai', saved: false }], locked: false } })),
   };
   const hasAccess = vi.fn(async () => true);
-  const d: AiPortDeps = { id: ID, base: BASE, adapters: makeAdapters({ fetch: fetch as unknown as typeof globalThis.fetch }), keys, hasAccess, ...over };
+  const chosen = vi.fn(async (): Promise<AiProviderId | undefined> => 'openai');
+  const d: AiPortDeps = { id: ID, base: BASE, adapters: makeAdapters({ fetch: fetch as unknown as typeof globalThis.fetch }), keys, hasAccess, chosen, ...over };
   return { d, fetch, keys, hasAccess };
 }
 
@@ -167,7 +168,7 @@ describe('#30 AC-6: only this extension pages can run a call', () => {
   });
 
   it('OpenRouter key check through the port (#30 AC-19 wiring); other providers have no check and answer ok without a call', async () => {
-    const a = deps();
+    const a = deps({ chosen: async () => 'openrouter' });
     const p = fakePort(OWN);
     serveAiPort(p.port, a.d);
     p.send({ type: 'checkKey', provider: 'openrouter' });
@@ -175,7 +176,7 @@ describe('#30 AC-6: only this extension pages can run a call', () => {
     expect(a.fetch.mock.calls.map((c) => String(c[0]))).toEqual(['https://openrouter.ai/api/v1/key']);
     expect(p.posted).toEqual([{ type: 'ok' }]);
 
-    const b = deps();
+    const b = deps({ chosen: async () => 'anthropic' });
     const q = fakePort(OWN);
     serveAiPort(q.port, b.d);
     q.send({ type: 'checkKey', provider: 'anthropic' });
@@ -197,9 +198,9 @@ describe('#30 AC-6: only this extension pages can run a call', () => {
 
 describe('#30 AC-10: no access -> noAccess before any fetch; no key -> noKey / locked', () => {
   it('the chosen provider grant was removed: noAccess, no fetch, the key is not even read', async () => {
-    for (const ask of [{ type: 'models', provider: 'anthropic' }, { type: 'checkKey', provider: 'openrouter' }, { type: 'generate', provider: 'openai', request: REQ }]) {
+    for (const ask of [{ type: 'models', provider: 'anthropic' }, { type: 'checkKey', provider: 'openrouter' }, { type: 'generate', provider: 'openai', request: REQ }] as const) {
       const hasAccess = vi.fn(async () => false);
-      const { d, fetch, keys } = deps({ hasAccess });
+      const { d, fetch, keys } = deps({ hasAccess, chosen: async () => ask.provider });
       const p = fakePort(OWN);
       serveAiPort(p.port, d);
       p.send(ask);
@@ -209,6 +210,32 @@ describe('#30 AC-10: no access -> noAccess before any fetch; no key -> noKey / l
       expect(keys.getKey).not.toHaveBeenCalled();
       expect(p.posted).toEqual([{ type: 'error', error: { kind: 'noAccess' } }]);
     }
+  });
+
+  it('KEY-STORAGE rule 5: a provider that is not the chosen one is refused before the grant, the key and any fetch, even with its grant', async () => {
+    for (const [chosen, ask] of [
+      ['openai', { type: 'models', provider: 'anthropic' }],
+      ['anthropic', { type: 'checkKey', provider: 'openrouter' }],
+      ['anthropic', { type: 'generate', provider: 'openai', request: REQ }],
+      [undefined, { type: 'models', provider: 'openai' }],
+    ] as const) {
+      const { d, fetch, keys, hasAccess } = deps({ chosen: async () => chosen });
+      const p = fakePort(OWN);
+      serveAiPort(p.port, d);
+      p.send(ask);
+      await vi.waitFor(() => expect(p.open).toBe(false));
+      expect(hasAccess).not.toHaveBeenCalled();
+      expect(keys.getKey).not.toHaveBeenCalled();
+      expect(fetch).not.toHaveBeenCalled();
+      expect(p.posted).toEqual([{ type: 'error', error: { kind: 'noAccess' } }]);
+    }
+    const { d, fetch } = deps({ chosen: () => Promise.reject(new Error('x')) });
+    const p = fakePort(OWN);
+    serveAiPort(p.port, d);
+    p.send({ type: 'models', provider: 'openai' });
+    await vi.waitFor(() => expect(p.open).toBe(false));
+    expect(fetch).not.toHaveBeenCalled();
+    expect(p.posted).toEqual([{ type: 'error', error: { kind: 'noAccess' } }]);
   });
 
   it('a failing access check counts as no access', async () => {
@@ -325,6 +352,7 @@ describe('#30 AC-4 through the port: generate streams, cancel and disconnect abo
     const p = fakePort(OWN);
     serveAiPort(p.port, d);
     p.send({ type: 'models', provider: 'openai' });
+    await vi.waitFor(() => expect(release).toBeTypeOf('function'));
     p.send({ type: 'cancel' });
     release(true);
     await tick();
@@ -370,7 +398,7 @@ function pair(d: AiPortDeps) {
 
 describe('the page client', () => {
   it('askOnce: the one reply; the key is never in it', async () => {
-    const { d } = deps();
+    const { d } = deps({ chosen: async () => 'openrouter' });
     const r = await askOnce(pair(d).connect, { type: 'models', provider: 'openrouter' });
     expect(r).toEqual({ type: 'models', models: [{ id: 'a/b', name: 'B' }], preselected: 'a/b' });
   });

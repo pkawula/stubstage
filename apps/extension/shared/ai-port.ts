@@ -31,6 +31,8 @@ export interface AiPortDeps {
   keys: KeySource;
   /** Whether the provider's host grant is there (`permissions.contains`). */
   hasAccess(host: string): Promise<boolean>;
+  /** The chosen provider (`stubstage:ai`): the only one served (KEY-STORAGE rule 5). */
+  chosen(): Promise<AiProviderId | undefined>;
 }
 
 type Obj = Record<string, unknown>;
@@ -116,7 +118,10 @@ const fail = (error: AiError): AiReply => ({ type: 'error', error });
 
 async function run(ask: AiAsk, deps: AiPortDeps, signal: AbortSignal, send: (r: AiReply) => void): Promise<void> {
   try {
-    // The grant is checked before the key is read and before any fetch (AC-10).
+    // Only the chosen provider, with its grant, is served; both are checked before the key is read and any fetch (AC-10).
+    const chosen = await deps.chosen().catch(() => undefined);
+    if (signal.aborted) return;
+    if (chosen !== ask.provider) return send(fail({ kind: 'noAccess' }));
     const granted = await deps.hasAccess(hostOf(ask.provider)).catch(() => false);
     if (signal.aborted) return;
     if (!granted) return send(fail({ kind: 'noAccess' }));

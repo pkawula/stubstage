@@ -93,6 +93,19 @@ export function modelView(provider: AiProviderId, remembered: string | undefined
   return { options: options.length ? options : [{ id: selected, label: selected }], selected, unavailable: false, hint: t.modelsFrom(name) };
 }
 
+/** The model the AiHome row shows: the pick, else what the select shows with no list (the suggested model). */
+export const homeModel = (prefs: AiPrefs, provider: AiProviderId): string => prefs.models[provider] ?? modelView(provider, undefined, undefined).selected;
+
+/**
+ * With nothing picked, a loaded list whose default is not the suggested model (it is not listed): that default, to be kept as
+ * the pick so the AiHome row and the select show the same model. Else undefined (nothing to keep).
+ */
+export function defaultToKeep(provider: AiProviderId, remembered: string | undefined, list: ListState): string | undefined {
+  if (remembered || list === undefined || list === 'loading' || !list.ok) return undefined;
+  const shown = modelView(provider, undefined, list).selected;
+  return shown === homeModel({ models: {} }, provider) ? undefined : shown;
+}
+
 /** The words for an error, from en.ts only (AC-15): a provider's own message is never shown. */
 export function errorText(e: AiError, name: string): { title: string; text: string } {
   const x = t.errors;

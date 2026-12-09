@@ -1,7 +1,7 @@
 import { useEffect, useState, type ReactNode } from 'react';
-import { hostOf, SUGGESTED_MODELS, type AiError, type AiProviderId } from '../../shared/ai/types';
+import { hostOf, type AiError, type AiProviderId } from '../../shared/ai/types';
 import { AI_PORT, type AiPort } from '../../shared/ai-port';
-import { connectionOf, errorText, nameOf, readPrefs, type AiPrefs, type Connection } from '../../shared/ai-settings-view';
+import { connectionOf, errorText, homeModel, nameOf, readPrefs, type AiPrefs, type Connection } from '../../shared/ai-settings-view';
 import { keyStore, type KeyStatus, type SessionArea } from '../../shared/key-store';
 import { idbVault } from '../../shared/key-vault';
 import { AI_KEY } from '../../shared/keys';
@@ -99,5 +99,5 @@ export function AiHomeRow({ onSettings }: { onSettings?: () => void }) {
     return () => browser.storage.onChanged.removeListener(changed);
   }, []);
   if (!provider || !status || granted === undefined) return null;
-  return <AiConnection provider={provider} model={prefs.models[provider] ?? SUGGESTED_MODELS[provider]} state={connectionOf(status, provider, granted)} onSettings={onSettings} />;
+  return <AiConnection provider={provider} model={homeModel(prefs, provider)} state={connectionOf(status, provider, granted)} onSettings={onSettings} />;
 }
