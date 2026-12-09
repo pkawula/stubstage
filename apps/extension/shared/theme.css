@@ -367,7 +367,7 @@ button.danger { background: var(--bg); color: var(--bad); border-color: var(--ba
 .ai-access { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; }
 .ai-home { padding-top: 0; }
 .ai-cmd { display: flex; align-items: center; gap: 8px; }
-.ai-cmd code { flex: 1; min-width: 0; overflow-wrap: anywhere; padding: 8px; border-radius: 8px; background: var(--bg); }
+.ai-cmd code { white-space: pre-wrap; flex: 1; min-width: 0; overflow-wrap: anywhere; padding: 8px; border-radius: 8px; background: var(--bg); }
 .ai-box progress { width: 100%; }
 /* What will be sent to an AI (issue 33) */
 dialog.ai-preview { width: calc(100vw - 32px); max-width: 420px; max-height: calc(100vh - 32px); }

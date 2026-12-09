@@ -2,7 +2,7 @@ import { chromeScripting, syncScripts } from '../shared/register';
 import { handleMessage } from '../shared/messages';
 import { dropPending, onGranted, siteOf, type SiteApi } from '../shared/site';
 import { store } from '../shared/store';
-import { CONFIRM_KEY, DATA_KEY, LIVE_KEY, OFF_KEY } from '../shared/keys';
+import { AI_KEY, CONFIRM_KEY, DATA_KEY, LIVE_KEY, OFF_KEY } from '../shared/keys';
 import { parseOff, readOff } from '../shared/off';
 import { badgeFor, tabStats, type Stats } from '../shared/tab-stats';
 import { changedIds, tabCounters } from '../shared/tab-counters';
@@ -165,7 +165,15 @@ export default defineBackground(() => {
           }),
         )
       : undefined);
-  const adapters = makeAdapters({ fetch: (input, init) => fetch(input, init), languageModel });
+  const adapters = makeAdapters({
+    fetch: (input, init) => fetch(input, init),
+    languageModel,
+    // The raw stored address: the Ollama adapter checks it again before every call (nothing stored is the default).
+    ollamaAddress: async () => {
+      const v = (await browser.storage.local.get(AI_KEY))[AI_KEY];
+      return typeof v === 'object' && v !== null ? (v as { ollama?: unknown }).ollama : undefined;
+    },
+  });
   // Test build only (#34 AC-17): a fake provider behind the port replays recorded answers for Ollama when a test sets a script.
   if (import.meta.env.MODE === 'e2e') adapters.ollama = scripted(adapters.ollama, browser.storage.local);
   browser.runtime.onConnect.addListener((port) => {

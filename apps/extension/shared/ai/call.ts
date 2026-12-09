@@ -218,11 +218,13 @@ export interface StreamOptions {
   limits?: CallLimits;
   /** The body is NDJSON, not SSE: each line is given to the decoder as `data`. */
   ndjson?: boolean;
+  /** The origin to call, for a provider whose address is user-set (Ollama). */
+  origin?: string;
 }
 
 /** One streamed POST, as events: progress, then one result or error. Nothing after the caller cancels. Never throws. */
 export async function* streamCall(deps: AiDeps, provider: NetProviderId, signal: AbortSignal, path: string, init: CallInit, decoder: Decoder, opts: StreamOptions = {}): AsyncGenerator<AiEvent> {
-  const origin = provider === 'ollama' ? OLLAMA_ORIGIN : AI_ORIGINS[provider];
+  const origin = opts.origin ?? (provider === 'ollama' ? OLLAMA_ORIGIN : AI_ORIGINS[provider]);
   const call = new Call(deps, origin, signal, opts.limits);
   try {
     const got = await call.fetch(origin + path, init);
