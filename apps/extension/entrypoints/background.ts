@@ -18,6 +18,7 @@ import { serveAiPort, type AiPort } from '../shared/ai-port';
 import { readPrefs } from '../shared/ai-settings-view';
 import { keyStore, type SessionArea } from '../shared/key-store';
 import { idbVault } from '../shared/key-vault';
+import { serveSignInPort, SIGNIN_GRANTS, usedCodes, type IdentityApi, type SignInPort } from '../shared/openrouter-signin';
 
 export default defineBackground(() => {
   // The browser API, with the scripting calls spelled out as `chrome.scripting.*` (see register.ts).
@@ -168,7 +169,22 @@ export default defineBackground(() => {
   const adapters = makeAdapters({ fetch: (input, init) => fetch(input, init), languageModel });
   // Test build only (#34 AC-17): a fake provider behind the port replays recorded answers for Ollama when a test sets a script.
   if (import.meta.env.MODE === 'e2e') adapters.ollama = scripted(adapters.ollama, browser.storage.local);
+  // Sign in with OpenRouter (#31): PKCE, the auth window and the exchange run here; the key goes to the #29 store, never back.
+  const signInCodes = usedCodes();
   browser.runtime.onConnect.addListener((port) => {
+    if (
+      serveSignInPort(port as unknown as SignInPort, {
+        id: browser.runtime.id,
+        base: browser.runtime.getURL('/'),
+        // Read at each attempt: the API appears once the optional `identity` grant is given.
+        identity: () => (browser as unknown as { identity?: IdentityApi }).identity,
+        hasAccess: () => browser.permissions.contains({ permissions: [...SIGNIN_GRANTS.permissions], origins: [...SIGNIN_GRANTS.origins] }),
+        fetch: (input, init) => fetch(input, init),
+        setKey: (provider, key, still) => aiKeys.setKey(provider, key, { still }),
+        used: signInCodes,
+      })
+    )
+      return;
     serveAiPort(port as unknown as AiPort, {
       id: browser.runtime.id,
       base: browser.runtime.getURL('/'),

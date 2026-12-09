@@ -396,6 +396,13 @@ pre.ai-payload { margin: 0 0 12px; padding: 8px; max-height: 240px; overflow: au
 .ai-dropped ul { margin-top: 4px; }
 .ai-bar { height: 8px; border-radius: 4px; background: var(--line); overflow: hidden; }
 .ai-bar > div { height: 100%; background: var(--btn); }
+/* Sign in with OpenRouter (#31): design AiOpenRouter */
+.ai-signin { display: flex; flex-direction: column; align-items: stretch; gap: 10px; }
+.ai-signin .notice { margin: 0; }
+.ai-wait { gap: 10px; }
+.ai-bar.busy > div { width: 40%; animation: ai-busy 1.4s ease-in-out infinite alternate; }
+@keyframes ai-busy { from { transform: translateX(-10%); } to { transform: translateX(160%); } }
+@media (prefers-reduced-motion: reduce) { .ai-bar.busy > div { animation: none; } }
 .ai-rows { display: flex; flex-direction: column; }
 .ai-slot { padding-top: 11px; }
 .ai-live { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }

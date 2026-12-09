@@ -117,6 +117,22 @@ describe('key store', { timeout: 60_000 }, () => {
     expect(Object.keys(session.dump())).toEqual([KEYS_SESSION_KEY]);
   });
 
+  it('#31 AC-8: `still` false right before the write stores nothing (a cancelled sign-in); true stores', async () => {
+    const { store, session, vault } = setup();
+    await saved(store, 'openrouter', KEY);
+    ok(await store.lock());
+    const before = session.dump();
+    const writesBefore = vault.writes;
+    let asked = 0;
+    expect(err(await store.setKey('openrouter', KEY2, { still: () => (asked++, false) }))).toBe(en.ai.storeFailed);
+    expect(asked).toBe(1);
+    expect(session.dump()).toEqual(before);
+    expect(vault.writes).toBe(writesBefore);
+    expect(ok(await store.status()).providers).toEqual([{ id: 'openrouter', inMemory: false, saved: true }]);
+    ok(await store.setKey('openrouter', KEY2, { still: () => true }));
+    expect(ok(await store.getKey('openrouter'))).toBe(KEY2);
+  });
+
   it('AC-2: surrounding whitespace is trimmed; an empty key is refused and nothing is stored', async () => {
     const { store, session, vault } = setup();
     ok(await store.setKey('openrouter', `  \n${KEY}\t `));

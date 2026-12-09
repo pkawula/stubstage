@@ -9,6 +9,7 @@ import { askOnce, type AiReply } from '../../shared/ai-port';
 import { afterAccess, defaultToKeep, readPrefs, removeAccess, requestAccess, withModel, withProvider, writePrefs, type AccessResult, type ListState } from '../../shared/ai-settings-view';
 import { AiErrorBox, connectAi, ModelSelect, useGranted, usePrefs } from './AiParts';
 import { AiLocal } from './AiLocal';
+import { DeleteAtOpenRouter, SignInStart, SignInWait, useSignIn } from './AiSignIn';
 
 const t = en.ai;
 /** The supported AI providers (issue 30). */
@@ -64,7 +65,7 @@ export function AiTab({ onDone }: { onDone?: () => void }) {
   const [note, setNote] = useState<string>();
   const [confirming, setConfirming] = useState(false);
   /** A new key waiting for "Replace key": it would replace a locked saved key of the same provider. */
-  const [replacing, setReplacing] = useState<{ provider: Provider; key: string; asked?: Promise<AccessResult> }>();
+  const [replacing, setReplacing] = useState<{ provider: Provider; key: string; asked?: Promise<AccessResult> } | { provider: Provider; signIn: true }>();
   /** Why a provider's host access is missing or was refused (issue 30 AC-8). */
   const [accessNote, setAccessNote] = useState<string>();
   /** The "model on this computer" screen (#32): opened here, or shown while Ollama / Chrome's model is the chosen provider. */
@@ -85,6 +86,18 @@ export function AiTab({ onDone }: { onDone?: () => void }) {
     browser.storage.onChanged.addListener(changed);
     return () => browser.storage.onChanged.removeListener(changed);
   }, [refresh]);
+
+  // Sign in with OpenRouter (#31): the worker stored the key, and the host was granted with `identity`. The same next screen
+  // as after a pasted OpenRouter key whose access was allowed (AC-5): AI settings, OpenRouter chosen.
+  const signIn = useSignIn(() => {
+    setNav(undefined);
+    setErrors({});
+    setAccessNote(undefined);
+    setPicked('openrouter');
+    setLocalOpen(false);
+    setNote(t.added(nameOf('openrouter')));
+    void writePrefs(browser.storage.local, (x) => withProvider(x, 'openrouter')).then(refresh);
+  });
 
   // The chosen provider (issue 30) is the active one until another is picked here.
   const active = status ? activeOf(status, picked ?? prefs?.provider) : undefined;
@@ -212,6 +225,12 @@ export function AiTab({ onDone }: { onDone?: () => void }) {
       } else setAccessNote(t.accessRefused(nameOf(p)));
     });
 
+  /** "Sign in with OpenRouter": a locked saved OpenRouter key is replaced only after "Replace key", like a pasted one. */
+  const startSignIn = () => {
+    if (replacesLocked(status, 'openrouter')) return setReplacing({ provider: 'openrouter', signIn: true });
+    signIn.start();
+  };
+
   const keepAs = (saved: boolean) => {
     if (!row || saved === row.saved) return;
     if (!saved) return void act(async () => (await store.keep(row.id, { save: false })).ok ? undefined : { keep: t.storeFailed }, t.sessionNote);
@@ -248,7 +267,8 @@ export function AiTab({ onDone }: { onDone?: () => void }) {
 
   return (
     <section className="flow ai" aria-labelledby="ai-h" aria-busy={busy}>
-      {screen === 'entry' && (
+      {screen === 'entry' && signIn.phase !== 'form' && <SignInWait s={signIn} title={title} onStart={startSignIn} />}
+      {screen === 'entry' && signIn.phase === 'form' && (
         <>
           <form id="ai-form" className="stack" onSubmit={submit(() => {
             const k = key;
@@ -280,6 +300,7 @@ export function AiTab({ onDone }: { onDone?: () => void }) {
                 </select>
               </div>
             )}
+            {!nav?.change && provider === 'openrouter' && <SignInStart s={signIn} disabled={busy} onStart={startSignIn} />}
             <Secret id="ai-key" label={t.key} value={key} set={setKey} error={errors.key} disabled={busy} />
           </form>
           <div className="p-foot sheet-foot">
@@ -370,7 +391,7 @@ export function AiTab({ onDone }: { onDone?: () => void }) {
               )}
             </div>
             <div className="ai-forget">
-              <button type="button" className="danger" disabled={busy} aria-describedby="ai-forget-help" onClick={() =>
+              <button type="button" className="danger" disabled={busy} aria-describedby={row.id === 'openrouter' ? 'ai-forget-help ai-forget-or' : 'ai-forget-help'} onClick={() =>
                   void act(async () => {
                     const bad = form(await store.forget(row.id));
                     if (bad || !isRemoteProvider(row.id)) return bad;
@@ -385,6 +406,7 @@ export function AiTab({ onDone }: { onDone?: () => void }) {
               <span id="ai-forget-help" className="hint muted">
                 {t.forgetHelp}
               </span>
+              {row.id === 'openrouter' && <DeleteAtOpenRouter />}
             </div>
           </div>
           <div className="p-foot sheet-foot">
@@ -479,7 +501,8 @@ export function AiTab({ onDone }: { onDone?: () => void }) {
           onNo={() => setReplacing(undefined)}
           onYes={() => {
             setReplacing(undefined);
-            add(replacing.provider, replacing.key, replacing.asked);
+            if ('signIn' in replacing) signIn.start();
+            else add(replacing.provider, replacing.key, replacing.asked);
           }}
         />
       )}

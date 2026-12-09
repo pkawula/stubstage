@@ -45,6 +45,7 @@ const changeKeyWord = 'Change key';
 const discardWord = 'Discard';
 const stopWord = 'Stop';
 const checkSendWord = 'Check what will be sent';
+const signInWord = 'Sign in with OpenRouter';
 const nothingRemovedWord = 'Nothing removed';
 const aboutTokens = (n: number): string => `About ${count(n)} ${n === 1 ? 'token' : 'tokens'}`;
 /** A cut body whose size is not known. */
@@ -256,6 +257,26 @@ const en = {
     accessRefused: (name: string) => `${name} access was not allowed. Allow it to use ${name}.`,
     accessKept: (name: string, prev: string) => `${name} access was not allowed, so ${prev} stays in use. The ${name} key is kept.`,
     removeFailed: 'Could not remove the access. Try again.',
+    // Sign in with OpenRouter (#31, design AiOpenRouter)
+    signIn: {
+      button: signInWord,
+      title: signInWord,
+      limit: 'Spending limit (USD)',
+      limitHint: 'OpenRouter stops this key at this amount. Leave empty for no limit.',
+      limitError: 'Enter an amount above 0 and below 1,000,000, with at most 2 decimals, or leave it empty.',
+      waitTitle: 'Finish signing in on the OpenRouter tab.',
+      waitText: 'When you approve there, this panel connects on its own.',
+      waiting: 'Waiting for OpenRouter',
+      keepNote: 'The key OpenRouter returns is kept like a pasted key: until the browser closes, or saved with a passphrase.',
+      cancel: common.cancel,
+      again: 'Open the tab again',
+      failed: 'OpenRouter sign-in did not finish. Try again.',
+      refused: 'OpenRouter access was not allowed, so sign-in did not start. Nothing changed. Allow it to sign in, or paste a key.',
+      orPaste: 'Or paste a key below.',
+      deleteAt: 'To delete the key at OpenRouter too, open',
+      keysPage: 'OpenRouter key settings',
+      newTab: '(opens in a new tab)',
+    },
     // A model on this computer (#32, design AiLocal)
     local: {
       open: localWord,
