@@ -106,6 +106,30 @@ export interface IdentityApi {
   getRedirectURL(path?: string): string;
   launchWebAuthFlow(o: { url: string; interactive: boolean }): Promise<string | undefined>;
 }
+/** A browser window as far as placing needs it. */
+export interface WindowBounds {
+  id?: number;
+  type?: string;
+  left?: number;
+  top?: number;
+  width?: number;
+  height?: number;
+}
+/** The part of `browser.windows` used to place the auth window (it needs no permission). */
+export interface WindowsApi {
+  getLastFocused(): Promise<WindowBounds>;
+  update(id: number, info: { left: number; top: number; width: number; height: number }): Promise<unknown>;
+  onCreated: { addListener(cb: (w: WindowBounds) => void): void; removeListener(cb: (w: WindowBounds) => void): void };
+}
+export const AUTH_WINDOW = { width: 500, height: 700 };
+/** The auth window's rectangle: 500x700, shrunk to fit inside `ref`, centered on it. Undefined when `ref` has no usable bounds. */
+export function authWindowBox(ref: WindowBounds): { left: number; top: number; width: number; height: number } | undefined {
+  const { left, top, width, height } = ref;
+  if (![left, top, width, height].every((n) => typeof n === 'number' && Number.isFinite(n)) || width! <= 0 || height! <= 0) return undefined;
+  const w = Math.min(AUTH_WINDOW.width, width!);
+  const h = Math.min(AUTH_WINDOW.height, height!);
+  return { left: Math.round(left! + (width! - w) / 2), top: Math.round(top! + (height! - h) / 2), width: w, height: h };
+}
 export type SignInReply = { type: 'done' } | { type: 'failed' } | { type: 'cancelled' };
 
 /** The part of `runtime.Port` used here. */
@@ -123,6 +147,8 @@ export interface SignInDeps {
   base: string;
   /** `browser.identity`, read at each attempt (it appears once the optional grant is given); undefined without it. */
   identity(): IdentityApi | undefined;
+  /** `browser.windows`: when given, the auth window is sized and centered on the window the panel is in. Best effort only. */
+  windows?(): WindowsApi | undefined;
   /** Whether `identity` and the OpenRouter host are granted. */
   hasAccess(): Promise<boolean>;
   fetch: typeof fetch;
@@ -203,6 +229,41 @@ export function serveSignInPort(port: SignInPort, deps: SignInDeps): boolean {
   return true;
 }
 
+/**
+ * Before the auth window opens: remembers the window the panel is in and listens for the one popup the launch creates, then
+ * centers and sizes it on that window. Best effort: any failure is swallowed and sign-in goes on. Returns the cleanup (removes
+ * the listener); call it when the launch ends.
+ */
+async function placeAuthWindow(deps: SignInDeps, live: () => boolean): Promise<() => void> {
+  try {
+    const api = deps.windows?.();
+    if (!api) return () => {};
+    const box = authWindowBox(await api.getLastFocused());
+    if (!box) return () => {};
+    let done = false;
+    const on = (w: WindowBounds) => {
+      if (done || w.type !== 'popup' || typeof w.id !== 'number' || !live()) return;
+      done = true;
+      try {
+        void Promise.resolve(api.update(w.id, box)).catch(() => {});
+      } catch {
+        // sign-in goes on in the default window
+      }
+    };
+    api.onCreated.addListener(on);
+    return () => {
+      done = true;
+      try {
+        api.onCreated.removeListener(on);
+      } catch {
+        // gone
+      }
+    };
+  } catch {
+    return () => {};
+  }
+}
+
 /** One attempt. Its verifier lives only in this call. Returns nothing once abandoned. */
 async function attempt(limitText: string, deps: SignInDeps, live: () => boolean, signal: AbortSignal): Promise<SignInReply | undefined> {
   const failed: SignInReply = { type: 'failed' };
@@ -217,11 +278,14 @@ async function attempt(limitText: string, deps: SignInDeps, live: () => boolean,
   const url = authUrl(callback, await challengeOf(verifier, deps.digest), limit.limit);
   if (!live()) return undefined;
   let redirect: string | undefined;
+  const unplace = await placeAuthWindow(deps, live);
   try {
     redirect = await identity.launchWebAuthFlow({ url, interactive: true });
   } catch (e) {
     if (!live()) return undefined;
     return userClosed(e) ? { type: 'cancelled' } : failed;
+  } finally {
+    unplace();
   }
   if (!live()) return undefined;
   const code = codeFrom(redirect, callback);

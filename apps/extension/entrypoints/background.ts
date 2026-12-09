@@ -18,7 +18,7 @@ import { serveAiPort, type AiPort } from '../shared/ai-port';
 import { readPrefs } from '../shared/ai-settings-view';
 import { keyStore, type SessionArea } from '../shared/key-store';
 import { idbVault } from '../shared/key-vault';
-import { serveSignInPort, SIGNIN_GRANTS, usedCodes, type IdentityApi, type SignInPort } from '../shared/openrouter-signin';
+import { serveSignInPort, SIGNIN_GRANTS, usedCodes, type IdentityApi, type SignInPort, type WindowsApi } from '../shared/openrouter-signin';
 
 export default defineBackground(() => {
   // The browser API, with the scripting calls spelled out as `chrome.scripting.*` (see register.ts).
@@ -178,6 +178,7 @@ export default defineBackground(() => {
         base: browser.runtime.getURL('/'),
         // Read at each attempt: the API appears once the optional `identity` grant is given.
         identity: () => (browser as unknown as { identity?: IdentityApi }).identity,
+        windows: () => (browser as unknown as { windows?: WindowsApi }).windows,
         hasAccess: () => browser.permissions.contains({ permissions: [...SIGNIN_GRANTS.permissions], origins: [...SIGNIN_GRANTS.origins] }),
         fetch: (input, init) => fetch(input, init),
         setKey: (provider, key, still) => aiKeys.setKey(provider, key, { still }),

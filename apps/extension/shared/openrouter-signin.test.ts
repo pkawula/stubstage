@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   AUTH_URL,
   authUrl,
+  authWindowBox,
   base64url,
   challengeOf,
   codeFrom,
@@ -18,6 +19,8 @@ import {
   type IdentityApi,
   type SignInDeps,
   type SignInPort,
+  type WindowBounds,
+  type WindowsApi,
 } from './openrouter-signin';
 import type { Sender } from './messages';
 
@@ -495,5 +498,87 @@ describe('the worker port: one attempt at a time', () => {
     await flush();
     expect(id.launches).toHaveLength(0);
     expect(p.posted).toEqual([]);
+  });
+});
+
+/** A windows API the test drives: the last focused window, and popups it "creates". */
+function fakeWindows(last: WindowBounds | Error = { left: 100, top: 50, width: 1400, height: 900 }) {
+  const listeners = new Set<(w: WindowBounds) => void>();
+  const updates: { id: number; info: unknown }[] = [];
+  const api: WindowsApi = {
+    getLastFocused: async () => {
+      if (last instanceof Error) throw last;
+      return last;
+    },
+    update: async (id, info) => void updates.push({ id, info }),
+    onCreated: { addListener: (cb) => void listeners.add(cb), removeListener: (cb) => void listeners.delete(cb) },
+  };
+  return { api, listeners, updates, create: (w: WindowBounds) => [...listeners].forEach((cb) => cb(w)) };
+}
+
+describe('auth window placement (best effort)', () => {
+  it('centers 500x700 on the window, shrinks to fit it, and skips unusable bounds', () => {
+    expect(authWindowBox({ left: 100, top: 50, width: 1400, height: 900 })).toEqual({ left: 550, top: 150, width: 500, height: 700 });
+    expect(authWindowBox({ left: -1000, top: 0, width: 400, height: 600 })).toEqual({ left: -1000, top: 0, width: 400, height: 600 });
+    expect(authWindowBox({ left: 0, top: 0, width: 800, height: 500 })).toEqual({ left: 150, top: 0, width: 500, height: 500 });
+    expect(authWindowBox({ left: 0, top: 0, width: 0, height: 500 })).toBeUndefined();
+    expect(authWindowBox({ width: 800, height: 500 })).toBeUndefined();
+  });
+
+  it('moves the one popup created during the launch, then removes its listener', async () => {
+    const w = fakeWindows();
+    const { d, id } = setup({ windows: () => w.api });
+    const p = fakePort(OWN);
+    serveSignInPort(p.port, d);
+    p.send({ type: 'start', limit: '5' });
+    await flush();
+    expect(w.listeners.size).toBe(1);
+    w.create({ id: 7, type: 'normal' });
+    expect(w.updates).toEqual([]);
+    w.create({ id: 8, type: 'popup' });
+    w.create({ id: 9, type: 'popup' });
+    expect(w.updates).toEqual([{ id: 8, info: { left: 550, top: 150, width: 500, height: 700 } }]);
+    id.launches[0]!.reject(new Error('The user did not approve access.'));
+    await flush();
+    expect(w.listeners.size).toBe(0);
+    expect(p.posted).toEqual([{ type: 'cancelled' }]);
+    w.create({ id: 10, type: 'popup' });
+    expect(w.updates).toHaveLength(1);
+  });
+
+  it('no window API, a failing one, or a failing update: sign-in still completes', async () => {
+    const rejecting = fakeWindows();
+    rejecting.api.update = () => Promise.reject(new Error('no'));
+    const throwing = fakeWindows();
+    throwing.api.update = () => {
+      throw new Error('no');
+    };
+    const noEvents = { ...fakeWindows().api, onCreated: undefined as never };
+    for (const [i, api] of [undefined, fakeWindows(new Error('x')).api, rejecting.api, throwing.api, noEvents].entries()) {
+      const { d, id, setKey } = setup({ windows: () => api });
+      const p = fakePort(OWN);
+      serveSignInPort(p.port, d);
+      p.send({ type: 'start', limit: '5' });
+      await flush();
+      rejecting.create({ id: 1, type: 'popup' });
+      throwing.create({ id: 1, type: 'popup' });
+      id.launches[0]!.resolve(`${CALLBACK}?code=${CODE}${i}`);
+      await flush();
+      expect(p.posted, String(i)).toEqual([{ type: 'done' }]);
+      expect(setKey).toHaveBeenCalledOnce();
+    }
+  });
+
+  it('a launch that fails leaves no listener and the error reply is unchanged', async () => {
+    const w = fakeWindows();
+    const { d, id } = setup({ windows: () => w.api });
+    const p = fakePort(OWN);
+    serveSignInPort(p.port, d);
+    p.send({ type: 'start', limit: '5' });
+    await flush();
+    id.launches[0]!.reject(new Error('Authorization page could not be loaded.'));
+    await flush();
+    expect(w.listeners.size).toBe(0);
+    expect(p.posted).toEqual([{ type: 'failed' }]);
   });
 });
