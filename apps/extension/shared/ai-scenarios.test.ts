@@ -69,7 +69,7 @@ describe('AC-7: qwen3 pitfalls are retried then dropped', () => {
     expect(r.pack.scenarios).toEqual([]);
     expect(r.pack.dropped).toHaveLength(1);
     expect(r.pack.dropped[0]).toMatchObject({ kind: 'missing', field: 'status', rule: 'status', message, tries: 3 });
-    expect(r.seen[2]!.prompt).toContain('field "status", rule status');
+    expect(r.seen[2]!.prompt).toContain('{"field":"status","rule":"status"}');
   });
   it('a 400 on the first try, a good scenario on the retry', async () => {
     const r = await play(named('made-missing-400-then-ok.json'));
