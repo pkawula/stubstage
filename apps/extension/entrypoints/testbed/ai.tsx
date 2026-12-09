@@ -10,12 +10,13 @@ export interface AiRun {
   cancelled: number;
   open: boolean;
 }
-/** `fail`: make the left-out list fail to read or to save, or never finish reading (`hang`). */
+/** `fail`: make the left-out list fail to read or to save, or never finish reading (`hang`). `keepOpen`: Send does not close it. */
 export interface AiOpen {
   source: AiSource;
   site?: { pattern: string; host: string };
   provider?: string;
   fail?: 'read' | 'save' | 'hang';
+  keepOpen?: boolean;
 }
 
 let root: Root | undefined;
@@ -50,7 +51,7 @@ export async function openAi(opts: AiOpen): Promise<void> {
       provider={opts.provider}
       onConfirm={(p) => {
         aiRun.confirmed.push(p);
-        close();
+        if (!opts.keepOpen) close();
       }}
       onCancel={() => {
         aiRun.cancelled++;

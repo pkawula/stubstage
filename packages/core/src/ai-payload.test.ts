@@ -147,6 +147,26 @@ describe('AC-3: headers, cookies, query, login, fragment, redirect never go, and
   it('a mock with none of them removes nothing', () => {
     expect(build(mock()).removed).toBe(0);
   });
+  // R-1: values with no `scheme://` (contains / wildcard / param) drop the host and login too, and count login once.
+  const hostCases: [string, string, string, number][] = [
+    ['contains', `${SECRET.user}:${SECRET.pass}@api.corp.internal/v1/users`, '/v1/users', 1],
+    ['wildcard', `*://${SECRET.user}:${SECRET.pass}@api.corp.internal/*`, '/*', 1],
+    ['wildcard', `*.corp.internal/api/*`, '/api/*', 0],
+    ['param', `//${SECRET.user}@api.corp.internal/v1/:id`, '/v1/:id', 1],
+    ['contains', `${SECRET.user}:${SECRET.pass}@api.corp.internal`, '*', 1],
+    ['contains', 'orders', 'orders', 0],
+    ['wildcard', '*', '*', 0],
+  ];
+  for (const on of [false, true]) {
+    for (const [type, value, path, removed] of hostCases) {
+      it(`${type} ${value}: path ${path}, ${removed} removed, examples ${on ? 'on' : 'off'}`, () => {
+        const b = build(mock({ match: { methods: ['GET'], url: { type, value } } }), on);
+        expect(b.payload.path).toBe(path);
+        for (const v of [SECRET.user, SECRET.pass, 'corp.internal', 'PLANT']) expect(b.text).not.toContain(v);
+        expect(b.removed).toBe(removed);
+      });
+    }
+  }
 });
 
 const TOKENS = ['eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxIn0.c2lnbmF0dXJl', 'Bearer abc.def', 'sk-live-0123', 'ghp_abcDEF123', 'xoxb-1-2', 'AKIAIOSFODNN7EXAMPLE', 'a1b2c3d4e5f6g7h8i9j0k1'];
@@ -199,6 +219,23 @@ describe('AC-4: planted secrets are never in the payload, examples off or on', (
     expect(b.payload.path).toBe('/api/users/{param}/files/{param}/x');
     expect(b.removed).toBe(2);
   });
+  it('email-like path segments become {param} and count', () => {
+    const b = build(mock({ match: { methods: ['GET'], url: { type: 'wildcard', value: '*://api.test/users/ann@corp.test/orders/ann%40corp.test' } } }));
+    expect(b.payload.path).toBe('/users/{param}/orders/{param}');
+    expect(b.removed).toBe(2);
+  });
+  for (const on of [false, true]) {
+    it(`planted login in contains and wildcard values never goes, examples ${on ? 'on' : 'off'}`, () => {
+      for (const [type, value] of [
+        ['contains', `${SECRET.user}:${SECRET.pass}@api.corp.internal/v1/${TOKENS[6]}?k=${SECRET.urlQuery}`],
+        ['wildcard', `*://${SECRET.user}:${SECRET.pass}@api.corp.internal/*/ann@corp.test#${SECRET.fragment}`],
+      ]) {
+        const b = build(mock({ match: { methods: ['GET'], url: { type, value } } }), on);
+        for (const v of [SECRET.user, SECRET.pass, SECRET.urlQuery, SECRET.fragment, TOKENS[6]!, 'corp.internal', 'ann@', 'PLANT']) expect(b.text, `${type} ${v}`).not.toContain(v);
+        expect(b.removed, type).toBe(3); // login, query value or fragment, {param}
+      }
+    });
+  }
   it('token-like keys become {key} and count', () => {
     const b = build(mock({}, [{ type: 'response', status: 200, json: { [TOKENS[6]!]: { a: 1 } } }]));
     expect(b.payload.cues[0]!.fields).toEqual({ '{key}': 'object', '{key}.a': 'number' });
@@ -218,6 +255,13 @@ describe('AC-5: example values from the mock only, never token-like or sensitive
     expect(b.removed).toBe(4); // auth.user, token, ref, code
     expect(build(m, false).payload.cues[0]!.examples).toBeUndefined();
     expect(build(m, false).removed).toBe(0);
+  });
+  it('drops and counts 13-19 digit numbers and strings', () => {
+    const m2 = mock({}, [{ type: 'response', status: 200, json: { card: 4111111111111111, phone: '+48 600-100-200-300-1', acct: '1234567890123', short: 123456789012, long: 98765432109876543210, at: 1.5 } }]);
+    const b = build(m2, true);
+    expect(b.payload.cues[0]!.examples).toEqual({ short: 123456789012, long: 98765432109876540000, at: 1.5 });
+    expect(b.removed).toBe(3); // card, phone, acct
+    for (const v of ['4111111111111111', '1234567890123', '600-100']) expect(b.text).not.toContain(v);
   });
   it('never includes schema example values', () => {
     const b = build({ mock: mock({}, [{ type: 'response', status: 200, json: { id: 5 } }]), endpoints: [endpoint] }, true);

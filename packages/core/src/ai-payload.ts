@@ -207,8 +207,12 @@ interface Run {
   all: Shape;
 }
 
-/** A value that must not go as an example: token-like, or under a name like `SENSITIVE`. */
-const hidden = (path: string, v: Prim): boolean => SENSITIVE.test(path) || (typeof v === 'string' && isTokenLike(v));
+/** 13-19 digits (card, account, phone-like numbers); spaces, dashes, brackets and `+` allowed in strings. */
+const LONG_DIGITS = /^\d{13,19}$/;
+const longDigits = (v: Prim): boolean =>
+  typeof v === 'number' ? Number.isInteger(v) && LONG_DIGITS.test(String(Math.abs(v))) : typeof v === 'string' && LONG_DIGITS.test(v.replace(/[\s()+-]/g, ''));
+/** A value that must not go as an example: token-like, 13-19 digits, or under a name like `SENSITIVE`. */
+const hidden = (path: string, v: Prim): boolean => SENSITIVE.test(path) || longDigits(v) || (typeof v === 'string' && isTokenLike(v));
 
 /** The body part of a cue or step. `schema`: the kept API schema for it, when one fits. */
 function bodyOf(raw: { json?: unknown; text?: string; base64?: string }, schema: Obj | undefined, run: Run): AiBody {
@@ -327,8 +331,9 @@ function cueOf(cue: CueDef, source: AiSource, endpoint: ApiEndpoint | undefined,
 }
 
 const METHOD = /^[A-Za-z][A-Za-z-]{0,19}$/;
+const EMAIL = /[^\s@/]+@[^\s@/]+\.[^\s@/]+/;
 
-/** The path of the mock's address: no scheme, host, login details, query or fragment (each counts); token-like segments are `{param}`. */
+/** The path of the mock's address: no scheme, host, login details, query or fragment (each counts); token-like and email-like segments are `{param}`. */
 function pathOf(mock: MockDef, ctx: Ctx): string {
   const url = mock.match.url;
   if (!url) return '*';
@@ -347,13 +352,18 @@ function pathOf(mock: MockDef, ctx: Ctx): string {
       .filter((p) => p !== '').length;
     s = s.slice(0, q);
   }
-  const scheme = /^[A-Za-z][A-Za-z0-9+.-]*:\/\//.exec(s) ?? (s.startsWith('//') ? ['//'] : null);
-  if (scheme) {
-    const rest = s.slice(scheme[0].length);
+  // Scheme (`https://`, `*://`) or `//`: everything up to the next `/` is the host. No scheme and not starting with `/`
+  // (`contains` / `wildcard` values like `user:pw@host/v1`, `*.host/api`): the same, up to the first `/`.
+  const scheme = /^(?:[A-Za-z][A-Za-z0-9+.-]*|\*)?:\/\//.exec(s) ?? (s.startsWith('//') ? ['//'] : null);
+  if (scheme || !s.startsWith('/')) {
+    const rest = scheme ? s.slice(scheme[0].length) : s;
     const slash = rest.indexOf('/');
     const authority = slash === -1 ? rest : rest.slice(0, slash);
-    if (authority.includes('@')) ctx.removed++;
-    s = slash === -1 ? '/' : rest.slice(slash);
+    // Scheme-less with no `/`: a host only when it looks like one (`.`, `:` port, `@` login); `orders`, `*` stay.
+    if (scheme || slash !== -1 || /[.:@]/.test(authority)) {
+      if (authority.includes('@')) ctx.removed++;
+      s = slash !== -1 ? rest.slice(slash) : scheme ? '/' : '*';
+    }
   }
   return s
     .split('/')
@@ -364,7 +374,7 @@ function pathOf(mock: MockDef, ctx: Ctx): string {
       } catch {
         // tested as written
       }
-      if (!isTokenLike(seg) && !isTokenLike(plain)) return seg;
+      if (!isTokenLike(seg) && !isTokenLike(plain) && !EMAIL.test(plain)) return seg;
       ctx.removed++;
       return '{param}';
     })

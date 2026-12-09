@@ -24,6 +24,7 @@ interface Opts {
   mock: unknown;
   site?: { pattern: string; host: string };
   fail?: 'read' | 'save' | 'hang';
+  keepOpen?: boolean;
 }
 type Run = { confirmed: unknown[]; cancelled: number; open: boolean };
 
@@ -59,7 +60,7 @@ async function open(page: Page, o: Opts) {
     const b = document.createElement('button');
     b.id = 'opener';
     b.textContent = 'Open preview';
-    b.onclick = () => void (globalThis as unknown as { stubstageAi: { open(x: unknown): Promise<void> } }).stubstageAi.open({ source: { mock: opts.mock }, site: opts.site, fail: opts.fail });
+    b.onclick = () => void (globalThis as unknown as { stubstageAi: { open(x: unknown): Promise<void> } }).stubstageAi.open({ source: { mock: opts.mock }, site: opts.site, fail: opts.fail, keepOpen: opts.keepOpen });
     document.body.append(b);
   }, o);
   await page.getByRole('button', { name: 'Open preview' }).click();
@@ -155,6 +156,18 @@ test.describe('issue 33: the AI preview', () => {
     // AC-18
     expect(seen).toEqual([]);
     expect(await page.evaluate(() => (window as unknown as { netCalls: number }).netCalls)).toBe(0);
+  });
+
+  test('AC-14: Send hands over the payload once, even when clicked again while the preview stays open', async ({ context, worker }) => {
+    const page = await bed(context, worker);
+    await open(page, { mock: order, site: SHOP, keepOpen: true });
+    const d = dialog(page);
+    await expect(d.getByRole('button', { name: 'Send' })).toBeEnabled();
+    await d.getByRole('button', { name: 'Send' }).dblclick();
+    await d.getByRole('button', { name: 'Send' }).click();
+    await expect(d).toBeVisible();
+    await expect.poll(async () => (await run(page)).confirmed.length).toBe(1);
+    expect((await run(page)).confirmed).toEqual([JSON.parse(await payloadText(page))]);
   });
 
   test('AC-13: Cancel and Escape cancel in every state; Send never runs', async ({ context, worker }) => {

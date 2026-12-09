@@ -59,4 +59,3 @@ for (const build of BUILDS) {
     }
   });
 }
-
