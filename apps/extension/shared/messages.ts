@@ -50,6 +50,9 @@ export const READ_MS = 400;
 const keysOf = (m: object, allowed: readonly string[]) => Object.keys(m).every((k) => allowed.includes(k));
 const own = (m: object, k: string): unknown => (Object.hasOwn(m, k) ? (m as Record<string, unknown>)[k] : undefined);
 
+/** The sender is one of this extension's own pages (not a content script, whose address is the web page, nor another extension). */
+export const fromOwnPage = (sender: Sender, own: { id: string; base: string }): boolean => sender.id === own.id && typeof sender.url === 'string' && sender.url.startsWith(own.base);
+
 /**
  * Answers one worker message. Returns a promise when there is an answer for the sender, undefined when the message is ignored.
  * Tab and frame always come from the sender, never from the message. A content script (its sender address is the web page)
@@ -58,7 +61,7 @@ const own = (m: object, k: string): unknown => (Object.hasOwn(m, k) ? (m as Reco
 export function handleMessage(message: unknown, sender: Sender, deps: MessageDeps): Promise<unknown> | undefined {
   if (sender.id !== deps.id || typeof message !== 'object' || message === null || Array.isArray(message)) return undefined;
   const type = own(message, 'type');
-  const fromPage = typeof sender.url === 'string' && sender.url.startsWith(deps.base);
+  const fromPage = fromOwnPage(sender, deps);
   const tabId = sender.tab?.id;
 
   if (type === 'missed') {

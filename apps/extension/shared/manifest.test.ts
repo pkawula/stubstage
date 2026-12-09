@@ -1,6 +1,8 @@
 import { createHash } from 'node:crypto';
+import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { EXTENSION_KEY, manifestFor } from './manifest';
+import { AI_HOSTS } from './ai/types';
+import { EXTENSION_KEY, EXTENSION_PAGES_CSP, manifestFor } from './manifest';
 
 // The Chrome Web Store public key (issue 29 decision), so dev, test and store builds share one extension ID.
 const TICKET_KEY =
@@ -22,5 +24,27 @@ describe('issue 29 AC-17: fixed extension ID', () => {
   });
   it('firefox has no key', () => {
     for (const mode of ['production', 'e2e']) expect('key' in manifestFor({ mode, browser: 'firefox' })).toBe(false);
+  });
+});
+
+describe('#30 AC-7: AI provider hosts are optional; nothing else changes', () => {
+  const PERMISSIONS = ['storage', 'scripting', 'sidePanel', 'activeTab', 'declarativeNetRequestWithHostAccess'];
+  const PROVIDER_HOSTS = ['https://api.anthropic.com/*', 'https://api.openai.com/*', 'https://openrouter.ai/*'];
+  for (const browser of ['chrome', 'firefox'])
+    for (const mode of ['production', 'e2e'])
+      it(`${browser} ${mode}: provider hosts only in optional_host_permissions, same permissions, no CSP`, () => {
+        const m = manifestFor({ mode, browser }) as Record<string, unknown> & { optional_host_permissions: string[]; host_permissions?: string[] };
+        expect(m.optional_host_permissions).toEqual(['http://*/*', 'https://*/*', ...PROVIDER_HOSTS]);
+        expect(m.optional_host_permissions.filter((h) => PROVIDER_HOSTS.includes(h))).toEqual(AI_HOSTS);
+        for (const h of PROVIDER_HOSTS) expect(m.host_permissions ?? []).not.toContain(h);
+        expect(m.permissions).toEqual(PERMISSIONS);
+        expect('optional_permissions' in m).toBe(false);
+        // The CSP is unchanged: the manifest has none today (MV3 default). A later connect-src limit is a change to EXTENSION_PAGES_CSP only (A-1).
+        expect(EXTENSION_PAGES_CSP).toBeUndefined();
+        expect('content_security_policy' in m).toBe(false);
+      });
+  it('the CSP lives in one place', () => {
+    const src = readFileSync(new URL('./manifest.ts', import.meta.url), 'utf8');
+    expect(src.match(/content_security_policy/g)).toHaveLength(1);
   });
 });

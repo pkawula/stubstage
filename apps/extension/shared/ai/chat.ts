@@ -1,7 +1,7 @@
 import type { SseEvent } from '@stubstage/core';
 import { asObject, Call, modelList, streamCall, type Decoder } from './call';
 import { streamError } from './errors';
-import { AI_ORIGINS, type AiAdapter, type AiDeps, type AiModel } from './types';
+import { AI_ORIGINS, SUGGESTED_MODELS, type AiAdapter, type AiDeps, type AiModel } from './types';
 
 // OpenAI and OpenRouter: both speak Chat Completions with `response_format: json_schema`.
 
@@ -80,11 +80,11 @@ function chat(deps: AiDeps, provider: 'openai' | 'openrouter', path: string, mod
 }
 
 export const openai = (deps: AiDeps): AiAdapter =>
-  chat(deps, 'openai', '/v1/chat/completions', '/v1/models', 'gpt-5-mini', (m) => (typeof m.id === 'string' && openAiUsable(m.id) ? { id: m.id, name: m.id } : undefined));
+  chat(deps, 'openai', '/v1/chat/completions', '/v1/models', SUGGESTED_MODELS.openai, (m) => (typeof m.id === 'string' && openAiUsable(m.id) ? { id: m.id, name: m.id } : undefined));
 
 export function openrouter(deps: AiDeps): AiAdapter {
   const origin = AI_ORIGINS.openrouter;
-  const adapter = chat(deps, 'openrouter', '/api/v1/chat/completions', '/api/v1/models?supported_parameters=structured_outputs', 'openai/gpt-5-mini', (m) =>
+  const adapter = chat(deps, 'openrouter', '/api/v1/chat/completions', '/api/v1/models?supported_parameters=structured_outputs', SUGGESTED_MODELS.openrouter, (m) =>
     typeof m.id === 'string' && Array.isArray(m.supported_parameters) && m.supported_parameters.includes('structured_outputs') ? { id: m.id, name: typeof m.name === 'string' && m.name ? m.name : m.id } : undefined,
   );
   return {

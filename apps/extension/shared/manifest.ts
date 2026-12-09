@@ -1,3 +1,5 @@
+import { AI_HOSTS } from './ai/types';
+
 /** The manifest parts that depend on the build (kept apart from wxt.config.ts so tests can read them). */
 export const LAB_ORIGINS = ['https://lab.stubstage.com/*', 'http://127.0.0.1/*', 'http://two.localhost/*'];
 
@@ -8,16 +10,25 @@ export const LAB_ORIGINS = ['https://lab.stubstage.com/*', 'http://127.0.0.1/*',
 export const EXTENSION_KEY =
   'MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEApuhh29huKQVXR6KyGRfN7J+u6yRRrMEv3A8qaE/XpSSi1lpnnBnjzpwgJeed+l+j5E94c8yqOeyxk+bO1fpMjSQ4czRF6SlwI2UOlReYiOOv929qX+fLDROJTSGGZX5tVgg1hQxVI3qLjMr5dPVX290j8uCnEuYiQZRImoohTfIMWTRJqT3Vzg/HoYhwsM6mFoafEmyL+ya9QSepgWBYUIF4cUfjclTrOu+jb474kLWF55WtfD+dhRC93V62NsRul1nrVNi3/Nv/kEG2q69M/dHLkT7K3NI9wkXqt5OXBvernYHAS4KxLp12L3PJnRwrcDRynCoThu9uQ4HSMqK+9wIDAQAB';
 
+/**
+ * The extension pages' CSP (#30 A-1, decision D-1, provisional): none, so the browser's MV3 default applies, as before #30.
+ * AI calls are limited to the chosen provider in code and by optional host grants. A later `connect-src` limit to the AI
+ * provider origins is a change here only (remote `$ref` import, `shared/openapi-remote.ts`, must move first).
+ */
+export const EXTENSION_PAGES_CSP: string | undefined = undefined;
+
 export function manifestFor({ mode, browser }: { mode: string; browser: string }) {
   return {
     name: 'Stubstage',
     description: 'Decide what your API says next.',
     minimum_chrome_version: '116',
     permissions: ['storage', 'scripting', 'sidePanel', 'activeTab', 'declarativeNetRequestWithHostAccess'],
-    optional_host_permissions: ['http://*/*', 'https://*/*'],
+    // AI providers (#30): asked for one at a time in AI settings, never required, never treated as sites.
+    optional_host_permissions: ['http://*/*', 'https://*/*', ...AI_HOSTS],
     // Browser tests cannot answer Chrome's permission question, so the test build has two sites allowed (127.0.0.1 and two.localhost; localhost stays not allowed).
     ...(mode === 'e2e' ? { host_permissions: ['http://127.0.0.1/*', 'http://two.localhost/*'] } : {}),
     // The lab pings the worker to learn Stubstage is installed (gh-68), and the fixed ID (issue 29). Chromium only: Firefox has no such keys.
+    ...(EXTENSION_PAGES_CSP === undefined ? {} : { content_security_policy: { extension_pages: EXTENSION_PAGES_CSP } }),
     ...(browser === 'firefox' ? {} : { externally_connectable: { matches: LAB_ORIGINS }, key: EXTENSION_KEY }),
   };
 }

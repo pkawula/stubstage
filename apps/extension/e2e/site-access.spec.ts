@@ -13,7 +13,8 @@ plain('AC-1: the production manifest asks for exactly the five permissions and n
   for (const key of ['host_permissions', 'content_scripts', 'web_accessible_resources']) pw(manifest, key).not.toHaveProperty(key);
   // gh-68: only the lab ping origins, no ids
   pw(manifest.externally_connectable).toEqual({ matches: ['https://lab.stubstage.com/*', 'http://127.0.0.1/*', 'http://two.localhost/*'] });
-  pw(manifest.optional_host_permissions).toEqual(['http://*/*', 'https://*/*']);
+  // issue 30: plus the AI providers, asked for one at a time
+  pw(manifest.optional_host_permissions).toEqual(['http://*/*', 'https://*/*', 'https://api.anthropic.com/*', 'https://api.openai.com/*', 'https://openrouter.ai/*']);
 });
 
 const probe = (target: import('@playwright/test').Page | import('@playwright/test').Frame, path: string) =>

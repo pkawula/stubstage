@@ -51,3 +51,10 @@ export const UNLOCK_SESSION_KEY = 'stubstage:ai-unlock';
  * exported. Used by `shared/key-vault.ts` only.
  */
 export const VAULT_DB = 'stubstage-keys';
+
+/**
+ * The AI settings (#30): `{ provider, models: { [provider]: modelId } }`, the chosen provider (set when its host grant is
+ * given) and the model picked for each provider. In `storage.local`, never a key; not part of the mock file, never exported.
+ * Read and written by the panel's AI settings (`shared/ai-settings-view.ts`). Missing or broken means nothing chosen.
+ */
+export const AI_KEY = 'stubstage:ai';

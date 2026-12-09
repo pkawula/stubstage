@@ -1,7 +1,7 @@
 import type { SseEvent } from '@stubstage/core';
 import { asObject, Call, modelList, streamCall, type Decoder } from './call';
 import { streamError } from './errors';
-import { AI_ORIGINS, type AiAdapter, type AiDeps, type AiModel, type GenerateRequest } from './types';
+import { AI_ORIGINS, SUGGESTED_MODELS, type AiAdapter, type AiDeps, type AiModel, type GenerateRequest } from './types';
 
 type Obj = Record<string, unknown>;
 const obj = (v: unknown): Obj => (v && typeof v === 'object' && !Array.isArray(v) ? (v as Obj) : {});
@@ -52,7 +52,7 @@ function decoder(schemaName: string): Decoder {
 
 export function anthropic(deps: AiDeps): AiAdapter {
   const origin = AI_ORIGINS.anthropic;
-  const suggestedModel = 'claude-sonnet-5-5';
+  const suggestedModel = SUGGESTED_MODELS.anthropic;
   return {
     id: 'anthropic',
     origin,

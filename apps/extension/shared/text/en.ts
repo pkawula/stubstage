@@ -29,6 +29,7 @@ const clock = (ms: number): string => {
 };
 const harWord = 'HAR';
 const backWord = 'Back';
+const settingsWord = 'Settings';
 const changeKeyWord = 'Change key';
 const discardWord = 'Discard';
 /** A cut body whose size is not known. */
@@ -147,7 +148,7 @@ const en = {
     nextCue: (name: string, next: number) => `${name} ${next === 0 ? 'goes to the real server next' : `plays cue ${next} next`}`,
     openPanel: 'Open panel',
     panelNotOpened: 'The panel did not open',
-    settings: 'Settings',
+    settings: settingsWord,
   },
   options: {
     title: 'Allowed sites',
@@ -228,6 +229,37 @@ const en = {
     broken: 'The saved key cannot be read. Forget it and paste the key again.',
     badProvider: 'Unknown provider.',
     storeFailed: 'Could not update the key. Try again.',
+    // Model and access (issue 30, design AiManage)
+    model: 'Model',
+    suggested: '(suggested)',
+    unavailable: '(unavailable)',
+    modelsFrom: (name: string) => `List loaded from ${name}. Your pick is remembered.`,
+    modelsLoading: 'Loading the model list…',
+    listFailed: 'The model list could not load.',
+    needsAccessLine: (name: string) => `Stubstage may not contact ${name} yet.`,
+    allowAccess: 'Allow access',
+    accessRefused: (name: string) => `${name} access was not allowed. Allow it to use ${name}.`,
+    accessKept: (name: string, prev: string) => `${name} access was not allowed, so ${prev} stays in use. The ${name} key is kept.`,
+    removeFailed: 'Could not remove the access. Try again.',
+    // Connection row (design AiHome)
+    settings: settingsWord,
+    connectionLabel: 'AI connection',
+    connection: { ready: 'ready', needsKey: 'needs key', locked: 'locked', needsAccess: 'needs access' } as Record<'ready' | 'needsKey' | 'locked' | 'needsAccess', string>,
+    noModel: 'no model picked',
+    // What went wrong (design AiError). Never the provider's own words: they may echo part of a key.
+    errors: {
+      key: (name: string) => ({ title: `${name} did not accept the key.`, text: 'It may be mistyped or revoked. Nothing was sent apart from the request itself.' }),
+      credit: (name: string) => ({ title: `${name} says the account has no credit left.`, text: `Add credit with ${name}, then try again.` }),
+      limit: (name: string, seconds?: number) => ({ title: `${name} is limiting requests.`, text: seconds === undefined ? 'Try again later.' : `Try again in ${seconds} ${seconds === 1 ? 'second' : 'seconds'}.` }),
+      offline: (name: string) => ({ title: `Could not reach ${name}.`, text: 'Check your connection, then try again.' }),
+      model: (name: string) => ({ title: `${name} does not offer this model.`, text: 'Pick another model in AI settings.' }),
+      noKey: (name: string) => ({ title: `There is no ${name} key.`, text: 'Add your key in AI settings.' }),
+      locked: (name: string) => ({ title: `Your ${name} key is locked.`, text: 'Unlock it in AI settings.' }),
+      noAccess: (name: string) => ({ title: `Stubstage may not contact ${name}.`, text: 'Allow access in AI settings.' }),
+      output: (name: string) => ({ title: 'The answer could not be used.', text: `${name} did not send the expected data. Try again.` }),
+      provider: (name: string, status?: number) => ({ title: status === undefined ? `${name} had a problem.` : `${name} had a problem (${status}).`, text: 'Try again in a moment.' }),
+    },
+    tryAgain: 'Try again',
   },
   header: {
     hidden: 'Click the Stubstage icon to use this page',

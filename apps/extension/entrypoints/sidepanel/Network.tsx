@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
+import { siteGrants } from '../../shared/ai/types';
 import { parseConfirmed } from '../../shared/confirmations';
 import { CONFIRM_KEY, DATA_KEY, OFF_KEY } from '../../shared/keys';
 import { NET_KEY } from '../../shared/net-sync';
@@ -17,7 +18,7 @@ export function Network({ save, locked }: { save(run: () => Promise<StoreResult<
       const file = await store().read();
       if (!file.ok) return setView({ error: file.error.message, rows: [] });
       const [local, session, grants] = await Promise.all([browser.storage.local.get([OFF_KEY, CONFIRM_KEY]), browser.storage.session.get(NET_KEY), browser.permissions.getAll()]);
-      setView(networkView(file.value, { origins: grants.origins ?? [], off: parseOff(local[OFF_KEY]) }, parseStatus(session[NET_KEY]), parseConfirmed(local[CONFIRM_KEY])));
+      setView(networkView(file.value, { origins: siteGrants(grants.origins ?? []), off: parseOff(local[OFF_KEY]) }, parseStatus(session[NET_KEY]), parseConfirmed(local[CONFIRM_KEY])));
     })().catch((e: unknown) => setView({ error: String(e), rows: [] }));
   }, []);
   useEffect(() => {

@@ -1,3 +1,4 @@
+import { siteGrants } from './ai/types';
 import { planNetwork, type NetRule } from '@stubstage/core/format';
 import { heldIds, parseConfirmed } from './confirmations';
 import { CONFIRM_KEY, DATA_KEY, OFF_KEY } from './keys';
@@ -70,7 +71,7 @@ export function netSync(api: NetApi, limits = LIMITS): () => Promise<StoreResult
       const file = parseStored(raw[DATA_KEY]);
       // Mocks that may send requests to another site wait for a confirm (gh-55). Not in the report: the panel works it out itself.
       const held = file.ok ? heldIds(file.value, parseConfirmed(raw[CONFIRM_KEY])) : new Set<string>();
-      const access = { origins: (await api.permissions.getAll()).origins ?? [], off: parseOff(raw[OFF_KEY]) };
+      const access = { origins: siteGrants((await api.permissions.getAll()).origins ?? []), off: parseOff(raw[OFF_KEY]) };
       const kept = (await api.session.get([MARK_KEY]))[MARK_KEY];
       const key = isMark(kept) ? kept : newMark();
       if (key !== kept) await api.session.set({ [MARK_KEY]: key });

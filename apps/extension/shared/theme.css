@@ -361,3 +361,8 @@ button.danger { background: var(--bg); color: var(--bad); border-color: var(--ba
 .ai-forget { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; }
 .ai-row ~ .ai-forget { padding-top: 14px; border-top: 1px solid var(--line); }
 .ai-box { display: flex; flex-direction: column; gap: 6px; padding: 14px; border-radius: 10px; background: var(--sub); }
+/* AI settings model and access (issue 30): designs AiManage, AiError, AiHome */
+.ai-error { display: flex; flex-direction: column; gap: 6px; padding: 12px; border-radius: 10px; background: var(--bad-bg); color: var(--bad); }
+.ai-error .row { margin-top: 4px; }
+.ai-access { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; }
+.ai-home { padding-top: 0; }

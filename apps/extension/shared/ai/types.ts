@@ -10,6 +10,22 @@ export const AI_ORIGINS = {
   openrouter: 'https://openrouter.ai',
 } as const;
 export type AiProviderId = keyof typeof AI_ORIGINS;
+export const AI_PROVIDERS = Object.keys(AI_ORIGINS) as AiProviderId[];
+export const isAiProvider = (x: unknown): x is AiProviderId => typeof x === 'string' && Object.hasOwn(AI_ORIGINS, x);
+
+/** The model preselected when the provider lists it (and used when the list cannot load and nothing was picked). */
+export const SUGGESTED_MODELS: Record<AiProviderId, string> = {
+  anthropic: 'claude-sonnet-5-5',
+  openai: 'gpt-5-mini',
+  openrouter: 'openai/gpt-5-mini',
+};
+
+/** The host permission pattern of a provider (an optional host grant, never a site: #30 AC-9). */
+export const hostOf = (id: AiProviderId): string => `${AI_ORIGINS[id]}/*`;
+export const AI_HOSTS: readonly string[] = AI_PROVIDERS.map(hostOf);
+export const isAiHost = (pattern: string): boolean => AI_HOSTS.includes(pattern);
+/** Chrome's granted origins without the AI provider grants: what counts as sites (scripts, network rules, popup, sites list). */
+export const siteGrants = (origins: readonly string[]): string[] => origins.filter((o) => !isAiHost(o));
 
 /** What went wrong, as a value. Never holds provider text or a key: the UI shows its own words for each kind. */
 export interface AiError {
