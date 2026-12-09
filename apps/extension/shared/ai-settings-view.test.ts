@@ -31,7 +31,7 @@ describe('the provider list (#30 replaces the #29 placeholder)', () => {
   it('every provider has a name', () => {
     expect(AI_PROVIDERS).toEqual(['anthropic', 'openai', 'openrouter']);
     for (const id of AI_PROVIDERS) expect(t.providers[id]).toBeTruthy();
-    expect(Object.keys(t.providers).sort()).toEqual([...AI_PROVIDERS].sort());
+    expect(Object.keys(t.providers).sort()).toEqual([...AI_PROVIDERS, 'ollama', 'chrome'].sort());
   });
 });
 

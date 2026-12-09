@@ -1,4 +1,4 @@
-import { hostOf, isAiProvider, SUGGESTED_MODELS, type AiError, type AiModel, type AiProviderId, type ModelList } from './ai/types';
+import { hostOf, isAiProvider, isLocalProvider, SUGGESTED_MODELS, type AiError, type AiModel, type AiProviderId, type ModelList, type RemoteProviderId } from './ai/types';
 import { AI_KEY } from './keys';
 import type { KeyStatus } from './key-store';
 import { en } from './text/en';
@@ -94,17 +94,19 @@ export function modelView(provider: AiProviderId, remembered: string | undefined
 }
 
 /** The words for an error, from en.ts only (AC-15): a provider's own message is never shown. */
-export function errorText(e: AiError, name: string): { title: string; text: string } {
+export function errorText(e: AiError, name: string, local = false): { title: string; text: string } {
   const x = t.errors;
   switch (e.kind) {
+    case 'offline':
+      return (local ? x.localOffline : x.offline)(name);
     case 'key':
     case 'credit':
-    case 'offline':
     case 'model':
     case 'noKey':
     case 'locked':
     case 'noAccess':
     case 'output':
+    case 'download':
       return x[e.kind](name);
     case 'limit':
       return x.limit(name, typeof e.retryAfterS === 'number' && Number.isFinite(e.retryAfterS) ? e.retryAfterS : undefined);
@@ -116,6 +118,8 @@ export function errorText(e: AiError, name: string): { title: string; text: stri
 export type Connection = 'ready' | 'needsKey' | 'locked' | 'needsAccess';
 /** The AiHome connection row: the key first (none, locked), then the host grant. */
 export function connectionOf(status: KeyStatus, provider: AiProviderId, granted: boolean): Connection {
+  // Local providers need no key and no grant (#32 AC-8); whether Ollama answers is shown in AI settings.
+  if (isLocalProvider(provider)) return 'ready';
   const row = status.providers.find((p) => p.id === provider);
   if (!row?.inMemory) return row?.saved && status.locked ? 'locked' : 'needsKey';
   return granted ? 'ready' : 'needsAccess';
@@ -124,7 +128,7 @@ export function connectionOf(status: KeyStatus, provider: AiProviderId, granted:
 export type AccessResult = 'granted' | 'refused' | 'failed';
 type Permissions = { permissions: { request(p: { origins: string[] }): Promise<boolean> } };
 /** Asks for the one provider's host. Nothing is awaited before `permissions.request` (Chrome wants it straight from the click). */
-export function requestAccess(api: Permissions, provider: AiProviderId): Promise<AccessResult> {
+export function requestAccess(api: Permissions, provider: RemoteProviderId): Promise<AccessResult> {
   let asked: Promise<boolean>;
   try {
     asked = api.permissions.request({ origins: [hostOf(provider)] });
@@ -135,7 +139,7 @@ export function requestAccess(api: Permissions, provider: AiProviderId): Promise
 }
 
 /** Removes the one provider's host grant (removing the provider, AC-9). True when it is gone (or was never there). */
-export async function removeAccess(api: { permissions: { contains(p: { origins: string[] }): Promise<boolean>; remove(p: { origins: string[] }): Promise<boolean> } }, provider: AiProviderId): Promise<boolean> {
+export async function removeAccess(api: { permissions: { contains(p: { origins: string[] }): Promise<boolean>; remove(p: { origins: string[] }): Promise<boolean> } }, provider: RemoteProviderId): Promise<boolean> {
   const origins = [hostOf(provider)];
   try {
     if (!(await api.permissions.contains({ origins }))) return true;
@@ -149,7 +153,7 @@ export async function removeAccess(api: { permissions: { contains(p: { origins: 
  * After the access question for `provider` (AC-8). Granted: it becomes the chosen provider. Otherwise the previous choice
  * stays (shown again when its key is still there) and the note says why; the new key stays in the key store.
  */
-export function afterAccess(prefs: AiPrefs, provider: AiProviderId, result: AccessResult, status: KeyStatus): { prefs: AiPrefs; active: AiProviderId; note?: string } {
+export function afterAccess(prefs: AiPrefs, provider: RemoteProviderId, result: AccessResult, status: KeyStatus): { prefs: AiPrefs; active: AiProviderId; note?: string } {
   if (result === 'granted') return { prefs: withProvider(prefs, provider), active: provider };
   const prev = prefs.provider;
   if (prev && prev !== provider && status.providers.some((p) => p.id === prev && (p.inMemory || p.saved))) {

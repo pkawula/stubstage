@@ -17,7 +17,9 @@ export function chrome(deps: AiDeps): AiAdapter {
       try {
         const state = await deps.languageModel?.availability();
         if (signal.aborted) return { ok: false, error: { kind: 'offline' } };
-        return state === 'available' ? { ok: true, models: [CHROME_MODEL], preselected: CHROME_MODEL.id } : { ok: false, error: { kind: 'model' } };
+        if (state === 'available') return { ok: true, models: [CHROME_MODEL], preselected: CHROME_MODEL.id };
+        // Tell "needs the one-time download" (the user can fix it in settings) from "this browser cannot" (D-9).
+        return { ok: false, error: { kind: state === 'downloadable' || state === 'downloading' ? 'download' : 'model' } };
       } catch {
         return { ok: false, error: { kind: 'model' } };
       }

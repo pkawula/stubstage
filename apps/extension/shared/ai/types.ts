@@ -18,14 +18,20 @@ export type LocalProviderId = 'ollama' | 'chrome';
 /** Providers that make HTTP calls through `Call`. */
 export type NetProviderId = RemoteProviderId | 'ollama';
 export type AiProviderId = RemoteProviderId | LocalProviderId;
+/** The remote providers (key + host grant). The local ones are `LOCAL_PROVIDERS`. */
 export const AI_PROVIDERS = Object.keys(AI_ORIGINS) as RemoteProviderId[];
-export const isAiProvider = (x: unknown): x is RemoteProviderId => typeof x === 'string' && Object.hasOwn(AI_ORIGINS, x);
+export const LOCAL_PROVIDERS: readonly LocalProviderId[] = ['ollama', 'chrome'];
+export const isRemoteProvider = (x: unknown): x is RemoteProviderId => typeof x === 'string' && Object.hasOwn(AI_ORIGINS, x);
+export const isLocalProvider = (x: unknown): x is LocalProviderId => x === 'ollama' || x === 'chrome';
+export const isAiProvider = (x: unknown): x is AiProviderId => isRemoteProvider(x) || isLocalProvider(x);
 
 /** The model preselected when the provider lists it (and used when the list cannot load and nothing was picked). */
-export const SUGGESTED_MODELS: Record<RemoteProviderId, string> = {
+export const SUGGESTED_MODELS: Record<AiProviderId, string> = {
   anthropic: 'claude-sonnet-5-5',
   openai: 'gpt-5-mini',
   openrouter: 'openai/gpt-5-mini',
+  ollama: 'qwen3:30b-a3b',
+  chrome: 'chrome-built-in',
 };
 
 /** The host permission pattern of a provider (an optional host grant, never a site: #30 AC-9). */
@@ -37,7 +43,7 @@ export const siteGrants = (origins: readonly string[]): string[] => origins.filt
 
 /** What went wrong, as a value. Never holds provider text or a key: the UI shows its own words for each kind. */
 export interface AiError {
-  kind: 'key' | 'credit' | 'limit' | 'offline' | 'model' | 'noKey' | 'locked' | 'noAccess' | 'output' | 'provider';
+  kind: 'key' | 'credit' | 'limit' | 'offline' | 'model' | 'noKey' | 'locked' | 'noAccess' | 'output' | 'provider' | 'download';
   /** Seconds until a `limit` lifts, when the provider says. */
   retryAfterS?: number;
   /** The HTTP status, for errors that came with one. */
@@ -99,5 +105,5 @@ export interface LanguageModelSession {
 }
 export interface LanguageModelApi {
   availability(options?: Record<string, unknown>): Promise<'unavailable' | 'downloadable' | 'downloading' | 'available'>;
-  create(options?: { signal?: AbortSignal; initialPrompts?: { role: 'system' | 'user' | 'assistant'; content: string }[]; expectedInputs?: unknown[]; expectedOutputs?: unknown[] }): Promise<LanguageModelSession>;
+  create(options?: { signal?: AbortSignal; monitor?: (m: EventTarget) => void; initialPrompts?: { role: 'system' | 'user' | 'assistant'; content: string }[]; expectedInputs?: unknown[]; expectedOutputs?: unknown[] }): Promise<LanguageModelSession>;
 }

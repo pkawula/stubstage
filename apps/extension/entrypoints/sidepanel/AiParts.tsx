@@ -1,7 +1,7 @@
 import { useEffect, useState, type ReactNode } from 'react';
-import { hostOf, SUGGESTED_MODELS, type AiError, type AiProviderId } from '../../shared/ai/types';
+import { hostOf, isLocalProvider, SUGGESTED_MODELS, type AiError, type AiProviderId, type RemoteProviderId } from '../../shared/ai/types';
 import { AI_PORT, type AiPort } from '../../shared/ai-port';
-import { connectionOf, errorText, nameOf, readPrefs, type AiPrefs, type Connection } from '../../shared/ai-settings-view';
+import { connectionOf, errorText, modelView, nameOf, readPrefs, withModel, writePrefs, type ListState, type AiPrefs, type Connection } from '../../shared/ai-settings-view';
 import { keyStore, type KeyStatus, type SessionArea } from '../../shared/key-store';
 import { idbVault } from '../../shared/key-vault';
 import { AI_KEY } from '../../shared/keys';
@@ -14,8 +14,8 @@ const t = en.ai;
 export const connectAi = (): AiPort => browser.runtime.connect({ name: AI_PORT }) as unknown as AiPort;
 
 /** Whether the provider's host grant is there, kept up to date (also for changes made in Chrome's settings). */
-export function useGranted(provider: AiProviderId | undefined): boolean | undefined {
-  const [granted, setGranted] = useState<{ for?: AiProviderId; value?: boolean }>({});
+export function useGranted(provider: RemoteProviderId | undefined): boolean | undefined {
+  const [granted, setGranted] = useState<{ for?: RemoteProviderId; value?: boolean }>({});
   useEffect(() => {
     if (!provider) return;
     let live = true;
@@ -53,7 +53,7 @@ export function usePrefs(): AiPrefs | undefined {
 
 /** Design AiError: what went wrong, in our words only (#30 AC-15), with the caller's actions. The caller keeps its inputs. */
 export function AiErrorBox({ error, provider, children }: { error: AiError; provider: string; children?: ReactNode }) {
-  const { title, text } = errorText(error, nameOf(provider));
+  const { title, text } = errorText(error, nameOf(provider), isLocalProvider(provider));
   return (
     <div role="alert" className="ai-error">
       <strong>{title}</strong>
@@ -89,7 +89,7 @@ const store = keyStore({ session: browser.storage.session as unknown as SessionA
 export function AiHomeRow({ onSettings }: { onSettings?: () => void }) {
   const prefs = usePrefs();
   const provider = prefs?.provider;
-  const granted = useGranted(provider);
+  const granted = useGranted(provider && !isLocalProvider(provider) ? provider : undefined);
   const [status, setStatus] = useState<KeyStatus>();
   useEffect(() => {
     const load = () => void store.status().then((r) => r.ok && setStatus(r.value));
@@ -98,6 +98,41 @@ export function AiHomeRow({ onSettings }: { onSettings?: () => void }) {
     browser.storage.onChanged.addListener(changed);
     return () => browser.storage.onChanged.removeListener(changed);
   }, []);
-  if (!provider || !status || granted === undefined) return null;
-  return <AiConnection provider={provider} model={prefs.models[provider] ?? SUGGESTED_MODELS[provider]} state={connectionOf(status, provider, granted)} onSettings={onSettings} />;
+  const local = isLocalProvider(provider);
+  if (!provider || !status || (!local && granted === undefined)) return null;
+  return <AiConnection provider={provider} model={prefs.models[provider] ?? SUGGESTED_MODELS[provider]} state={connectionOf(status, provider, granted ?? true)} onSettings={onSettings} />;
+}
+
+/** Design AiManage "Model": the remembered pick per provider (AC-12), kept and marked when the provider no longer lists it (AC-13). */
+export function ModelSelect({ provider, remembered, list, disabled }: { provider: AiProviderId; remembered?: string; list: ListState; disabled: boolean }) {
+  const v = modelView(provider, remembered, list);
+  const described = ['ai-model-hint', v.listError ? 'ai-model-err' : ''].filter(Boolean).join(' ');
+  return (
+    <div className="field">
+      <label htmlFor="ai-model">{t.model}</label>
+      <select
+        id="ai-model"
+        value={v.selected}
+        disabled={disabled}
+        aria-invalid={v.unavailable ? true : undefined}
+        aria-describedby={described}
+        onChange={(e) => void writePrefs(browser.storage.local, (x) => withModel(x, provider, e.target.value))}
+      >
+        {v.options.map((o) => (
+          <option key={o.id} value={o.id}>
+            {o.label}
+          </option>
+        ))}
+      </select>
+      <span id="ai-model-hint" className="hint muted">
+        {v.hint}
+      </span>
+      {v.listError && (
+        <span id="ai-model-err" className="err" role="alert">
+          {v.listError}
+        </span>
+      )}
+      {v.unavailable && <AiErrorBox error={{ kind: 'model' }} provider={provider} />}
+    </div>
+  );
 }

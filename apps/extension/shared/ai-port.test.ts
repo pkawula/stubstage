@@ -110,7 +110,7 @@ describe('#30 AC-6: only this extension pages can run a call', () => {
       [],
       { type: 'nope', provider: 'openai' },
       { type: 'models' },
-      { type: 'models', provider: 'ollama' },
+      { type: 'models', provider: 'lmstudio' },
       { type: 'models', provider: 'constructor' },
       { type: 'models', provider: 'openai', key: KEY },
       { type: 'checkKey', provider: 'openai', origin: 'https://evil.test' },
@@ -253,6 +253,7 @@ function streamingAdapter() {
   };
   const adapter = {
     id: 'openai',
+    needsKey: true,
     origin: 'https://api.openai.com',
     suggestedModel: 'x',
     listModels: async () => ({ ok: true, models: [] }),

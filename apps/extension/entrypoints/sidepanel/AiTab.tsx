@@ -4,10 +4,11 @@ import { keyStore, type KeyResult, type KeyStatus, type Provider, type SessionAr
 import { idbVault } from '../../shared/key-vault';
 import { activeOf, addKey, changePassphrase, replacesLocked, saveWithNewPassphrase, screenOf, unlock, type Errors, type Nav } from '../../shared/ai-view';
 import { en } from '../../shared/text/en';
-import { AI_PROVIDERS, isAiProvider, type AiProviderId } from '../../shared/ai/types';
+import { AI_PROVIDERS, isLocalProvider, isRemoteProvider, type RemoteProviderId } from '../../shared/ai/types';
 import { askOnce, type AiReply } from '../../shared/ai-port';
-import { afterAccess, modelView, readPrefs, removeAccess, requestAccess, withModel, withProvider, writePrefs, type AccessResult, type ListState } from '../../shared/ai-settings-view';
-import { AiErrorBox, connectAi, useGranted, usePrefs } from './AiParts';
+import { afterAccess, readPrefs, removeAccess, requestAccess, withProvider, writePrefs, type AccessResult, type ListState } from '../../shared/ai-settings-view';
+import { AiErrorBox, connectAi, ModelSelect, useGranted, usePrefs } from './AiParts';
+import { AiLocal } from './AiLocal';
 
 const t = en.ai;
 /** The supported AI providers (issue 30). */
@@ -66,6 +67,8 @@ export function AiTab({ onDone }: { onDone?: () => void }) {
   const [replacing, setReplacing] = useState<{ provider: Provider; key: string; asked?: Promise<AccessResult> }>();
   /** Why a provider's host access is missing or was refused (issue 30 AC-8). */
   const [accessNote, setAccessNote] = useState<string>();
+  /** The "model on this computer" screen (#32): opened here, or shown while Ollama / Chrome's model is the chosen provider. */
+  const [localOpen, setLocalOpen] = useState<boolean>();
   const prefs = usePrefs();
   const [provider, setProvider] = useState(PROVIDERS[0] ?? '');
   const [key, setKey] = useState('');
@@ -89,7 +92,7 @@ export function AiTab({ onDone }: { onDone?: () => void }) {
   const row = status?.providers.find((p) => p.id === active);
 
   // AI settings for a supported provider: its host grant, its model list and (OpenRouter) its key check, through the worker.
-  const aiActive = screen === 'manage' && row && isAiProvider(row.id) ? row.id : undefined;
+  const aiActive = screen === 'manage' && row && isRemoteProvider(row.id) ? row.id : undefined;
   const granted = useGranted(aiActive);
   // Answers are kept with the provider and key they are for: anything else counts as still loading.
   const asking = aiActive && granted === true ? `${aiActive}|${row?.ending ?? ''}` : undefined;
@@ -97,7 +100,7 @@ export function AiTab({ onDone }: { onDone?: () => void }) {
   const [keyError, setKeyError] = useState<{ for: string; error?: Extract<AiReply, { type: 'error' }>['error'] }>();
   useEffect(() => {
     if (!asking) return;
-    const provider = asking.split('|')[0] as AiProviderId;
+    const provider = asking.split('|')[0] as RemoteProviderId;
     const ctl = new AbortController();
     void askOnce(connectAi, { type: 'models', provider }, ctl.signal).then((r) => void (!ctl.signal.aborted && setList({ for: asking, state: listOf(r) })));
     if (provider === 'openrouter') void askOnce(connectAi, { type: 'checkKey', provider }, ctl.signal).then((r) => void (!ctl.signal.aborted && setKeyError({ for: asking, ...(r.type === 'error' ? { error: r.error } : {}) })));
@@ -153,11 +156,18 @@ export function AiTab({ onDone }: { onDone?: () => void }) {
   };
 
   if (!status || !screen || !prefs) return null;
+  if (localOpen ?? isLocalProvider(prefs.provider)) {
+    return (
+      <section className="flow ai" aria-labelledby="ai-h">
+        <AiLocal prefs={prefs} onBack={() => setLocalOpen(false)} />
+      </section>
+    );
+  }
   const unlockedVault = status.hasVault && !status.locked;
   const lockedName = nameOf(status.providers.find((p) => p.id === active && p.saved)?.id ?? status.providers.find((p) => p.saved)?.id);
 
   /** After the access question for a new provider: granted makes it the chosen one; refused keeps the previous choice (AC-8). */
-  const settle = async (p: AiProviderId, asked: Promise<AccessResult>) => {
+  const settle = async (p: RemoteProviderId, asked: Promise<AccessResult>) => {
     const result = await asked;
     const [now, st] = await Promise.all([readPrefs(browser.storage.local), store.status()]);
     if (!st.ok) return;
@@ -170,11 +180,16 @@ export function AiTab({ onDone }: { onDone?: () => void }) {
   const add = (p: Provider, k: string, asked?: Promise<AccessResult>) =>
     void act(() => addKey(store, p, k, !!nav?.change && !!row?.saved), t.added(nameOf(p)), () => {
       setPicked(p);
+      setLocalOpen(false);
       setNav(undefined);
-    }).then((ok) => void (ok && asked && isAiProvider(p) && settle(p, asked)));
+    }).then((ok) => void (ok && asked && isRemoteProvider(p) && settle(p, asked)));
+  const openLocal = () => {
+    go(undefined);
+    setLocalOpen(true);
+  };
 
   /** "Allow access" for the active provider, straight from the click (AC-10: asked again after the grant was removed). */
-  const allow = (p: AiProviderId) =>
+  const allow = (p: RemoteProviderId) =>
     void requestAccess(browser, p).then(async (result) => {
       if (result === 'granted') {
         await writePrefs(browser.storage.local, (x) => withProvider(x, p));
@@ -225,7 +240,7 @@ export function AiTab({ onDone }: { onDone?: () => void }) {
             const change = !!nav?.change && !!active;
             const p = change && active ? active : provider;
             // Issue 30 AC-8: choosing a provider asks for its host first, straight from the click (nothing awaited before).
-            const asked = !change && k.trim() && isAiProvider(p) ? requestAccess(browser, p) : undefined;
+            const asked = !change && k.trim() && isRemoteProvider(p) ? requestAccess(browser, p) : undefined;
             // The key field is emptied at every try (AC-16, AC-27).
             setKey('');
             if (k.trim() && replacesLocked(status, p)) setReplacing({ provider: p, key: k, asked });
@@ -258,6 +273,9 @@ export function AiTab({ onDone }: { onDone?: () => void }) {
                 {t.back}
               </button>
             )}
+            <button type="button" className="secondary" disabled={busy} onClick={openLocal}>
+              {t.local.open}
+            </button>
             <button type="submit" form="ai-form" disabled={busy}>
               {t.useKey}
             </button>
@@ -327,6 +345,9 @@ export function AiTab({ onDone }: { onDone?: () => void }) {
               >
                 {t.anotherProvider}
               </button>
+              <button type="button" className="secondary" disabled={busy} onClick={openLocal}>
+                {t.local.open}
+              </button>
               {unlockedVault && (
                 <button type="button" className="secondary" disabled={busy} onClick={() => go('change')}>
                   {t.changePassphrase}
@@ -337,7 +358,7 @@ export function AiTab({ onDone }: { onDone?: () => void }) {
               <button type="button" className="danger" disabled={busy} aria-describedby="ai-forget-help" onClick={() =>
                   void act(async () => {
                     const bad = form(await store.forget(row.id));
-                    if (bad || !isAiProvider(row.id)) return bad;
+                    if (bad || !isRemoteProvider(row.id)) return bad;
                     // Issue 30 AC-9: removing the provider removes its host grant and the choice.
                     const id = row.id;
                     await writePrefs(browser.storage.local, (x) => (x.provider === id ? { models: x.models } : x));
@@ -464,39 +485,5 @@ export function AiTab({ onDone }: { onDone?: () => void }) {
         />
       )}
     </section>
-  );
-}
-
-/** Design AiManage "Model": the remembered pick per provider (AC-12), kept and marked when the provider no longer lists it (AC-13). */
-function ModelSelect({ provider, remembered, list, disabled }: { provider: AiProviderId; remembered?: string; list: ListState; disabled: boolean }) {
-  const v = modelView(provider, remembered, list);
-  const described = ['ai-model-hint', v.listError ? 'ai-model-err' : ''].filter(Boolean).join(' ');
-  return (
-    <div className="field">
-      <label htmlFor="ai-model">{t.model}</label>
-      <select
-        id="ai-model"
-        value={v.selected}
-        disabled={disabled}
-        aria-invalid={v.unavailable ? true : undefined}
-        aria-describedby={described}
-        onChange={(e) => void writePrefs(browser.storage.local, (x) => withModel(x, provider, e.target.value))}
-      >
-        {v.options.map((o) => (
-          <option key={o.id} value={o.id}>
-            {o.label}
-          </option>
-        ))}
-      </select>
-      <span id="ai-model-hint" className="hint muted">
-        {v.hint}
-      </span>
-      {v.listError && (
-        <span id="ai-model-err" className="err" role="alert">
-          {v.listError}
-        </span>
-      )}
-      {v.unavailable && <AiErrorBox error={{ kind: 'model' }} provider={provider} />}
-    </div>
   );
 }

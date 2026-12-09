@@ -29,6 +29,8 @@ const clock = (ms: number): string => {
 };
 const harWord = 'HAR';
 const backWord = 'Back';
+const readyWord = 'Ready';
+const localWord = 'Use a model on this computer';
 const settingsWord = 'Settings';
 const changeKeyWord = 'Change key';
 const discardWord = 'Discard';
@@ -157,7 +159,7 @@ const en = {
   },
   ai: {
     // Copy from the designs AiManage, AiPassphrase and AiUnlock (issue 29); the key entry, confirm and busy parts are not designed.
-    providers: { anthropic: 'Anthropic', openai: 'OpenAI', openrouter: 'OpenRouter' } as Record<string, string>,
+    providers: { anthropic: 'Anthropic', openai: 'OpenAI', openrouter: 'OpenRouter', ollama: 'Ollama', chrome: 'Chrome built-in model' } as Record<string, string>,
     // Key entry
     entryTitle: 'Add your key',
     entryNote: 'The key stays on this computer. Stubstage never receives it.',
@@ -241,6 +243,32 @@ const en = {
     accessRefused: (name: string) => `${name} access was not allowed. Allow it to use ${name}.`,
     accessKept: (name: string, prev: string) => `${name} access was not allowed, so ${prev} stays in use. The ${name} key is kept.`,
     removeFailed: 'Could not remove the access. Try again.',
+    // A model on this computer (#32, design AiLocal)
+    local: {
+      open: localWord,
+      title: localWord,
+      note: 'Nothing leaves your computer.',
+      ollamaState: { checking: 'Checking…', ready: readyWord, unreachable: 'Not reachable', noModel: 'No model yet', error: 'Problem' } as Record<'checking' | 'ready' | 'unreachable' | 'noModel' | 'error', string>,
+      startHelp: 'Start Ollama so Stubstage may call it:',
+      pullHelp: 'No model yet? Get one:',
+      copy: common.copy,
+      copied: 'Copied',
+      copyLabel: (what: string) => `Copy ${what}`,
+      startWhat: 'the start command',
+      pullWhat: 'the pull command',
+      checkAgain: 'Check again',
+      useOllama: 'Use Ollama',
+      using: 'In use',
+      chromeName: 'Chrome’s built-in model',
+      chromeNote: 'Small and fast. Good for simple endpoints.',
+      chromeState: { ready: readyWord, needsDownload: 'Needs download', downloading: 'Downloading…' } as Record<'ready' | 'needsDownload' | 'downloading', string>,
+      download: 'Download',
+      downloadProgress: (percent: number) => `Downloading… ${percent}%`,
+      downloadFailed: 'The download did not finish. Try again.',
+      useChrome: 'Use Chrome’s model',
+      back: backWord,
+      mode: 'Model on this computer',
+    },
     // Connection row (design AiHome)
     settings: settingsWord,
     connectionLabel: 'AI connection',
@@ -252,11 +280,13 @@ const en = {
       credit: (name: string) => ({ title: `${name} says the account has no credit left.`, text: `Add credit with ${name}, then try again.` }),
       limit: (name: string, seconds?: number) => ({ title: `${name} is limiting requests.`, text: seconds === undefined ? 'Try again later.' : `Try again in ${seconds} ${seconds === 1 ? 'second' : 'seconds'}.` }),
       offline: (name: string) => ({ title: `Could not reach ${name}.`, text: 'Check your connection, then try again.' }),
+      localOffline: (name: string) => ({ title: `${name} is not reachable.`, text: 'Start it as shown in AI settings, then try again.' }),
       model: (name: string) => ({ title: `${name} does not offer this model.`, text: 'Pick another model in AI settings.' }),
       noKey: (name: string) => ({ title: `There is no ${name} key.`, text: 'Add your key in AI settings.' }),
       locked: (name: string) => ({ title: `Your ${name} key is locked.`, text: 'Unlock it in AI settings.' }),
       noAccess: (name: string) => ({ title: `Stubstage may not contact ${name}.`, text: 'Allow access in AI settings.' }),
       output: (name: string) => ({ title: 'The answer could not be used.', text: `${name} did not send the expected data. Try again.` }),
+      download: (name: string) => ({ title: `${name} needs a one-time download.`, text: 'Download it in AI settings, then try again.' }),
       provider: (name: string, status?: number) => ({ title: status === undefined ? `${name} had a problem.` : `${name} had a problem (${status}).`, text: 'Try again in a moment.' }),
     },
     tryAgain: 'Try again',

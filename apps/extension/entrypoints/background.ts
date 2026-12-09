@@ -11,6 +11,7 @@ import { netSync, type NetApi } from '../shared/net-sync';
 import { pingReply } from '../shared/ping';
 import { requestLog } from '../shared/request-log';
 import { makeAdapters } from '../shared/ai';
+import type { LanguageModelApi } from '../shared/ai/types';
 import { serveAiPort, type AiPort } from '../shared/ai-port';
 import { keyStore, type SessionArea } from '../shared/key-store';
 import { idbVault } from '../shared/key-vault';
@@ -147,7 +148,7 @@ export default defineBackground(() => {
   // AI calls (#30): only here, through the `stubstage:ai` port from this extension's own pages. The key is read here and never
   // sent back; a provider is called only while its host grant is there.
   const aiKeys = keyStore({ session: browser.storage.session as unknown as SessionArea, vault: idbVault() });
-  const adapters = makeAdapters({ fetch: (input, init) => fetch(input, init) });
+  const adapters = makeAdapters({ fetch: (input, init) => fetch(input, init), languageModel: (globalThis as unknown as { LanguageModel?: LanguageModelApi }).LanguageModel });
   browser.runtime.onConnect.addListener((port) => {
     serveAiPort(port as unknown as AiPort, {
       id: browser.runtime.id,

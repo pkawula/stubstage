@@ -375,7 +375,8 @@ describe('#32 AC-5: Chrome built-in model', () => {
     const list = (s: 'unavailable' | 'downloadable' | 'downloading' | 'available') => adapters(fakeFetch().fn, fakeChrome([], { availability: s }).api).chrome.listModels('', new AbortController().signal);
     const ok = await list('available');
     expect(ok).toMatchObject({ ok: true, models: [{ id: expect.any(String) }] });
-    for (const s of ['unavailable', 'downloadable', 'downloading'] as const) expect(await list(s), s).toEqual({ ok: false, error: { kind: 'model' } });
+    expect(await list('unavailable')).toEqual({ ok: false, error: { kind: 'model' } });
+    for (const s of ['downloadable', 'downloading'] as const) expect(await list(s), s).toEqual({ ok: false, error: { kind: 'download' } });
   });
 });
 

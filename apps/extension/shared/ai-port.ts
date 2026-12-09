@@ -1,4 +1,4 @@
-import { hostOf, isAiProvider, type AiAdapter, type AiError, type AiEvent, type AiModel, type AiProviderId, type GenerateRequest } from './ai/types';
+import { hostOf, isAiProvider, isRemoteProvider, type AiAdapter, type AiError, type AiEvent, type AiModel, type AiProviderId, type GenerateRequest } from './ai/types';
 import { keyFor, type KeySource } from './ai/keys';
 import { fromOwnPage, type Sender } from './messages';
 
@@ -116,24 +116,29 @@ const fail = (error: AiError): AiReply => ({ type: 'error', error });
 
 async function run(ask: AiAsk, deps: AiPortDeps, signal: AbortSignal, send: (r: AiReply) => void): Promise<void> {
   try {
-    // The grant is checked before the key is read and before any fetch (AC-10).
-    const granted = await deps.hasAccess(hostOf(ask.provider)).catch(() => false);
-    if (signal.aborted) return;
-    if (!granted) return send(fail({ kind: 'noAccess' }));
-    const key = await keyFor(deps.keys, ask.provider);
-    if (signal.aborted) return;
-    if (!key.ok) return send(fail(key.error));
     const adapter = deps.adapters[ask.provider];
+    let secret = '';
+    // Remote providers: the grant is checked before the key is read and before any fetch (AC-10). Local ones (Ollama, the Chrome
+    // model) need neither a key nor a grant (#32 AC-8, AC-13): the store and `permissions` are not touched.
+    if (adapter.needsKey && isRemoteProvider(ask.provider)) {
+      const granted = await deps.hasAccess(hostOf(ask.provider)).catch(() => false);
+      if (signal.aborted) return;
+      if (!granted) return send(fail({ kind: 'noAccess' }));
+      const key = await keyFor(deps.keys, ask.provider);
+      if (signal.aborted) return;
+      if (!key.ok) return send(fail(key.error));
+      secret = key.key;
+    }
     if (ask.type === 'models') {
-      const list = await adapter.listModels(key.key, signal);
+      const list = await adapter.listModels(secret, signal);
       if (!list.ok) return send(fail(list.error));
       return send(list.preselected === undefined ? { type: 'models', models: list.models } : { type: 'models', models: list.models, preselected: list.preselected });
     }
     if (ask.type === 'checkKey') {
-      const r = adapter.checkKey ? await adapter.checkKey(key.key, signal) : { ok: true as const };
+      const r = adapter.checkKey ? await adapter.checkKey(secret, signal) : { ok: true as const };
       return send(r.ok ? { type: 'ok' } : fail(r.error));
     }
-    for await (const ev of adapter.generate(ask.request, key.key, signal)) {
+    for await (const ev of adapter.generate(ask.request, secret, signal)) {
       if (signal.aborted) return;
       send(ev);
     }
