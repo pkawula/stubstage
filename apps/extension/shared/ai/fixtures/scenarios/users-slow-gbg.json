@@ -1,0 +1,93 @@
+{
+  "source": "recorded",
+  "model": "qwen3:30b-a3b",
+  "date": "2026-12-09",
+  "note": "Slow reply and good, bad, good.",
+  "endpoint": "users",
+  "kinds": [
+    "slow",
+    "goodBadGood"
+  ],
+  "count": 2,
+  "replies": [
+    {
+      "scenarios": [
+        {
+          "slot": 0,
+          "kind": "slow",
+          "name": "Slow response",
+          "intent": "slow",
+          "marked": "valid",
+          "breaksField": null,
+          "breaksRule": null,
+          "cues": [
+            {
+              "status": 200,
+              "body": "{\"age\": 30, \"email\": \"user@example.com\", \"id\": 123, \"name\": \"John Doe\", \"role\": \"user\"}",
+              "delayMs": 5000
+            }
+          ],
+          "streamStatus": null,
+          "steps": []
+        },
+        {
+          "slot": 1,
+          "kind": "goodBadGood",
+          "name": "Success then error then success",
+          "intent": "goodBadGood",
+          "marked": "valid",
+          "breaksField": null,
+          "breaksRule": null,
+          "cues": [
+            {
+              "status": 200,
+              "body": "{\"age\": 25, \"email\": \"user2@example.com\", \"id\": 456, \"name\": \"Jane Smith\", \"role\": \"admin\"}",
+              "delayMs": null
+            },
+            {
+              "status": 404,
+              "body": "{\"message\": \"User not found\"}",
+              "delayMs": null
+            },
+            {
+              "status": 200,
+              "body": "{\"age\": 25, \"email\": \"user2@example.com\", \"id\": 456, \"name\": \"Jane Smith\", \"role\": \"admin\"}",
+              "delayMs": null
+            }
+          ],
+          "streamStatus": null,
+          "steps": []
+        }
+      ]
+    },
+    {
+      "scenarios": [
+        {
+          "slot": 0,
+          "kind": "slow",
+          "name": "User data with slow response",
+          "intent": "to test frontend handling of delayed responses",
+          "marked": "valid",
+          "breaksField": null,
+          "breaksRule": null,
+          "cues": [
+            {
+              "status": 200,
+              "body": "{\"age\": 30, \"email\": \"user@example.com\", \"id\": 123, \"name\": \"John Doe\", \"role\": \"admin\"}",
+              "delayMs": 5000
+            }
+          ],
+          "streamStatus": null,
+          "steps": []
+        }
+      ]
+    }
+  ],
+  "outcome": {
+    "kept": [
+      "slow:User data with slow response",
+      "goodBadGood:Success then error then success"
+    ],
+    "dropped": []
+  }
+}

@@ -22,11 +22,13 @@ interface Props {
   onCancel(): void;
   onSave(): void;
   ref?: Ref<HTMLDivElement>;
+  /** In the AI review's editor (#35): the API file is named above, and a required field kept on purpose says so in words. */
+  ai?: boolean;
 }
 
 /** "status must be …": the field in mono, then the words. The status message names the field itself. */
-function Title({ p, id }: { p: Problem; id: string }) {
-  const words = p.message.startsWith(`${p.field} `) ? p.message.slice(p.field.length + 1) : p.message;
+function Title({ p, id, words: given }: { p: Problem; id: string; words?: string }) {
+  const words = given ?? (p.message.startsWith(`${p.field} `) ? p.message.slice(p.field.length + 1) : p.message);
   return (
     <strong id={id} className="check-title">
       {p.status !== undefined && (
@@ -42,12 +44,14 @@ function Title({ p, id }: { p: Problem; id: string }) {
   );
 }
 
-function Item({ p, marked, busy, onFix, onMark, onUndo }: { p: Problem; marked: boolean; busy: boolean; onFix(): void; onMark(): void; onUndo(): void }) {
+function Item({ p, marked, busy, ai, onFix, onMark, onUndo }: { p: Problem; marked: boolean; busy: boolean; ai?: boolean; onFix(): void; onMark(): void; onUndo(): void }) {
   const id = useId();
+  // A required field left out on purpose (#35, design AiEdit).
+  const left = ai && marked && p.rule === 'required';
   return (
     <li className={marked ? 'check-item kept' : 'check-item'}>
-      <Title p={p} id={id} />
-      {p.detail && <span>{p.detail}</span>}
+      <Title p={p} id={id} {...(left ? { words: en.ai.gen.reviewScreen.required } : {})} />
+      {left ? <span>{en.ai.gen.reviewScreen.requiredNote}</span> : p.detail && <span>{p.detail}</span>}
       {marked ? (
         <span className="check-actions">
           <span className="chip">{en.check.keptOnPurpose}</span>
@@ -72,20 +76,24 @@ function Item({ p, marked, busy, onFix, onMark, onUndo }: { p: Problem; marked: 
 }
 
 /** The problems of one mock against the kept API file (AC-13, AC-14): field, words, fix, "Keep on purpose". */
-export function CheckBox({ mode, name, mock, result, marks, busy, onFix, onMark, onUndo, onCancel, onSave, ref }: Props) {
+export function CheckBox({ mode, name, mock, result, marks, busy, onFix, onMark, onUndo, onCancel, onSave, ref, ai }: Props) {
   const head = useId();
   const open = result.problems.filter((p) => !isMarked(marks, mock, p)).length;
   return (
     <div ref={ref} tabIndex={-1} role={mode === 'save' ? 'alert' : 'group'} aria-labelledby={head} className="check-box">
       <div className="check-head">
-        <span id={head} className="chip">
-          {en.check.checkedAgainst(name)}
+        {!ai && (
+          <span id={head} className="chip">
+            {en.check.checkedAgainst(name)}
+          </span>
+        )}
+        <span id={ai ? head : undefined} className={open > 0 ? 'chip bad' : 'chip ok'}>
+          {en.check.problems(open)}
         </span>
-        <span className={open > 0 ? 'chip bad' : 'chip ok'}>{en.check.problems(open)}</span>
       </div>
       <ul className="plain check-list">
         {result.problems.map((p, i) => (
-          <Item key={`${p.cue}|${p.field}|${p.rule}|${i}`} p={p} marked={isMarked(marks, mock, p)} busy={busy} onFix={() => onFix(p)} onMark={() => onMark(p)} onUndo={() => onUndo(p)} />
+          <Item key={`${p.cue}|${p.field}|${p.rule}|${i}`} p={p} marked={isMarked(marks, mock, p)} busy={busy} {...(ai ? { ai } : {})} onFix={() => onFix(p)} onMark={() => onMark(p)} onUndo={() => onUndo(p)} />
         ))}
       </ul>
       {result.notChecked.length > 0 && (

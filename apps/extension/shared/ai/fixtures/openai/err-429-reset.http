@@ -1,0 +1,8 @@
+source: docs
+doc: https://platform.openai.com/docs/guides/rate-limits#rate-limits-in-headers (no retry-after)
+status: 429
+content-type: application/json
+x-ratelimit-reset-requests: 1s
+x-ratelimit-reset-tokens: 6m0s
+---
+{"error":{"message":"Rate limit reached for gpt-5-mini on tokens per min (TPM).","type":"tokens","param":null,"code":"rate_limit_exceeded"}}

@@ -410,3 +410,19 @@ describe('one kept file per kind (issue 25, AC-15)', () => {
     expect(data.get(API_KEY)).toEqual({ asyncapi: corrupt });
   });
 });
+
+describe('generated scenes (#34 AC-15)', () => {
+  const generated = { packId: 'p1', model: 'qwen3:30b-a3b', promptHash: 'b'.repeat(64), seed: 5, at: '2026-12-09T12:00:00.000Z' };
+  it('rename, on/off and move keep generated, and a fresh read still has it', async () => {
+    const { store } = fake();
+    const a: SceneDef = { ...scene('a'), generated };
+    await must(store.createScene(a));
+    await must(store.createScene(scene('b')));
+    await must(store.updateScene(a, { ...a, name: 'Renamed' }));
+    await must(store.updateScene({ ...a, name: 'Renamed' }, { ...a, name: 'Renamed', enabled: false }));
+    await must(store.moveScene('a', 1));
+    const file = await must(store.read());
+    expect(file.scenes.map((s) => s.id)).toEqual(['b', 'a']);
+    expect(file.scenes[1]).toEqual({ ...a, name: 'Renamed', enabled: false });
+  });
+});

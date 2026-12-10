@@ -42,6 +42,18 @@ The page can see and fake every DOM event and can replace any built-in after loa
 
 **Limits.** 4 KB per page message (a log entry too); a `log` message of at most 64 KB and 2,000 items; 1 `missed` per load toward the worker; 1,000 counters per tab; hash of 11 characters per counter value; 400 ms per counter storage step and per page-copy read in the worker; 1 s page wait for a counter (gh-7-11); `page.js` 205,000 bytes and `bridge.js` 15,000 bytes.
 
+## AI providers (issue 30)
+
+**Calls only in the worker.** The provider adapters (`apps/extension/shared/ai/`, plain `fetch` and SSE, no SDKs) run in the background worker only; the page script, the bridge and extension pages never import them. Each adapter calls one fixed origin (`AI_ORIGINS` in `shared/ai/types.ts`); a URL off that origin is refused before `fetch`, and calls go with `credentials: 'omit'`, no redirects and a 60 s quiet limit.
+
+**The port (`shared/ai-port.ts`).** Extension pages open `runtime.connect({ name: 'stubstage:ai' })` and send one ask: `models`, `checkKey` (OpenRouter) or `generate`. The worker answers with `progress` events then one `result` or `error` (or one `models` / `ok`), then closes the port. `cancel` or closing the port aborts the call; nothing is sent after. A port from anything but this extension's own pages (the same own-page rule as worker messages: a content script's sender address is the web page; another extension has another id) or with an unknown message shape is closed with no event and no effect. `onConnectExternal` is not handled. The worker reads the key from the key store itself (`getKey`); a key never crosses the port, and errors are `{ kind, retryAfterS?, status? }` with no provider text.
+
+**Hosts.** `https://api.anthropic.com/*`, `https://api.openai.com/*` and `https://openrouter.ai/*` are optional host permissions (never required). AI settings asks for the chosen provider's host straight from the click and removes it when the provider is removed. Before any call the worker checks the grant (`permissions.contains`) and answers `noAccess` without a request when it is gone. The manifest has no content security policy of its own (A-1, `EXTENSION_PAGES_CSP` in `shared/manifest.ts`).
+
+**Provider grants are not sites.** `siteGrants()` drops the provider hosts from Chrome's grant list wherever grants mean sites: script registration (`register.ts`), network rules (`net-sync.ts` and the panel's Network view), the sites list on the options page, and the popup and panel state (a provider page is "cannot be used here"). A wider grant (all sites) still covers those hosts as sites.
+
+**Settings.** `storage.local` `stubstage:ai` holds `{ provider, models: { [provider]: modelId } }`: the chosen provider (set once its grant is given) and the model picked per provider. No key; not part of the mock file, never exported.
+
 ## Popup, on and off, badge (issues 13 and 14)
 
 - **Look.** One file, `apps/extension/shared/theme.css`, holds the design colors (light and dark through `light-dark()`, following the system live), the fonts and the shared controls. Figtree, Rubik and Martian Mono come from exact-version `@fontsource` packages as local Latin `woff2` files (about 120 KB in all); nothing is loaded from a server. The popup (`entrypoints/popup`) follows the design: logo, "Mocking <host>" (or "Off for <host>", "Use Stubstage on <host>?", "Stubstage cannot run on this page"), the count line, the next-cue line, "Turn off" or "Turn on", and "Open panel". Its logic is plain data (`popupView`, `mocksOn`, `cueLine`, `openPanel` in `shared/site.ts`). "Open panel" calls `sidePanel.open` straight from the click (the window id is read when the popup opens); a failure shows an error. It opens the side panel described next.

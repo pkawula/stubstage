@@ -1,0 +1,6 @@
+source: docs
+doc: https://platform.openai.com/docs/guides/error-codes (message scrubbed)
+status: 401
+content-type: application/json
+---
+{"error":{"message":"Incorrect API key provided.","type":"invalid_request_error","param":null,"code":"invalid_api_key"}}

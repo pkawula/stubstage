@@ -1,3 +1,5 @@
+import { siteGrants } from './ai/types';
+
 const SCRIPTS = [
   { id: 'page', js: ['/content-scripts/page.js'], world: 'MAIN' },
   { id: 'bridge', js: ['/content-scripts/bridge.js'], world: 'ISOLATED' },
@@ -34,7 +36,8 @@ export function syncScripts(api: RegisterApi = { permissions: browser.permission
 }
 
 async function sync({ permissions, scripting }: RegisterApi): Promise<void> {
-  const { origins = [] } = await permissions.getAll();
+  // AI provider grants (#30) are not sites: no script runs there.
+  const origins = siteGrants((await permissions.getAll()).origins ?? []);
   const ids = SCRIPTS.map((s) => s.id);
   const registered = await scripting.getRegisteredContentScripts({ ids });
 

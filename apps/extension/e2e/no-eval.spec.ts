@@ -37,7 +37,8 @@ for (const build of BUILDS) {
     const MARK = 'Instance does not match any subschemas';
     const files = scripts(dir);
     const has = (f: string) => readFileSync(f, 'utf8').includes(MARK);
-    expect(files.filter((f) => /[/\\]chunks[/\\]sidepanel-/.test(f) || f.includes('sidepanel')).some(has)).toBe(true);
+    // A chunk shared with the test build page (AiPreview) is named after it.
+    expect(files.filter((f) => /[/\\]chunks[/\\](?:sidepanel|AiPreview)-/.test(f) || f.includes('sidepanel')).some(has)).toBe(true);
     for (const name of ['page.js', 'bridge.js']) expect(has(join(dir, 'content-scripts', name)), name).toBe(false);
   });
 
@@ -47,7 +48,29 @@ for (const build of BUILDS) {
     const MARK = 'sample.stubstage.test';
     const files = scripts(dir);
     const has = (f: string) => readFileSync(f, 'utf8').includes(MARK);
-    expect(files.filter((f) => /[/\\]chunks[/\\]sidepanel-/.test(f) || f.includes('sidepanel')).some(has)).toBe(true);
+    // A chunk shared with the test build page (AiPreview) is named after it.
+    expect(files.filter((f) => /[/\\]chunks[/\\](?:sidepanel|AiPreview)-/.test(f) || f.includes('sidepanel')).some(has)).toBe(true);
     for (const name of ['page.js', 'bridge.js']) expect(has(join(dir, 'content-scripts', name)), name).toBe(false);
   });
+  // #33: the AI payload builder and the left-out list are never in the page script or the bridge.
+  test(`${build}: the AI payload builder is not in the page script or the bridge`, () => {
+    const dir = fileURLToPath(new URL(`../.output/${build}`, import.meta.url));
+    for (const name of ['page.js', 'bridge.js']) {
+      const code = readFileSync(join(dir, 'content-scripts', name), 'utf8');
+      for (const mark of ['{param}', 'stubstage:ai-left-out', 'stubstage:ai-pending']) expect(code.includes(mark), `${name} ${mark}`).toBe(false);
+    }
+  });
 }
+
+// #34 D-12: the scripted fake AI provider is in the test build only. The production build (background.js and every chunk) has none of its markers.
+test('chrome-mv3: no fake AI provider in the production build', () => {
+  const dir = fileURLToPath(new URL('../.output/chrome-mv3', import.meta.url));
+  expect(existsSync(dir), `${dir} is missing: run pnpm build and pnpm test:e2e`).toBe(true);
+  const files = scripts(dir);
+  expect(files.some((f) => f.endsWith('background.js'))).toBe(true);
+  const found = files.flatMap((f) => {
+    const code = readFileSync(f, 'utf8');
+    return ['testAiScript', 'testAiCalls', 'testAiAborted', 'scripted'].filter((m) => code.includes(m)).map((m) => `${f}: ${m}`);
+  });
+  expect(found).toEqual([]);
+});

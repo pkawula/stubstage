@@ -1,0 +1,57 @@
+{
+  "source": "made",
+  "model": "hand-written",
+  "date": "2026-12-09",
+  "note": "A 400 for Missing data on the first try, a good scenario on the retry.",
+  "endpoint": "users",
+  "kinds": [
+    "missing"
+  ],
+  "count": 1,
+  "replies": [
+    {
+      "scenarios": [
+        {
+          "slot": 0,
+          "kind": "missing",
+          "name": "User without email",
+          "intent": "Made for the fixture.",
+          "marked": "valid",
+          "breaksField": null,
+          "breaksRule": null,
+          "cues": [
+            {
+              "status": 400,
+              "body": "{\"message\": \"id is required\"}",
+              "delayMs": null
+            }
+          ],
+          "streamStatus": null,
+          "steps": []
+        }
+      ]
+    },
+    {
+      "scenarios": [
+        {
+          "slot": 0,
+          "kind": "missing",
+          "name": "User without email",
+          "intent": "Made for the fixture.",
+          "marked": "broken",
+          "breaksField": "email",
+          "breaksRule": "required",
+          "cues": [
+            {
+              "status": 200,
+              "body": "{\"id\": 1, \"name\": \"Ann\", \"role\": \"admin\"}",
+              "delayMs": null
+            }
+          ],
+          "streamStatus": null,
+          "steps": []
+        }
+      ]
+    }
+  ]
+}

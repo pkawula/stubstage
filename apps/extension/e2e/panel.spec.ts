@@ -118,8 +118,8 @@ test.describe('AC-9: the header', () => {
     await open(context, worker, rig, [m('a')]);
     const p = await panelFor(context, worker, rig.url + '/');
     await expect(tab(p, 'Mocks')).toHaveAttribute('aria-selected', 'true');
-    await expect(p.getByRole('tab')).toHaveText(['Mocks', 'Log', 'Import']);
-    await expect(p.getByRole('tab', { name: 'AI' })).toHaveCount(0);
+    // #34: the AI tab is on.
+    await expect(p.getByRole('tab')).toHaveText(['Mocks', 'Log', 'Import', 'AI']);
     await expect(p.getByText(/Record page|Send it elsewhere|Change headers/)).toHaveCount(0);
   });
 });
@@ -505,7 +505,7 @@ test.describe('AC-23 and AC-24: the panel looks right and is accessible', () => 
     await expect(tab(p, 'Log')).toBeFocused();
     await expect(tab(p, 'Log')).toHaveAttribute('aria-selected', 'true');
     await p.keyboard.press('End');
-    await expect(tab(p, 'Import')).toBeFocused();
+    await expect(tab(p, 'AI')).toBeFocused();
     await p.keyboard.press('Home');
     await expect(tab(p, 'Mocks')).toHaveAttribute('aria-selected', 'true');
     // every control shows a focus outline

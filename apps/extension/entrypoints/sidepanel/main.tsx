@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import { createRoot } from 'react-dom/client';
 import { ImportTab } from './ImportTab';
+import { AiPanel } from './AiGenerate';
+import { useAiRun } from './ai-run-flow';
 import { useImport } from './import-flow';
 import { en } from '../../shared/text/en';
 import { useConfirmed } from '../../shared/Warning';
@@ -20,10 +22,10 @@ import { useRecording } from './record-flow';
 import { recordBlocked } from '../../shared/record-view';
 import '../../shared/theme.css';
 
-const TABS = ['Mocks', 'Log', 'Import'] as const;
-type TabName = (typeof TABS)[number];
+type TabName = 'Mocks' | 'Log' | 'Import' | 'AI';
+const TABS: readonly TabName[] = ['Mocks', 'Log', 'Import', 'AI'];
 
-/** The side panel: the site of the active tab with its switch, then Mocks, Log and Import. */
+/** The side panel: the site of the active tab with its switch, then Mocks, Log, Import and AI. */
 function Panel() {
   const target = useTarget();
   const site = useSite(target);
@@ -39,6 +41,8 @@ function Panel() {
   const tabs = useRef<HTMLDivElement>(null);
   // The import (a network log read in a worker, an API file, a mock file) stays here, so it goes on while another tab is shown.
   const imp = useImport(confirmed);
+  // An AI scenario run (#34) stays here too: it goes on while another tab is shown, and closing the panel cancels it.
+  const ai = useAiRun();
   // A recording of this panel's tab (#22): only in this panel's memory.
   const rec = useRecording(() => setTab('Mocks'));
   const recording = rec.phase.kind !== 'off';
@@ -125,6 +129,18 @@ function Panel() {
     [setDraft],
   );
   const onRestored = useCallback(() => setBack(undefined), []);
+  // The AI review added scenes (#35): the Mocks tab shows them, focus goes to the first new one, and the count is announced.
+  const [announce, setAnnounce] = useState('');
+  const onAdded = useCallback(
+    (firstMock: string, scenes: number) => {
+      void reload();
+      setTab('Mocks');
+      setBack(firstMock);
+      setQuery('');
+      setAnnounce(en.ai.gen.reviewScreen.added(scenes));
+    },
+    [reload],
+  );
 
   const restart = async () => {
     if (target.tabId === undefined) return;
@@ -167,6 +183,9 @@ function Panel() {
           }}
         />
       )}
+      <div aria-live="polite" className="sr-only">
+        {announce && <p role="status">{announce}</p>}
+      </div>
       <div role="tabpanel" id="tabpanel" aria-labelledby={`tab-${tab}`} className="p-body">
         {tab === 'Mocks' && (
           <>
@@ -226,6 +245,9 @@ function Panel() {
           </>
         )}
         {tab === 'Log' && <LogTab tabId={target.tabId} file={file} onCreated={onCreated} />}
+        {tab === 'AI' && (
+          <AiPanel flow={ai} api={apiFiles.openapi} site={site.state && site.state.kind !== 'unsupported' && site.state.kind !== 'hidden' && site.state.kind !== 'none' && site.state.kind !== 'allow' ? site.state.site : undefined} onImport={() => setTab('Import')} onDone={() => setTab('Mocks')} onAdded={onAdded} />
+        )}
         {tab === 'Import' && (
           <ImportTab imp={imp} file={file} blocked={data.status === 'problem' ? data.problem.text : undefined} />
         )}

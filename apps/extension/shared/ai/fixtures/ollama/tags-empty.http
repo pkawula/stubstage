@@ -1,0 +1,6 @@
+source: docs
+doc: https://github.com/ollama/ollama/blob/main/docs/api.md#list-local-models (nothing pulled)
+status: 200
+content-type: application/json
+---
+{"models":[]}

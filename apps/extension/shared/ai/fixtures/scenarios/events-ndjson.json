@@ -1,0 +1,68 @@
+{
+  "source": "recorded",
+  "model": "qwen3:30b-a3b",
+  "date": "2026-12-09",
+  "note": "Stream on an NDJSON endpoint.",
+  "endpoint": "events",
+  "kinds": [
+    "stream",
+    "error"
+  ],
+  "count": 2,
+  "replies": [
+    {
+      "scenarios": [
+        {
+          "slot": 0,
+          "kind": "error",
+          "name": "Rate limit exceeded",
+          "intent": "error",
+          "marked": "valid",
+          "breaksField": "",
+          "breaksRule": "",
+          "cues": [
+            {
+              "status": 429,
+              "body": "{\"message\": \"Too many requests, please try again later.\"}",
+              "delayMs": null
+            }
+          ],
+          "streamStatus": null,
+          "steps": []
+        },
+        {
+          "slot": 1,
+          "kind": "stream",
+          "name": "Event stream",
+          "intent": "stream",
+          "marked": "valid",
+          "breaksField": "",
+          "breaksRule": "",
+          "cues": [],
+          "streamStatus": 200,
+          "steps": [
+            {
+              "text": "{\"kind\": \"event\", \"value\": 123}",
+              "event": "event"
+            },
+            {
+              "text": "{\"kind\": \"event\", \"value\": 456}",
+              "event": "event"
+            },
+            {
+              "text": "{\"kind\": \"event\", \"value\": 789}",
+              "event": "event"
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "outcome": {
+    "kept": [
+      "error:Rate limit exceeded",
+      "stream:Event stream"
+    ],
+    "dropped": []
+  }
+}

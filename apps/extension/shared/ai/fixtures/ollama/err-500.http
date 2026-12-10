@@ -1,0 +1,6 @@
+source: docs
+doc: https://github.com/ollama/ollama/blob/main/docs/api.md#errors (server error)
+status: 500
+content-type: application/json
+---
+{"error":"llama runner process has terminated: exit status 2"}

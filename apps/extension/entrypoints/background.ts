@@ -2,7 +2,7 @@ import { chromeScripting, syncScripts } from '../shared/register';
 import { handleMessage } from '../shared/messages';
 import { dropPending, onGranted, siteOf, type SiteApi } from '../shared/site';
 import { store } from '../shared/store';
-import { CONFIRM_KEY, DATA_KEY, LIVE_KEY, OFF_KEY } from '../shared/keys';
+import { AI_KEY, CONFIRM_KEY, DATA_KEY, LIVE_KEY, OFF_KEY } from '../shared/keys';
 import { parseOff, readOff } from '../shared/off';
 import { badgeFor, tabStats, type Stats } from '../shared/tab-stats';
 import { changedIds, tabCounters } from '../shared/tab-counters';
@@ -10,6 +10,15 @@ import { syncWithRetry } from '../shared/sync-retry';
 import { netSync, type NetApi } from '../shared/net-sync';
 import { pingReply } from '../shared/ping';
 import { requestLog } from '../shared/request-log';
+import { makeAdapters } from '../shared/ai';
+import { scripted } from '../shared/ai/fake';
+import type { LanguageModelApi } from '../shared/ai/types';
+import { LM_PORT, lmProxy, offscreenOnce, type LmPort } from '../shared/ai/chrome-bridge';
+import { serveAiPort, type AiPort } from '../shared/ai-port';
+import { readPrefs } from '../shared/ai-settings-view';
+import { keyStore, type SessionArea } from '../shared/key-store';
+import { idbVault } from '../shared/key-vault';
+import { serveSignInPort, SIGNIN_GRANTS, usedCodes, type IdentityApi, type SignInPort, type WindowsApi } from '../shared/openrouter-signin';
 
 export default defineBackground(() => {
   // The browser API, with the scripting calls spelled out as `chrome.scripting.*` (see register.ts).
@@ -138,6 +147,61 @@ export default defineBackground(() => {
   browser.runtime.onMessageExternal?.addListener((message: unknown, _sender, sendResponse) => {
     const reply = pingReply(message, browser.runtime.getManifest().version);
     if (reply) sendResponse(reply);
+  });
+
+  // AI calls (#30): only here, through the `stubstage:ai` port from this extension's own pages. The key is read here and never
+  // sent back; only the chosen provider is called, and only while its host grant is there.
+  const aiKeys = keyStore({ session: browser.storage.session as unknown as SessionArea, vault: idbVault() });
+  // Chrome's built-in model (#32 D-1): the worker's own `LanguageModel` when it has one, else an offscreen document runs it (Chrome only).
+  const offscreen = (chrome as unknown as { offscreen?: { hasDocument(): Promise<boolean>; createDocument(o: { url: string; reasons: string[]; justification: string }): Promise<void> } }).offscreen;
+  const ownModel = (globalThis as unknown as { LanguageModel?: LanguageModelApi }).LanguageModel;
+  const languageModel =
+    ownModel ??
+    (offscreen
+      ? lmProxy(
+          () => browser.runtime.connect({ name: LM_PORT }) as unknown as LmPort,
+          offscreenOnce({
+            has: () => offscreen.hasDocument(),
+            create: () => offscreen.createDocument({ url: browser.runtime.getURL('/offscreen.html'), reasons: ['WORKERS'], justification: 'Run the browser built-in language model, which only windows can use.' }),
+          }),
+        )
+      : undefined);
+  const adapters = makeAdapters({
+    fetch: (input, init) => fetch(input, init),
+    languageModel,
+    // The raw stored address: the Ollama adapter checks it again before every call (nothing stored is the default).
+    ollamaAddress: async () => {
+      const v = (await browser.storage.local.get(AI_KEY))[AI_KEY];
+      return typeof v === 'object' && v !== null ? (v as { ollama?: unknown }).ollama : undefined;
+    },
+  });
+  // Test build only (#34 AC-17): a fake provider behind the port replays recorded answers for Ollama when a test sets a script.
+  if (import.meta.env.MODE === 'e2e') adapters.ollama = scripted(adapters.ollama, browser.storage.local);
+  // Sign in with OpenRouter (#31): PKCE, the auth window and the exchange run here; the key goes to the #29 store, never back.
+  const signInCodes = usedCodes();
+  browser.runtime.onConnect.addListener((port) => {
+    if (
+      serveSignInPort(port as unknown as SignInPort, {
+        id: browser.runtime.id,
+        base: browser.runtime.getURL('/'),
+        // Read at each attempt: the API appears once the optional `identity` grant is given.
+        identity: () => (browser as unknown as { identity?: IdentityApi }).identity,
+        windows: () => (browser as unknown as { windows?: WindowsApi }).windows,
+        hasAccess: () => browser.permissions.contains({ permissions: [...SIGNIN_GRANTS.permissions], origins: [...SIGNIN_GRANTS.origins] }),
+        fetch: (input, init) => fetch(input, init),
+        setKey: (provider, key, still) => aiKeys.setKey(provider, key, { still }),
+        used: signInCodes,
+      })
+    )
+      return;
+    serveAiPort(port as unknown as AiPort, {
+      id: browser.runtime.id,
+      base: browser.runtime.getURL('/'),
+      adapters,
+      keys: aiKeys,
+      hasAccess: (host) => browser.permissions.contains({ origins: [host] }),
+      chosen: () => readPrefs(browser.storage.local).then((p) => p.provider),
+    });
   });
 
   const messageLog: string[] = [];

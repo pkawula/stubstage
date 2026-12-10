@@ -1,3 +1,4 @@
+import { AI_HOSTS } from './ai/types';
 import { describe, expect, it } from 'vitest';
 import { pingReply } from './ping';
 import { manifestFor } from './manifest';
@@ -27,8 +28,8 @@ describe('gh-68 AC-1, AC-7: manifest', () => {
     for (const mode of ['production', 'e2e']) {
       const m = manifestFor({ mode, browser: 'chrome' });
       expect(m.externally_connectable).toEqual({ matches: ['https://lab.stubstage.com/*', 'http://127.0.0.1/*', 'http://two.localhost/*'] });
-      expect(m.permissions).toEqual(['storage', 'scripting', 'sidePanel', 'activeTab', 'declarativeNetRequestWithHostAccess']);
-      expect(m.optional_host_permissions).toEqual(['http://*/*', 'https://*/*']);
+      expect(m.permissions).toEqual(['storage', 'scripting', 'sidePanel', 'activeTab', 'declarativeNetRequestWithHostAccess', 'offscreen']); // + offscreen (#32 D-1, no install warning)
+      expect(m.optional_host_permissions).toEqual(['http://*/*', 'https://*/*', ...AI_HOSTS]); // + AI providers (#30)
       expect('host_permissions' in m).toBe(mode === 'e2e');
     }
   });

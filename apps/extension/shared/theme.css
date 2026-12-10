@@ -92,7 +92,7 @@ body:has(.popup) { width: fit-content; }
 .row { display: flex; flex-wrap: wrap; gap: 10px; }
 .plain { list-style: none; margin: 0; padding: 0; }
 .field, .filters label, .inline label { display: flex; flex-direction: column; gap: 5px; font-weight: 600; }
-input[type='search'], input[type='text'], input[type='number'], input:not([type]), select { min-height: 44px; width: 100%; padding: 0 12px; border: 1px solid var(--muted); border-radius: 8px; background: var(--bg); color: var(--ink); font: inherit; font-weight: 400; }
+input[type='search'], input[type='text'], input[type='number'], input[type='password'], input:not([type]), select { min-height: 44px; width: 100%; padding: 0 12px; border: 1px solid var(--muted); border-radius: 8px; background: var(--bg); color: var(--ink); font: inherit; font-weight: 400; }
 input[type='file'] { font: inherit; font-weight: 400; max-width: 100%; }
 input[type='checkbox'] { width: 22px; height: 22px; flex: none; accent-color: var(--btn); }
 .filters { display: flex; flex-direction: column; gap: 10px; }
@@ -345,3 +345,64 @@ button.fill-item[aria-disabled='true'] > strong { color: var(--muted); font-weig
 .menu-sep { height: 1px; margin: 2px 0; background: var(--line); }
 .menu .menu-why { margin: 0; padding: 0 4px; font-size: 14px; }
 button[aria-disabled='true'] { cursor: default; opacity: 0.6; }
+
+/* The AI tab (issue 29): designs AiManage, AiPassphrase, AiUnlock */
+.p-body:has(> .ai) { display: flex; flex-direction: column; }
+.ai { flex: 1; display: flex; flex-direction: column; }
+.ai > .stack { flex: 1; }
+.ai .field .hint { font-weight: 400; }
+.ai-status:empty { display: none; }
+button.danger { background: var(--bg); color: var(--bad); border-color: var(--bad); }
+.ai-row { display: flex; align-items: center; gap: 12px; padding-bottom: 11px; border-bottom: 1px solid var(--line); }
+.ai-keep { display: flex; flex-direction: column; gap: 4px; min-width: 0; margin: 0; padding: 0; border: 0; }
+.ai-keep legend { padding: 0 0 6px; font-weight: 600; }
+.ai-keep label { display: flex; align-items: center; gap: 10px; min-height: 44px; }
+.ai-keep input[type='radio'] { width: 20px; height: 20px; flex: none; margin: 0; accent-color: var(--btn); }
+.ai-forget { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; }
+.ai-row ~ .ai-forget { padding-top: 14px; border-top: 1px solid var(--line); }
+.ai-box { display: flex; flex-direction: column; gap: 6px; padding: 14px; border-radius: 10px; background: var(--sub); }
+/* AI settings model and access (issue 30): designs AiManage, AiError, AiHome */
+.ai-error { display: flex; flex-direction: column; gap: 6px; padding: 12px; border-radius: 10px; background: var(--bad-bg); color: var(--bad); }
+.ai-error .row { margin-top: 4px; }
+.ai-access { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; }
+.ai-home { padding-top: 0; }
+.ai-cmd { display: flex; align-items: center; gap: 8px; }
+.ai-cmd code { white-space: pre-wrap; flex: 1; min-width: 0; overflow-wrap: anywhere; padding: 8px; border-radius: 8px; background: var(--bg); }
+.ai-box progress { width: 100%; }
+/* What will be sent to an AI (issue 33) */
+dialog.ai-preview { width: calc(100vw - 32px); max-width: 420px; max-height: calc(100vh - 32px); }
+dialog.ai-preview p { margin: 0 0 10px; }
+.ai-preview .mono-line { font-family: var(--mono); font-size: 13px; overflow-wrap: anywhere; }
+.ai-fields { margin: 0 0 6px; padding: 0; border: 0; }
+.ai-fields legend { padding: 0 0 4px; font-weight: 600; }
+label.ai-field { display: flex; align-items: center; gap: 10px; min-height: 44px; }
+label.ai-field .grow { display: block; }
+label.ai-field .mono { overflow-wrap: anywhere; }
+.ai-out { text-decoration: line-through; }
+.ai-counts { display: flex; flex-direction: column; gap: 6px; margin: 8px 0; padding: 14px; border-radius: 10px; background: var(--sub); }
+pre.ai-payload { margin: 0 0 12px; padding: 8px; max-height: 240px; overflow: auto; border: 1px solid var(--muted); border-radius: 8px; font-size: 12px; white-space: pre-wrap; overflow-wrap: anywhere; }
+
+/* Write test scenarios (issue 34): designs AiEmpty, AiHome, AiProgress */
+.ai-kind { display: flex; align-items: center; gap: 10px; min-height: 44px; }
+.ai-kind input[type='checkbox'] { width: 20px; height: 20px; flex: none; margin: 0; accent-color: var(--btn); }
+.ai-kind.off { color: var(--muted); }
+.ai-count { display: flex; align-items: center; gap: 10px; }
+.ai-count input { width: 80px; }
+.ai-rows { display: flex; flex-direction: column; margin: 0; }
+.ai-review-row { min-height: 44px; padding-bottom: 0; }
+.ai-tick { width: 20px; height: 20px; flex: none; margin: 0; accent-color: var(--btn); }
+.ai-review-row button.link { min-width: 44px; }
+.ai-dropped summary { display: flex; align-items: center; min-height: 44px; font-weight: 700; cursor: pointer; }
+.ai-dropped ul { margin-top: 4px; }
+.ai-bar { height: 8px; border-radius: 4px; background: var(--line); overflow: hidden; }
+.ai-bar > div { height: 100%; background: var(--btn); }
+/* Sign in with OpenRouter (#31): design AiOpenRouter */
+.ai-signin { display: flex; flex-direction: column; align-items: stretch; gap: 10px; }
+.ai-signin .notice { margin: 0; }
+.ai-wait { gap: 10px; }
+.ai-bar.busy > div { width: 40%; animation: ai-busy 1.4s ease-in-out infinite alternate; }
+@keyframes ai-busy { from { transform: translateX(-10%); } to { transform: translateX(160%); } }
+@media (prefers-reduced-motion: reduce) { .ai-bar.busy > div { animation: none; } }
+.ai-rows { display: flex; flex-direction: column; }
+.ai-slot { padding-top: 11px; }
+.ai-live { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }

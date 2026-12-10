@@ -1,0 +1,97 @@
+{
+  "total": 2.671364,
+  "note": "recomputed from the run files (usage.cost per call); runs stopped by hand have no entry of their own otherwise",
+  "runs": [
+    {
+      "label": "or1",
+      "model": "google/gemini-2.5-flash-lite",
+      "granularity": "batch",
+      "spent": 0.010062,
+      "file": "or1-openrouter-google_gemini-2.5-flash-lite-2026-12-09T14-44-25-734Z.json"
+    },
+    {
+      "label": "or2",
+      "model": "anthropic/claude-haiku-5.5",
+      "granularity": "batch",
+      "spent": 0.02719,
+      "file": "or2-openrouter-anthropic_claude-haiku-5.5-2026-12-09T14-45-43-863Z.json"
+    },
+    {
+      "label": "orb",
+      "model": "deepseek/deepseek-v4-flash",
+      "granularity": "batch",
+      "spent": 0.030698,
+      "file": "orb-openrouter-deepseek_deepseek-v4-flash-2026-12-09T14-53-53-404Z.json"
+    },
+    {
+      "label": "orbatch",
+      "model": "anthropic/claude-haiku-5.5",
+      "granularity": "batch",
+      "spent": 0.057785,
+      "file": "orbatch-openrouter-anthropic_claude-haiku-5.5-2026-12-09T15-17-02-479Z.json"
+    },
+    {
+      "label": "orbatch",
+      "model": "anthropic/claude-sonnet-5.5",
+      "granularity": "batch",
+      "spent": 0.966852,
+      "file": "orbatch-openrouter-anthropic_claude-sonnet-5.5-2026-12-09T15-41-15-548Z.json"
+    },
+    {
+      "label": "orbatch",
+      "model": "google/gemini-2.5-flash-lite",
+      "granularity": "batch",
+      "spent": 0.018398,
+      "file": "orbatch-openrouter-google_gemini-2.5-flash-lite-2026-12-09T15-17-02-475Z.json"
+    },
+    {
+      "label": "orbatch",
+      "model": "google/gemini-3.8-flash",
+      "granularity": "batch",
+      "spent": 0.600071,
+      "file": "orbatch-openrouter-google_gemini-3.8-flash-2026-12-09T15-17-02-487Z.json"
+    },
+    {
+      "label": "orbatch",
+      "model": "mistralai/mistral-small-3.2-24b-instruct",
+      "granularity": "batch",
+      "spent": 0.032375,
+      "file": "orbatch-openrouter-mistralai_mistral-small-3.2-24b-instruct-2026-12-09T15-17-02-493Z.json"
+    },
+    {
+      "label": "orbatch",
+      "model": "openai/gpt-5-mini",
+      "granularity": "batch",
+      "spent": 0.431022,
+      "file": "orbatch-openrouter-openai_gpt-5-mini-2026-12-09T15-17-02-486Z.json"
+    },
+    {
+      "label": "orbatch",
+      "model": "openai/gpt-5-nano",
+      "granularity": "batch",
+      "spent": 0.241748,
+      "file": "orbatch-openrouter-openai_gpt-5-nano-2026-12-09T15-17-02-484Z.json"
+    },
+    {
+      "label": "orbatch",
+      "model": "qwen/qwen3-30b-a3b",
+      "granularity": "batch",
+      "spent": 0.135476,
+      "file": "orbatch-openrouter-qwen_qwen3-30b-a3b-2026-12-09T15-17-02-493Z.json"
+    },
+    {
+      "label": "orslot",
+      "model": "anthropic/claude-haiku-5.5",
+      "granularity": "slot",
+      "spent": 0.09963,
+      "file": "orslot-openrouter-anthropic_claude-haiku-5.5-2026-12-09T15-37-58-029Z.json"
+    },
+    {
+      "label": "orslot",
+      "model": "google/gemini-2.5-flash-lite",
+      "granularity": "slot",
+      "spent": 0.020057,
+      "file": "orslot-openrouter-google_gemini-2.5-flash-lite-2026-12-09T15-37-58-037Z.json"
+    }
+  ]
+}

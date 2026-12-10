@@ -1,0 +1,11 @@
+source: docs
+doc: https://openrouter.ai/docs/api-reference/streaming (OpenAI refusal passed through, see platform.openai.com structured-outputs#refusals)
+status: 200
+content-type: text/event-stream
+---
+data: {"id":"gen-1733750401-AbCdEfGhIjKlMnOpQrSt","provider":"OpenAI","model":"openai/gpt-5-mini","object":"chat.completion.chunk","created":1733750401,"choices":[{"index":0,"delta":{"role":"assistant","content":"","refusal":"I'm sorry, I cannot assist with that request."},"finish_reason":null,"native_finish_reason":null,"logprobs":null}]}
+
+data: {"id":"gen-1733750401-AbCdEfGhIjKlMnOpQrSt","provider":"OpenAI","model":"openai/gpt-5-mini","object":"chat.completion.chunk","created":1733750401,"choices":[{"index":0,"delta":{"role":"assistant","content":""},"finish_reason":"stop","native_finish_reason":"completed","logprobs":null}]}
+
+data: [DONE]
+

@@ -1,0 +1,62 @@
+{
+  "source": "recorded",
+  "model": "qwen3:30b-a3b",
+  "date": "2026-12-09",
+  "note": "Stream on an SSE endpoint.",
+  "endpoint": "feed",
+  "kinds": [
+    "stream"
+  ],
+  "count": 2,
+  "replies": [
+    {
+      "scenarios": [
+        {
+          "slot": 0,
+          "kind": "stream",
+          "name": "Stream with two messages",
+          "intent": "Test streaming behavior with two messages",
+          "marked": "valid",
+          "breaksField": "",
+          "breaksRule": "",
+          "cues": [],
+          "streamStatus": 200,
+          "steps": [
+            {
+              "text": "{\"n\": 1, \"word\": \"hello\"}",
+              "event": null
+            },
+            {
+              "text": "{\"n\": 2, \"word\": \"world\"}",
+              "event": null
+            }
+          ]
+        },
+        {
+          "slot": 1,
+          "kind": "stream",
+          "name": "Stream with one message",
+          "intent": "Test streaming behavior with a single message",
+          "marked": "valid",
+          "breaksField": "",
+          "breaksRule": "",
+          "cues": [],
+          "streamStatus": 200,
+          "steps": [
+            {
+              "text": "{\"n\": 3, \"word\": \"example\"}",
+              "event": null
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "outcome": {
+    "kept": [
+      "stream:Stream with two messages",
+      "stream:Stream with one message"
+    ],
+    "dropped": []
+  }
+}

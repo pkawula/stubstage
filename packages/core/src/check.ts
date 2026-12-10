@@ -2,6 +2,7 @@ import { Validator } from '@cfworker/json-schema';
 import type { MockDef } from './format';
 import type { OpenApiFile, OpenApiResponse } from './openapi-read';
 import type { AsyncApiFile } from './asyncapi-read';
+import { checkable, isSocketMock, linkChannel, linkMock, listedResponse, urlPath } from './link';
 
 // Checks mocks against the endpoints of an API file (issue 26). A separate entry (`@stubstage/core/check`): the page script and the bridge never import it.
 // Pure: no extension APIs. Words come from the caller (`CheckText`, see `shared/text/en.ts`).
@@ -176,94 +177,9 @@ export interface MockCheck {
   notChecked: NotChecked[];
 }
 
-// --- Linking ---
+// --- Linking: in `link.ts` (no validator there, so `ai-payload.ts` can use it) ---
 
-const pathOf = (value: string): string => {
-  let s = value;
-  const hash = s.indexOf('#');
-  if (hash !== -1) s = s.slice(0, hash);
-  if (!s.startsWith('/')) {
-    try {
-      s = new URL(s).pathname;
-    } catch {
-      return '';
-    }
-  }
-  const q = s.indexOf('?');
-  return q === -1 ? s : s.slice(0, q);
-};
-
-/** Segment by segment. Returns the number of literal segments of the endpoint path, or -1 when they differ. */
-function segmentScore(endpointPath: string, mockPath: string): number {
-  const want = endpointPath.split('/');
-  const got = mockPath.split('/');
-  if (want.length !== got.length) return -1;
-  let literals = 0;
-  for (let i = 0; i < want.length; i++) {
-    const w = want[i]!;
-    if (w.startsWith('{') && w.endsWith('}') && w.length > 2) {
-      if (got[i] === '') return -1;
-    } else if (w !== got[i]) return -1;
-    else literals++;
-  }
-  return literals;
-}
-
-/** A mock with a WebSocket cue is checked against the channels of an AsyncAPI file (issue 25), never against endpoints. */
-export const isSocketMock = (mock: MockDef): boolean => !!mock.sequence?.cues.some((c) => c.type === 'stream' && c.kind === 'websocket');
-
-/** The path of a `param` / `exact` url, or undefined. */
-function urlPath(mock: MockDef): string | undefined {
-  const url = mock.match?.url;
-  if (!url || (url.type !== 'param' && url.type !== 'exact')) return undefined;
-  const path = pathOf(url.value);
-  return path === '' ? undefined : path;
-}
-
-/** The checkable path of a mock, or undefined when the mock is not checkable (AC-2). Stream cues (fetch, EventSource) count since issue 25. */
-function checkable(mock: MockDef): { methods: string[]; path: string } | undefined {
-  const methods = mock.match?.methods;
-  if (isSocketMock(mock)) return undefined;
-  if (!methods || methods.length === 0) return undefined;
-  if (!mock.sequence || !mock.sequence.cues.some((c) => c.type === 'response' || c.type === 'stream')) return undefined;
-  const path = urlPath(mock);
-  if (path === undefined) return undefined;
-  return { methods: methods.map((m) => m.toUpperCase()), path };
-}
-
-/** The endpoint a mock is linked to: the best segment match, most literal segments first. */
-export function linkMock(mock: MockDef, endpoints: readonly ApiEndpoint[]): ApiEndpoint | undefined {
-  const c = checkable(mock);
-  if (!c) return undefined;
-  let best: ApiEndpoint | undefined;
-  let bestScore = -1;
-  for (const e of endpoints) {
-    if (!c.methods.includes(e.method.toUpperCase())) continue;
-    const score = segmentScore(e.path, c.path);
-    if (score > bestScore) {
-      best = e;
-      bestScore = score;
-    }
-  }
-  return best;
-}
-
-/** The channel a WebSocket mock is linked to: segment match on the url path, methods ignored (issue 25, AC-12). */
-export function linkChannel(mock: MockDef, channels: readonly ApiChannel[]): ApiChannel | undefined {
-  if (!isSocketMock(mock)) return undefined;
-  const path = urlPath(mock);
-  if (path === undefined) return undefined;
-  let best: ApiChannel | undefined;
-  let bestScore = -1;
-  for (const c of channels) {
-    const score = segmentScore(c.path, path);
-    if (score > bestScore) {
-      best = c;
-      bestScore = score;
-    }
-  }
-  return best;
-}
+export { isSocketMock, linkChannel, linkMock, listedResponse } from './link';
 
 // --- Schemas: made safe once, validators built once per schema ---
 
@@ -671,11 +587,6 @@ function checkSocketSteps(cue: StreamCue, channel: ApiChannel, text: CheckText):
 
 /** EventSource plays a 200; a fetch stream has its status (200 when not set). */
 const streamStatus = (cue: StreamCue): number => (cue.kind === 'fetch' ? (cue.status ?? 200) : 200);
-
-/** What the API file lists for `status` of `endpoint`: the exact status, else its range (5XX), else the default. */
-export function listedResponse(endpoint: ApiEndpoint, status: number): Omit<ApiResponse, 'status'> | undefined {
-  return endpoint.responses.find((r) => r.status === status) ?? endpoint.ranges?.find((r) => r.status === Math.floor(status / 100) * 100) ?? endpoint.default;
-}
 
 const listedFor = listedResponse;
 

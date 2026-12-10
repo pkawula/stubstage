@@ -1,0 +1,6 @@
+source: docs
+doc: https://docs.anthropic.com/en/api/errors (credit balance message as returned by the API)
+status: 400
+content-type: application/json
+---
+{"type":"error","error":{"type":"invalid_request_error","message":"Your credit balance is too low to access the Anthropic API. Please go to Plans & Billing to upgrade or purchase credits."}}
