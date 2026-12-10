@@ -265,7 +265,7 @@ describe('docs content (AC-5, AC-6)', () => {
   it('AI scenarios follows the real review flow (button order, discard confirm, retry note)', () => {
     const text = page('ai-scenarios.mdx');
     expect(text.indexOf('<Ui>Try again</Ui>')).toBeLessThan(text.indexOf('<Ui>Add 3 scenarios</Ui>'));
-    for (const line of ['Each scenario becomes its own scene. Only the first starts on.', 'Nothing is added until you review it.', '<Ui>Cancel</Ui> and <Ui>Discard</Ui>', '<Ui>Retry 2 slots</Ui>', '<Ui>Note for the AI</Ui>']) expect(text, line).toContain(line);
+    for (const line of ['Each scenario becomes its own scene. Only the first starts on.', 'Nothing is added until you review it.', '<Ui>Cancel</Ui> and <Ui>Discard</Ui>', 'Discard these 6 scenarios?', 'appears below those lists, above <Ui>Try again</Ui> and the add button', '<Ui>Retry 2 slots</Ui>', '<Ui>Note for the AI</Ui>']) expect(text, line).toContain(line);
   });
   it('Where keys are kept covers the six rules in plain words', () => {
     const text = page('where-keys-are-kept.mdx').toLowerCase();
