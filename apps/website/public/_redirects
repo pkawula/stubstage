@@ -1,0 +1,3 @@
+# /install is the counted "Add to Chrome" link (#41). Until the store listing exists (#41), it goes home.
+# When #41 lands, point this at the Chrome Web Store listing URL (keep 302 so the target can change).
+/install / 302

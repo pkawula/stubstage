@@ -1,0 +1,199 @@
+import { existsSync, readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import { describe, expect, it } from 'vitest';
+import { contrast } from './lib/contrast';
+import { canonicalUrl, FOOTER_LINKS, NAV } from './lib/site';
+import { textOf } from '../scripts/smoke.mjs';
+
+const here = (p: string) => fileURLToPath(new URL(p, import.meta.url));
+const read = (p: string) => readFileSync(here(p), 'utf8');
+const repo = (p: string) => here(`../../../${p}`);
+
+describe('shared layout (AC-3)', () => {
+  it('has the header nav of the design', () => {
+    expect(NAV.map((l) => [l.label, l.href])).toEqual([
+      ['Playground', '/playground'],
+      ['Docs', '/docs'],
+      ['Compare', '/compare'],
+      ['Lab', 'https://lab.stubstage.com'],
+    ]);
+  });
+  it('has Privacy and Source code in the footer and no Donate', () => {
+    expect(FOOTER_LINKS.map((l) => [l.label, l.href])).toEqual([
+      ['Privacy', '/privacy'],
+      ['Source code', 'https://github.com/pkawula/stubstage'],
+    ]);
+  });
+  it('renders the shared parts in one layout that every page uses', () => {
+    const header = read('./components/Header.astro');
+    expect(header).toContain('aria-label="Main"');
+    expect(header).toContain('min-height: 44px');
+    expect(header).toMatch(/href="\/"/);
+    const footer = read('./components/Footer.astro');
+    expect(footer).toContain('Open source under AGPL-3.0.');
+    expect(footer).toContain('background: var(--velvet)');
+    const layout = read('./layouts/Layout.astro');
+    for (const part of ['lang="en"', 'name="viewport"', '<title>', 'name="description"', 'rel="canonical"', 'image/svg+xml']) expect(layout).toContain(part);
+    for (const page of ['index', 'privacy', '404']) expect(read(`./pages/${page}.astro`)).toContain('<Layout');
+  });
+  it('builds canonical URLs on stubstage.com without .html or trailing slash', () => {
+    expect(canonicalUrl('/')).toBe('https://stubstage.com/');
+    expect(canonicalUrl('/index')).toBe('https://stubstage.com/');
+    expect(canonicalUrl('/privacy.html')).toBe('https://stubstage.com/privacy');
+    expect(canonicalUrl('/privacy/')).toBe('https://stubstage.com/privacy');
+  });
+  it('uses the brand logo mark as the favicon', () => {
+    expect(readFileSync(here('../public/favicon.svg'), 'utf8')).toBe(readFileSync(repo('brand/logo-mark.svg'), 'utf8'));
+  });
+});
+
+describe('brand tokens and fonts (AC-4)', () => {
+  const tokens = read('./styles/tokens.css');
+  it.each([
+    ['velvet', '#35102C'],
+    ['curtain', '#E5304F'],
+    ['curtain-button', '#CF1F40'],
+    ['curtain-button-hover', '#A5122F'],
+    ['limelight', '#FFE27A'],
+    ['powder', '#FBD9DC'],
+    ['ticket', '#FFF1EC'],
+  ])('defines --%s once as %s', (name, value) => {
+    expect(tokens.match(new RegExp(`--${name}:`, 'g'))).toHaveLength(1);
+    expect(tokens).toContain(`--${name}: ${value};`);
+  });
+  it('keeps hex values out of component styles except white on buttons', () => {
+    for (const f of ['components/Header.astro', 'components/Footer.astro', 'pages/404.astro', 'layouts/Layout.astro']) {
+      expect(read(`./${f}`).replace(/#fff\b/gi, '')).not.toMatch(/#[0-9a-f]{6}\b/i);
+    }
+  });
+  it('loads the latin subset of the three families at the wanted weights, from fontsource', () => {
+    const fonts = read('./styles/fonts.css');
+    const imports = [...fonts.matchAll(/@import '([^']+)'/g)].map((m) => m[1]);
+    expect(imports).toEqual([
+      '@fontsource/rubik/latin-600.css', '@fontsource/rubik/latin-700.css', '@fontsource/rubik/latin-800.css',
+      '@fontsource/figtree/latin-400.css', '@fontsource/figtree/latin-500.css', '@fontsource/figtree/latin-600.css', '@fontsource/figtree/latin-700.css',
+      '@fontsource/martian-mono/latin-400.css', '@fontsource/martian-mono/latin-500.css',
+    ]);
+    for (const imp of imports) {
+      const css = readFileSync(here(`../node_modules/${imp}`), 'utf8');
+      expect(css).toContain('font-display: swap');
+      expect(css).not.toMatch(/https?:\/\//);
+    }
+  });
+});
+
+describe('contrast (AC-11)', () => {
+  const pairs: [string, string, string][] = [
+    ['body text on white', '#35102C', '#FFFFFF'],
+    ['link on white', '#CF1F40', '#FFFFFF'],
+    ['link hover on white', '#A5122F', '#FFFFFF'],
+    ['white on primary button', '#FFFFFF', '#CF1F40'],
+    ['white on primary button hover', '#FFFFFF', '#A5122F'],
+    ['outline button on white', '#35102C', '#FFFFFF'],
+    ['footer text on velvet', '#FFF1EC', '#35102C'],
+    ['limelight on velvet', '#FFE27A', '#35102C'],
+    ['pre text on velvet', '#FFF1EC', '#35102C'],
+    ['footer link hover on velvet', '#FFE27A', '#35102C'],
+    ['muted text on white', '#74505F', '#FFFFFF'],
+    ['muted text on ticket', '#74505F', '#FFF1EC'],
+    ['body text on ticket', '#35102C', '#FFF1EC'],
+  ];
+  it.each(pairs)('%s passes AA (4.5:1)', (_n, fg, bg) => {
+    expect(contrast(fg, bg)).toBeGreaterThanOrEqual(4.5);
+  });
+  it('shows white on the lighter curtain red fails, which is why buttons use #CF1F40', () => {
+    expect(contrast('#FFFFFF', '#E5304F')).toBeLessThan(4.5);
+  });
+  it('never sets white text on the curtain red', () => {
+    for (const f of ['components/Header.astro', 'components/Footer.astro', 'pages/404.astro', 'pages/index.astro', 'pages/privacy.astro']) {
+      expect(read(`./${f}`)).not.toMatch(/var\(--curtain\)/);
+    }
+  });
+});
+
+describe('responsive (AC-11)', () => {
+  it('wraps the header and nav, and scales the 404 h1 down from 56px', () => {
+    const header = read('./components/Header.astro');
+    expect(header.match(/flex-wrap: wrap/g)).toHaveLength(2);
+    const nf = read('./pages/404.astro');
+    expect(nf).toMatch(/h1 \{[^}]*font-size: clamp\(\d+px, \d+vw, 56px\)/);
+    expect(nf).toContain('overflow-x: auto');
+  });
+});
+
+describe('placeholder pages (AC-6)', () => {
+  it('privacy has the text of coming-soon/privacy.html word for word', () => {
+    const old = repo('coming-soon/privacy.html');
+    if (!existsSync(old)) return; // coming-soon/ is deleted in a follow-up once the domain moves
+    const main = /<main>([\s\S]*?)<\/main>/.exec(readFileSync(old, 'utf8'))?.[1] ?? '';
+    const page = /<div class="policy">([\s\S]*?)\n<\/div>\n<\/Layout>/.exec(read('./pages/privacy.astro'))?.[1] ?? '';
+    expect(textOf(page)).toBe(textOf(main));
+    expect(textOf(page).length).toBeGreaterThan(3000);
+  });
+  it('home has the coming-soon sentence', () => {
+    expect(textOf(read('./pages/index.astro'))).toContain('Mock any API right in your browser. Set the scene, write the cues, and let your page play them back.');
+  });
+});
+
+describe('config (AC-2, AC-7, AC-9, AC-12)', () => {
+  it('wrangler.jsonc has the Worker, previews, one custom domain, 404 handling and no bindings', () => {
+    const w = read('../wrangler.jsonc');
+    expect(w).toContain('"name": "stubstage-website"');
+    expect(w).toContain('"workers_dev": true');
+    expect(w).toContain('"preview_urls": true');
+    expect(w).toContain('"routes": [{ "pattern": "stubstage.com", "custom_domain": true }]');
+    expect(w).toContain('"not_found_handling": "404-page"');
+    expect(w).not.toMatch(/"(?:main|kv_namespaces|durable_objects|d1_databases|r2_buckets|run_worker_first)"/);
+  });
+  it('/install is a 302 to / in public/_redirects, with a comment naming #41', () => {
+    const r = read('../public/_redirects');
+    const rules = r.split('\n').filter((l) => l.trim() && !l.startsWith('#'));
+    expect(rules).toEqual(['/install / 302']);
+    expect(r.split('\n').filter((l) => l.startsWith('#')).join('\n')).toMatch(/#41[\s\S]*store listing|store listing[\s\S]*#41/i);
+  });
+  it('astro config: site, passthrough image service, sitemap, no sessions', () => {
+    const a = read('../astro.config.mjs');
+    expect(a).toContain("site: 'https://stubstage.com'");
+    expect(a).toContain("imageService: 'passthrough'");
+    expect(a).toContain('sitemap(');
+    expect(a).toContain('session: false');
+  });
+  it('robots.txt allows everything and names the sitemap', () => {
+    expect(read('../public/robots.txt')).toBe('User-agent: *\nAllow: /\n\nSitemap: https://stubstage.com/sitemap-index.xml\n');
+  });
+  it('ships no client JS, React or Tailwind', () => {
+    const pkg = JSON.parse(read('../package.json'));
+    const deps = Object.keys({ ...pkg.dependencies, ...pkg.devDependencies });
+    expect(deps.filter((d) => /react|tailwind/.test(d))).toEqual([]);
+    expect(pkg.name).toBe('@stubstage/website');
+    expect(pkg.scripts.typecheck).toBe('astro check');
+  });
+  it('CI runs on batch pushes and by hand only, with the steps in order', () => {
+    const ci = readFileSync(repo('.github/workflows/ci.yml'), 'utf8');
+    expect(ci).toMatch(/on:\n {2}push:\n {4}branches: \['batch\/\*\*'\]\n {2}workflow_dispatch:/);
+    expect(ci).not.toMatch(/pull_request|main|secrets|playwright|e2e/i);
+    expect(ci).toContain('cancel-in-progress: true');
+    const steps = [...ci.matchAll(/^ {6}- (?:uses|run): (.+)$/gm)].map((m) => m[1]);
+    expect(steps).toEqual([
+      'actions/checkout@v4',
+      'pnpm/action-setup@v4',
+      'actions/setup-node@v4',
+      'pnpm install --frozen-lockfile',
+      'pnpm lint',
+      'pnpm typecheck',
+      'pnpm test',
+      'pnpm --filter @stubstage/website build',
+      'node apps/website/scripts/check-dist.mjs',
+    ]);
+    expect(ci).toContain('node-version-file: .node-version');
+    expect(readFileSync(repo('.node-version'), 'utf8').trim()).toBe('22');
+  });
+  it('root config: vitest includes the website, eslint ignores its build dirs, build:website exists', () => {
+    expect(readFileSync(repo('vitest.config.ts'), 'utf8')).toContain('apps/website/**/*.test.ts');
+    const lint = readFileSync(repo('eslint.config.js'), 'utf8');
+    for (const d of ['dist', '.astro', '.wrangler']) expect(lint).toContain(`**/${d}/**`);
+    const root = JSON.parse(readFileSync(repo('package.json'), 'utf8'));
+    expect(root.scripts['build:website']).toBe('pnpm --filter @stubstage/website build');
+    expect(root.scripts.build).toBe('pnpm --filter @stubstage/extension build');
+  });
+});

@@ -1,0 +1,16 @@
+*, *::before, *::after { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+body {
+  margin: 0;
+  background: #fff;
+  color: var(--velvet);
+  font-family: var(--font-body);
+  font-size: 17px;
+  line-height: 1.55;
+  overflow-wrap: break-word;
+}
+a { color: var(--curtain-button); }
+a:hover { color: var(--curtain-button-hover); }
+h1, h2 { font-family: var(--font-heading); font-weight: 800; line-height: 1.06; letter-spacing: -0.025em; text-wrap: balance; color: var(--velvet); }
+code, pre { font-family: var(--font-mono); }
+.wrap { max-width: 1120px; margin: 0 auto; padding-left: 24px; padding-right: 24px; }
