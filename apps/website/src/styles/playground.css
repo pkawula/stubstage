@@ -27,4 +27,5 @@ main.wrap { padding-top: 32px; padding-bottom: 72px; }
 .cta { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 24px; }
 .cta .install { display: inline-flex; align-items: center; min-height: 52px; padding: 0 26px; border-radius: 12px; background: var(--curtain-button); color: #fff; font-weight: 700; text-decoration: none; }
 .cta .install:hover { background: var(--curtain-button-hover); color: #fff; }
-.cta .lab { display: inline-flex; align-items: center; min-height: 52px; font-weight: 700; }
+.cta .lab { display: inline-flex; align-items: center; min-height: 52px; font-weight: 700; color: var(--curtain-button-hover); }
+.cta .lab:hover { color: var(--velvet); }

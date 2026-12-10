@@ -105,12 +105,22 @@ describe('contrast (AC-11)', () => {
     ['muted text on white', '#74505F', '#FFFFFF'],
     ['muted text on ticket', '#74505F', '#FFF1EC'],
     ['body text on ticket', '#35102C', '#FFF1EC'],
+    ['body text on powder (FAQ, playground)', '#35102C', '#FBD9DC'],
+    ['lab link on powder', '#A5122F', '#FBD9DC'],
+    ['lab link hover on powder', '#35102C', '#FBD9DC'],
+    ['nav link hover on powder', '#A5122F', '#FBD9DC'],
   ];
   it.each(pairs)('%s passes AA (4.5:1)', (_n, fg, bg) => {
     expect(contrast(fg, bg)).toBeGreaterThanOrEqual(4.5);
   });
   it('shows white on the lighter curtain red fails, which is why buttons use #CF1F40', () => {
     expect(contrast('#FFFFFF', '#E5304F')).toBeLessThan(4.5);
+  });
+  it('shows the default link red fails on powder, so the playground lab link uses the hover red', () => {
+    expect(contrast('#CF1F40', '#FBD9DC')).toBeLessThan(4.5);
+    expect(read('./styles/playground.css')).toMatch(/\.cta \.lab \{[^}]*color: var\(--curtain-button-hover\)/);
+    expect(read('./styles/tokens.css')).toContain('--curtain-button-hover: #A5122F');
+    expect(read('./styles/tokens.css')).toContain('--powder: #FBD9DC');
   });
   it('never sets white text on the curtain red', () => {
     for (const f of ['components/Header.astro', 'components/Footer.astro', 'pages/404.astro', 'pages/index.astro', 'pages/privacy.astro']) {
