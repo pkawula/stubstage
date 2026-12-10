@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { collectClaims } from './facts.mjs';
+import { collectClaims, isSkipped } from './facts.mjs';
 
 describe('facts script (gh-40a AC-6)', () => {
   it('lists each claim with its source, or with the pages searched', () => {
@@ -11,5 +11,10 @@ describe('facts script (gh-40a AC-6)', () => {
       ],
     });
     expect(claims.map((c) => [c.need, c.urls, c.searched])).toEqual([['A', ['https://a.test/1'], false], ['B', ['https://a.test/2', 'https://a.test/3'], true]]);
+  });
+
+  it('never fetches app.requestly.io (automation prohibited)', () => {
+    expect(isSkipped('https://app.requestly.io/pricing')).toBe(true);
+    expect(isSkipped('https://interceptor-docs.requestly.com/x')).toBe(false);
   });
 });

@@ -2,7 +2,7 @@ tool: Requestly
 product: Requestly HTTP Interceptor
 title: Stubstage or Requestly? Compared
 description: A sourced table of what Stubstage and Requestly HTTP Interceptor do today, checked against Requestly's own pages. Says when Requestly is the better pick.
-intro: Pick Requestly if you need hosted mocks, team workspaces, an open-source tool, GraphQL by operation name or Firefox today. Pick Stubstage if you need answers that change over time, streams, or everything kept on your own computer.
+intro: Pick Requestly if you need hosted mocks, team workspaces, an open-source tool, GraphQL by operation name or Firefox today. Pick Stubstage if you need answers that change over time, streams, or your mocks kept on your own computer.
 rows:
   - need: Answers in order
     stubstage: { text: Built in, docs: sequences }
@@ -38,7 +38,7 @@ rows:
   - need: Delay
     stubstage: { text: Fixed or random wait for each answer, docs: sequences }
     them:
-      text: Up to 5 s for XHR and fetch
+      text: Extension caps it at 5 s for XHR and fetch
       source: https://interceptor-docs.requestly.com/http-rules/rule-types/delay-network-requests
       checked: "2026-12-10"
     edge: same

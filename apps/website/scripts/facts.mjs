@@ -6,6 +6,12 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { parse } from 'yaml';
 
+/** Hosts that forbid automated reads (D-20): never fetched, recheck by eye. */
+export const SKIP_HOSTS = ['app.requestly.io'];
+
+/** @param {string} url */
+export const isSkipped = (url) => SKIP_HOSTS.includes(new URL(url).hostname);
+
 /**
  * @param {{ tool?: string, rows?: { need: string, them: { text: string, source?: string, checked: string, searched?: string[] } }[] }} doc
  * @returns {{ tool: string, need: string, text: string, checked: string, urls: string[], searched: boolean }[]}
@@ -26,7 +32,9 @@ async function main() {
   const claims = readdirSync(dir)
     .filter((f) => f.endsWith('.yaml'))
     .flatMap((f) => collectClaims(parse(readFileSync(`${dir}${f}`, 'utf8'))));
-  const urls = [...new Set(claims.flatMap((c) => c.urls))];
+  const all = [...new Set(claims.flatMap((c) => c.urls))];
+  const urls = all.filter((u) => !isSkipped(u));
+  for (const u of all.filter(isSkipped)) console.log(`skipped (automation not allowed, check by eye): ${u}`);
   /** @type {string[]} */
   const bad = [];
   for (const url of urls) {

@@ -6,14 +6,15 @@ const note = footerNote();
 <footer>
   <div class="wrap row">
     <Logo size={30} />
-    {note ? <span class="note">{note}</span> : <span class="note"></span>}
-    {FOOTER_LINKS.map((l) => <a href={l.href}>{l.label}</a>)}
+    {note && <span class="note">{note}</span>}
+    {FOOTER_LINKS.map((l, i) => <a class:list={[!note && i === 0 && 'first']} href={l.href}>{l.label}</a>)}
   </div>
 </footer>
 <style>
   footer { background: var(--velvet); color: var(--ticket); }
   .row { padding-top: 36px; padding-bottom: 36px; display: flex; flex-wrap: wrap; gap: 14px 28px; align-items: center; }
   .note { margin-right: auto; }
+  a.first { margin-left: auto; }
   a { color: var(--ticket); display: inline-flex; align-items: center; min-height: 44px; }
   a:hover { color: var(--limelight); }
 </style>

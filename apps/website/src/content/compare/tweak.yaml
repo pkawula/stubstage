@@ -10,7 +10,7 @@ rows:
       text: Free plan, or $18 to $36 a year
       source: https://tweak-extension.com/pricing
       checked: "2026-12-10"
-    edge: us
+    edge: same
   - need: Account
     stubstage: { text: No account, docs: ai-scenarios }
     them:
@@ -42,17 +42,17 @@ rows:
   - need: Live events and streamed replies
     stubstage: { text: Built in, docs: streams }
     them:
-      text: Streaming mocks on the Max plan
+      text: Streaming mocks via a Content-Type header
       source: https://tweak-extension.com/docs/rule/http-headers
       checked: "2026-12-10"
     edge: same
   - need: See what answered
     stubstage: { text: Log names the mock, docs: first-mock }
     them:
-      text: A count of requests for each rule
+      text: A count of requests per mock rule; logpoints
       source: https://tweak-extension.com/docs/rule
       checked: "2026-12-10"
-    edge: us
+    edge: same
   - need: GraphQL by operation
     stubstage: { text: Supported via request-body condition, docs: match-requests }
     them:
@@ -63,7 +63,7 @@ rows:
   - need: HAR import
     stubstage: { text: Import a HAR file, docs: record-and-import }
     them:
-      text: Supported
+      text: Supported, with limits
       source: https://tweak-extension.com/docs/import-export
       checked: "2026-12-10"
     edge: same

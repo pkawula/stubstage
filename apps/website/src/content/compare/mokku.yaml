@@ -21,9 +21,12 @@ rows:
   - need: Answers in order
     stubstage: { text: Built in, docs: sequences }
     them:
-      text: With a JavaScript function
-      source: https://github.com/mukuljainx/Mokku
+      text: Not documented
       checked: "2026-12-10"
+      searched:
+        - https://github.com/mukuljainx/Mokku
+        - https://github.com/mukuljainx/Mokku/releases
+        - https://github.com/mukuljainx/Mokku/issues
     edge: us
   - need: WebSocket
     stubstage: { text: Built in, docs: streams }
