@@ -2,10 +2,9 @@
   "version": 1,
   "mocks": [
     {
-      "id": "order-status",
-      "name": "Order status",
+      "id": "new-mock",
+      "name": "New mock",
       "enabled": true,
-      "sceneId": "checkout",
       "match": {
         "methods": [
           "GET"
@@ -29,11 +28,5 @@
       }
     }
   ],
-  "scenes": [
-    {
-      "id": "checkout",
-      "name": "Checkout",
-      "enabled": true
-    }
-  ]
+  "scenes": []
 }

@@ -45,6 +45,10 @@ export function strayLabLinks(text: string): string[] {
 }
 
 describe('docs menu (AC-2)', () => {
+  it('needs no ::details-content (Chrome 131+); the script opens it from 768 px', () => {
+    expect(readFileSync(here('./styles/docs.css'), 'utf8')).not.toContain('details-content');
+    expect(readFileSync(here('./scripts/docs.ts'), 'utf8')).toContain('menu.open = wide.matches');
+  });
   it('lists the 11 pages in design order, Install at /docs', () => {
     expect(DOCS_PAGES.map((p) => p.label)).toEqual([
       'Install', 'Your first mock', 'Test lab', 'Sequences', 'Streams', 'Match requests', 'Record and import', 'API checks', 'AI scenarios', 'Where keys are kept', 'Limits',

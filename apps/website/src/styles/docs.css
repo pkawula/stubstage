@@ -44,10 +44,8 @@
   .docs-shell { flex-direction: row; gap: 48px; align-items: flex-start; }
   .docs-shell > .docs-menu { flex: 1 1 200px; min-width: 190px; }
 }
-@supports selector(::details-content) {
-  @media (min-width: 768px) {
-    .docs-menu summary { display: none; }
-    .docs-menu::details-content { content-visibility: visible; }
-    .docs-menu nav { padding-top: 0; }
-  }
+/* From 768 px docs.ts opens the <details> (any Chrome 116+), and an open one drops its summary. */
+@media (min-width: 768px) {
+  .docs-menu[open] > summary { display: none; }
+  .docs-menu[open] nav { padding-top: 0; }
 }

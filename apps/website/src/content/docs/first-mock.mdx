@@ -14,12 +14,12 @@ Install Stubstage and allow your site. [Install](/docs) shows how.
 1. Click the Stubstage icon and press <Ui>Open panel</Ui>. The side panel has three tabs: <Ui>Mocks</Ui>, <Ui>Log</Ui> and <Ui>Import</Ui>.
 2. On the <Ui>Mocks</Ui> tab, press <Ui>New mock</Ui>, then pick <Ui>Answer it</Ui>.
 3. Set <Ui>Address type</Ui> to <Ui>Contains</Ui>. In <Ui>Address</Ui>, type part of the address your page asks for, such as `/api/orders/`.
-4. Leave the status at 200. Write the answer in <Ui>Body</Ui>.
+4. Leave the status at 200. The mock answers GET requests by default, and <Ui>Body</Ui> is JSON by default. Write the answer in <Ui>Body</Ui>, for example an order with a status. For a plain-text answer, switch the body kind to <Ui>Text</Ui> first.
 5. Press <Ui>Save</Ui>.
 
 Reload the page. Your mock answers.
 
-Saved, the mock is one entry in a mock file. This is the whole file:
+Saved, the mock is one entry in a mock file. If your address was `/api/orders/` and your answer was an order with a status, the whole file looks like this. Your mock's `id` will differ.
 
 <Example file="first-mock" />
 
@@ -44,6 +44,6 @@ Nothing is saved before you confirm. The file stays on your computer.
 
 A scene is a named group of mocks. Switch a scene off and all its mocks stop answering. Switch it on and they answer again.
 
-Press <Ui>Add scene</Ui> on the <Ui>Mocks</Ui> tab to make one. Pick it in the <Ui>Scene</Ui> field of a mock to put the mock in it. A mock is in one scene at most. The example file above has one scene, "Checkout", and its mock points to it with `sceneId`.
+Press <Ui>Add scene</Ui> on the <Ui>Mocks</Ui> tab to make one. Pick it in the <Ui>Scene</Ui> field of a mock to put the mock in it. A mock is in one scene at most. In a mock file, the mock then carries a `sceneId` that points to the scene, and the scene sits in the `scenes` list (empty above, because the mock has no scene).
 
 <TryInLab cases={['basics/fetch-json']} />

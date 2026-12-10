@@ -7,6 +7,14 @@ interface Pagefind {
   search(q: string): Promise<{ results: { data(): Promise<Hit> }[] }>;
 }
 
+// From 768 px the menu is an open side list. Setting `open` works in every Chrome, unlike `::details-content`.
+const menu = document.querySelector<HTMLDetailsElement>('details.docs-menu');
+const wide = window.matchMedia('(min-width: 768px)');
+if (menu) {
+  menu.open = wide.matches;
+  wide.addEventListener('change', () => { menu.open = wide.matches; });
+}
+
 const MIN = 2;
 const SHOWN = 8;
 const root = document.querySelector<HTMLElement>('[data-search]');
