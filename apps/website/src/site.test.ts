@@ -237,3 +237,15 @@ describe('landing page layout and links (AC-2, AC-8, AC-9)', () => {
     expect(read('./components/home/FinalCta.astro')).toContain('background: var(--curtain-button)');
   });
 });
+
+describe('sticky footer', () => {
+  it('makes body a full-height flex column and main grow', () => {
+    const css = read('./styles/global.css');
+    const body = /\nbody\s*\{([^}]*)\}/.exec(css)?.[1] ?? '';
+    expect(body).toMatch(/min-height:\s*100vh/);
+    expect(body).toMatch(/min-height:\s*100dvh/);
+    expect(body).toMatch(/display:\s*flex/);
+    expect(body).toMatch(/flex-direction:\s*column/);
+    expect(css).toMatch(/body > main\s*\{[^}]*flex:\s*1/);
+  });
+});
