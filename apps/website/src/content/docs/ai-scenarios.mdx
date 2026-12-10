@@ -3,7 +3,7 @@ title: AI scenarios
 description: Let an AI write test scenarios from your API file, with your own key. Review each one, then approve what you want.
 order: 9
 ---
-Stubstage can write mocks for the cases you forget: missing data, edge values, errors, slow replies and more. It uses your API file, your own key and the provider you choose. Nothing is added to your mocks until you approve it.
+Stubstage can write mocks for the cases you forget: missing data, edge values, errors, slow replies and more. It uses your API file, your own key and the provider you choose. Nothing is added to your mocks until you review it and press the add button.
 
 <Clip slug="ai" />
 
@@ -35,9 +35,16 @@ Press <Ui>Send</Ui> (the button names your provider, such as "Send to Anthropic"
 
 ## Review, then approve
 
-Each scenario is written, then checked against your API file. A scenario that does not fit is tried again, up to 3 times, and dropped if it is still wrong. Each row shows a chip: <Ui>Matches API</Ui>, <Ui>Breaks on purpose</Ui> (for example a field left out on purpose), <Ui>Dropped</Ui> or <Ui>Failed</Ui>. You can press <Ui>Stop</Ui> at any time.
+Each scenario is written, then checked against your API file. A scenario that does not fit is tried again, up to 3 times, and dropped if it is still wrong. Each row shows a chip: <Ui>Matches API</Ui>, <Ui>Breaks on purpose</Ui> (for example a field left out on purpose), <Ui>Dropped</Ui> or <Ui>Failed</Ui>. While it runs you see "Nothing is added until you review it." You can press <Ui>Stop</Ui> at any time.
 
-When the run ends, "Nothing is added until you review it." Press <Ui>Edit</Ui> on a scenario to change it. Press the add button, such as <Ui>Add 3 scenarios</Ui>, to keep them. Press <Ui>Try again</Ui> to have them written again, with an optional note for the AI, or <Ui>Discard</Ui> to drop them.
+When the run ends, the review screen lists the scenarios. Each row has a tick box, a chip and an <Ui>Edit</Ui> button. Besides the chips above, a row can show a status chip, such as a status code. Press <Ui>Edit</Ui> to change a scenario before you add it. Scenarios that were dropped or not written are listed apart, with the reason.
+
+At the bottom there are two buttons, in this order:
+
+- <Ui>Try again</Ui> throws the scenarios away and takes you back to the form. It asks first: "Discard these scenarios?", with <Ui>Cancel</Ui> and <Ui>Discard</Ui>. Nothing was added to your mocks.
+- The add button, such as <Ui>Add 3 scenarios</Ui>, adds the ticked scenarios.
+
+When some scenarios were dropped or not written, a <Ui>Retry 2 slots</Ui> button (the number is how many) appears above them. It writes only those again. First you can type an optional <Ui>Note for the AI</Ui>, for example "shorter bodies", then see what will be sent as before.
 
 Each scenario becomes its own scene. Only the first starts on. A scene an AI wrote carries a `generated` note: the model, a seed and the time. It is only a record, and it changes nothing about how the scene plays.
 

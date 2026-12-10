@@ -21,7 +21,7 @@ In the editor, the form has the two conditions most mocks need.
 | <Ui>Regex</Ui> | The address fits your regular expression. |
 | <Ui>With :params</Ui> | The address fits a path such as `/api/orders/:id`, where `:id` stands for one part of the path. |
 
-An address that starts with `/` matches the path on any site. For <Ui>Exactly</Ui> and <Ui>Wildcard</Ui>, the query counts only when your text has a `?`.
+For <Ui>Exactly</Ui>, <Ui>Wildcard</Ui> and <Ui>With :params</Ui>, an address that starts with `/` matches the path on any site. <Ui>Contains</Ui> and <Ui>Regex</Ui> test the full address. For <Ui>Exactly</Ui> and <Ui>Wildcard</Ui>, the query counts only when your text has a `?`.
 
 A regular expression runs on a linear-time engine. It can be at most 1,000 characters, with no lookaround and no backreferences.
 
@@ -50,6 +50,7 @@ A mock does not have to answer. It can let the request go to the real server, an
 
 - <Ui>Change the request body</Ui> changes the body of the request.
 - <Ui>Change the answer</Ui> changes the answer: <Ui>New status</Ui> and <Ui>Answer body</Ui>. A mock that only changes the request has a <Ui>Change the real answer</Ui> button to add this.
+- A change to the request body is not applied to a GET or HEAD request. It is sent as it is, with a note.
 - A body change is <Ui>Replace it</Ui>, <Ui>JSON Patch</Ui> or <Ui>Merge Patch</Ui>. <Ui>No change</Ui> leaves it as it is.
 
 Request changes work on the request that goes to the real server, and answer changes on the real answer. If a body cannot be changed (it is not JSON, or a patch does not fit), it is left as it is and a note says why.
