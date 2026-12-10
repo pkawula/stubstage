@@ -22,6 +22,7 @@ import { extname, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const root = fileURLToPath(new URL('../dist/client', import.meta.url));
+const sourceOfDist = (/** @type {string} */ p) => fileURLToPath(new URL(`../dist/${p}`, import.meta.url));
 const TEXT = new Set(['.html', '.css', '.js', '.mjs', '.json', '.svg', '.xml', '.txt']);
 const BAD = /fonts\.googleapis|fonts\.gstatic/i;
 /** The site's own host: allowed in <link rel="canonical"> only in practice, nothing fetches it. */
@@ -514,6 +515,22 @@ export function wranglerProblems(/** @type {any} */ config) {
   if (JSON.stringify(routes) !== JSON.stringify(PROD_ROUTES) || config.route) {
     problems.push(`wrangler.json: routes are ${JSON.stringify(routes)}, not the one custom domain stubstage.com`);
   }
+  // #41: exactly one Worker route (/install), one Analytics Engine dataset, one var. Nothing else.
+  if (JSON.stringify(config.assets?.run_worker_first) !== JSON.stringify(['/install'])) problems.push(`wrangler.json: run_worker_first is ${JSON.stringify(config.assets?.run_worker_first)}, not ["/install"]`);
+  if (config.assets?.not_found_handling !== '404-page') problems.push('wrangler.json: not_found_handling is not 404-page');
+  if (!config.main) problems.push('wrangler.json: no Worker entry (main)');
+  if (JSON.stringify(config.analytics_engine_datasets) !== JSON.stringify([{ binding: 'INSTALLS', dataset: 'stubstage_installs' }])) {
+    problems.push(`wrangler.json: analytics_engine_datasets is ${JSON.stringify(config.analytics_engine_datasets)}, not INSTALLS / stubstage_installs`);
+  }
+  const vars = config.vars ?? {};
+  if (JSON.stringify(Object.keys(vars)) !== JSON.stringify(['INSTALL_TARGET'])) problems.push(`wrangler.json: vars are ${JSON.stringify(Object.keys(vars))}, not just INSTALL_TARGET`);
+  else if (vars.INSTALL_TARGET !== '/' && !/^https:\/\/chromewebstore\.google\.com\/detail\/[^\s@]*$/.test(String(vars.INSTALL_TARGET))) problems.push(`wrangler.json: INSTALL_TARGET is ${JSON.stringify(vars.INSTALL_TARGET)}, not / or a Chrome Web Store listing`);
+  for (const key of ['kv_namespaces', 'd1_databases', 'r2_buckets', 'services', 'vectorize', 'hyperdrive', 'send_email', 'secrets_store_secrets', 'ratelimits']) {
+    if (Array.isArray(config[key]) && config[key].length) problems.push(`wrangler.json: has ${key} (the site uses none)`);
+  }
+  if (config.durable_objects?.bindings?.length) problems.push('wrangler.json: has Durable Objects');
+  if (config.queues?.producers?.length || config.queues?.consumers?.length) problems.push('wrangler.json: has Queues');
+  if (config.secrets) problems.push('wrangler.json: declares secrets');
   return problems;
 }
 
@@ -553,6 +570,11 @@ export function pagefindProblems(/** @type {string[]} */ names) {
 export function pagefindCodeProblems(/** @type {string} */ code, /** @type {string} */ name) {
   const bad = ['document.cookie', 'localStorage', 'sessionStorage', 'indexedDB'].filter((w) => code.includes(w));
   return bad.map((w) => `${name}: uses ${w}`);
+}
+
+/** Problems in a built HTML or JS file: no browser storage, no cookie code (gh-41 AC-7). */
+export function storageProblems(/** @type {string} */ code, /** @type {string} */ name) {
+  return ['localStorage', 'sessionStorage', 'indexedDB', 'document.cookie'].filter((w) => code.includes(w)).map((w) => `${name}: uses ${w}`);
 }
 
 /** Problems in the font files (AC-2a): a woff2 for each family. */
@@ -611,6 +633,7 @@ function main() {
       if (name in COMPARE_FILES) problems.push(...compareProblems(raw, name));
       if (name in ARTICLE_FILES) problems.push(...articleProblems(raw, name, (f) => files.includes(join(root, f))));
     }
+    if (extname(file) === '.html' || extname(file) === '.js') problems.push(...storageProblems(raw, name));
     if (name.startsWith('pagefind/') && extname(file) === '.js') problems.push(...pagefindCodeProblems(raw, name));
     if (extname(file) === '.css') problems.push(...foreignCssRefs(raw).map((r) => `${name}: ${r} (another host)`));
   }
@@ -660,9 +683,9 @@ function main() {
   const woff2 = files.filter((f) => f.endsWith('.woff2')).map((f) => f.split('/').pop() ?? '');
   problems.push(...fontProblems(woff2));
   try {
-    problems.push(...wranglerProblems(JSON.parse(read('wrangler.json'))));
+    problems.push(...wranglerProblems(JSON.parse(readFileSync(sourceOfDist('server/wrangler.json'), 'utf8'))));
   } catch (err) {
-    problems.push(`dist/client/wrangler.json: ${err instanceof Error ? err.message : String(err)}`);
+    problems.push(`dist/server/wrangler.json: ${err instanceof Error ? err.message : String(err)}`);
   }
   try {
     problems.push(...seoProblems(read('sitemap-index.xml'), read('sitemap-0.xml'), read('robots.txt')));

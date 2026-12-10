@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { gzipSync } from 'node:zlib';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
-import { ARTICLE_FILES, articleProblems, builtFile, compareProblems, placeholderProblems, clipProblems, CLIP_SLUGS, DOCS_FILES, docsPageProblems, pagefindCodeProblems, pagefindProblems, pageGraph, mp4Info, videoProblems, webmInfo, fontProblems, jsBudgetProblems, jsGraph, pageJsProblems, scriptProblems, socialProblems, webpSize, foreignCssRefs, foreignHtmlRefs, headProblems, seoProblems, wranglerProblems } from './check-dist.mjs';
+import { ARTICLE_FILES, articleProblems, builtFile, compareProblems, placeholderProblems, clipProblems, CLIP_SLUGS, DOCS_FILES, docsPageProblems, pagefindCodeProblems, pagefindProblems, pageGraph, mp4Info, videoProblems, webmInfo, fontProblems, jsBudgetProblems, jsGraph, pageJsProblems, scriptProblems, socialProblems, webpSize, foreignCssRefs, foreignHtmlRefs, headProblems, seoProblems, storageProblems, wranglerProblems } from './check-dist.mjs';
 
 const OG = `<meta property="og:title" content="T"><meta property="og:description" content="d"><meta property="og:url" content="https://stubstage.com/x">
 <meta property="og:type" content="website"><meta property="og:image" content="https://stubstage.com/og.png"><meta property="og:image:width" content="1200">
@@ -59,9 +59,19 @@ describe('check-dist: shared head (AC-3)', () => {
   });
 });
 
-describe('check-dist: wrangler config (AC-2c)', () => {
-  const good = { name: 'stubstage-website', workers_dev: true, preview_urls: true, routes: [{ pattern: 'stubstage.com', custom_domain: true }] };
+describe('check-dist: wrangler config (AC-2c, gh-41 AC-5)', () => {
+  const good = {
+    name: 'stubstage-website', main: 'entry.mjs', workers_dev: true, preview_urls: true,
+    routes: [{ pattern: 'stubstage.com', custom_domain: true }],
+    assets: { not_found_handling: '404-page', run_worker_first: ['/install'] },
+    analytics_engine_datasets: [{ binding: 'INSTALLS', dataset: 'stubstage_installs' }],
+    vars: { INSTALL_TARGET: '/' },
+    kv_namespaces: [], d1_databases: [], r2_buckets: [], durable_objects: { bindings: [] }, queues: { producers: [], consumers: [] },
+  };
   it('accepts the expected config', () => expect(wranglerProblems(good)).toEqual([]));
+  it('accepts a Chrome Web Store listing as INSTALL_TARGET', () => {
+    expect(wranglerProblems({ ...good, vars: { INSTALL_TARGET: 'https://chromewebstore.google.com/detail/stubstage/abc' } })).toEqual([]);
+  });
   it('flags a wrong name, flags and routes', () => {
     expect(wranglerProblems({ ...good, name: 'x' })).toHaveLength(1);
     expect(wranglerProblems({ ...good, workers_dev: false })).toHaveLength(1);
@@ -69,6 +79,32 @@ describe('check-dist: wrangler config (AC-2c)', () => {
     expect(wranglerProblems({ ...good, routes: [] })).toHaveLength(1);
     expect(wranglerProblems({ ...good, routes: [...good.routes, { pattern: 'www.stubstage.com', custom_domain: true }] })).toHaveLength(1);
     expect(wranglerProblems({ ...good, route: 'stubstage.com/*' })).toHaveLength(1);
+  });
+  it('requires the Worker for /install only, the dataset, the var and the 404 page', () => {
+    expect(wranglerProblems({ ...good, assets: { ...good.assets, run_worker_first: true } })).toHaveLength(1);
+    expect(wranglerProblems({ ...good, assets: { ...good.assets, run_worker_first: ['/install', '/x'] } })).toHaveLength(1);
+    expect(wranglerProblems({ ...good, assets: { run_worker_first: ['/install'] } })).toHaveLength(1);
+    expect(wranglerProblems({ ...good, main: undefined })).toHaveLength(1);
+    expect(wranglerProblems({ ...good, analytics_engine_datasets: [] })).toHaveLength(1);
+    expect(wranglerProblems({ ...good, analytics_engine_datasets: [{ binding: 'X', dataset: 'stubstage_installs' }] })).toHaveLength(1);
+    expect(wranglerProblems({ ...good, vars: {} })).toHaveLength(1);
+    expect(wranglerProblems({ ...good, vars: { INSTALL_TARGET: '/', KEY: 'x' } })).toHaveLength(1);
+    expect(wranglerProblems({ ...good, vars: { INSTALL_TARGET: 'https://evil.example/' } })).toHaveLength(1);
+  });
+  it('forbids KV, D1, R2, Durable Objects, Queues and secrets', () => {
+    expect(wranglerProblems({ ...good, kv_namespaces: [{ binding: 'K', id: '1' }] })).toHaveLength(1);
+    expect(wranglerProblems({ ...good, d1_databases: [{ binding: 'D' }] })).toHaveLength(1);
+    expect(wranglerProblems({ ...good, r2_buckets: [{ binding: 'R' }] })).toHaveLength(1);
+    expect(wranglerProblems({ ...good, durable_objects: { bindings: [{ name: 'O' }] } })).toHaveLength(1);
+    expect(wranglerProblems({ ...good, queues: { producers: [{ queue: 'q' }], consumers: [] } })).toHaveLength(1);
+    expect(wranglerProblems({ ...good, secrets: { required: ['X'] } })).toHaveLength(1);
+  });
+});
+
+describe('check-dist: no browser storage (gh-41 AC-7)', () => {
+  it('flags storage and cookie identifiers', () => {
+    expect(storageProblems('var a = 1', 'a.js')).toEqual([]);
+    for (const w of ['localStorage', 'sessionStorage', 'indexedDB', 'document.cookie']) expect(storageProblems(`x.${w}.y`, 'a.js')).toEqual([`a.js: uses ${w}`]);
   });
 });
 
