@@ -4,6 +4,8 @@ import { en } from './text/en';
 /** A scenario run (#34): the removed count is split by kind and the estimate is the first call's, with the instructions. */
 export interface RunPreview {
   instructionsTokens: number;
+  /** A retry round's note (#109), as the prompt takes it: shown inside "What will be sent". */
+  note?: string;
 }
 
 // The preview of what is sent to an AI (issue 33), without the DOM. `AiPreview.tsx` shows it.
@@ -59,7 +61,7 @@ export function previewView(build: AiBuild, state: PreviewState, site: PreviewSi
     removed: run ? en.ai.gen.removedBy(build.removedBy) : en.ai.removed(build.removed),
     leftOut: en.ai.leftOut(build.leftOut),
     tokens: run ? en.ai.gen.tokensWith(run.instructionsTokens) : en.ai.tokens(build.tokenEstimate),
-    text: build.text,
+    text: run?.note ? `${build.text}\n\n${en.ai.gen.reviewScreen.noteInPreview}: ${run.note}` : build.text,
     canSend: state.kind === 'ready',
     sendLabel: en.ai.send(provider),
   };

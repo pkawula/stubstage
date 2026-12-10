@@ -3,7 +3,7 @@ import { createRequire } from 'node:module';
 import type { BrowserContext } from '@playwright/test';
 import { scenesFromPack, type PendingPack } from '@stubstage/core/ai-scenarios';
 import { loadMockFile } from '@stubstage/core/format';
-import { ENDPOINTS, loadFixtures, type ScenarioFixture } from '../shared/ai-scenario-fixtures';
+import { answersOf, ENDPOINTS, loadFixtures, stepsOf, type ScenarioFixture } from '../shared/ai-scenario-fixtures';
 import type { FakeStep } from '../shared/ai/fake';
 import { en } from '../shared/text/en';
 import { expect, file, seed, stored, type Page, type Worker } from './fixtures';
@@ -23,7 +23,7 @@ const base = (worker: Worker) => worker.url().replace(/[^/]*$/, 'sidepanel.html'
 const tabOf = (worker: Worker, url: string) => worker.evaluate(async (u) => (await chrome.tabs.query({})).find((x) => x.url?.startsWith(u))!.id!, url);
 const get = (worker: Worker, key: string) => worker.evaluate(async (k) => (await chrome.storage.local.get(k))[k], key);
 const put = (worker: Worker, items: Record<string, unknown>) => worker.evaluate((i) => chrome.storage.local.set(i), items);
-const steps = (fx: ScenarioFixture, first: Partial<{ waitMs: number }> = {}): FakeStep[] => fx.replies.map((reply, i) => ({ reply, ...(i === 0 ? first : {}) }));
+const steps = (fx: ScenarioFixture, first: Partial<{ waitMs: number }> = {}): FakeStep[] => stepsOf(fx).map((step, i) => ({ ...step, ...(i === 0 ? first : {}) }) as FakeStep);
 const kept = (endpoints: unknown[] = [ENDPOINTS.users, ENDPOINTS.feed, ENDPOINTS.events]) => ({ name: 'orders-api.yaml', format: 'OpenAPI 3.1', updated: Date.now(), endpoints, notLoaded: 0, marks: [], newly: [] });
 const OLLAMA = { provider: 'ollama', models: { ollama: 'qwen3:30b-a3b' } };
 
@@ -306,7 +306,7 @@ test.describe('AC-12: Stop, errors, closing', () => {
   test('Stop with some kept: they go to the pending pack', async ({ context, worker, rig }) => {
     const fx = named('users-default.json');
     const first = fx.replies[0]!;
-    const all = fx.replies.flatMap((r) => r.scenarios as Record<string, unknown>[]);
+    const all = answersOf(fx).flatMap((r) => r.scenarios as Record<string, unknown>[]);
     // each slot's last recorded answer (the one the run kept); slot 2 gets an empty name: a retry is in flight (hanging) when Stop is clicked; slot 1 is kept
     const list = [0, 1, 2, 3, 4, 5].map((n) => all.filter((s) => s.slot === n).at(-1)!);
     const bad = { ...first, scenarios: list.map((s, i) => (i === 1 ? { ...s, name: '' } : s)) };

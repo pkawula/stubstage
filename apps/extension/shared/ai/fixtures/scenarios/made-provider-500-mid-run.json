@@ -1,0 +1,60 @@
+{
+  "source": "made",
+  "model": "hand-written",
+  "date": "2026-12-10",
+  "note": "Slot 0 is kept; slot 1 fails its check, then the provider answers 500 twice: slot 1 ends failed.",
+  "endpoint": "users",
+  "kinds": [
+    "normal",
+    "error"
+  ],
+  "count": 2,
+  "replies": [
+    {
+      "scenarios": [
+        {
+          "slot": 0,
+          "kind": "normal",
+          "name": "User with valid role",
+          "intent": "user",
+          "marked": "valid",
+          "breaksField": "",
+          "breaksRule": "",
+          "cues": [
+            {
+              "status": 200,
+              "body": "{\"age\": 30, \"email\": \"user@example.com\", \"id\": 123, \"name\": \"John Doe\", \"role\": \"admin\"}",
+              "delayMs": null
+            }
+          ],
+          "streamStatus": null,
+          "steps": []
+        },
+        {
+          "slot": 1,
+          "kind": "error",
+          "name": "User not found",
+          "intent": "Test 404 error response",
+          "marked": "valid",
+          "breaksField": "",
+          "breaksRule": "",
+          "cues": [
+            {
+              "status": 200,
+              "body": "{\"message\": \"User not found\"}",
+              "delayMs": null
+            }
+          ],
+          "streamStatus": null,
+          "steps": []
+        }
+      ]
+    },
+    {
+      "error": {
+        "kind": "provider",
+        "status": 500
+      }
+    }
+  ]
+}
