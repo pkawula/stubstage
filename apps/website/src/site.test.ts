@@ -199,7 +199,9 @@ describe('README (gh-41 AC-11)', () => {
     expect(r).toContain('INSTALL_TARGET');
     expect(r).toContain('Web Analytics');
     expect(r).not.toMatch(/Web Analytics auto-injection[^.]*is off/);
-    expect(r.indexOf('privacy')).toBeGreaterThan(-1);
+    expect(r).toContain('dist/server/wrangler.json');
+    expect(r.indexOf('Enable Analytics Engine first')).toBeLessThan(r.indexOf('Deploy `main`'));
+    expect(r).toMatch(/Do not upload it to the old coming-soon host/);
     expect(r.indexOf('shows the new text')).toBeLessThan(r.indexOf('Turn on Web Analytics'));
     expect(r).toMatch(/SELECT[\s\S]*blob1[\s\S]*stubstage_installs/);
     expect(r).toMatch(/cache-control: no-store/);

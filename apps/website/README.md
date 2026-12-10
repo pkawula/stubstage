@@ -6,7 +6,7 @@ stubstage.com: an Astro static site on Cloudflare Workers static assets. No cook
 
 From the repo root (or `pnpm --filter @stubstage/website <script>`):
 
-- `pnpm build:website` builds to `apps/website/dist/client` (prerendered HTML) and writes the Worker config next to it.
+- `pnpm build:website` builds to `apps/website/dist/client` (prerendered HTML) and writes the Worker config to `apps/website/dist/server/wrangler.json` (the Astro adapter; `.wrangler/deploy/config.json` points `wrangler deploy` at it).
 - `pnpm --filter @stubstage/website dev` runs `astro dev` on port 4322.
 - `node apps/website/scripts/check-dist.mjs` checks the build (own fonts, no third-party hosts, shared head tags, Worker config, sitemap, robots).
 - `pnpm --filter @stubstage/website smoke` serves the build with `wrangler dev` on a free port, checks every page, `/install` (302, no cookie, nothing counted on a non-`stubstage.com` host), `/does-not-exist` (404 page) and stops it.
@@ -20,7 +20,7 @@ Visit counts come from Cloudflare Web Analytics, which Cloudflare adds at the ed
 
 Nothing here is done by code or CI. Do the steps in order.
 
-1. **Create the Worker from Git (Workers Builds).** Workers & Pages > Create > Import a repository > `pkawula/stubstage`. Set:
+1. **Enable Analytics Engine first, then create the Worker from Git (Workers Builds).** Before the first deploy: Workers & Pages > Analytics Engine > enable it (free plan is enough); the deploy needs it for the `INSTALLS` binding (dataset `stubstage_installs`, created by the first deploy). Then Workers & Pages > Create > Import a repository > `pkawula/stubstage`. Set:
    - Project name: `stubstage-website` (must match `name` in `apps/website/wrangler.jsonc`).
    - Root directory: `/`
    - Build command: `pnpm install --frozen-lockfile && pnpm --filter @stubstage/website build`
@@ -57,7 +57,7 @@ Nothing here is done by code or CI. Do the steps in order.
 8. **Web Analytics (only after the privacy text is live).** First open `https://stubstage.com/privacy`. Only when section 3 "The website" shows the new text (it names Cloudflare Web Analytics and `/install`), go on. Turn on Web Analytics for the site: Analytics & Logs > Web Analytics > Add a site, hostname `stubstage.com`, setup: Automatic ("Enable"). Do not copy any script into the repo.
 
    You should see: `stubstage.com` listed in Web Analytics. After a page view of `https://stubstage.com/`, its HTML source contains a `cloudflareinsights.com` beacon script, and the visit shows in Web Analytics within a few minutes. In your browser's DevTools > Application, Cookies, Local storage and Session storage for `stubstage.com` are empty. If the beacon is missing, stop and tell the maintainers; never add a script by hand.
-9. **Count "Add to Chrome" clicks (Analytics Engine).** The first deploy creates the dataset `stubstage_installs` (binding `INSTALLS`). If the dashboard asks you to enable Analytics Engine (Workers & Pages > Analytics Engine), enable it (free plan is enough). To read the counts, make an API token in the dashboard (My Profile > API Tokens, permission Account > Account Analytics > Read) and keep it to yourself: it is your token, never put it in this repo, a PR or CI. Then run the query (replace `ACCOUNT_ID` and `TOKEN`):
+9. **Count "Add to Chrome" clicks (Analytics Engine).** Analytics Engine was enabled in step 1; the first deploy created the dataset `stubstage_installs` (binding `INSTALLS`). To read the counts, make an API token in the dashboard (My Profile > API Tokens, permission Account > Account Analytics > Read) and keep it to yourself: it is your token, never put it in this repo, a PR or CI. Then run the query (replace `ACCOUNT_ID` and `TOKEN`):
 
    ```sh
    curl -s "https://api.cloudflare.com/client/v4/accounts/ACCOUNT_ID/analytics_engine/sql" \
@@ -68,6 +68,10 @@ Nothing here is done by code or CI. Do the steps in order.
    You should see: after clicking "Add to Chrome" on `https://stubstage.com/compare/mokku`, a row with `clicked_from` = `/compare/mokku` within 5 minutes. Clicks from other sites show only the host (for example `github.com`), clicks with no referrer show `direct`.
 
 ## Release day
+
+Set "Last updated" in `src/pages/privacy.astro` (and `coming-soon/privacy.html`) to the ship date.
+
+`coming-soon/privacy.html` describes the new site (Web Analytics, `/install`). Do not upload it to the old coming-soon host: the live host stays as is until the new site replaces it.
 
 When the Chrome Web Store listing exists: set `INSTALL_TARGET` in `wrangler.jsonc` to the listing URL (`https://chromewebstore.google.com/detail/...`), update the check in `src/site.test.ts` ("INSTALL_TARGET is "/" until the store listing exists") in the same PR, open the PR and deploy. Then `curl -sI https://stubstage.com/install` gives `location:` with that URL.
 
