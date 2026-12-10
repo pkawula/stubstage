@@ -53,6 +53,14 @@ Nothing here is done by code or CI. Do the steps in order.
    - `curl -sI https://stubstage.com/install` gives `302` and `location: /`.
    - Open a pull request: the Workers Builds comment shows a `*.workers.dev` preview URL that serves the site, and `stubstage.com` is unchanged.
 
+## Release day
+
+When the repo goes public, flip these together:
+
+- [ ] `OPEN_SOURCE = true` in `src/lib/site.ts` (footer licence note and Source code link).
+- [ ] The "Open source" row in `src/content/compare/*.yaml`: change Stubstage's "Not yet" to the real licence and the `edge`.
+- [ ] Add the licence to the repo `README.md` and a `LICENSE` file.
+
 ## Previews
 
 Every pull request build runs `wrangler versions upload`; `preview_urls: true` gives it a `*.workers.dev` URL. Production changes only when `main` deploys.

@@ -20,11 +20,26 @@ export const NAV = [
   { label: 'Lab', href: LAB_URL },
 ] as const;
 
+/**
+ * The repo is private until the first public release (D-15). While false the site makes no
+ * open-source or licence claim and has no Source code link. Flip on release day, together with
+ * the compare "Open source" cells and the README licence (see README "Release day").
+ */
+export const OPEN_SOURCE = false;
+
 /** Footer links (AC-3). No Donate link until a donation URL exists (D-6). */
-export const FOOTER_LINKS = [
-  { label: 'Privacy', href: '/privacy' },
-  { label: 'Source code', href: SOURCE_URL },
-] as const;
+export function footerLinks(openSource: boolean = OPEN_SOURCE): { label: string; href: string }[] {
+  return [
+    { label: 'Privacy', href: '/privacy' },
+    ...(openSource ? [{ label: 'Source code', href: SOURCE_URL }] : []),
+  ];
+}
+
+/** The footer note, or null while the repo is private. */
+export const footerNote = (openSource: boolean = OPEN_SOURCE): string | null =>
+  openSource ? 'Open source under AGPL-3.0.' : null;
+
+export const FOOTER_LINKS = footerLinks();
 
 /** Canonical URL for a request path: no `.html`, no trailing slash except the home page. */
 export function canonicalUrl(pathname: string): string {
