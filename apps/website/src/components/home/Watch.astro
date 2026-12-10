@@ -14,7 +14,7 @@ const first = clips[0]!;
         <button type="button" role="tab" id={`tab-${k.slug}`} aria-selected={n === 0 ? 'true' : 'false'} aria-controls="clip-panel" tabindex={n === 0 ? 0 : -1} data-tab={n}>{k.name}</button>
       ))}
     </div>
-    <div role="tabpanel" id="clip-panel" aria-labelledby={`tab-${first.slug}`}>
+    <div role="tabpanel" id="clip-panel" tabindex="0" aria-labelledby={`tab-${first.slug}`}>
       <figure>
         <div class="card">
           <div class="chrome">

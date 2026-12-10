@@ -1,6 +1,8 @@
 ---
 import Header from '../components/Header.astro';
 import Footer from '../components/Footer.astro';
+import Curtains from '../components/home/Curtains.astro';
+import { CURTAIN_W_CSS } from '../lib/curtain';
 import { canonicalUrl, OG_IMAGE, OG_IMAGE_ALT } from '../lib/site';
 import '../styles/tokens.css';
 import '../styles/fonts.css';
@@ -40,7 +42,13 @@ const url = canonicalUrl(path);
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
   </head>
   <body>
-    <Header dark={darkHeader} />
+    {darkHeader ? (
+      <div class="home stage on-dark" style={`--curtain-w: ${CURTAIN_W_CSS}`}>
+        <Curtains />
+        <Header dark />
+        <slot name="stage" />
+      </div>
+    ) : <Header />}
     <main class={fullBleed ? 'full' : 'wrap'}>
       <slot />
     </main>

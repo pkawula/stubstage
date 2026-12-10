@@ -15,3 +15,5 @@
 .home :focus-visible { outline: 3px solid var(--velvet); outline-offset: 3px; }
 .home .on-dark :focus-visible { outline-color: var(--limelight); }
 .home .on-dark .app :focus-visible { outline-color: var(--velvet); }
+/* The stage is the velvet header + hero with curtains on both sides (Layout, darkHeader). */
+.stage { position: relative; background: var(--velvet); overflow-x: clip; --text-inset: max(24px, calc(var(--curtain-w) + 16px)); }
