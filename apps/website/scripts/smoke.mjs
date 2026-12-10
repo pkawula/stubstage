@@ -58,6 +58,20 @@ export function homeProblems(/** @type {string} */ html) {
   const install = [...html.matchAll(/<a\b([^>]*)>([\s\S]*?)<\/a>/g)].filter((m) => attr(m[1] ?? '', 'href') === '/install' && textOf(m[2] ?? '') === 'Add to Chrome, free');
   if (install.length !== 2) problems.push(`want 2 "Add to Chrome, free" links to /install, found ${install.length}`);
   if (/\sautoplay\b/i.test(html)) problems.push('has an autoplay attribute');
+  // gh-37a D-16: the hero is inside the main landmark.
+  const main = /<main\b[^>]*>([\s\S]*)<\/main>/.exec(html)?.[1] ?? '';
+  if (!/<h1\b/.test(main)) problems.push('the h1 is not inside <main>');
+  if (!/data-demo\b/.test(main) && /data-demo\b/.test(html)) problems.push('the hero demo is not inside <main>');
+  // gh-37b AC-4: one muted, looping, inline clip video with a fixed size, labelled like its poster, no controls.
+  const videos = [...html.matchAll(/<video\b[^>]*>/g)].map((m) => m[0]);
+  if (videos.length !== 1) problems.push(`want one clip video, found ${videos.length}`);
+  for (const v of videos) {
+    for (const a of ['muted', 'loop', 'playsinline']) if (!new RegExp(`\\s${a}\\b`).test(v)) problems.push(`the clip video is not ${a}`);
+    if (attr(v, 'width') !== '1280' || attr(v, 'height') !== '720') problems.push('the clip video has no width 1280 and height 720');
+    if (/\scontrols\b/.test(v)) problems.push('the clip video has controls');
+    const alt = attr(/<img\b[^>]*data-clip-poster[^>]*>/.exec(html)?.[0] ?? '', 'alt');
+    if (!attr(v, 'aria-label') || attr(v, 'aria-label') !== alt) problems.push('the clip video aria-label is not the clip text');
+  }
   // AC-5: tabs.
   const list = /<div\b[^>]*role="tablist"[^>]*>([\s\S]*?)<\/div>/.exec(html);
   if (!list || attr(list[0], 'aria-label') !== 'Features') problems.push('no tablist labelled "Features"');

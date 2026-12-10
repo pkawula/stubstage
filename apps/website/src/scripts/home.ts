@@ -33,14 +33,33 @@ function initPlayer(root: HTMLElement) {
   let intent: Intent = 'auto';
   let near = false;
   let inView = false;
+  /** The clip whose files are attached to the video, -1 for none. */
+  let attached = -1;
+  /** The video shows once it has played; until then (and after a tab change) the poster does. */
+  let shown = false;
 
-  const input = () => ({ near, inView, reducedMotion: motion.matches, intent, hasMedia: false });
+  const input = () => ({ near, inView, reducedMotion: motion.matches, intent, hasMedia: true });
   const apply = () => {
     const p = playback(input());
     button.textContent = p.label;
     button.setAttribute('aria-label', p.label === 'Pause' ? 'Pause clip' : 'Play clip');
-    // gh-37b: when a clip has video files, attach them here once `p.load`, then play or pause by `p.play`.
-    video.hidden = true;
+    button.disabled = false;
+    if (p.load && attached !== active) {
+      // Files come from this site only: WebM first, then MP4.
+      const slug = clips[active]!.slug;
+      video.replaceChildren(
+        ...(['webm', 'mp4'] as const).map((kind) => Object.assign(document.createElement('source'), { src: `/clips/${slug}.${kind}`, type: `video/${kind}` })),
+      );
+      video.load();
+      attached = active;
+    }
+    if (p.play) {
+      shown = true;
+      void video.play().catch(() => {});
+    } else if (!video.paused) {
+      video.pause();
+    }
+    video.hidden = !shown;
   };
 
   const select = (n: number, focus: boolean) => {
@@ -53,6 +72,9 @@ function initPlayer(root: HTMLElement) {
     panel.setAttribute('aria-labelledby', tabs[n]!.id);
     poster.src = `/clips/${clip.slug}.webp`;
     poster.alt = clip.shows;
+    video.pause();
+    video.setAttribute('aria-label', clip.shows);
+    shown = false;
     q('[data-clip-path]').textContent = clip.path;
     q('[data-clip-secs]').textContent = String(clip.seconds);
     q('[data-clip-caption]').textContent = clip.caption;

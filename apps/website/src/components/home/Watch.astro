@@ -23,7 +23,7 @@ const first = clips[0]!;
           </div>
           <div class="screen">
             <img data-clip-poster src={`/clips/${first.slug}.webp`} width="1280" height="720" alt={first.shows} />
-            <video data-clip-video muted loop playsinline preload="none" hidden></video>
+            <video data-clip-video muted loop playsinline preload="none" width="1280" height="720" aria-label={first.shows} hidden></video>
             <span class="meta mono">Clip, <span data-clip-secs>{first.seconds}</span> s, muted, loops</span>
             <button type="button" class="play" data-clip-play aria-label="Play clip" disabled>Play</button>
           </div>

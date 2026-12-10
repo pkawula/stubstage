@@ -8,7 +8,7 @@ export interface PlayerInput {
   inView: boolean;
   reducedMotion: boolean;
   intent: Intent;
-  /** The active clip has video files (none in gh-37a). */
+  /** The active clip has video files. */
   hasMedia: boolean;
 }
 

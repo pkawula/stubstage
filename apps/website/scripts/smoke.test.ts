@@ -5,18 +5,19 @@ const layout = (title: string, body: string) =>
   `<html lang="en"><head><title>${title}</title><link rel="canonical" href="https://stubstage.com/x"></head><body><nav aria-label="Main"></nav>${body}</body></html>`;
 
 const INTRO = 'Stubstage is a browser extension that answers your app’s requests with the responses you choose. Test the failed payment, the empty list or the late reply without touching the backend.';
-const homeBody = () => `<h1>Decide what your API says next</h1><p>${INTRO}</p>
+const VIDEO = '<img data-clip-poster src="/clips/sequences.webp" width="1280" height="720" alt="Polling gets pending"><video data-clip-video muted loop playsinline preload="none" width="1280" height="720" aria-label="Polling gets pending" hidden></video>';
+const homeBody = () => `<main><h1>Decide what your API says next</h1><p>${INTRO}</p>
 <a href="/install">Add to Chrome, free</a>
 <div><strong>Your app</strong><code>GET /api/orders/1042</code></div>
 <section><h2>Watch it work</h2>
 <div role="tablist" aria-label="Features">${TABS.map((t: string, i: number) => `<button type="button" role="tab" id="tab-${i}" aria-selected="${i === 0}" aria-controls="clip-panel" tabindex="${i === 0 ? 0 : -1}">${t}</button>`).join('')}</div>
-<div role="tabpanel" id="clip-panel" aria-labelledby="tab-0"><figure><figcaption>c <a href="/docs">Read how in the docs</a></figcaption></figure></div></section>
+<div role="tabpanel" id="clip-panel" aria-labelledby="tab-0"><figure>${VIDEO}<figcaption>c <a href="/docs">Read how in the docs</a></figcaption></figure></div></section>
 <section><h2>Reproduce it, see it, share it</h2>${'<h3>Card</h3><p>x</p>'.repeat(6)}</section>
 <section><h2>Let AI find the cases you missed</h2></section>
 <section aria-labelledby="lab-title"><h2 id="lab-title">Try it before you wire it in</h2><ol><li>1</li><li>2</li><li>3</li></ol>
 <a href="https://lab.stubstage.com">Open the lab</a><a href="/docs">How the lab works</a><strong>Refresh the token after a 401 and try again</strong></section>
 <section><h2>Questions people ask first</h2><dl>${'<div><dt>q</dt><dd>a</dd></div>'.repeat(6)}</dl></section>
-<section><h2>Break your app before your users do</h2><a href="/install">Add to Chrome, free</a></section>`;
+<section><h2>Break your app before your users do</h2><a href="/install">Add to Chrome, free</a></section></main>`;
 const HOME = layout('Home', homeBody());
 
 const PAGES: Record<string, { status: number; body: string; headers?: Record<string, string> }> = {
@@ -96,6 +97,17 @@ describe('landing page (AC-1, AC-5, AC-8)', () => {
   it('fails when an install link or the autoplay rule is off', () => {
     expect(problems(body.replace('href="/install"', 'href="/x"')).join()).toContain('/install');
     expect(problems(body + '<video autoplay></video>').join()).toContain('autoplay');
+  });
+  it('fails when the hero is outside <main> (gh-37a D-16)', () => {
+    expect(problems(body.replace('<main><h1>Decide what your API says next</h1>', '<h1>Decide what your API says next</h1><main>')).join()).toContain('the h1 is not inside <main>');
+  });
+  it('fails when the clip video is not muted, looping, inline, sized and labelled like its poster (gh-37b AC-4)', () => {
+    for (const attr of [' muted', ' loop', ' playsinline', ' width="1280"', ' height="720"']) {
+      expect(problems(body.replace(`<video data-clip-video${VIDEO.split('<video data-clip-video')[1]!.split('>')[0]}>`, (t) => t.replace(attr, ''))).join(), attr).toContain('the clip video');
+    }
+    expect(problems(body.replace('aria-label="Polling gets pending"', 'aria-label="x"')).join()).toContain('aria-label');
+    expect(problems(body.replace('<video data-clip-video', '<video controls data-clip-video')).join()).toContain('controls');
+    expect(problems(body.replace(VIDEO, '')).join()).toContain('want one clip video');
   });
   it('fails on broken tabs', () => {
     expect(problems(body.replace('aria-label="Features"', 'aria-label="X"')).join()).toContain('Features');
