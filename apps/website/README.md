@@ -36,13 +36,13 @@ Nothing here is done by code or CI. Do the steps in order.
    You should see: in the Worker > Settings > Domains & Routes, `stubstage.com` as a Custom domain; `https://stubstage.com` loads over HTTPS with a valid certificate.
 4. **www redirect (no Worker code).**
    - DNS > Records > Add: type `AAAA`, name `www`, content `100::`, Proxy status: Proxied.
-   - Rules > Redirect Rules > Create rule (Single Redirect): When incoming requests match, Hostname equals `www.stubstage.com`. Then: Dynamic, expression `concat("https://stubstage.com", http.request.uri.path)`, status code 301, Preserve query string: on. (Wildcard pattern form: request URL `https://www.stubstage.com/*` redirects to `https://stubstage.com/${1}`, 301, preserve query string.)
+   - Rules > Redirect Rules > Create rule (Single Redirect): When incoming requests match, Hostname equals `www.stubstage.com`. Then: Dynamic, expression `concat("https://stubstage.com", http.request.uri.path)`, status code 301, Preserve query string: on.
 
    You should see: the `www` record with an orange cloud, and the rule listed and enabled.
 5. **SSL/TLS.** SSL/TLS > Edge Certificates: Always Use HTTPS = On; Minimum TLS Version = TLS 1.2.
 
    You should see: both settings saved with those values.
-6. **No cookies.** Make sure Security > Bot Fight Mode is off, Web Analytics auto-injection (Analytics & Logs > Web Analytics, and any "automatic setup" on the site) is off, and no other zone feature that sets cookies is on (for example Rocket Loader or similar add-ons are fine to leave off).
+6. **No cookies.** Make sure Security > Bot Fight Mode is off, Web Analytics auto-injection (Analytics & Logs > Web Analytics, and any "automatic setup" on the site) is off, and no other zone feature that sets cookies is on (keep Rocket Loader off, and any similar add-ons).
 
    You should see: all of them off. The site must send no `Set-Cookie` (checked in step 7).
 7. **Checks.** Run, and compare with the expected result:
