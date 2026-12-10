@@ -4,6 +4,7 @@
 import { spawn } from 'node:child_process';
 import { createServer } from 'node:net';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { checkFooter } from './footer-check.mjs';
 
 /** Visible text of an HTML string: tags dropped, common entities decoded, whitespace collapsed. */
 export function textOf(/** @type {string} */ html) {
@@ -151,6 +152,8 @@ async function main() {
     }
     if (!up) throw new Error(`wrangler dev did not start:\n${output}`);
     await smoke(base);
+    await checkFooter(base, process.env.FOOTER_SHOT_DIR ? { shotDir: process.env.FOOTER_SHOT_DIR, tag: process.env.FOOTER_SHOT_TAG } : {});
+    console.log('ok 404 footer sits at the viewport bottom');
     console.log('smoke ok');
   } catch (err) {
     console.error(err instanceof Error ? err.message : err);

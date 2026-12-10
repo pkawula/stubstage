@@ -8,7 +8,14 @@ body {
   font-size: 17px;
   line-height: 1.55;
   overflow-wrap: break-word;
+  /* Sticky footer: short pages push the footer to the viewport bottom. */
+  min-height: 100vh;
+  min-height: 100dvh;
+  display: flex;
+  flex-direction: column;
 }
+body > header, body > main { width: 100%; }
+body > main { flex: 1 0 auto; }
 a { color: var(--curtain-button); }
 a:hover { color: var(--curtain-button-hover); }
 h1, h2 { font-family: var(--font-heading); font-weight: 800; line-height: 1.06; letter-spacing: -0.025em; text-wrap: balance; color: var(--velvet); }
