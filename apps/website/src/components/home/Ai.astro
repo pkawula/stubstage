@@ -1,0 +1,25 @@
+---
+---
+<section class="ai">
+  <div class="inner">
+    <div class="grid">
+      <div class="copy">
+        <h2 class="h2">Let AI find the cases you missed</h2>
+        <p>Bring your own Anthropic, OpenAI or OpenRouter key, or use a model on your own computer. Stubstage writes test scenarios from your API’s shape, checks each one, and waits for your approval.</p>
+      </div>
+      <div class="key on-dark">
+        <strong>What happens to your key</strong>
+        <p>It stays on your computer. We have no server that could receive it.</p>
+        <p>By default it is forgotten when the browser closes. If you save it, it is encrypted with your passphrase.</p>
+        <p>Before anything is sent to the AI, you see exactly what.</p>
+      </div>
+    </div>
+  </div>
+</section>
+<style>
+  .ai { background: var(--limelight); color: var(--velvet); }
+  .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(380px, 100%), 1fr)); gap: 40px; align-items: center; }
+  .copy { display: flex; flex-direction: column; gap: 18px; }
+  .key { background: var(--velvet); color: var(--ticket); border-radius: 16px; padding: 28px; display: flex; flex-direction: column; gap: 12px; }
+  .key strong { font-size: 20px; }
+</style>

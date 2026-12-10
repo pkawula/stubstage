@@ -1,0 +1,57 @@
+---
+import clips from '../../data/clips.json';
+import { DOCS_URL } from '../../lib/site';
+const first = clips[0]!;
+---
+<section class="watch" aria-labelledby="watch-title" data-player>
+  <div class="inner">
+    <div class="intro">
+      <h2 id="watch-title" class="h2">Watch it work</h2>
+      <p>Short clips of the real extension, recorded on the Stubstage Lab. Pick a feature.</p>
+    </div>
+    <div role="tablist" aria-label="Features" class="tabs">
+      {clips.map((k, n) => (
+        <button type="button" role="tab" id={`tab-${k.slug}`} aria-selected={n === 0 ? 'true' : 'false'} aria-controls="clip-panel" tabindex={n === 0 ? 0 : -1} data-tab={n}>{k.name}</button>
+      ))}
+    </div>
+    <div role="tabpanel" id="clip-panel" aria-labelledby={`tab-${first.slug}`}>
+      <figure>
+        <div class="card">
+          <div class="chrome">
+            <svg aria-hidden="true" width="44" height="12" viewBox="0 0 44 12"><circle cx="6" cy="6" r="5" fill="var(--curtain)" /><circle cx="22" cy="6" r="5" fill="var(--limelight)" /><circle cx="38" cy="6" r="5" fill="var(--ticket)" /></svg>
+            <span class="addr mono">lab.stubstage.com<span data-clip-path>{first.path}</span></span>
+          </div>
+          <div class="screen">
+            <img data-clip-poster src={`/clips/${first.slug}.webp`} width="1280" height="720" alt={first.shows} />
+            <video data-clip-video muted loop playsinline preload="none" hidden></video>
+            <span class="meta mono">Clip, <span data-clip-secs>{first.seconds}</span> s, muted, loops</span>
+            <button type="button" class="play" data-clip-play aria-label="Play clip" disabled>Play</button>
+          </div>
+        </div>
+        <figcaption><span data-clip-caption>{first.caption}</span> <a href={DOCS_URL}>Read how in the docs</a></figcaption>
+      </figure>
+    </div>
+  </div>
+</section>
+<style>
+  .watch { background: var(--ticket); color: var(--velvet); }
+  .inner { padding-top: 72px; padding-bottom: 72px; display: flex; flex-direction: column; gap: 24px; }
+  .intro { display: flex; flex-direction: column; gap: 10px; max-width: 660px; }
+  .tabs { display: flex; flex-wrap: wrap; gap: 8px; }
+  .tabs button { min-height: 44px; padding: 0 18px; border-radius: 999px; border: 2px solid var(--velvet); background: var(--ticket); color: var(--velvet); font: 600 16px var(--font-body); cursor: pointer; }
+  .tabs button:hover { background: #fff; }
+  .tabs button[aria-selected='true'] { background: var(--velvet); color: var(--ticket); }
+  figure { margin: 0; display: flex; flex-direction: column; gap: 14px; }
+  .card { border-radius: 16px; overflow: hidden; border: 2px solid var(--velvet); background: var(--velvet); }
+  .chrome { display: flex; align-items: center; gap: 8px; padding: 10px 14px; background: #4A1C3E; }
+  .addr { flex: 1; min-width: 0; color: var(--ticket); background: var(--velvet); border-radius: 8px; padding: 6px 12px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+  .screen { position: relative; aspect-ratio: 16 / 9; color: var(--ticket); }
+  .screen img, .screen video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; display: block; }
+  .screen video[hidden] { display: none; }
+  .meta { position: absolute; top: 14px; left: 0; right: 0; text-align: center; color: var(--limelight); }
+  .play { position: absolute; right: 18px; bottom: 18px; min-width: 96px; min-height: 48px; padding: 0 18px; border: 0; border-radius: 999px; background: var(--limelight); color: var(--velvet); font: 700 16px var(--font-body); cursor: pointer; }
+  .play:hover { background: #fff; }
+  .play:disabled { cursor: not-allowed; opacity: 0.85; background: var(--limelight); }
+  figcaption { display: flex; flex-wrap: wrap; gap: 6px 16px; align-items: baseline; }
+  figcaption a { font-weight: 700; }
+</style>

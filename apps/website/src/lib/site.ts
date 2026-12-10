@@ -1,12 +1,19 @@
 export const SITE = 'https://stubstage.com';
+export const LAB_URL = 'https://lab.stubstage.com';
+/** Every "Read how" and "How the lab works" link goes here until the docs exist (#39). */
+export const DOCS_URL = '/docs';
+/** Counted redirect to the store listing (#41). */
+export const INSTALL_URL = '/install';
+export const OG_IMAGE = 'https://stubstage.com/og.png';
+export const OG_IMAGE_ALT = 'Stubstage: decide what your API says next';
 export const SOURCE_URL = 'https://github.com/pkawula/stubstage';
 
 /** Header nav (AC-3). The Lab link is external; the others are pages of this site. */
 export const NAV = [
   { label: 'Playground', href: '/playground' },
-  { label: 'Docs', href: '/docs' },
+  { label: 'Docs', href: DOCS_URL },
   { label: 'Compare', href: '/compare' },
-  { label: 'Lab', href: 'https://lab.stubstage.com' },
+  { label: 'Lab', href: LAB_URL },
 ] as const;
 
 /** Footer links (AC-3). No Donate link until a donation URL exists (D-6). */

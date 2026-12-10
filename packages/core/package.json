@@ -6,6 +6,7 @@
   "exports": {
     ".": "./src/index.ts",
     "./format": "./src/format-entry.ts",
+    "./mock": "./src/mock.ts",
     "./openapi": "./src/openapi.ts",
     "./asyncapi": "./src/asyncapi.ts",
     "./har": "./src/har.ts",

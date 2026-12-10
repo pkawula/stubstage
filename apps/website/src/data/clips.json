@@ -1,0 +1,8 @@
+[
+  { "slug": "sequences", "name": "Sequences", "shows": "Three requests, three different answers", "caption": "Each request gets the next cue: good, empty, then an error.", "seconds": 8, "path": "/cases/sequences/order-repeat-loop" },
+  { "slug": "streams", "name": "Streams", "shows": "A chat reply that stops halfway", "caption": "Tokens play on a timeline, then the connection drops.", "seconds": 8, "path": "/cases/streams/assistant-sse" },
+  { "slug": "record", "name": "Record", "shows": "Real traffic turned into mocks", "caption": "Record the page, pick requests, save them as mocks.", "seconds": 8, "path": "/cases/basics/fetch-json" },
+  { "slug": "api-checks", "name": "API checks", "shows": "A mock that breaks the API file", "caption": "Import your OpenAPI file and see which mocks do not fit.", "seconds": 8, "path": "/cases/basics/fetch-json" },
+  { "slug": "log", "name": "Log", "shows": "Who answered: mock, cue or real server", "caption": "The log names the mock and cue behind each response.", "seconds": 8, "path": "/cases/sequences/order-after-real" },
+  { "slug": "ai", "name": "AI", "shows": "Scenarios written from your API", "caption": "Use your own key, review each scenario, then approve.", "seconds": 8, "path": "/cases/basics/fetch-json" }
+]
