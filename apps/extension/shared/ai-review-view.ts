@@ -1,9 +1,11 @@
 import type { MockCheck, Rule } from '@stubstage/core/check';
 import type { MockDef, MockFile } from '@stubstage/core/format';
-import { KINDS, scenesFromPack, type Kind, type PackScenario, type PendingPack } from '@stubstage/core/ai-scenarios';
+import type { ApiEndpoint } from '@stubstage/core/check';
+import { endpointLabel, KINDS, openSlots, scenesFromPack, type Kind, type PackScenario, type PendingPack, type Slot } from '@stubstage/core/ai-scenarios';
+import { nameOf, type Connection } from './ai-settings-view';
 import { isMarked, markOf, type KeptApi, type Mark } from './api-check';
 import { checkOne } from './api-keep';
-import type { RunForm } from './ai-run-view';
+import { failReason, type RunForm } from './ai-run-view';
 import { en } from './text/en';
 
 // The review of a pending pack (issue 35) without the DOM: the rows and their chips, the dropped entries, an edit saved into
@@ -88,10 +90,19 @@ const sentence = (field: string, message: string): string => {
   const words = message.startsWith(`${field} `) ? message.slice(field.length + 1) : message;
   return /[.!?]$/.test(words) ? words : `${words}.`;
 };
+/** A slot that ended with nothing written and was not dropped (#109): no checkbox, no Edit. */
+export interface FailedView {
+  key: string;
+  /** The kind label. */
+  name: string;
+  chip: string;
+  reason: string;
+}
 export interface ReviewView {
   title: string;
   rows: RowView[];
   dropped: DroppedView[];
+  failed: FailedView[];
 }
 
 /** AC-1..4, AC-12. */
@@ -103,7 +114,27 @@ export function reviewView(pack: PendingPack, api: KeptApi | undefined): ReviewV
       return { id: s.id, name: s.name, chip, drift };
     }),
     dropped: pack.dropped.map((d, i) => ({ key: `${i}|${d.name}`, name: d.name, field: d.field, words: sentence(d.field, d.message) })),
+    failed: (pack.failed ?? []).map((f) => ({ key: `${f.slot}|${f.kind}`, name: en.ai.gen.kind[f.kind] ?? f.kind, chip: t.failedChip, reason: failReason(f.reason, nameOf(pack.provider)) })),
   };
+}
+
+export interface RetryView {
+  /** The slots a retry round asks: failed and dropped ones. */
+  open: Slot[];
+  /** "Retry 3 slots"; no button when `open` is empty. */
+  label: string;
+  /** Why the button is off, shown with it. */
+  disabled?: string;
+  /** The pack's endpoint in the kept API file, when it is still listed. */
+  endpoint?: ApiEndpoint;
+}
+
+/** #109 AC-9, AC-10: the "Retry F" button. Off when the connection is not ready, the provider or model changed, the API file no longer lists the endpoint, or a run is going. */
+export function retryView(pack: PendingPack, api: KeptApi | undefined, conn: { provider: string; model: string; state: Connection } | undefined, running: boolean): RetryView {
+  const open = openSlots(pack);
+  const endpoint = api?.endpoints.find((e) => endpointLabel(e) === pack.endpoint);
+  const disabled = !conn || conn.state !== 'ready' ? en.ai.gen.notReady : conn.provider !== pack.provider || conn.model !== pack.model ? t.retryWhy.modelChanged : !endpoint ? t.retryWhy.endpointGone : running ? t.retryWhy.running : undefined;
+  return { open, label: t.retry(open.length), ...(disabled ? { disabled } : {}), ...(endpoint ? { endpoint } : {}) };
 }
 
 /** The ids ticked when the review opens: all, except the ones that drifted (AC-12). */
@@ -173,6 +204,6 @@ export function scenesToAdd(pack: PendingPack, ids: readonly string[], api: Kept
 
 /** AC-11: what AiHome opens with after "Try again": the pack's endpoint, the kinds it had, and as many scenarios. */
 export function formOf(pack: PendingPack): RunForm {
-  const used = new Set<Kind>([...pack.scenarios.map((s) => s.kind), ...pack.dropped.map((d) => d.kind)]);
-  return { endpoint: pack.endpoint, kinds: KINDS.filter((k) => used.has(k)), count: String(Math.min(12, Math.max(1, pack.scenarios.length + pack.dropped.length))) };
+  const used = new Set<Kind>([...pack.scenarios.map((s) => s.kind), ...pack.dropped.map((d) => d.kind), ...(pack.failed ?? []).map((f) => f.kind)]);
+  return { endpoint: pack.endpoint, kinds: KINDS.filter((k) => used.has(k)), count: String(Math.min(12, Math.max(1, pack.scenarios.length + pack.dropped.length + (pack.failed?.length ?? 0)))) };
 }

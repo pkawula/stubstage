@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { checkMock } from '@stubstage/core/check';
 import { loadMockFile } from '@stubstage/core/format';
 import { runScenarios, standInPayload, type AskResult, type PendingPack } from '@stubstage/core/ai-scenarios';
-import { ENDPOINTS, loadFixtures, type ScenarioFixture } from './ai-scenario-fixtures';
+import { askResultOf, ENDPOINTS, loadFixtures, type ScenarioFixture } from './ai-scenario-fixtures';
 import { editedPack, defaultTicks, expectedOf, formOf, marksOfScenario, mockOf, reviewView, scenesToAdd, addThenClear, ticksAfterApi } from './ai-review-view';
 import { checkOne } from './api-keep';
 import type { KeptApi } from './api-check';
@@ -18,7 +18,7 @@ const named = (file: string) => fixtures.find((f) => f.file === file)!.fixture;
 async function packOf(fx: ScenarioFixture): Promise<PendingPack> {
   const endpoint = ENDPOINTS[fx.endpoint]!;
   let n = 0;
-  const ask = async (): Promise<AskResult> => ({ ok: true, value: fx.replies[Math.min(n++, fx.replies.length - 1)]! });
+  const ask = async (): Promise<AskResult> => askResultOf(fx.replies[Math.min(n++, fx.replies.length - 1)]!);
   const r = await runScenarios(
     { endpoint, kinds: fx.kinds, count: fx.count, model: fx.model, provider: 'ollama', site: 'localhost', apiName: 'orders-api.yaml', payloadText: standInPayload(endpoint).text, text: en.check, words: en.scenarioCheck },
     { ask, now: () => new Date('2026-12-09T12:00:00Z'), uuid: () => 'pack-fixture', seed: () => 7 },

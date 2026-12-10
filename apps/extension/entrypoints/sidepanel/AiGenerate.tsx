@@ -93,8 +93,8 @@ function AiHome({ flow, endpoints, api, site, conn, focus, onSettings }: { flow:
         <h2 id="ai-h" ref={ref} tabIndex={-1}>
           {t.homeTitle}
         </h2>
-        {notice?.error && <AiErrorBox error={notice.error} provider={conn.provider} />}
-        {notice?.keep && (
+        {notice?.error && !notice.review && <AiErrorBox error={notice.error} provider={conn.provider} />}
+        {notice?.keep && !notice.review && (
           <p role="alert" className="notice bad">
             {notice.keep === 'exists' ? t.keepExists : t.keepFailed}
           </p>
@@ -166,7 +166,7 @@ function AiProgress({ flow }: { flow: AiRunFlow }) {
   const ref = useRef<HTMLHeadingElement>(null);
   useEffect(() => ref.current?.focus(), []);
   if (p.kind !== 'running') return null;
-  const v = progressView(p.total, p.states, p.model);
+  const v = progressView(p.total, p.states, p.model, nameOf(p.provider));
   return (
     <section className="flow ai" aria-labelledby="ai-h">
       <div className="stack">
@@ -229,7 +229,7 @@ export function AiPanel({ flow, api, site, onImport, onDone, onAdded }: { flow: 
   const ran = flow.ran;
   if (!prefs || !pending.loaded) return null;
   if (flow.phase.kind === 'running') return <AiProgress flow={flow} />;
-  if (pending.pack) return <AiReview pack={pending.pack} api={api} focus={ran} onAdded={onAdded} onRetry={flow.setForm} />;
+  if (pending.pack) return <AiReview pack={pending.pack} api={api} focus={ran} flow={flow} conn={conn} site={site} onAdded={onAdded} onRetry={flow.setForm} />;
   if (!prefs.provider || settings) {
     return (
       <AiTab

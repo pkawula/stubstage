@@ -1,6 +1,6 @@
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { buildAiPayload, type AiPayload, type AiSource } from '@stubstage/core/ai-payload';
-import { buildPrompt, instructionsTokens, outputSchema, SCENARIO_SYSTEM, type Slot } from '@stubstage/core/ai-scenarios';
+import { buildPrompt, cleanNote, instructionsTokens, outputSchema, SCENARIO_SYSTEM, type Slot } from '@stubstage/core/ai-scenarios';
 import type { LocalArea } from '../../shared/off';
 import { readLeftOut, setLeftOut } from '../../shared/ai-left-out';
 import { previewView, toggleLeftOut, type PreviewState } from '../../shared/ai-preview-view';
@@ -15,7 +15,7 @@ interface Props {
   /** The provider name for the wording ("Send to Anthropic"); none yet: "Send". */
   provider?: string;
   /** A scenario run (#34): the slots of its first call. No example values (the option is not shown), removed counts by kind, and the estimate with instructions. */
-  forRun?: { slots: readonly Slot[] };
+  forRun?: { slots: readonly Slot[]; /** A retry round's note (#109): in the estimate and shown with the payload. */ note?: string };
   onConfirm(payload: AiPayload): void;
   onCancel(): void;
 }
@@ -60,7 +60,11 @@ export function AiPreview({ source, site, area, provider, forRun, onConfirm, onC
   }, [area, pattern]);
 
   const build = useMemo(() => buildAiPayload(source, { examples, leftOut }), [source, examples, leftOut]);
-  const run = useMemo(() => (forRun ? { instructionsTokens: instructionsTokens(SCENARIO_SYSTEM, buildPrompt(build.text, forRun.slots), outputSchema()) } : undefined), [forRun, build.text]);
+  const run = useMemo(() => {
+    if (!forRun) return undefined;
+    const note = forRun.note === undefined ? '' : cleanNote(forRun.note);
+    return { instructionsTokens: instructionsTokens(SCENARIO_SYSTEM, buildPrompt(build.text, forRun.slots, note ? { note } : {}), outputSchema()), ...(note ? { note } : {}) };
+  }, [forRun, build.text]);
   const view = previewView(build, state, site, provider, run);
 
   const toggle = (path: string, out: boolean) => {

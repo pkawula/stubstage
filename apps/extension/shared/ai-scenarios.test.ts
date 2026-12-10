@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { checkMock } from '@stubstage/core/check';
 import { loadMockFile } from '@stubstage/core/format';
 import { outputSchema, runScenarios, scenesFromPack, standInPayload, type AskRequest, type AskResult, type PendingPack } from '@stubstage/core/ai-scenarios';
-import { ENDPOINTS, loadFixtures, SCENARIO_DIR, type ScenarioFixture } from './ai-scenario-fixtures';
+import { answersOf, askResultOf, ENDPOINTS, loadFixtures, SCENARIO_DIR, type ScenarioFixture } from './ai-scenario-fixtures';
 import { makeAdapters } from './ai';
 import { en } from './text/en';
 
@@ -15,7 +15,7 @@ function replay(fx: ScenarioFixture) {
   const seen: AskRequest[] = [];
   const ask = async (req: AskRequest): Promise<AskResult> => {
     seen.push(req);
-    return { ok: true, value: fx.replies[Math.min(seen.length - 1, fx.replies.length - 1)]! };
+    return askResultOf(fx.replies[Math.min(seen.length - 1, fx.replies.length - 1)]!);
   };
   return { ask, seen };
 }
@@ -49,13 +49,13 @@ describe('AC-17: fixtures', () => {
   });
   it('real model replies are recorded for every kind; made ones cover the broken answers', () => {
     const recorded = fixtures.filter((f) => f.fixture.source === 'recorded');
-    const kinds = new Set(recorded.flatMap((f) => f.fixture.replies.flatMap((r) => (r.scenarios as { kind: string }[]).map((s) => s.kind))));
+    const kinds = new Set(recorded.flatMap((f) => answersOf(f.fixture).flatMap((r) => (r.scenarios as { kind: string }[]).map((s) => s.kind))));
     for (const k of ['normal', 'missing', 'edge', 'error', 'slow', 'goodBadGood', 'stream']) expect(kinds.has(k), k).toBe(true);
     expect(fixtures.filter((f) => f.fixture.source === 'made').map((f) => f.file)).toContain('made-missing-400.json');
   });
   it('every reply fits the output schema shape (keys and kinds of each scenario)', () => {
     const item = (outputSchema().properties as Record<string, { items: { required: string[] } }>)["scenarios"]!.items.required;
-    for (const { file, fixture } of fixtures) for (const r of fixture.replies) for (const s of r.scenarios as Record<string, unknown>[]) expect(Object.keys(s).sort(), file).toEqual([...item].sort());
+    for (const { file, fixture } of fixtures) for (const r of answersOf(fixture)) for (const s of r.scenarios as Record<string, unknown>[]) expect(Object.keys(s).sort(), file).toEqual([...item].sort());
   });
 });
 
@@ -87,7 +87,7 @@ describe('AC-8: kept scenarios of every fixture re-check the same', () => {
   it.each(fixtures.map((f) => f.file))('%s', async (file) => {
     const r = await play(named(file));
     expect(r.calls).toBeLessThanOrEqual(1 + 2 * named(file).count);
-    expect(r.pack.scenarios.length + r.pack.dropped.length).toBe(named(file).count);
+    expect(r.pack.scenarios.length + r.pack.dropped.length + (r.pack.failed?.length ?? 0)).toBe(named(file).count);
     for (const s of r.pack.scenarios) {
       const c = checkMock({ ...s.mock, id: 'x' }, [r.endpoint], en.check);
       expect(c.state, s.name).toBe('checked');

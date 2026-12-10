@@ -1,0 +1,63 @@
+{
+  "source": "made",
+  "model": "hand-written",
+  "date": "2026-12-10",
+  "note": "The first call is cut off (output error); each slot is then asked on its own and kept.",
+  "endpoint": "users",
+  "kinds": [
+    "normal",
+    "error"
+  ],
+  "count": 2,
+  "replies": [
+    {
+      "error": {
+        "kind": "output"
+      }
+    },
+    {
+      "scenarios": [
+        {
+          "slot": 0,
+          "kind": "normal",
+          "name": "User with valid role",
+          "intent": "user",
+          "marked": "valid",
+          "breaksField": "",
+          "breaksRule": "",
+          "cues": [
+            {
+              "status": 200,
+              "body": "{\"age\": 30, \"email\": \"user@example.com\", \"id\": 123, \"name\": \"John Doe\", \"role\": \"admin\"}",
+              "delayMs": null
+            }
+          ],
+          "streamStatus": null,
+          "steps": []
+        }
+      ]
+    },
+    {
+      "scenarios": [
+        {
+          "slot": 1,
+          "kind": "error",
+          "name": "User not found",
+          "intent": "Test 404 error response",
+          "marked": "valid",
+          "breaksField": "",
+          "breaksRule": "",
+          "cues": [
+            {
+              "status": 404,
+              "body": "{\"message\": \"User not found\"}",
+              "delayMs": null
+            }
+          ],
+          "streamStatus": null,
+          "steps": []
+        }
+      ]
+    }
+  ]
+}

@@ -1,18 +1,19 @@
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it, vi } from 'vitest';
-import { instructionsTokens, outputSchema, buildPrompt, dealSlots, SCENARIO_SYSTEM, standInMock, standInPayload, type Kind, type PendingPack, type RunInput, type SlotState } from '@stubstage/core/ai-scenarios';
+import { instructionsTokens, openSlots, outputSchema, buildPrompt, dealSlots, SCENARIO_SYSTEM, standInMock, standInPayload, type Kind, type PendingPack, type RunInput, type SlotState } from '@stubstage/core/ai-scenarios';
 import { buildAiPayload } from '@stubstage/core/ai-payload';
 import { exportText } from '@stubstage/core/format';
 import { AI_PORT, serveAiPort, type AiPort } from './ai-port';
 import { discardPending, parsePending, readPending, savePending } from './ai-pending';
 import { startRun } from './ai-run';
-import { defaultForm, endpointOf, formView, progressView, withSlot, type RunForm } from './ai-run-view';
+import { defaultForm, endpointOf, failReason, formView, progressView, withSlot, type RunForm } from './ai-run-view';
+import { retryView, reviewView } from './ai-review-view';
 import { fakeAdapter, type FakeStep } from './ai/fake';
 import type { AiAdapter, AiProviderId, GenerateRequest } from './ai/types';
 import type { LocalArea } from './off';
 import { AI_PENDING_KEY } from './keys';
-import { ENDPOINTS, loadFixtures, type ScenarioFixture } from './ai-scenario-fixtures';
+import { answersOf, ENDPOINTS, loadFixtures, stepsOf, type ScenarioFixture } from './ai-scenario-fixtures';
 import { previewView } from './ai-preview-view';
 import { en } from './text/en';
 
@@ -75,7 +76,7 @@ function link(adapters: Record<string, AiAdapter>, chosen: AiProviderId | undefi
 
 /** The fake provider replaying a fixture's replies (the last repeats), or given steps. */
 function provider(steps: FakeStep[] | ScenarioFixture) {
-  const list: FakeStep[] = Array.isArray(steps) ? steps : steps.replies.map((reply) => ({ reply }));
+  const list: FakeStep[] = Array.isArray(steps) ? steps : stepsOf(steps);
   const seen: GenerateRequest[] = [];
   let i = 0;
   const adapter = fakeAdapter('ollama', () => list[Math.min(i++, list.length - 1)], (r) => void seen.push(r));
@@ -260,7 +261,7 @@ describe('AC-12, AC-13, AC-14, AC-17: a run through the worker port with a fake 
     // two slots; the first answer fails slot 1 once, so a retry call is in flight (hangs) while slot 0 is already kept
     const fx = named('users-default.json');
     const first = fx.replies[0]!;
-    const all = fx.replies.flatMap((r) => r.scenarios as Record<string, unknown>[]);
+    const all = answersOf(fx).flatMap((r) => r.scenarios as Record<string, unknown>[]);
     // slot 0: the normal answer the recorded run kept (its last answer for slot 0); slot 1 without a name, so it is retried
     const kept0 = all.filter((s) => s.slot === 0).at(-1)!;
     const slot1 = all.find((s) => s.slot === 1)!;
@@ -392,5 +393,256 @@ describe('the port accepts a seed, only a whole number in range (provenance, 34a
     expect(ask(0)).toBeDefined();
     expect(ask(2 ** 31 - 1)).toBeDefined();
     for (const bad of [-1, 2 ** 31, 1.5, '7', null, NaN]) expect(ask(bad), String(bad)).toBeUndefined();
+  });
+});
+
+// --- #109: a provider error does not end the whole run ---
+
+const go = (fx: ScenarioFixture, p: ReturnType<typeof provider>, area: LocalArea, over: Partial<RunInput> = {}, more: Partial<Parameters<typeof startRun>[1]> = {}) =>
+  startRun(input(fx, over), { connect: link(p.adapters).connect, area, provider: 'ollama', ...more });
+const packOf = (data: Map<string, unknown>) => data.get(AI_PENDING_KEY) as PendingPack;
+
+describe('#109 AC-1, AC-3, AC-16: slot errors through the worker port', () => {
+  it('batch `output` then recovery: every slot is kept on its retry', async () => {
+    const fx = named('made-batch-output-then-ok.json');
+    const p = provider(stepsOf(fx));
+    const { area, data } = storage();
+    const out = await go(fx, p, area).done;
+    expect(out.kind).toBe('pending');
+    expect(p.seen).toHaveLength(3);
+    expect(packOf(data).scenarios.map((s) => [s.id, s.tries])).toEqual([['s1', 2], ['s2', 2]]);
+    expect(packOf(data).failed).toBeUndefined();
+    expect(p.seen[1]!.prompt).not.toContain('<failure>');
+    expect(p.seen[1]!.system).toBe(p.seen[0]!.system);
+  });
+  it('`provider` 500 mid-run: the slot ends failed, the kept one stays, the pack is kept with no error box', async () => {
+    const fx = named('made-provider-500-mid-run.json');
+    const { area, data } = storage();
+    const out = await go(fx, provider(stepsOf(fx)), area).done;
+    expect(out).toMatchObject({ kind: 'pending' });
+    expect(out).not.toHaveProperty('error');
+    expect(packOf(data).scenarios.map((s) => s.id)).toEqual(['s1']);
+    expect(packOf(data).failed).toEqual([{ slot: 1, kind: 'error', reason: 'provider' }]);
+  });
+  it('a slot failing 3x on `output` ends failed, calls <= groups + 2N', async () => {
+    const fx = named('made-output-three-times.json');
+    const p = provider(stepsOf(fx));
+    const { area, data } = storage();
+    expect((await go(fx, p, area).done).kind).toBe('pending');
+    expect(p.seen).toHaveLength(5);
+    expect(packOf(data)).toMatchObject({ scenarios: [], dropped: [], failed: [{ slot: 0, reason: 'output' }, { slot: 1, reason: 'output' }] });
+  });
+});
+
+describe('#109 AC-4, AC-8, AC-16: a run error', () => {
+  it('`limit` after 2 kept: the pack is kept with the error, the rest ends failed with `limit`, no more calls', async () => {
+    const fx = named('made-limit-after-two-kept.json');
+    const p = provider(stepsOf(fx));
+    const { area, data } = storage();
+    const out = await go(fx, p, area).done;
+    expect(out).toMatchObject({ kind: 'pending', error: { kind: 'limit', retryAfterS: 20 } });
+    expect(p.seen).toHaveLength(2);
+    expect(packOf(data).scenarios.map((s) => s.id)).toEqual(['s1', 's2']);
+    expect(packOf(data).failed).toEqual([{ slot: 2, kind: 'normal', reason: 'limit' }, { slot: 3, kind: 'error', reason: 'limit' }]);
+  });
+  it('a run error with nothing kept, dropped or failed before it: back to the form with the error; slots it failed itself do not count', async () => {
+    const fx = named('made-output-three-times.json');
+    const { area, data } = storage();
+    // slot 0: output, then `limit` on its retry: slot 0 and 1 end failed by the error itself
+    const out = await go(fx, provider([{ error: { kind: 'output' } }, { error: { kind: 'limit' } }]), area).done;
+    expect(out).toEqual({ kind: 'form', error: { kind: 'limit' } });
+    expect(data.size).toBe(0);
+  });
+  it('a slot-error failure before the run error keeps the pack', async () => {
+    const fx = named('made-output-three-times.json');
+    const { area, data } = storage();
+    const out = await go(fx, provider([{ error: { kind: 'output' } }, { error: { kind: 'output' } }, { error: { kind: 'output' } }, { error: { kind: 'credit' } }]), area).done;
+    expect(out).toMatchObject({ kind: 'pending', error: { kind: 'credit' } });
+    expect(packOf(data).failed).toEqual([{ slot: 0, kind: 'normal', reason: 'output' }, { slot: 1, kind: 'error', reason: 'credit' }]);
+  });
+  it('a dropped slot before the run error keeps the pack', async () => {
+    const fx = named('made-missing-400.json');
+    const bad = fx.replies[0]!;
+    const { area, data } = storage();
+    // one slot: the batch call and two retries fail the check -> dropped; no error follows, normal end
+    const out = await go(fx, provider([{ reply: bad }]), area).done;
+    expect(out.kind).toBe('pending');
+    expect(packOf(data).dropped[0]).toMatchObject({ slot: 0, kind: 'missing' });
+  });
+});
+
+describe('#109 AC-5: Stop', () => {
+  it('Stop mid-run with some kept: the pack keeps them, the rest is failed `stopped`, the call is cancelled', async () => {
+    const fx = named('made-limit-after-two-kept.json');
+    const p = provider([stepsOf(fx)[0]!, { hang: true }]);
+    const { area, data } = storage();
+    const h = go(fx, p, area);
+    await vi.waitFor(() => expect(p.seen).toHaveLength(2));
+    h.stop();
+    expect(await h.done).toMatchObject({ kind: 'pending' });
+    expect(packOf(data).scenarios.map((s) => s.id)).toEqual(['s1', 's2']);
+    expect(packOf(data).failed).toEqual([{ slot: 2, kind: 'normal', reason: 'stopped' }, { slot: 3, kind: 'error', reason: 'stopped' }]);
+  });
+  it('Stop with nothing kept, dropped or failed before: back to the form, nothing stored', async () => {
+    const fx = named('made-output-three-times.json');
+    const p = provider([{ hang: true }]);
+    const { area, data } = storage();
+    const h = go(fx, p, area);
+    await vi.waitFor(() => expect(p.seen).toHaveLength(1));
+    h.stop();
+    expect(await h.done).toEqual({ kind: 'form' });
+    expect(data.size).toBe(0);
+  });
+});
+
+describe('#109 AC-6: the pack fields', () => {
+  it('a pack without `failed` or `slot` loads as before; wrong types are no pack', async () => {
+    const fx = named('made-output-three-times.json');
+    const { area, data } = storage();
+    await go(fx, provider(stepsOf(fx)), area).done;
+    const pack = packOf(data);
+    expect(parsePending(pack)).toBeDefined();
+    const old = { ...pack, failed: undefined, dropped: [{ name: 'x', kind: 'normal', field: 'a', rule: 'type', message: 'm', tries: 3 }] };
+    expect(parsePending(old)).toBeDefined();
+    expect(parsePending({ ...pack, failed: 'x' })).toBeUndefined();
+    expect(parsePending({ ...pack, failed: [{ slot: 'a', kind: 'normal', reason: 'x' }] })).toBeUndefined();
+    expect(parsePending({ ...pack, dropped: [{ name: 'x', kind: 'normal', slot: 'a' }] })).toBeUndefined();
+  });
+});
+
+describe('#109 AC-7, AC-9, AC-10: progress rows, review rows, the retry button', () => {
+  it('a failed slot shows the chip "Failed" and a note by reason, and counts as finished', () => {
+    const st = (reason: string): SlotState => ({ slot: 0, kind: 'normal', state: 'failed', reason });
+    const row = (reason: string) => progressView(2, [st(reason)], 'm', 'Ollama');
+    expect(row('output').rows[0]).toMatchObject({ name: 'Normal reply', chip: { text: 'Failed' }, note: 'The answer was cut off or was not JSON' });
+    expect(row('provider').rows[0]!.note).toBe('Ollama had a problem');
+    expect(row('stopped').rows[0]!.note).toBe('Stopped');
+    expect(row('limit').rows[0]!.note).toBe('Ollama is limiting requests.');
+    expect(row('output').percent).toBe(50);
+    expect(row('output').announce).toBe('Normal reply: Failed');
+    expect(failReason('stopped', 'x')).toBe('Stopped');
+  });
+  it('Review lists failed slots apart from rows and dropped; "Retry F" counts failed and dropped, none at 0', async () => {
+    const fx = named('made-provider-500-mid-run.json');
+    const { area, data } = storage();
+    await go(fx, provider(stepsOf(fx)), area).done;
+    const pack = packOf(data);
+    const v = reviewView(pack, ENDPOINTS.users ? { name: 'f', format: 'OpenAPI 3.1', updated: 0, endpoints: [users], notLoaded: 0, marks: [], newly: [] } : undefined);
+    expect(v.failed).toEqual([{ key: '1|error', name: 'Errors', chip: 'Failed', reason: 'Ollama had a problem' }]);
+    expect(v.rows).toHaveLength(1);
+    expect(retryView(pack, undefined, undefined, false)).toMatchObject({ label: 'Retry 1 slot', open: [{ slot: 1, kind: 'error' }] });
+    const two = { ...pack, dropped: [{ slot: 5, name: 'n', kind: 'edge', field: 'a', rule: 'type', message: 'm', tries: 3 }] as PendingPack['dropped'] };
+    expect(retryView(two, undefined, undefined, false).label).toBe('Retry 2 slots');
+    expect(retryView({ ...pack, failed: [] }, undefined, undefined, false).open).toEqual([]);
+  });
+  it('"Retry F" is off, with the reason, when not ready, provider or model changed, the endpoint is gone, or a run is going', async () => {
+    const fx = named('made-provider-500-mid-run.json');
+    const { area, data } = storage();
+    await go(fx, provider(stepsOf(fx)), area).done;
+    const pack = packOf(data);
+    const api = { name: 'f', format: 'OpenAPI 3.1', updated: 0, endpoints: [users], notLoaded: 0, marks: [], newly: [] };
+    const ready = { provider: pack.provider, model: pack.model, state: 'ready' as const };
+    expect(retryView(pack, api, ready, false).disabled).toBeUndefined();
+    expect(retryView(pack, api, { ...ready, state: 'needsKey' }, false).disabled).toBe(en.ai.gen.notReady);
+    expect(retryView(pack, api, undefined, false).disabled).toBe(en.ai.gen.notReady);
+    expect(retryView(pack, api, { ...ready, model: 'other' }, false).disabled).toBe('Model changed. Use Try again.');
+    expect(retryView(pack, api, { ...ready, provider: 'openai' }, false).disabled).toBe('Model changed. Use Try again.');
+    expect(retryView(pack, { ...api, endpoints: [feed] }, ready, false).disabled).toBe(en.ai.gen.reviewScreen.retryWhy.endpointGone);
+    expect(retryView(pack, undefined, ready, false).disabled).toBe(en.ai.gen.reviewScreen.retryWhy.endpointGone);
+    expect(retryView(pack, api, ready, true).disabled).toBe(en.ai.gen.reviewScreen.retryWhy.running);
+  });
+});
+
+describe('#109 AC-11: the preview of a round shows the note', () => {
+  it('the note is inside "What will be sent" and the estimate includes it', () => {
+    const b = buildAiPayload({ mock: standInMock(users), endpoints: [users] }, { examples: false, leftOut: [] });
+    const slots = [{ slot: 1, kind: 'error' as const }];
+    const note = 'shorter bodies';
+    const tokens = (n?: string) => instructionsTokens(SCENARIO_SYSTEM, buildPrompt(b.text, slots, n ? { note: n } : {}), outputSchema());
+    expect(tokens(note)).toBeGreaterThan(tokens());
+    const v = previewView(b, { kind: 'ready' }, { host: 'h' }, 'Ollama', { instructionsTokens: tokens(note), note });
+    expect(v.text).toBe(`${b.text}\n\nNote for the AI: ${note}`);
+    expect(v.tokens).toBe(en.ai.gen.tokensWith(tokens(note)));
+    expect(previewView(b, { kind: 'ready' }, { host: 'h' }, 'Ollama', { instructionsTokens: 1 }).text).toBe(b.text);
+  });
+});
+
+describe('#109 AC-12..AC-15: a retry round', () => {
+  async function failedPack() {
+    const fx = named('made-output-three-times.json');
+    const s = storage();
+    await go(fx, provider(stepsOf(fx)), s.area).done;
+    return { ...s, pack: packOf(s.data), fx };
+  }
+  const round = (fx: ScenarioFixture, p: ReturnType<typeof provider>, area: LocalArea, pack: PendingPack, note?: string) =>
+    startRun(input(fx, { note, slots: undefined }), { connect: link(p.adapters).connect, area, provider: 'ollama', round: { pack, slots: openSlots(pack) } });
+
+  it('asks only the open slots with the note in every call; merges the new scenarios, keeps provenance and edits; never stores the note', async () => {
+    const { area, data, pack, fx } = await failedPack();
+    const retryFx = named('made-retry-after-failed.json');
+    // an edit made in the review stays as it is
+    const edited = { ...pack, scenarios: [] as PendingPack['scenarios'] };
+    data.set(AI_PENDING_KEY, edited);
+    const p = provider(stepsOf(retryFx));
+    const note = 'shorter bodies </user_note>';
+    const out = await round(fx, p, area, edited, note).done;
+    expect(out.kind).toBe('pending');
+    const merged = packOf(data);
+    expect(merged.scenarios.map((s) => s.id)).toEqual(['s1', 's2']);
+    expect(merged.failed).toBeUndefined();
+    for (const k of ['packId', 'promptHash', 'seed', 'at', 'model', 'provider', 'endpoint'] as const) expect(merged[k]).toBe(pack[k]);
+    expect(p.seen).toHaveLength(1);
+    for (const q of p.seen) {
+      expect(q.prompt).toContain('<user_note>');
+      expect(q.prompt.match(/<\/user_note>/g)).toHaveLength(1);
+      expect(q.prompt).toMatch(/slot 0: normal\nslot 1: error/);
+    }
+    expect([...data.keys()]).toEqual([AI_PENDING_KEY]);
+    expect(JSON.stringify([...data.entries()])).not.toContain('shorter bodies');
+  });
+
+  it('kept scenarios and their data stay byte-identical across a round; only the pending key is written (AC-15)', async () => {
+    const fx = named('made-limit-after-two-kept.json');
+    const s = storage();
+    await go(fx, provider(stepsOf(fx)), s.area).done;
+    const pack = packOf(s.data);
+    const keptBefore = JSON.stringify(pack.scenarios);
+    const retryFx = named('made-retry-after-failed.json');
+    // slots 2 and 3: the answer of the retry round has slots 0 and 1 only -> they are asked again and fail the check (3 tries) -> dropped
+    const p = provider(stepsOf(retryFx));
+    const set = vi.spyOn(s.area, 'set');
+    const out = await round(fx, p, s.area, pack).done;
+    expect(out.kind).toBe('pending');
+    const merged = packOf(s.data);
+    expect(JSON.stringify(merged.scenarios.slice(0, 2))).toBe(keptBefore);
+    expect(merged.dropped.map((d) => d.slot)).toEqual([2, 3]);
+    expect(merged.failed).toBeUndefined();
+    expect(set.mock.calls.every(([items]) => Object.keys(items).join() === AI_PENDING_KEY)).toBe(true);
+    expect([...s.data.keys()]).toEqual([AI_PENDING_KEY]);
+  });
+
+  it('a run error in a round merges what was finished; the error is reported', async () => {
+    const { area, data, pack, fx } = await failedPack();
+    const out = await round(fx, provider([{ error: { kind: 'limit' } }]), area, pack).done;
+    expect(out).toMatchObject({ kind: 'pending', error: { kind: 'limit' } });
+    expect(packOf(data).failed).toEqual([{ slot: 0, kind: 'normal', reason: 'limit' }, { slot: 1, kind: 'error', reason: 'limit' }]);
+  });
+
+  it('Stop mid-round merges the rest as failed `stopped`; closing the panel leaves the pack as before', async () => {
+    const { area, data, pack, fx } = await failedPack();
+    const before = JSON.stringify(pack);
+    const p = provider([{ hang: true }]);
+    const h = round(fx, p, area, pack);
+    await vi.waitFor(() => expect(p.seen).toHaveLength(1));
+    h.stop();
+    expect((await h.done).kind).toBe('pending');
+    expect(packOf(data).failed).toEqual([{ slot: 0, kind: 'normal', reason: 'stopped' }, { slot: 1, kind: 'error', reason: 'stopped' }]);
+    data.set(AI_PENDING_KEY, pack);
+    const p2 = provider([{ hang: true }]);
+    const h2 = round(fx, p2, area, pack);
+    await vi.waitFor(() => expect(p2.seen).toHaveLength(1));
+    h2.dispose();
+    expect(await h2.done).toEqual({ kind: 'closed' });
+    expect(JSON.stringify(packOf(data))).toBe(before);
   });
 });

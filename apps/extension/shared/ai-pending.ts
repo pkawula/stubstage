@@ -16,7 +16,9 @@ export function parsePending(value: unknown): PendingPack | undefined {
     Array.isArray(value.scenarios) &&
     value.scenarios.every((s) => isObj(s) && text(s.id) && text(s.name) && text(s.kind) && isObj(s.mock)) &&
     Array.isArray(value.dropped) &&
-    value.dropped.every((d) => isObj(d) && text(d.name) && text(d.kind));
+    value.dropped.every((d) => isObj(d) && text(d.name) && text(d.kind) && (d.slot === undefined || Number.isInteger(d.slot))) &&
+    // `failed` (#109) is optional: older packs have none.
+    (value.failed === undefined || (Array.isArray(value.failed) && value.failed.every((f) => isObj(f) && Number.isInteger(f.slot) && text(f.kind) && text(f.reason))));
   return ok ? (value as unknown as PendingPack) : undefined;
 }
 
@@ -65,11 +67,13 @@ export async function discardPending(area: { remove(key: string): Promise<void> 
 export type PendingUpdate = 'saved' | 'gone' | 'failed';
 
 /** Replaces the waiting pack with `change(pack)` (the review's edit, #35). Read and written under the same lock as `savePending`. */
-export function updatePending(area: LocalArea, change: (pack: PendingPack) => PendingPack): Promise<PendingUpdate> {
+export function updatePending(area: LocalArea, change: (pack: PendingPack) => PendingPack, keep: () => boolean = () => true): Promise<PendingUpdate> {
   return locked(async (): Promise<PendingUpdate> => {
     try {
+      if (!keep()) return 'failed';
       const have = parsePending((await area.get(AI_PENDING_KEY))[AI_PENDING_KEY]);
       if (!have) return 'gone';
+      if (!keep()) return 'failed';
       await area.set({ [AI_PENDING_KEY]: change(have) });
       return 'saved';
     } catch {

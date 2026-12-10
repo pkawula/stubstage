@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import type { BrowserContext } from '@playwright/test';
 import { runScenarios, standInPayload, type AskResult, type PendingPack } from '@stubstage/core/ai-scenarios';
-import { ENDPOINTS, loadFixtures, type ScenarioFixture } from '../shared/ai-scenario-fixtures';
+import { askResultOf, ENDPOINTS, loadFixtures, type ScenarioFixture } from '../shared/ai-scenario-fixtures';
 import type { FakeStep } from '../shared/ai/fake';
 import { en } from '../shared/text/en';
 import { expect, file, seed, stored, type Page, type Worker } from './fixtures';
@@ -30,7 +30,7 @@ const OLLAMA = { provider: 'ollama', models: { ollama: 'qwen3:30b-a3b' } };
 async function packOf(fx: ScenarioFixture): Promise<PendingPack> {
   const endpoint = ENDPOINTS[fx.endpoint]!;
   let n = 0;
-  const ask = async (): Promise<AskResult> => ({ ok: true, value: fx.replies[Math.min(n++, fx.replies.length - 1)]! });
+  const ask = async (): Promise<AskResult> => askResultOf(fx.replies[Math.min(n++, fx.replies.length - 1)]!);
   const run = await runScenarios(
     { endpoint, kinds: fx.kinds, count: fx.count, model: fx.model, provider: 'ollama', site: 'localhost', apiName: 'orders-api.yaml', payloadText: standInPayload(endpoint).text, text: en.check, words: en.scenarioCheck },
     { ask, now: () => new Date('2026-12-09T12:00:00Z'), uuid: () => 'pack-e2e', seed: () => 7 },
@@ -124,6 +124,9 @@ test.describe('AC-1, AC-3, AC-10, AC-13, AC-14: Review and Dropped', () => {
     }
     await p.keyboard.press('Tab');
     await expect(dropped.locator('summary')).toBeFocused();
+    // #109: the dropped slots can be asked again
+    await p.keyboard.press('Tab');
+    await expect(p.getByRole('button', { name: r.retry(2) })).toBeFocused();
     await p.keyboard.press('Tab');
     await expect(p.getByRole('button', { name: r.tryAgain })).toBeFocused();
     await p.keyboard.press('Tab');
