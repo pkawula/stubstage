@@ -34,6 +34,17 @@ export const exampleUses = (text: string) =>
 /** The text of every `<Ui>…</Ui>`. */
 export const uiTexts = (text: string) => [...text.matchAll(/<Ui>([\s\S]*?)<\/Ui>/g)].map((m) => (m[1] ?? '').trim());
 
+/** Runs of two or more tab names written as `<Ui>A</Ui>, <Ui>B</Ui> and <Ui>C</Ui>`. */
+export function tabRuns(text: string): string[][] {
+  const names = new Set(['Mocks', 'Log', 'Import', 'AI']);
+  const runs: string[][] = [];
+  for (const m of text.matchAll(/<Ui>[^<]*<\/Ui>(?:(?:, | and | or )<Ui>[^<]*<\/Ui>)+/g)) {
+    const items = uiTexts(m[0]);
+    if (items.length > 1 && items.every((t) => names.has(t))) runs.push(items);
+  }
+  return runs;
+}
+
 /** The case ids of every `<TryInLab cases={[…]}>`. */
 export const tryCases = (text: string) =>
   [...text.matchAll(/<TryInLab\b[^>]*\bcases=\{\[([^\]]*)\]\}/g)].flatMap((m) => [...(m[1] ?? '').matchAll(/['"]([^'"]+)['"]/g)].map((x) => x[1] as string));
@@ -120,6 +131,25 @@ describe('docs labels (AC-4)', () => {
     const all = mdx().flatMap(({ file, text }) => uiTexts(text).map((t) => ({ file, t })));
     expect(all.length).toBeGreaterThan(5);
     for (const { file, t } of all) expect(known(t), `${file}: <Ui>${t}</Ui> is not in en.ts`).toBe(true);
+  });
+  it('any list of tabs in the docs is the real tab list of the side panel, in order, with the right count', () => {
+    const tabs = [...(/tabs: \{([^}]*)\}/.exec(source)?.[1] ?? '').matchAll(/(\w+):/g)].map((m) => m[1] as string);
+    expect(tabs).toEqual(['Mocks', 'Log', 'Import', 'AI']);
+    const words = ['two', 'three', 'four', 'five', 'six'];
+    let lists = 0;
+    for (const { file, text } of mdx()) {
+      for (const run of tabRuns(text)) {
+        lists++;
+        expect(run, `${file}: tab list`).toEqual(tabs);
+      }
+      for (const m of text.matchAll(/\b(two|three|four|five|six|\d+) tabs\b/gi)) {
+        const n = words.indexOf((m[1] ?? '').toLowerCase()) + 2 || Number(m[1]);
+        expect(n, `${file}: "${m[0]}"`).toBe(tabs.length);
+      }
+    }
+    expect(lists).toBeGreaterThan(0);
+    expect(tabRuns('has <Ui>Mocks</Ui>, <Ui>Log</Ui> and <Ui>Import</Ui>.')).toEqual([['Mocks', 'Log', 'Import']]);
+    expect(tabRuns('Press <Ui>Save</Ui>, then <Ui>Log</Ui>.')).toEqual([]);
   });
   it('matches templates by their fixed part, and refuses a word the extension does not show', () => {
     expect(known('Allow lab.stubstage.com')).toBe(true);

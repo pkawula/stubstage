@@ -9,4 +9,4 @@ if (raw === undefined) throw new Error(`<Example file="${file}">: no such file i
 const text = exampleText(raw, path);
 if (text === undefined) throw new Error(`<Example file="${file}" path="${path}">: the path does not resolve`);
 ---
-<pre class="example" tabindex="0" role="region" aria-label={path ? `Mock file part ${path}` : `Mock file ${file}`}><code>{text}</code></pre>
+<pre class="example" data-pagefind-ignore tabindex="0" role="region" aria-label={path ? `Mock file part ${path}` : `Mock file ${file}`}><code>{text}</code></pre>

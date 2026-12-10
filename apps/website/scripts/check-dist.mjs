@@ -464,7 +464,8 @@ export function docsPageProblems(/** @type {string} */ html, /** @type {string} 
   if (!/<main\b[^>]*\sdata-pagefind-body\b/i.test(html)) problems.push(`${file}: <main> has no data-pagefind-body`);
   if (!/<nav\b[^>]*aria-label="Docs"[^>]*>[\s\S]*?<label\b[^>]*for="docs-search"[^>]*>Search the docs<\/label>/i.test(html)) problems.push(`${file}: no "Search the docs" field in the docs nav`);
   if (!/<div\b[^>]*\sdata-search\b[^>]*\shidden\b/i.test(html) && !/<div\b[^>]*\shidden\b[^>]*\sdata-search\b/i.test(html)) problems.push(`${file}: the search field is not hidden until JS runs`);
-  if (/pagefind/i.test(html.replace(/<script\b[\s\S]*?<\/script>/gi, '').replace(/data-pagefind-body/g, ''))) problems.push(`${file}: the page links or preloads the search engine`);
+  for (const m of html.matchAll(/<pre\b[^>]*>/gi)) if (!/\sdata-pagefind-ignore\b/.test(m[0])) problems.push(`${file}: a <pre> code block is not excluded from the search index (data-pagefind-ignore)`);
+  if (/pagefind/i.test(html.replace(/<script\b[\s\S]*?<\/script>/gi, '').replace(/data-pagefind-(?:body|ignore)/g, ''))) problems.push(`${file}: the page links or preloads the search engine`);
   return problems;
 }
 

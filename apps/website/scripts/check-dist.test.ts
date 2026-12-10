@@ -213,6 +213,8 @@ describe('check-dist: docs pages (gh-39a AC-7, AC-8)', () => {
   const good = '<nav aria-label="Docs"><div class="search" data-search hidden><label for="docs-search">Search the docs</label></div></nav><main data-pagefind-body></main>';
   it('wants data-pagefind-body, the labelled hidden field and no link to the engine', () => {
     expect(docsPageProblems(good, 'd.html')).toEqual([]);
+    expect(docsPageProblems(good + '<pre class="example" data-pagefind-ignore><code>{}</code></pre>', 'd.html')).toEqual([]);
+    expect(docsPageProblems(good + '<pre class="example"><code>{}</code></pre>', 'd.html')).toHaveLength(1);
     expect(docsPageProblems(good.replace(' data-pagefind-body', ''), 'd.html')).toHaveLength(1);
     expect(docsPageProblems(good.replace('Search the docs', 'Find'), 'd.html')).toHaveLength(1);
     expect(docsPageProblems(good.replace(' hidden', ''), 'd.html')).toHaveLength(1);
