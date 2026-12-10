@@ -2,6 +2,8 @@ export const SITE = 'https://stubstage.com';
 export const LAB_URL = 'https://lab.stubstage.com';
 /** Every "Read how" link goes here: the docs start at Install. */
 export const DOCS_URL = '/docs';
+/** The comparison pages live under this path. */
+export const COMPARE_URL = '/compare';
 /** "How the lab works" goes to the docs page about the lab. */
 export const DOCS_LAB_URL = '/docs/test-lab';
 /** Counted redirect to the store listing (#41). */
@@ -14,7 +16,7 @@ export const SOURCE_URL = 'https://github.com/pkawula/stubstage';
 export const NAV = [
   { label: 'Playground', href: '/playground' },
   { label: 'Docs', href: DOCS_URL },
-  { label: 'Compare', href: '/compare' },
+  { label: 'Compare', href: COMPARE_URL },
   { label: 'Lab', href: LAB_URL },
 ] as const;
 
@@ -30,6 +32,9 @@ export function canonicalUrl(pathname: string): string {
   return `${SITE}${path || '/'}`;
 }
 
-/** True when `href` is the page at `pathname` (build paths end in `.html`; the home page is `/`). Every page under /docs counts as Docs. */
+/** Sections whose pages all mark their nav link: every page under /docs counts as Docs, every page under /compare as Compare. */
+const SECTIONS = [DOCS_URL, COMPARE_URL];
+
+/** True when `href` is the page at `pathname` (build paths end in `.html`; the home page is `/`). */
 export const isCurrent = (pathname: string, href: string): boolean =>
-  canonicalUrl(pathname) === canonicalUrl(href) || (href === DOCS_URL && canonicalUrl(pathname).startsWith(`${canonicalUrl(DOCS_URL)}/`));
+  canonicalUrl(pathname) === canonicalUrl(href) || (SECTIONS.includes(href) && canonicalUrl(pathname).startsWith(`${canonicalUrl(href)}/`));

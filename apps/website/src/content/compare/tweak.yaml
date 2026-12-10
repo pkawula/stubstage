@@ -1,0 +1,90 @@
+tool: Tweak
+product: Tweak
+title: Stubstage or Tweak? Compared
+description: A sourced table of what Stubstage and the Tweak extension do today, checked against Tweak's own pages. Says when Tweak is the better pick.
+intro: Pick Tweak if you need Firefox or Edge, or GraphQL matched by operation name. Pick Stubstage if you need answers that change over time, WebSocket messages, or a tool with no paid plans.
+rows:
+  - need: Price
+    stubstage: { text: Free }
+    them:
+      text: Free plan, or $18 to $36 a year
+      source: https://tweak-extension.com/pricing
+      checked: "2026-12-10"
+    edge: us
+  - need: Account
+    stubstage: { text: No account, docs: ai-scenarios }
+    them:
+      text: Free plan needs no account
+      source: https://tweak-extension.com/faqs
+      checked: "2026-12-10"
+    edge: same
+  - need: Answers in order
+    stubstage: { text: Built in, docs: sequences }
+    them:
+      text: Not documented
+      checked: "2026-12-10"
+      searched:
+        - https://tweak-extension.com/docs/rule
+        - https://tweak-extension.com/docs/variables
+        - https://tweak-extension.com/docs/rule/response-payload
+        - https://tweak-extension.com/docs/collections
+        - https://tweak-extension.com/llms.txt
+    edge: us
+  - need: WebSocket
+    stubstage: { text: Built in, docs: streams }
+    them:
+      text: Not documented
+      checked: "2026-12-10"
+      searched:
+        - https://tweak-extension.com/faqs
+        - https://tweak-extension.com/llms.txt
+    edge: us
+  - need: Live events and streamed replies
+    stubstage: { text: Built in, docs: streams }
+    them:
+      text: Streaming mocks on the Max plan
+      source: https://tweak-extension.com/docs/rule/http-headers
+      checked: "2026-12-10"
+    edge: same
+  - need: See what answered
+    stubstage: { text: Log names the mock, docs: first-mock }
+    them:
+      text: A count of requests for each rule
+      source: https://tweak-extension.com/docs/rule
+      checked: "2026-12-10"
+    edge: us
+  - need: GraphQL by operation
+    stubstage: { text: Supported via request-body condition, docs: match-requests }
+    them:
+      text: By operation name, from the Basic plan
+      source: https://tweak-extension.com/docs/graphql-support
+      checked: "2026-12-10"
+    edge: them
+  - need: HAR import
+    stubstage: { text: Import a HAR file, docs: record-and-import }
+    them:
+      text: Supported
+      source: https://tweak-extension.com/docs/import-export
+      checked: "2026-12-10"
+    edge: same
+  - need: Service workers
+    stubstage: { text: Not mocked, docs: limits }
+    them:
+      text: Not intercepted
+      source: https://tweak-extension.com/docs/known-limitations
+      checked: "2026-12-10"
+    edge: same
+  - need: Browsers
+    stubstage: { text: Chrome 116 or newer, docs: limits }
+    them:
+      text: Chrome, Edge, Firefox
+      source: https://tweak-extension.com/faqs
+      checked: "2026-12-10"
+    edge: them
+  - need: Where your mocks live
+    stubstage: { text: On your computer, docs: limits }
+    them:
+      text: On your device, no cloud sync
+      source: https://tweak-extension.com/security
+      checked: "2026-12-10"
+    edge: same

@@ -1,0 +1,57 @@
+---
+import { getCollection } from 'astro:content';
+import Layout from '../../layouts/Layout.astro';
+import { checkedLine, compareHeading } from '../../lib/compare';
+import { docsHref } from '../../lib/docs';
+import { INSTALL_URL } from '../../lib/site';
+
+export async function getStaticPaths() {
+  const entries = await getCollection('compare');
+  return entries.map((entry) => ({ params: { tool: entry.id }, props: { entry } }));
+}
+const { data } = Astro.props.entry;
+---
+<Layout title={data.title} description={data.description}>
+  <div class="compare">
+    <h1>{compareHeading(data.tool)}</h1>
+    <p class="intro">{data.intro}</p>
+    <div class="scroll" tabindex="0" role="region" aria-label={`Stubstage and ${data.product} compared`}>
+      <table>
+        <thead>
+          <tr>
+            <th scope="col">What you need</th>
+            <th scope="col" class="us">Stubstage</th>
+            <th scope="col">{data.product}</th>
+          </tr>
+        </thead>
+        <tbody>
+          {data.rows.map((r) => (
+            <tr>
+              <th scope="row">{r.need}</th>
+              <td class="us">{r.stubstage.docs ? <a href={docsHref(r.stubstage.docs)}>{r.stubstage.text}</a> : r.stubstage.text}</td>
+              <td>{r.them.source ? <a href={r.them.source}>{r.them.text}</a> : r.them.text}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+    <p class="checked">{checkedLine(data)}</p>
+    <div><a class="btn" href={INSTALL_URL}>Add to Chrome, free</a></div>
+  </div>
+</Layout>
+<style>
+  .compare { display: flex; flex-direction: column; gap: 24px; }
+  h1 { margin: 0; font-size: clamp(34px, 9vw, 52px); }
+  .intro { margin: 0; max-width: 680px; }
+  .scroll { overflow-x: auto; max-width: 100%; }
+  .scroll:focus-visible { outline: 3px solid var(--velvet); outline-offset: 2px; }
+  table { border-collapse: collapse; width: 100%; min-width: 620px; text-align: left; }
+  thead th { padding: 14px; background: var(--velvet); color: #fff; }
+  thead th.us { background: var(--curtain-button); color: #fff; }
+  tbody th, td { padding: 14px; border-bottom: 1px solid #EBD9DD; vertical-align: top; }
+  tbody th { font-weight: 700; }
+  td.us { background: #FBF1F2; }
+  .checked { margin: 0; color: #74505F; }
+  .btn { display: inline-flex; align-items: center; min-height: 52px; padding: 0 26px; border-radius: 12px; background: var(--curtain-button); color: #fff; font-weight: 700; text-decoration: none; }
+  .btn:hover { background: var(--curtain-button-hover); color: #fff; }
+</style>

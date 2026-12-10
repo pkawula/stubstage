@@ -1,0 +1,90 @@
+tool: Mokku
+product: Mokku
+title: Stubstage or Mokku? Compared
+description: A sourced table of what Stubstage and the Mokku extension do today, checked against Mokku's own repository. Says when Mokku is the better pick.
+intro: Pick Mokku if you want an open-source tool whose code you can read today, or responses written as JavaScript functions. Pick Stubstage if you need answers that change over time, streams, WebSocket messages or HAR import.
+rows:
+  - need: Open source
+    stubstage: { text: Not yet }
+    them:
+      text: Yes, MIT licence
+      source: https://github.com/mukuljainx/Mokku
+      checked: "2026-12-10"
+    edge: them
+  - need: Responses written as JavaScript
+    stubstage: { text: "No" }
+    them:
+      text: Yes, JavaScript functions
+      source: https://github.com/mukuljainx/Mokku
+      checked: "2026-12-10"
+    edge: them
+  - need: Answers in order
+    stubstage: { text: Built in, docs: sequences }
+    them:
+      text: With a JavaScript function
+      source: https://github.com/mukuljainx/Mokku
+      checked: "2026-12-10"
+    edge: us
+  - need: WebSocket
+    stubstage: { text: Built in, docs: streams }
+    them:
+      text: Not documented
+      checked: "2026-12-10"
+      searched:
+        - https://github.com/mukuljainx/Mokku
+        - https://github.com/mukuljainx/Mokku/issues
+    edge: us
+  - need: Live events and streamed replies
+    stubstage: { text: Built in, docs: streams }
+    them:
+      text: Not documented
+      checked: "2026-12-10"
+      searched:
+        - https://github.com/mukuljainx/Mokku
+        - https://github.com/mukuljainx/Mokku/issues
+    edge: us
+  - need: HAR import
+    stubstage: { text: Import a HAR file, docs: record-and-import }
+    them:
+      text: Not documented
+      checked: "2026-12-10"
+      searched:
+        - https://github.com/mukuljainx/Mokku
+        - https://github.com/mukuljainx/Mokku/releases
+        - https://github.com/mukuljainx/Mokku/issues
+    edge: us
+  - need: Delay
+    stubstage: { text: Fixed or random wait for each answer, docs: sequences }
+    them:
+      text: A delay for each mock
+      source: https://github.com/mukuljainx/Mokku
+      checked: "2026-12-10"
+    edge: same
+  - need: GraphQL
+    stubstage: { text: Supported via request-body condition, docs: match-requests }
+    them:
+      text: Queries and mutations
+      source: https://github.com/mukuljainx/Mokku
+      checked: "2026-12-10"
+    edge: same
+  - need: Addresses with parameters
+    stubstage: { text: "With :params addresses", docs: match-requests }
+    them:
+      text: Patterns like goals/:goalId
+      source: https://github.com/mukuljainx/Mokku
+      checked: "2026-12-10"
+    edge: same
+  - need: Team sharing
+    stubstage: { text: Share a mock file, docs: record-and-import }
+    them:
+      text: Export and import by project
+      source: https://github.com/mukuljainx/Mokku
+      checked: "2026-12-10"
+    edge: same
+  - need: Browsers
+    stubstage: { text: Chrome 116 or newer, docs: limits }
+    them:
+      text: Chrome
+      source: https://github.com/mukuljainx/Mokku
+      checked: "2026-12-10"
+    edge: same

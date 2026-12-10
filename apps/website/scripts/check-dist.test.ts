@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { gzipSync } from 'node:zlib';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
-import { clipProblems, CLIP_SLUGS, DOCS_FILES, docsPageProblems, pagefindCodeProblems, pagefindProblems, pageGraph, mp4Info, videoProblems, webmInfo, fontProblems, jsBudgetProblems, jsGraph, pageJsProblems, scriptProblems, socialProblems, webpSize, foreignCssRefs, foreignHtmlRefs, headProblems, seoProblems, wranglerProblems } from './check-dist.mjs';
+import { compareProblems, placeholderProblems, clipProblems, CLIP_SLUGS, DOCS_FILES, docsPageProblems, pagefindCodeProblems, pagefindProblems, pageGraph, mp4Info, videoProblems, webmInfo, fontProblems, jsBudgetProblems, jsGraph, pageJsProblems, scriptProblems, socialProblems, webpSize, foreignCssRefs, foreignHtmlRefs, headProblems, seoProblems, wranglerProblems } from './check-dist.mjs';
 
 const OG = `<meta property="og:title" content="T"><meta property="og:description" content="d"><meta property="og:url" content="https://stubstage.com/x">
 <meta property="og:type" content="website"><meta property="og:image" content="https://stubstage.com/og.png"><meta property="og:image:width" content="1200">
@@ -74,7 +74,7 @@ describe('check-dist: wrangler config (AC-2c)', () => {
 
 describe('check-dist: sitemap and robots (AC-9)', () => {
   const index = '<loc>https://stubstage.com/sitemap-0.xml</loc>';
-  const urls = ['', 'playground', 'privacy', 'docs', 'docs/first-mock', 'docs/test-lab', 'docs/sequences', 'docs/streams', 'docs/match-requests', 'docs/record-and-import', 'docs/api-checks', 'docs/ai-scenarios', 'docs/where-keys-are-kept', 'docs/limits'].map((p) => `<loc>https://stubstage.com/${p}</loc>`).join('');
+  const urls = ['', 'playground', 'privacy', 'docs', 'docs/first-mock', 'docs/test-lab', 'docs/sequences', 'docs/streams', 'docs/match-requests', 'docs/record-and-import', 'docs/api-checks', 'docs/ai-scenarios', 'docs/where-keys-are-kept', 'docs/limits', 'compare', 'compare/requestly', 'compare/tweak', 'compare/mokku'].map((p) => `<loc>https://stubstage.com/${p}</loc>`).join('');
   const robots = 'User-agent: *\nAllow: /\n\nSitemap: https://stubstage.com/sitemap-index.xml\n';
   it('accepts a good set', () => expect(seoProblems(index, urls, robots)).toEqual([]));
   it('flags a missing page, the 404 page, a blocking robots.txt and a missing sitemap line', () => {
@@ -328,5 +328,23 @@ describe('check-dist: clips (AC-10, gh-37b AC-3)', () => {
       'clips/x.mp4 has the moov box after the media data (no +faststart)',
     ]);
     expect(mp4Info(Buffer.from('not an mp4 at all'))).toBeNull();
+  });
+});
+
+describe('check-dist: compare pages and placeholders (gh-40a AC-2, AC-8)', () => {
+  const page = '<html><head><title>Stubstage or Tweak? Compared</title></head><body><main><h1>Stubstage or Tweak?</h1></main></body></html>';
+  it('accepts a page with its title and no image', () => expect(compareProblems(page, 'compare/tweak.html')).toEqual([]));
+  it('flags a wrong title, an image and an embed', () => {
+    expect(compareProblems(page.replace('Tweak? Compared', 'Tweak'), 'compare/tweak.html')).toHaveLength(1);
+    expect(compareProblems(page.replace('<h1>', '<img src="/a.png"><h1>'), 'compare/tweak.html')).toHaveLength(1);
+    expect(compareProblems(page.replace('<h1>', '<iframe src="/a"></iframe><h1>'), 'compare/tweak.html')).toHaveLength(1);
+  });
+  it('gives a compare page no script, like every page outside the script pages', () => {
+    expect(scriptProblems(page, 'compare/tweak.html')).toEqual([]);
+    expect(scriptProblems(page.replace('<h1>', '<script>1</script><h1>'), 'compare/tweak.html')).toHaveLength(1);
+  });
+  it('flags [CHECK, [DATE], [N], TODO and TBD', () => {
+    for (const bad of ['[CHECK date]', '[DATE]', '[N] rows', 'TODO', 'TBD']) expect(placeholderProblems(`<p>${bad}</p>`, 'x.html'), bad).toHaveLength(1);
+    expect(placeholderProblems(page, 'x.html')).toEqual([]);
   });
 });

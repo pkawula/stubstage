@@ -275,5 +275,12 @@ describe('docs content (AC-5, AC-6)', () => {
     for (const { file, text } of mdx()) {
       expect(/every browser|all browsers|works in firefox|hosted mock server (?:that|which|for)/i.test(text.replace(/no hosted mock server/gi, '')), file).toBe(false);
     }
+    // gh-40a AC-4: the compare data is held to the same list (the Stubstage side; a competitor's "Firefox" is not a Stubstage claim).
+    const COMPARE = here('./content/compare');
+    for (const file of readdirSync(COMPARE)) {
+      const text = readFileSync(join(COMPARE, file), 'utf8');
+      expect(/every browser|all browsers|works in firefox|hosted mock server (?:that|which|for)/i.test(text), file).toBe(false);
+      for (const m of text.matchAll(/stubstage: \{([^}]*)\}/g)) expect(/firefox|safari|edge|chromium|hosted/i.test(m[1] ?? ''), `${file}: ${m[1]}`).toBe(false);
+    }
   });
 });

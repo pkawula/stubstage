@@ -11,7 +11,9 @@
 // - Docs (gh-39a AC-7, AC-8): the 11 docs pages (/docs and /docs/*) ship one module script each (inline or a file) under 8 KB gzipped
 //   with the chunks it imports; their `main` is the only thing Pagefind indexes; the search engine files are in dist/pagefind, loaded
 //   only on the first search input (never linked or preloaded by a page), and Pagefind's own UI files are not shipped.
-// - The sitemap lists /, /playground, /privacy and the docs pages but not the 404 page, robots.txt allows all (AC-5, AC-9).
+// - Compare (gh-40a AC-8): /compare and the three /compare/<tool> pages have their titles, no script and no cookie-setting code; no built page holds
+//   placeholder text ([CHECK, [DATE], [N], TODO, TBD).
+// - The sitemap lists /, /playground, /privacy, the docs pages and the compare pages but not the 404 page, robots.txt allows all (AC-5, AC-9).
 import { readdirSync, readFileSync } from 'node:fs';
 import { gzipSync } from 'node:zlib';
 import { extname, join } from 'node:path';
@@ -42,6 +44,27 @@ export const DOCS_FILES = {
   'docs/where-keys-are-kept.html': 'Where keys are kept: Stubstage docs',
   'docs/limits.html': 'Limits: Stubstage docs',
 };
+/** The comparison pages of this build: their file in dist/client and their title (gh-40a AC-2, AC-7). */
+export const COMPARE_FILES = {
+  'compare.html': 'Compare Stubstage',
+  'compare/requestly.html': 'Stubstage or Requestly? Compared',
+  'compare/tweak.html': 'Stubstage or Tweak? Compared',
+  'compare/mokku.html': 'Stubstage or Mokku? Compared',
+};
+/** Text that means a page is not finished (gh-40a AC-8). */
+export const PLACEHOLDERS = ['[CHECK', '[DATE]', '[N]', 'TODO', 'TBD'];
+/** Problems of unfinished text in a built page or a content source. */
+export function placeholderProblems(/** @type {string} */ text, /** @type {string} */ file) {
+  return PLACEHOLDERS.filter((p) => text.includes(p)).map((p) => `${file}: has placeholder text "${p}"`);
+}
+/** Problems in a comparison page's title and links: no script (scriptProblems), no image or embed. */
+export function compareProblems(/** @type {string} */ html, /** @type {string} */ file) {
+  const problems = [];
+  const title = /** @type {Record<string, string>} */ (COMPARE_FILES)[file];
+  if (!html.includes(`<title>${title}</title>`)) problems.push(`${file}: title is not "${title}"`);
+  if (/<(?:img|picture|video|iframe)\b/i.test(html)) problems.push(`${file}: has an image or embed (no competitor logos or screenshots)`);
+  return problems;
+}
 /** The pages that ship one module script, with their title and the budget for all their JS together, gzipped (gh-38 AC-14). */
 export const SCRIPT_PAGES = {
   'index.html': { title: HOME_TITLE, budget: JS_BUDGET },
@@ -513,7 +536,7 @@ export function seoProblems(/** @type {string} */ index, /** @type {string} */ u
   const problems = [];
   if (!index.includes('<loc>https://stubstage.com/sitemap-')) problems.push('sitemap-index.xml lists no sitemap');
   const locs = [...urls.matchAll(/<loc>([^<]+)<\/loc>/g)].map((m) => m[1]);
-  for (const want of ['https://stubstage.com/', 'https://stubstage.com/privacy', 'https://stubstage.com/playground', ...Object.keys(DOCS_FILES).map((f) => `https://stubstage.com/${f.replace(/\.html$/, '')}`)]) {
+  for (const want of ['https://stubstage.com/', 'https://stubstage.com/privacy', 'https://stubstage.com/playground', ...Object.keys(DOCS_FILES).map((f) => `https://stubstage.com/${f.replace(/\.html$/, '')}`), ...Object.keys(COMPARE_FILES).map((f) => `https://stubstage.com/${f.replace(/\.html$/, '')}`)]) {
     if (!locs.includes(want)) problems.push(`sitemap: ${want} missing`);
   }
   if (locs.some((l) => /404/.test(l ?? ''))) problems.push('sitemap: lists the 404 page');
@@ -553,6 +576,8 @@ function main() {
       }
       problems.push(...headProblems(raw, name));
       problems.push(...scriptProblems(raw, name));
+      problems.push(...placeholderProblems(raw, name));
+      if (name in COMPARE_FILES) problems.push(...compareProblems(raw, name));
     }
     if (name.startsWith('pagefind/') && extname(file) === '.js') problems.push(...pagefindCodeProblems(raw, name));
     if (extname(file) === '.css') problems.push(...foreignCssRefs(raw).map((r) => `${name}: ${r} (another host)`));
