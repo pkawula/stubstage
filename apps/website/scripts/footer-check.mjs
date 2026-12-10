@@ -1,6 +1,6 @@
 // @ts-check
 // Sticky-footer check in a real browser: on the short 404 page the footer's bottom edge is the viewport bottom; on a long page (/playground)
-// it is the document bottom (gh-38 AC-12). The three docs pages too (gh-39a AC-9), and /compare and /compare/mokku (gh-40a AC-7), with `checkDocs` for the menu and search in a browser.
+// it is the document bottom (gh-38 AC-12). The three docs pages too (gh-39a AC-9), and /compare and /compare/mokku (gh-40a AC-7), /articles and /articles/test-polling (gh-40b AC-6), with `checkDocs` for the menu and search in a browser.
 // Playwright comes from the extension workspace (already in the lockfile); no new dependency here.
 import { createRequire } from 'node:module';
 import { mkdirSync } from 'node:fs';
@@ -16,6 +16,8 @@ const PATHS = [
   { path: '/docs/where-keys-are-kept', name: 'docs-keys' },
   { path: '/compare', name: 'compare' },
   { path: '/compare/mokku', name: 'compare-mokku' },
+  { path: '/articles', name: 'articles' },
+  { path: '/articles/test-polling', name: 'article-test-polling' },
 ];
 const VIEWPORTS = [
   { width: 1280, height: 1000 },

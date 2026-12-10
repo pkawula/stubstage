@@ -1,0 +1,46 @@
+{
+  "version": 1,
+  "mocks": [
+    {
+      "id": "job-poll",
+      "name": "Job poll: pending, then done after one second",
+      "enabled": true,
+      "match": {
+        "methods": [
+          "GET"
+        ],
+        "url": {
+          "type": "contains",
+          "value": "/api/jobs/42"
+        }
+      },
+      "sequence": {
+        "pick": "time",
+        "cues": [
+          {
+            "time": {
+              "from": 0,
+              "to": 999
+            },
+            "type": "response",
+            "status": 200,
+            "json": {
+              "state": "pending"
+            }
+          },
+          {
+            "time": {
+              "from": 1000
+            },
+            "type": "response",
+            "status": 200,
+            "json": {
+              "state": "done"
+            }
+          }
+        ]
+      }
+    }
+  ],
+  "scenes": []
+}

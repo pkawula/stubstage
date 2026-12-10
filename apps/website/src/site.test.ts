@@ -18,15 +18,16 @@ describe('shared layout (AC-3)', () => {
       ['Lab', 'https://lab.stubstage.com'],
     ]);
   });
-  it('has only Privacy in the footer while the repo is private, and no Donate', () => {
+  it('has only Articles and Privacy in the footer while the repo is private, and no Donate', () => {
     expect(OPEN_SOURCE).toBe(false);
-    expect(FOOTER_LINKS.map((l) => [l.label, l.href])).toEqual([['Privacy', '/privacy']]);
+    expect(FOOTER_LINKS.map((l) => [l.label, l.href])).toEqual([['Articles', '/articles'], ['Privacy', '/privacy']]);
     expect(footerNote(false)).toBeNull();
     expect(footerLinks(false).some((l) => l.label === 'Source code')).toBe(false);
   });
   it('shows the licence note and Source code link when open source', () => {
     expect(footerNote(true)).toBe('Open source under AGPL-3.0.');
     expect(footerLinks(true).map((l) => [l.label, l.href])).toEqual([
+      ['Articles', '/articles'],
       ['Privacy', '/privacy'],
       ['Source code', 'https://github.com/pkawula/stubstage'],
     ]);

@@ -1,6 +1,6 @@
 import labCases from '../src/data/lab-cases.json';
 import { describe, expect, it } from 'vitest';
-import { COMPARE_PAGES, compareIndexProblems, comparePageProblems, DOCS_MENU, DOCS_PAGES, docsProblems, homeProblems, labLinkProblems, playgroundProblems, smoke, textOf, TABS } from './smoke.mjs';
+import { ARTICLE_PAGES, articleIndexProblems, articlePageProblems, COMPARE_PAGES, compareIndexProblems, comparePageProblems, DOCS_MENU, DOCS_PAGES, docsProblems, homeProblems, labLinkProblems, playgroundProblems, smoke, textOf, TABS } from './smoke.mjs';
 
 const layout = (title: string, body: string) =>
   `<html lang="en"><head><title>${title}</title><link rel="canonical" href="https://stubstage.com/x"></head><body><nav aria-label="Main"></nav>${body}</body></html>`;
@@ -54,6 +54,18 @@ const compareHtml = (c: (typeof COMPARE_PAGES)[number]) =>
 const compareIndexHtml = () =>
   `<html lang="en"><head><title>Compare Stubstage</title><link rel="canonical" href="https://stubstage.com/compare"></head><body>${compareNav}<main><div class="index"><h1>Compare Stubstage</h1><p>Intro.</p><ul>${COMPARE_PAGES.map((c) => `<li><a href="${c.path}">Stubstage or ${c.tool}?</a><p>A sourced table of what each does today.</p></li>`).join('')}</ul></div></main></body></html>`;
 
+const articleNav = '<nav aria-label="Main"><a href="/playground">Playground</a><a href="/docs">Docs</a><a href="/compare">Compare</a></nav>';
+const articleFooter = '<footer><a href="/articles">Articles</a><a href="/privacy">Privacy</a></footer>';
+const articleHtml = (a: (typeof ARTICLE_PAGES)[number]) =>
+  `<html lang="en"><head><title>${a.title}: Stubstage</title><link rel="canonical" href="https://stubstage.com${a.path}"></head><body>${articleNav}<main><article class="article"><a class="back" href="/articles">Articles</a><h1>${a.title}</h1>
+<p class="meta">Updated <time datetime="2026-12-10">10 December 2026</time> · 3 min read</p>
+<div class="prose"><p>Lead.</p><h2>1. First</h2><p>x</p><h2>2. Second</h2><p>y</p>
+<aside class="try-lab" aria-label="Try it in the lab"><strong>Try it in the lab</strong><ul><li><a href="https://lab.stubstage.com/cases/basics/fetch-json/">Mock a JSON answer to fetch</a></li></ul></aside></div>
+<div class="try-own"><strong>Try this on your own app</strong><a class="btn" href="/install">Add to Chrome, free</a></div>
+<nav class="related" aria-label="Related"><strong>Related</strong><a href="/docs/streams">Streams in the docs</a></nav></article></main>${articleFooter}</body></html>`;
+const articleIndexHtml = () =>
+  `<html lang="en"><head><title>Articles: Stubstage</title><link rel="canonical" href="https://stubstage.com/articles"></head><body>${articleNav}<main><div class="article index"><h1>Articles</h1><p>Intro.</p><ul>${ARTICLE_PAGES.map((a) => `<li><a href="${a.path}">${a.title}</a><p>A short how-to with steps and lab cases.</p><p class="meta">Updated <time datetime="2026-12-10">10 December 2026</time></p></li>`).join('')}</ul></div></main>${articleFooter}</body></html>`;
+
 const PAGES: Record<string, { status: number; body: string; headers?: Record<string, string> }> = {
   '/': { status: 200, body: HOME },
   '/playground': { status: 200, body: PLAYGROUND },
@@ -61,6 +73,8 @@ const PAGES: Record<string, { status: number; body: string; headers?: Record<str
   ...Object.fromEntries(DOCS_PAGES.map((p) => [p.path, { status: 200, body: docsHtml(p) }])),
   '/compare': { status: 200, body: compareIndexHtml() },
   ...Object.fromEntries(COMPARE_PAGES.map((c) => [c.path, { status: 200, body: compareHtml(c) }])),
+  '/articles': { status: 200, body: articleIndexHtml() },
+  ...Object.fromEntries(ARTICLE_PAGES.map((a) => [a.path, { status: 200, body: articleHtml(a) }])),
   '/install': { status: 302, body: '', headers: { location: '/' } },
   '/does-not-exist': {
     status: 404,
@@ -72,7 +86,7 @@ const PAGES: Record<string, { status: number; body: string; headers?: Record<str
     ),
   },
   '/sitemap-index.xml': { status: 200, body: '<loc>https://stubstage.com/sitemap-0.xml</loc>' },
-  '/sitemap-0.xml': { status: 200, body: ['/', '/playground', '/compare', ...COMPARE_PAGES.map((c) => c.path), ...DOCS_PAGES.map((p) => p.path)].map((p) => `<loc>https://stubstage.com${p}</loc>`).join('') },
+  '/sitemap-0.xml': { status: 200, body: ['/', '/playground', '/compare', '/articles', ...ARTICLE_PAGES.map((a) => a.path), ...COMPARE_PAGES.map((c) => c.path), ...DOCS_PAGES.map((p) => p.path)].map((p) => `<loc>https://stubstage.com${p}</loc>`).join('') },
   '/robots.txt': { status: 200, body: 'Sitemap: https://stubstage.com/sitemap-index.xml' },
 };
 
@@ -308,5 +322,55 @@ describe('compare pages (gh-40a AC-2, AC-3, AC-7)', () => {
   });
   it('fails when a comparison page is missing from the sitemap', async () => {
     await expect(run({ ...PAGES, '/sitemap-0.xml': { status: 200, body: PAGES['/sitemap-0.xml']!.body.replace('<loc>https://stubstage.com/compare/mokku</loc>', '') } })).rejects.toThrow('/compare/mokku');
+  });
+});
+
+describe('article pages (gh-40b AC-2, AC-3, AC-6)', () => {
+  const one = ARTICLE_PAGES[0]!;
+  const problems = (html: string) => articlePageProblems(html, one).join();
+  it('passes on each page and on the index', () => {
+    for (const a of ARTICLE_PAGES) expect(articlePageProblems(articleHtml(a), a)).toEqual([]);
+    expect(articleIndexProblems(articleIndexHtml())).toEqual([]);
+  });
+  it('fails when an article or the index is missing, or has no h1, a second h1, the wrong h1 or title', async () => {
+    await expect(run({ ...PAGES, '/articles/test-polling': { status: 404, body: '' } })).rejects.toThrow('/articles/test-polling');
+    await expect(run({ ...PAGES, '/articles': { status: 404, body: '' } })).rejects.toThrow('/articles');
+    expect(problems(articleHtml(one).replace(`<h1>${one.title}</h1>`, ''))).toContain('exactly one h1');
+    expect(problems(articleHtml(one) + '<h1>Two</h1>')).toContain('exactly one h1');
+    expect(problems(articleHtml(one).replace(`<h1>${one.title}</h1>`, '<h1>Other</h1>'))).toContain('the h1 is');
+    expect(problems(articleHtml(one).replace(': Stubstage</title>', '</title>'))).toContain('title is not');
+  });
+  it('fails on a skipped heading, a script, or a current header link', () => {
+    expect(problems(articleHtml(one).replace('<h2>1. First</h2>', '<h3>1. First</h3>'))).toContain('skipped');
+    expect(problems(articleHtml(one) + '<script>1</script>')).toContain('script');
+    expect(problems(articleHtml(one).replace('<a href="/docs">', '<a href="/docs" aria-current="page">'))).toContain('current');
+  });
+  it('fails when the back link, dated line or numbered steps are wrong', () => {
+    expect(problems(articleHtml(one).replace('href="/articles">Articles', 'href="/">Articles'))).toContain('"Articles"');
+    expect(problems(articleHtml(one).replace('10 December 2026</time>', '2026-12-10</time>'))).toContain('want "10 December 2026"');
+    expect(problems(articleHtml(one).replace(' · 3 min read', ''))).toContain('min read');
+    expect(problems(articleHtml(one).replace(' · 3 min read', ' · 0 min read'))).toContain('min read');
+    expect(problems(articleHtml(one).replace('<h2>2. Second</h2>', '<h2>Second</h2>'))).toContain('is not step 2');
+  });
+  it('fails when the lab callout, install box or Related list is missing', () => {
+    expect(problems(articleHtml(one).replace('aria-label="Try it in the lab"', ''))).toContain('callout');
+    expect(problems(articleHtml(one).replace('https://lab.stubstage.com/cases/basics/fetch-json/', '/x'))).toContain('no lab case');
+    expect(problems(articleHtml(one).replace('Try this on your own app', 'Try'))).toContain('own app');
+    expect(problems(articleHtml(one).replace('href="/install"', 'href="/"'))).toContain('/install');
+    expect(problems(articleHtml(one).replace('aria-label="Related"', ''))).toContain('Related');
+    expect(problems(articleHtml(one).replace('<a href="/docs/streams">Streams in the docs</a>', ''))).toContain('no link');
+  });
+  it('fails when the index lacks a description, a date or the footer link', () => {
+    const html = articleIndexHtml();
+    expect(articleIndexProblems(html.replace('<a href="/articles/test-polling">How to test polling</a>', '')).join()).toContain('no link');
+    expect(articleIndexProblems(html.replaceAll('A short how-to with steps and lab cases.', '')).join()).toContain('no description');
+    expect(articleIndexProblems(html.replaceAll(' datetime="2026-12-10"', '')).join()).toContain('no updated date');
+    expect(articleIndexProblems(html.replace('<footer><a href="/articles">Articles</a>', '<footer>')).join()).toContain('footer');
+    expect(articleIndexProblems(html.replace('<title>Articles: Stubstage</title>', '<title>Articles</title>')).join()).toContain('title is not');
+  });
+  it('fails when an article or the index is missing from the sitemap', async () => {
+    const without = (path: string) => ({ ...PAGES, '/sitemap-0.xml': { status: 200, body: PAGES['/sitemap-0.xml']!.body.replace(`<loc>https://stubstage.com${path}</loc>`, '') } });
+    await expect(run(without('/articles/test-polling'))).rejects.toThrow('/articles/test-polling');
+    await expect(run(without('/articles'))).rejects.toThrow('/articles');
   });
 });

@@ -13,7 +13,9 @@
 //   only on the first search input (never linked or preloaded by a page), and Pagefind's own UI files are not shipped.
 // - Compare (gh-40a AC-8): /compare and the three /compare/<tool> pages have their titles, no script and no cookie-setting code; no built page holds
 //   placeholder text ([CHECK, [DATE], [N], TODO, TBD).
-// - The sitemap lists /, /playground, /privacy, the docs pages and the compare pages but not the 404 page, robots.txt allows all (AC-5, AC-9).
+// - Articles (gh-40b AC-7): /articles and the four /articles/<slug> pages have their titles, no script, no cookie-setting code, no image or embed, and every
+//   link of their Related list is a page of the build.
+// - The sitemap lists /, /playground, /privacy, the docs pages, the compare pages and the articles but not the 404 page, robots.txt allows all (AC-5, AC-9).
 import { readdirSync, readFileSync } from 'node:fs';
 import { gzipSync } from 'node:zlib';
 import { extname, join } from 'node:path';
@@ -51,6 +53,16 @@ export const COMPARE_FILES = {
   'compare/tweak.html': 'Stubstage or Tweak? Compared',
   'compare/mokku.html': 'Stubstage or Mokku? Compared',
 };
+/** The article pages of this build: their file in dist/client and their title (gh-40b AC-2, AC-6). */
+export const ARTICLE_FILES = {
+  'articles.html': 'Articles: Stubstage',
+  'articles/mock-api-response-in-chrome.html': 'How to mock an API response in Chrome: Stubstage',
+  'articles/test-polling.html': 'How to test polling: Stubstage',
+  'articles/test-websocket-without-backend.html': 'How to test a WebSocket without a backend: Stubstage',
+  'articles/test-streaming-ai-reply-that-fails.html': 'How to test a streaming AI reply that fails: Stubstage',
+};
+/** The file of dist/client a site path is built to: `/docs` is docs.html, `/docs/streams` is docs/streams.html. */
+export const builtFile = (/** @type {string} */ href) => `${href.replace(/^\/+|\/+$/g, '')}.html`;
 /** Text that means a page is not finished (gh-40a AC-8). */
 export const PLACEHOLDERS = ['[CHECK', '[DATE]', '[N]', 'TODO', 'TBD'];
 /** Problems of unfinished text in a built page or a content source. */
@@ -63,6 +75,25 @@ export function compareProblems(/** @type {string} */ html, /** @type {string} *
   const title = /** @type {Record<string, string>} */ (COMPARE_FILES)[file];
   if (!html.includes(`<title>${title}</title>`)) problems.push(`${file}: title is not "${title}"`);
   if (/<(?:img|picture|video|iframe)\b/i.test(html)) problems.push(`${file}: has an image or embed (no competitor logos or screenshots)`);
+  return problems;
+}
+/**
+ * Problems in an article page (gh-40b AC-7): title, no image or embed, no cookie code, and every Related link is a built page.
+ * `exists` says whether a file is in dist/client.
+ */
+export function articleProblems(/** @type {string} */ html, /** @type {string} */ file, /** @type {(file: string) => boolean} */ exists) {
+  const problems = [];
+  const title = /** @type {Record<string, string>} */ (ARTICLE_FILES)[file];
+  if (!html.includes(`<title>${title}</title>`)) problems.push(`${file}: title is not "${title}"`);
+  if (/<(?:img|picture|video|iframe)\b/i.test(html)) problems.push(`${file}: has an image or embed`);
+  if (/document\.cookie/.test(html)) problems.push(`${file}: touches document.cookie`);
+  if (file !== 'articles.html') {
+    const related = /<nav\b[^>]*aria-label="Related"[^>]*>([\s\S]*?)<\/nav>/.exec(html)?.[1];
+    if (related === undefined) problems.push(`${file}: no Related list`);
+    for (const [, href] of (related ?? '').matchAll(/<a\b[^>]*\shref="([^"]*)"/g)) {
+      if (!href?.startsWith('/') || !exists(builtFile(href))) problems.push(`${file}: Related link ${href} is not a page of the build`);
+    }
+  }
   return problems;
 }
 /** The pages that ship one module script, with their title and the budget for all their JS together, gzipped (gh-38 AC-14). */
@@ -536,7 +567,7 @@ export function seoProblems(/** @type {string} */ index, /** @type {string} */ u
   const problems = [];
   if (!index.includes('<loc>https://stubstage.com/sitemap-')) problems.push('sitemap-index.xml lists no sitemap');
   const locs = [...urls.matchAll(/<loc>([^<]+)<\/loc>/g)].map((m) => m[1]);
-  for (const want of ['https://stubstage.com/', 'https://stubstage.com/privacy', 'https://stubstage.com/playground', ...Object.keys(DOCS_FILES).map((f) => `https://stubstage.com/${f.replace(/\.html$/, '')}`), ...Object.keys(COMPARE_FILES).map((f) => `https://stubstage.com/${f.replace(/\.html$/, '')}`)]) {
+  for (const want of ['https://stubstage.com/', 'https://stubstage.com/privacy', 'https://stubstage.com/playground', ...Object.keys(DOCS_FILES).map((f) => `https://stubstage.com/${f.replace(/\.html$/, '')}`), ...Object.keys(COMPARE_FILES).map((f) => `https://stubstage.com/${f.replace(/\.html$/, '')}`), ...Object.keys(ARTICLE_FILES).map((f) => `https://stubstage.com/${f.replace(/\.html$/, '')}`)]) {
     if (!locs.includes(want)) problems.push(`sitemap: ${want} missing`);
   }
   if (locs.some((l) => /404/.test(l ?? ''))) problems.push('sitemap: lists the 404 page');
@@ -578,6 +609,7 @@ function main() {
       problems.push(...scriptProblems(raw, name));
       problems.push(...placeholderProblems(raw, name));
       if (name in COMPARE_FILES) problems.push(...compareProblems(raw, name));
+      if (name in ARTICLE_FILES) problems.push(...articleProblems(raw, name, (f) => files.includes(join(root, f))));
     }
     if (name.startsWith('pagefind/') && extname(file) === '.js') problems.push(...pagefindCodeProblems(raw, name));
     if (extname(file) === '.css') problems.push(...foreignCssRefs(raw).map((r) => `${name}: ${r} (another host)`));
