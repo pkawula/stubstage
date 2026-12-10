@@ -34,17 +34,17 @@ Steps play in order, so the page gets the welcome message first, then the reply 
 
 ## 3. Close with a code
 
-Press <Ui>Add step</Ui> again and change its type to <Ui>Close</Ui>. Fill in <Ui>Code</Ui> and <Ui>Reason</Ui>. Then set the list under the timeline, "After the last step", to <Ui>Stay open</Ui>, so the socket stays up until your steps end it.
+Press <Ui>Add step</Ui> again and change its type to <Ui>Close</Ui>. Fill in <Ui>Code</Ui> and <Ui>Reason</Ui>. The socket closes when this step plays, so the list under the timeline, "After the last step", does not matter here.
 
 Press <Ui>Save</Ui>. Then press <Ui>Play again</Ui> to restart the mock and reload the page, so the socket plays from step 1.
 
-This file sends a welcome, answers a message that contains `hi`, and closes with code 4001 and the reason `bye`. The page's `close` event gets that code and reason, and `wasClean` is true.
+This file sends a welcome, answers a message that contains `hi` (<Ui>Contains</Ui>), and closes with code 4001 and the reason `bye`. The page's `close` event gets that code and reason, and `wasClean` is true.
 
 <Example file="stream-websocket-close" />
 
 ## 4. See what played
 
-Open the <Ui>Log</Ui> tab. The entry for the socket names the mock, its cue and the status, and its details list the <Ui>Steps played</Ui>, such as "Step 1: send". Message contents are never logged.
+Open the <Ui>Log</Ui> tab. The entry for the socket names the mock, its cue and the status, and its <Ui>Note</Ui> lists the steps it played, such as "Step 1: send" and "Ended: close". Message contents are never logged.
 
 A mocked socket does not show in the Network tab of Chrome DevTools. The mock answers `new WebSocket(url)` from a page on a site you allowed. [Limits](/docs/limits) lists what Stubstage cannot mock, and [Streams](/docs/streams) covers the other kinds of stream.
 

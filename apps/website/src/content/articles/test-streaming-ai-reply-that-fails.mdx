@@ -43,10 +43,10 @@ Set "After the last step" to <Ui>Stay open</Ui>. Stubstage sends the chunks and 
 
 ## 4. Make the retry work
 
-A mock with more than one cue answers the first request with the first cue, and the next with the second. Press the copy button of cue 1 ("Copy cue 1"), then in the copy delete the <Ui>Error</Ui> step. The first request now breaks, and the retry gets a whole reply. The later requests keep getting the last cue.
+A mock with more than one cue answers the first request with the first cue, and the next with the second. Press the copy button of cue 1 ("Copy cue 1"), then in the copy change the <Ui>Error</Ui> step to <Ui>Send</Ui> with the message `!`. The first request now breaks, and the retry gets a whole reply. The later requests keep getting the last cue.
 
 <Example file="stream-ai-retry" />
 
-Open the <Ui>Log</Ui> tab to see each stream played: the entry names the mock and its cue, and its details list the <Ui>Steps played</Ui>. [Streams](/docs/streams) covers the other kinds of stream and what each one plays on.
+Open the <Ui>Log</Ui> tab to see each stream played: the entry names the mock and its cue, and its <Ui>Note</Ui> lists the steps it played. [Streams](/docs/streams) covers the other kinds of stream and what each one plays on.
 
 <TryInLab cases={['streams/assistant-sse', 'streams/error-after-n', 'streams/never-ends']} />

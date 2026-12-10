@@ -58,6 +58,6 @@ Tick <Ui>Real server too</Ui> to connect to the real server as well. Its message
 - An <Ui>EventSource</Ui> stream plays only for `EventSource`, and a <Ui>WebSocket</Ui> stream only for `WebSocket`.
 - A mock whose stream is of another kind is skipped, and the next mock is tried. The [Limits](/docs/limits) page lists what Stubstage cannot mock.
 
-Open the <Ui>Log</Ui> tab to see a stream played: the entry names the mock, its cue and the status, and its details list the <Ui>Steps played</Ui>, such as "Step 1: send". Message contents are never logged.
+Open the <Ui>Log</Ui> tab to see a stream played: the entry names the mock, its cue and the status, and its <Ui>Note</Ui> lists the steps it played, such as "Step 1: send" and "Ended: close". Message contents are never logged.
 
 <TryInLab cases={['streams/assistant-sse', 'streams/error-after-n', 'streams/order-status-events', 'streams/chat-scripted-reply']} />
