@@ -11,6 +11,7 @@ const scenes = (n: number): string => plural(n, 'scene', 'scenes');
 const matchesWord = 'Matches API';
 const brokenWord = 'Breaks on purpose';
 const droppedWord = 'Dropped';
+const failedWord = 'Failed';
 const tryAgainWord = 'Try again';
 const notCheckedWord = 'Not checked';
 const endpoints = (n: number): string => plural(n, 'endpoint', 'endpoints');
@@ -438,7 +439,13 @@ const en = {
       // Progress
       writing: (n: number) => `Writing ${scenarios(n)}`,
       checked: (k: number, n: number, model: string) => `${k} of ${n} checked · ${model}`,
-      chip: { kept: matchesWord, broken: brokenWord, checking: 'Checking', dropped: droppedWord },
+      chip: { kept: matchesWord, broken: brokenWord, checking: 'Checking', dropped: droppedWord, failed: failedWord },
+      // Why a slot ended with nothing written (#109): in our words, never the provider's.
+      failReason: {
+        output: 'The answer was cut off or was not JSON',
+        provider: (name: string) => `${name} had a problem`,
+        stopped: 'Stopped',
+      },
       tryOf: (n: number, why: string) => `Try ${n} of 3: ${why}`,
       more: (n: number) => `${n} more`,
       review: 'Nothing is added until you review it.',
@@ -454,6 +461,21 @@ const en = {
         dropped: (n: number) => `Dropped (${n})`,
         droppedChip: droppedWord,
         stillWrong: 'Still wrong after 3 tries.',
+        // Slots that ended without a scenario, and the retry round (#109)
+        notWritten: (n: number) => `Not written (${n})`,
+        failedChip: failedWord,
+        retry: (n: number) => `Retry ${n} ${n === 1 ? 'slot' : 'slots'}`,
+        retryWhy: {
+          modelChanged: 'Model changed. Use Try again.',
+          endpointGone: 'The API file no longer lists this endpoint.',
+          running: 'A run is in progress.',
+        },
+        noteLabel: 'Note for the AI (optional)',
+        noteHint: 'For example: shorter bodies. It guides the content and style only.',
+        noteCount: (n: number, max: number) => `${n} of ${max}`,
+        noteTooLong: (max: number) => `The note is too long. Use at most ${max} characters.`,
+        noteContinue: 'Continue',
+        noteInPreview: 'Note for the AI',
         note: 'Each scenario becomes its own scene. Only the first starts on.',
         tryAgain: tryAgainWord,
         discardTitle: (n: number) => `Discard these ${scenarios(n)}?`,
@@ -763,7 +785,7 @@ const en = {
     pick: (method: string, path: string) => `${method} ${path}`,
     see: (method: string, path: string) => `See the calls of ${method} ${path}`,
     calls,
-    failedChip: 'Failed',
+    failedChip: failedWord,
     pickerHelp: 'Each call becomes a cue, in the order it happened. Open a request to see its cues and what was removed.',
     create: (n: number) => `Import ${requests(n)}`,
     pickOne: 'Pick at least one request to import.',

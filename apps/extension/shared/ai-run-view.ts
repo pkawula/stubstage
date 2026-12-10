@@ -1,6 +1,7 @@
 import type { ApiEndpoint } from '@stubstage/core/check';
 import { KINDS, MAX_COUNT, MAX_TRIES, MIN_COUNT, endpointLabel, kindAvailable, streamOnly, type Kind, type SlotState } from '@stubstage/core/ai-scenarios';
-import type { Connection } from './ai-settings-view';
+import { errorText, type Connection } from './ai-settings-view';
+import type { AiError } from './ai/types';
 import { en } from './text/en';
 
 // The AI tab's screens without the DOM (issue 34): AiHome's form, AiProgress's rows. `AiGenerate.tsx` shows them.
@@ -101,8 +102,16 @@ export interface ProgressView {
 /** The slot's reason for a retry: the field and the rule text, or just the text. */
 const why = (field: string, message: string): string => (field ? `${field} ${message}` : message);
 
-/** AC-11. `states` holds the latest state of each slot reached so far, in any order. */
-export function progressView(total: number, states: readonly SlotState[], model: string): ProgressView {
+/** Why a slot ended `failed` (#109), in our words: the error kind of the call, or `stopped`. `name` is the provider's name. */
+export function failReason(reason: string, name: string): string {
+  if (reason === 'stopped') return t.failReason.stopped;
+  if (reason === 'output') return t.failReason.output;
+  if (reason === 'provider') return t.failReason.provider(name);
+  return errorText({ kind: reason } as AiError, name).title;
+}
+
+/** AC-11. `states` holds the latest state of each slot reached so far, in any order. `provider` is the provider's name for the failed rows. */
+export function progressView(total: number, states: readonly SlotState[], model: string, provider = ''): ProgressView {
   const rowOf = (s: SlotState): ProgressRow => {
     const label = t.kind[s.kind] ?? s.kind;
     if (s.state === 'kept')
@@ -113,6 +122,13 @@ export function progressView(total: number, states: readonly SlotState[], model:
           text: s.broken ? t.chip.broken : t.chip.kept,
           tone: s.broken ? 'warn' : 'ok',
         },
+      };
+    if (s.state === 'failed')
+      return {
+        slot: s.slot,
+        name: label,
+        chip: { text: t.chip.failed, tone: 'plain' },
+        note: failReason(s.reason, provider),
       };
     if (s.state === 'dropped')
       return {

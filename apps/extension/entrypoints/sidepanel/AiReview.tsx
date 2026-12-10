@@ -1,16 +1,23 @@
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import type { MockDef } from '@stubstage/core/format';
-import type { PendingPack } from '@stubstage/core/ai-scenarios';
+import { stableJson } from '@stubstage/core/ai-payload';
+import { cleanNote, standInMock, type Kind, type PendingPack } from '@stubstage/core/ai-scenarios';
 import { discardPending, updatePending } from '../../shared/ai-pending';
-import { addThenClear, defaultTicks, editedPack, formOf, marksOfScenario, mockOf, reviewView, scenesToAdd, ticksAfterApi, type Chip, type RowView } from '../../shared/ai-review-view';
+import { addThenClear, defaultTicks, editedPack, formOf, marksOfScenario, mockOf, retryView, reviewView, scenesToAdd, ticksAfterApi, type Chip, type RowView } from '../../shared/ai-review-view';
 import type { RunForm } from '../../shared/ai-run-view';
 import type { KeptApi, KeptFiles } from '../../shared/api-check';
 import type { Draft, J } from '../../shared/editor';
 import type { LocalArea } from '../../shared/off';
+import { nameOf } from '../../shared/ai-settings-view';
 import { problemOf } from '../../shared/panel-view';
+import type { Site } from '../../shared/site';
 import { store, type StoreResult } from '../../shared/store';
 import { en } from '../../shared/text/en';
 import { Confirm } from './Confirm';
+import { AiErrorBox, type useConnection } from './AiParts';
+import { AiNote } from './AiNote';
+import { AiPreview } from './AiPreview';
+import type { AiRunFlow } from './ai-run-flow';
 import { Editor } from './Editor';
 
 const t = en.ai.gen.reviewScreen;
@@ -37,16 +44,33 @@ function Row({ row, ticked, onTick, onEdit }: { row: RowView; ticked: boolean; o
  * Design AiDropped and AiEdit (#35): what the AI wrote and what it dropped, an edit of any kept scenario in the mock editor, and
  * the ones the user ticks becoming scenes. Nothing is written to the mocks until Add; an edit changes the pending pack only.
  */
-export function AiReview({ pack, api, focus, onAdded, onRetry }: { pack: PendingPack; api: KeptApi | undefined; focus: boolean; onAdded: (firstMock: string, scenes: number) => void; onRetry: (form: RunForm) => void }) {
+export function AiReview({ pack, api, focus, flow, conn, site, onAdded, onRetry }: { pack: PendingPack; api: KeptApi | undefined; focus: boolean; flow: AiRunFlow; conn: ReturnType<typeof useConnection>; site?: Site; onAdded: (firstMock: string, scenes: number) => void; onRetry: (form: RunForm) => void }) {
   const view = useMemo(() => reviewView(pack, api), [pack, api]);
-  const [ticks, setTicks] = useState<ReadonlySet<string>>(() => new Set(defaultTicks(view)));
+  // A retry round replaces this screen with the progress screen: what was ticked comes back, and the new scenarios start ticked.
+  const [memo] = useState(() => flow.ticks.read(pack.packId));
+  const [ticks, setTicks] = useState<ReadonlySet<string>>(() => {
+    const m = memo;
+    if (!m) return new Set(defaultTicks(view));
+    const known = new Set(m.known);
+    return new Set([...m.ticked.filter((id) => view.rows.some((r) => r.id === id)), ...defaultTicks(view).filter((id) => !known.has(id))]);
+  });
   const [draft, setDraft] = useState<Draft>();
   const [error, setError] = useState<string>();
   const [busy, setBusy] = useState(false);
   const [added, setAdded] = useState(false);
   const touched = useRef(false);
+  useEffect(() => {
+    touched.current = memo?.touched ?? false;
+  }, [memo]);
   const seenApi = useRef(api);
   const [asking, setAsking] = useState(false);
+  // The retry round (#109): the note, then the preview of what is sent.
+  const [step, setStep] = useState<'none' | 'note' | 'preview'>('none');
+  const [note, setNote] = useState('');
+  const retry = useMemo(() => retryView(pack, api, conn, flow.phase.kind === 'running'), [pack, api, conn, flow.phase.kind]);
+  const source = useMemo(() => (retry.endpoint ? { mock: standInMock(retry.endpoint), endpoints: [retry.endpoint] } : undefined), [retry.endpoint]);
+  const forRun = useMemo(() => ({ slots: retry.open, note }), [retry.open, note]);
+  const why = useId();
   const back = useRef<string>(undefined);
   const title = useRef<HTMLHeadingElement>(null);
   useEffect(() => {
@@ -65,6 +89,19 @@ export function AiReview({ pack, api, focus, onAdded, onRetry }: { pack: Pending
     seenApi.current = api;
     if (first) setTicks((old) => ticksAfterApi(old, touched.current, view));
   }, [api, view]);
+
+  useEffect(() => {
+    flow.ticks.write({ packId: pack.packId, ticked: [...ticks], known: view.rows.map((r) => r.id), touched: touched.current });
+  }, [flow.ticks, pack.packId, ticks, view]);
+
+  // Scenarios a retry round adds while the review is open (the pack arrives from storage after the round ends) start ticked.
+  const known = useRef<Set<string>>(undefined);
+  useEffect(() => {
+    const seen = known.current ?? new Set(memo ? memo.known : view.rows.map((r) => r.id));
+    const fresh = view.rows.filter((r) => !seen.has(r.id) && !r.drift).map((r) => r.id);
+    known.current = new Set(view.rows.map((r) => r.id));
+    if (fresh.length > 0) setTicks((old) => new Set([...old, ...fresh]));
+  }, [view, memo]);
 
   const chosen = view.rows.filter((r) => ticks.has(r.id));
   const tick = (id: string, on: boolean) => {
@@ -148,14 +185,16 @@ export function AiReview({ pack, api, focus, onAdded, onRetry }: { pack: Pending
       setBusy(false);
       return;
     }
+    flow.clearNotice();
     onAdded(file.mocks[0]!.id, file.scenes.length);
   };
-  const retry = async () => {
+  const tryAgain = async () => {
     setAsking(false);
     if (!(await discardPending(browser.storage.local))) {
       setError(en.ai.gen.discardFailed);
       return;
     }
+    flow.clearNotice();
     onRetry(formOf(pack));
   };
 
@@ -168,6 +207,12 @@ export function AiReview({ pack, api, focus, onAdded, onRetry }: { pack: Pending
         {error && (
           <p role="alert" className="notice bad">
             {error}
+          </p>
+        )}
+        {flow.notice?.review && flow.notice.error && <AiErrorBox error={flow.notice.error} provider={pack.provider} />}
+        {flow.notice?.review && flow.notice.keep && (
+          <p role="alert" className="notice bad">
+            {en.ai.gen.keepFailed}
           </p>
         )}
         {view.rows.length > 0 && (
@@ -206,17 +251,80 @@ export function AiReview({ pack, api, focus, onAdded, onRetry }: { pack: Pending
             </ul>
           </details>
         )}
+        {view.failed.length > 0 && (
+          <details open className="ai-dropped">
+            <summary>{t.notWritten(view.failed.length)}</summary>
+            <ul className="plain stack tight-s">
+              {view.failed.map((f) => (
+                <li key={f.key} className="ai-box">
+                  <span className="row">
+                    <strong className="grow">{f.name}</strong>
+                    <span className="chip bad">{f.chip}</span>
+                  </span>
+                  <span>{f.reason}</span>
+                </li>
+              ))}
+            </ul>
+          </details>
+        )}
+        {retry.open.length > 0 && (
+          <div className="stack tight-s">
+            <button type="button" className="secondary" disabled={busy || retry.disabled !== undefined} aria-describedby={retry.disabled ? why : undefined} onClick={() => setStep('note')}>
+              {retry.label}
+            </button>
+            {retry.disabled && (
+              <span id={why} className="muted hint">
+                {retry.disabled}
+              </span>
+            )}
+          </div>
+        )}
         <p className="muted hint">{t.note}</p>
       </div>
       <div className="p-foot sheet-foot">
-        <button type="button" className="secondary" disabled={busy} onClick={() => (pack.scenarios.length === 0 ? void retry() : setAsking(true))}>
+        <button type="button" className="secondary" disabled={busy} onClick={() => (pack.scenarios.length === 0 ? void tryAgain() : setAsking(true))}>
           {t.tryAgain}
         </button>
         <button type="button" disabled={busy || added || chosen.length === 0} onClick={() => void add()}>
           {t.add(chosen.length)}
         </button>
       </div>
-      {asking && <Confirm title={t.discardTitle(pack.scenarios.length)} text={t.discardText} action={t.discardYes} onYes={() => void retry()} onNo={() => setAsking(false)} />}
+      {step === 'note' && <AiNote initial={note} onCancel={() => (setStep('none'), setNote(''))} onContinue={(n) => (setNote(n), setStep('preview'))} />}
+      {step === 'preview' && source && retry.endpoint && conn && (
+        <AiPreview
+          source={source}
+          site={site}
+          area={local()}
+          provider={nameOf(pack.provider)}
+          forRun={forRun}
+          onCancel={() => (setStep('none'), setNote(''))}
+          onConfirm={(payload) => {
+            const endpoint = retry.endpoint!;
+            const kinds = [...new Set(retry.open.map((s) => s.kind))] as Kind[];
+            setStep('none');
+            flow.startRound(
+              pack,
+              retry.open,
+              {
+                endpoint,
+                kinds,
+                count: retry.open.length,
+                model: pack.model,
+                provider: pack.provider,
+                site: pack.site,
+                apiName: pack.apiName,
+                payloadText: stableJson(payload),
+                text: en.check,
+                words: en.scenarioCheck,
+                note: cleanNote(note),
+                written: pack.scenarios.map((s) => ({ kind: s.kind, name: s.name, intent: s.intent })),
+              },
+              conn.provider,
+            );
+          }}
+        />
+      )}
+      {asking && <Confirm title={t.discardTitle(pack.scenarios.length)} text={t.discardText} action={t.discardYes} onYes={() => void tryAgain()} onNo={() => setAsking(false)} />}
     </section>
   );
 }

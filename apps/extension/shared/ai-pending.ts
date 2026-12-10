@@ -16,7 +16,9 @@ export function parsePending(value: unknown): PendingPack | undefined {
     Array.isArray(value.scenarios) &&
     value.scenarios.every((s) => isObj(s) && text(s.id) && text(s.name) && text(s.kind) && isObj(s.mock)) &&
     Array.isArray(value.dropped) &&
-    value.dropped.every((d) => isObj(d) && text(d.name) && text(d.kind));
+    value.dropped.every((d) => isObj(d) && text(d.name) && text(d.kind) && (d.slot === undefined || Number.isInteger(d.slot))) &&
+    // `failed` (#109) is optional: older packs have none.
+    (value.failed === undefined || (Array.isArray(value.failed) && value.failed.every((f) => isObj(f) && Number.isInteger(f.slot) && text(f.kind) && text(f.reason))));
   return ok ? (value as unknown as PendingPack) : undefined;
 }
 
@@ -61,16 +63,20 @@ export async function discardPending(area: { remove(key: string): Promise<void> 
   }
 }
 
-/** `gone`: no pack is there any more (discarded elsewhere), nothing was written. */
-export type PendingUpdate = 'saved' | 'gone' | 'failed';
+/** `gone`: no pack is there any more (discarded elsewhere). `changed`: `change` declined (returned undefined, e.g. another pack is waiting now). Nothing was written in both. */
+export type PendingUpdate = 'saved' | 'gone' | 'changed' | 'failed';
 
 /** Replaces the waiting pack with `change(pack)` (the review's edit, #35). Read and written under the same lock as `savePending`. */
-export function updatePending(area: LocalArea, change: (pack: PendingPack) => PendingPack): Promise<PendingUpdate> {
+export function updatePending(area: LocalArea, change: (pack: PendingPack) => PendingPack | undefined, keep: () => boolean = () => true): Promise<PendingUpdate> {
   return locked(async (): Promise<PendingUpdate> => {
     try {
+      if (!keep()) return 'failed';
       const have = parsePending((await area.get(AI_PENDING_KEY))[AI_PENDING_KEY]);
       if (!have) return 'gone';
-      await area.set({ [AI_PENDING_KEY]: change(have) });
+      if (!keep()) return 'failed';
+      const next = change(have);
+      if (!next) return 'changed';
+      await area.set({ [AI_PENDING_KEY]: next });
       return 'saved';
     } catch {
       return 'failed';

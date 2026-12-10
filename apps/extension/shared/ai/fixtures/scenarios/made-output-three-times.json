@@ -1,0 +1,19 @@
+{
+  "source": "made",
+  "model": "hand-written",
+  "date": "2026-12-10",
+  "note": "Every call is cut off or not JSON: both slots end failed after 3 tries.",
+  "endpoint": "users",
+  "kinds": [
+    "normal",
+    "error"
+  ],
+  "count": 2,
+  "replies": [
+    {
+      "error": {
+        "kind": "output"
+      }
+    }
+  ]
+}
