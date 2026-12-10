@@ -78,7 +78,7 @@ export function startRun(input: RunInput, ports: RunPorts): RunHandle {
       const merged = mergeRound(round.pack, result.pack, round.slots);
       const updated = await updatePending(
         ports.area,
-        (cur) => (cur.packId === round.pack.packId ? mergeRound(cur, result.pack, round.slots) : cur),
+        (cur) => (cur.packId === round.pack.packId ? mergeRound(cur, result.pack, round.slots) : undefined),
         () => !disposed,
       );
       if (disposed) return { kind: 'closed' };

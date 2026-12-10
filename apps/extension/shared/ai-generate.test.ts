@@ -5,7 +5,7 @@ import { instructionsTokens, openSlots, outputSchema, buildPrompt, dealSlots, SC
 import { buildAiPayload } from '@stubstage/core/ai-payload';
 import { exportText } from '@stubstage/core/format';
 import { AI_PORT, serveAiPort, type AiPort } from './ai-port';
-import { discardPending, parsePending, readPending, savePending } from './ai-pending';
+import { discardPending, parsePending, readPending, savePending, updatePending } from './ai-pending';
 import { startRun } from './ai-run';
 import { defaultForm, endpointOf, failReason, formView, progressView, withSlot, type RunForm } from './ai-run-view';
 import { retryView, reviewView } from './ai-review-view';
@@ -626,6 +626,34 @@ describe('#109 AC-12..AC-15: a retry round', () => {
     const out = await round(fx, provider([{ error: { kind: 'limit' } }]), area, pack).done;
     expect(out).toMatchObject({ kind: 'pending', error: { kind: 'limit' } });
     expect(packOf(data).failed).toEqual([{ slot: 0, kind: 'normal', reason: 'limit' }, { slot: 1, kind: 'error', reason: 'limit' }]);
+  });
+
+  it('a round whose pack was replaced by another one keeps nothing and reports a failed keep (N-2)', async () => {
+    const { area, data, pack, fx } = await failedPack();
+    const other = { ...pack, packId: 'other-pack' };
+    data.set(AI_PENDING_KEY, other);
+    const set = vi.spyOn(area, 'set');
+    const out = await round(fx, provider(stepsOf(named('made-retry-after-failed.json'))), area, pack).done;
+    expect(out).toEqual({ kind: 'form', keep: 'failed' });
+    expect(set).not.toHaveBeenCalled();
+    expect(packOf(data)).toEqual(other);
+  });
+
+  it('a round whose pack was discarded meanwhile ends on the form with a failed keep (N-1)', async () => {
+    const { area, data, pack, fx } = await failedPack();
+    data.delete(AI_PENDING_KEY);
+    const out = await round(fx, provider(stepsOf(named('made-retry-after-failed.json'))), area, pack).done;
+    expect(out).toEqual({ kind: 'form', keep: 'failed' });
+    expect(data.size).toBe(0);
+  });
+
+  it('updatePending tells saved, gone and changed apart', async () => {
+    const { area, data, pack } = await failedPack();
+    expect(await updatePending(area, () => undefined)).toBe('changed');
+    expect(packOf(data)).toEqual(pack);
+    expect(await updatePending(area, (c) => ({ ...c, seed: 12345 }))).toBe('saved');
+    data.delete(AI_PENDING_KEY);
+    expect(await updatePending(area, (c) => c)).toBe('gone');
   });
 
   it('Stop mid-round merges the rest as failed `stopped`; closing the panel leaves the pack as before', async () => {

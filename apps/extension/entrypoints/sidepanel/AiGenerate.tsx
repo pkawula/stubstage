@@ -94,7 +94,7 @@ function AiHome({ flow, endpoints, api, site, conn, focus, onSettings }: { flow:
           {t.homeTitle}
         </h2>
         {notice?.error && !notice.review && <AiErrorBox error={notice.error} provider={conn.provider} />}
-        {notice?.keep && !notice.review && (
+        {notice?.keep && (
           <p role="alert" className="notice bad">
             {notice.keep === 'exists' ? t.keepExists : t.keepFailed}
           </p>
