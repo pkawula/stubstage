@@ -1,0 +1,83 @@
+---
+title: Sequences
+description: "A sequence answers the same address with different responses in turn: in order, at random, by call number or by time. Add delays and failures."
+order: 4
+---
+A sequence is an ordered list of responses for one endpoint. Each response in the list is called a cue. The first request gets cue 1, the next gets cue 2, and so on.
+
+<Clip slug="sequences" />
+
+## What happens after the last cue
+
+| Mode | What you get |
+|---|---|
+| Stay on last | The last cue repeats. |
+| Loop | Starts again at cue 1. |
+| Real server | Later requests go to your real server. |
+
+Cues can also be picked at random (you set the odds), by call number, or by time since the first request.
+
+## Example file
+
+<Example file="sequence-order" />
+
+Reloading the page starts the sequence again. You can also count per browser tab.
+
+## Build one in the side panel
+
+1. On the <Ui>Mocks</Ui> tab, press <Ui>New mock</Ui>, then pick <Ui>Answer in order</Ui>. The new mock has two cues: a 200 and a 500.
+2. Fill in <Ui>Address type</Ui> and <Ui>Address</Ui> so the mock matches your request.
+3. Under <Ui>Answers</Ui>, set <Ui>Pick a cue</Ui> to <Ui>In order</Ui>. Each cue has a <Ui>Status</Ui> and a body.
+4. Set <Ui>After the last cue</Ui> to <Ui>Stay on the last cue</Ui>, <Ui>Start again</Ui> or <Ui>Go to the real server</Ui>. These are the three rows of the table above.
+5. Press <Ui>Add cue</Ui> for more cues. A cue can be moved, copied or deleted with its own buttons.
+6. Press <Ui>Save</Ui>, then reload the page.
+
+## Play one cue several times
+
+Give a cue a <Ui>Repeat</Ui> number and it plays that many times before the next cue starts. This is how a poll gets "pending, pending, then done".
+
+<Example file="sequence-polling" />
+
+<Ui>Repeat</Ui> and <Ui>After the last cue</Ui> apply to <Ui>In order</Ui> only.
+
+## Pick cues another way
+
+Set <Ui>Pick a cue</Ui> to one of these.
+
+- <Ui>At random</Ui>: each cue is drawn by its <Ui>Weight</Ui>. A cue with weight 1 is the default. A cue with weight 0 never plays. If every cue has weight 0, the request goes to the real server.
+
+  <Example file="sequence-random" />
+
+- <Ui>By call number</Ui>: the first cue whose <Ui>Calls</Ui> range fits plays. The first call is number 1, and both ends of a range count. A cue with no range always fits.
+- <Ui>By time since the first call</Ui>: the same, with the <Ui>Time (ms)</Ui> range. Time counts from the first call of the mock.
+
+<Example file="sequence-by-call-and-time" />
+
+When no cue fits, the request goes to the real server.
+
+## Count calls
+
+<Ui>Count calls</Ui> says what a call number means.
+
+- <Ui>Per page</Ui> counts for each page and frame, and starts again when the page reloads. This is the default.
+- <Ui>Per browser tab</Ui> counts for the whole tab. The count survives a reload, is shared by the tab's frames, differs between tabs and goes when the tab closes.
+
+To count separately for each path, or for each value of a query key, type `path` or the key name in <Ui>Count separately by</Ui>. Leave it empty for one counter.
+
+To start again without a reload, press <Ui>Start all from cue 1</Ui> on the <Ui>Mocks</Ui> tab, or <Ui>Start from cue 1</Ui> in the editor. A mock you edit, delete or switch off starts again by itself.
+
+## Slow answers and failures
+
+Each cue can wait before it answers. Set <Ui>Delay</Ui> to <Ui>Fixed (ms)</Ui>, or to <Ui>Random between (ms)</Ui> for a time drawn evenly between two numbers.
+
+A cue can also fail instead of answering. Set <Ui>Cue type</Ui> to <Ui>Fail</Ui>, then pick a <Ui>Failure</Ui>.
+
+- <Ui>Network error</Ui> and <Ui>Blocked</Ui> look the same to the page: `fetch` fails with `TypeError: Failed to fetch`. Only their name in the log differs.
+- <Ui>Never answers (timeout)</Ui> keeps the request open until the page gives up.
+- <Ui>Cut the body short</Ui> sends the first <Ui>Bytes to send</Ui> of the answer, then reading fails.
+
+<Example file="sequence-faults" />
+
+A synchronous XHR cannot wait. It skips a mock whose next cue has a delay or a timeout, or that counts per browser tab, and tries the next mock. Browsers may slow timers in hidden tabs, so delays can run longer there.
+
+<TryInLab cases={['sequences/order-repeat-loop', 'sequences/time-polling', 'sequences/random-weight', 'sequences/order-after-real', 'faults/delay', 'faults/network-error']} />

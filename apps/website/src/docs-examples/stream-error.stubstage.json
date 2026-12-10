@@ -1,0 +1,45 @@
+{
+  "version": 1,
+  "mocks": [
+    {
+      "id": "chat-breaks",
+      "name": "Chat breaks after three chunks",
+      "enabled": true,
+      "match": {
+        "methods": [
+          "POST"
+        ],
+        "url": {
+          "type": "contains",
+          "value": "/api/chat"
+        }
+      },
+      "sequence": {
+        "pick": "order",
+        "cues": [
+          {
+            "type": "stream",
+            "kind": "fetch",
+            "format": "sse",
+            "steps": [
+              {
+                "do": "send",
+                "text": "one"
+              },
+              {
+                "do": "send",
+                "text": "two"
+              },
+              {
+                "do": "send",
+                "text": "three"
+              }
+            ],
+            "end": "error"
+          }
+        ]
+      }
+    }
+  ],
+  "scenes": []
+}

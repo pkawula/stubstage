@@ -1,0 +1,67 @@
+---
+title: Match requests
+description: "Say which requests a mock answers: by method, address, query, headers and body, including GraphQL by operation. Change real requests and responses too."
+order: 6
+---
+A mock answers a request only when every condition you set holds. Conditions you leave out match anything. When more than one mock fits a request, the first one on the list that is switched on wins. The <Ui>Mocks</Ui> tab says it as: "Earlier mocks win when more than one fits a request." Use the <Ui>Up</Ui> and <Ui>Down</Ui> buttons to change the order.
+
+## Method and address
+
+In the editor, the form has the two conditions most mocks need.
+
+1. Under <Ui>Methods</Ui>, tick the methods to match. Tick none to match any method.
+2. Set <Ui>Address type</Ui> and type the <Ui>Address</Ui>.
+
+| Address type | The request matches when |
+|---|---|
+| <Ui>Any address</Ui> | Always. |
+| <Ui>Exactly</Ui> | The address is the same as yours. |
+| <Ui>Contains</Ui> | The address has your text in it. |
+| <Ui>Wildcard</Ui> | The address fits your text, where `*` stands for any text. |
+| <Ui>Regex</Ui> | The address fits your regular expression. |
+| <Ui>With :params</Ui> | The address fits a path such as `/api/orders/:id`, where `:id` stands for one part of the path. |
+
+An address that starts with `/` matches the path on any site. For <Ui>Exactly</Ui> and <Ui>Wildcard</Ui>, the query counts only when your text has a `?`.
+
+A regular expression runs on a linear-time engine. It can be at most 1,000 characters, with no lookaround and no backreferences.
+
+## Query, header and body
+
+The form does not show these three conditions. Press <Ui>Edit as JSON</Ui> to add them, and <Ui>Edit as form</Ui> to go back.
+
+- **Query** and **headers** match by name. Each name takes `equals`, `contains`, `regex`, `present` or `absent`. All the checks you give must hold.
+- **Body** takes `equals`, `contains`, `regex` or `json`. The body is read only when the other conditions already hold. A `FormData` body, a stream and a body that cannot be read do not match.
+
+This mock answers only a POST to `/api/orders` with `page=2` in the query, an `X-Debug` header and a coupon in the JSON body.
+
+<Example file="match-conditions" />
+
+The file is the same mock file you import and export. [Your first mock](/docs/first-mock) shows how to import one.
+
+## GraphQL by operation
+
+Every GraphQL call goes to the same address, so the address cannot tell them apart. Match on the body instead. A `json` body condition matches when the request body is JSON that holds your JSON: every key you give must be there with the same value. This mock answers the `Products` operation. A call for any other operation goes on to the real server.
+
+<Example file="match-graphql" />
+
+## Change a real request or response
+
+A mock does not have to answer. It can let the request go to the real server, and change what is sent or what comes back. On the <Ui>Mocks</Ui> tab, press <Ui>New mock</Ui> and pick <Ui>Change what is sent</Ui>. In the form:
+
+- <Ui>Change the request body</Ui> changes the body of the request.
+- <Ui>Change the answer</Ui> changes the answer: <Ui>New status</Ui> and <Ui>Answer body</Ui>. A mock that only changes the request has a <Ui>Change the real answer</Ui> button to add this.
+- A body change is <Ui>Replace it</Ui>, <Ui>JSON Patch</Ui> or <Ui>Merge Patch</Ui>. <Ui>No change</Ui> leaves it as it is.
+
+Request changes work on the request that goes to the real server, and answer changes on the real answer. If a body cannot be changed (it is not JSON, or a patch does not fit), it is left as it is and a note says why.
+
+Redirects, address changes, query changes and header changes are written in JSON, so press <Ui>Edit as JSON</Ui>. The first mock below changes `/v1/` to `/v2/` in the address. The second patches a real answer.
+
+<Example file="change-sent" />
+
+Redirects and header changes are done by Chrome itself, which has its own rules.
+
+- They work only on sites you allowed. The panel's <Ui>Redirects and headers</Ui> section says when a rule needs another site, and offers a button such as <Ui>Allow api.example.com</Ui>.
+- Only the method, address and page address can be used as conditions. They also take effect for requests from workers, live event streams and server redirects. The panel warns: "Redirects and header changes can also affect requests from workers, live event streams and server redirects. A login header may then reach another site you allowed."
+- A mock that may send requests to another site gets a warning and does nothing until you confirm that site for that mock. An import switches such mocks off.
+
+<TryInLab cases={['basics/url-match', 'basics/query-header-conditions', 'basics/body-condition', 'data/graphql-by-operation']} />

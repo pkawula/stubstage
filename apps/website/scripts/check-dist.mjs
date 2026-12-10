@@ -8,7 +8,7 @@
 //   it imports is under 12 KB (/) or 16 KB (/playground) gzipped, with no valibot or re2js code. Six WebP posters of 1280x720 under 80 KB, no autoplay (AC-10).
 // - Clips (gh-37b AC-3): each slug has a WebM (VP9) and an MP4 (H.264, moov first) of 1280x720, 5 to 12 s, no audio
 //   track, each under 1.5 MB, read from the files themselves (no ffmpeg in CI).
-// - Docs (gh-39a AC-7, AC-8): /docs, /docs/first-mock and /docs/test-lab ship one module script each (inline or a file) under 8 KB gzipped
+// - Docs (gh-39a AC-7, AC-8): the 11 docs pages (/docs and /docs/*) ship one module script each (inline or a file) under 8 KB gzipped
 //   with the chunks it imports; their `main` is the only thing Pagefind indexes; the search engine files are in dist/pagefind, loaded
 //   only on the first search input (never linked or preloaded by a page), and Pagefind's own UI files are not shipped.
 // - The sitemap lists /, /playground, /privacy and the docs pages but not the 404 page, robots.txt allows all (AC-5, AC-9).
@@ -33,6 +33,14 @@ export const DOCS_FILES = {
   'docs.html': 'Install Stubstage: docs',
   'docs/first-mock.html': 'Your first mock: Stubstage docs',
   'docs/test-lab.html': 'Test lab: Stubstage docs',
+  'docs/sequences.html': 'Sequences: Stubstage docs',
+  'docs/streams.html': 'Streams: Stubstage docs',
+  'docs/match-requests.html': 'Match requests: Stubstage docs',
+  'docs/record-and-import.html': 'Record and import: Stubstage docs',
+  'docs/api-checks.html': 'API checks: Stubstage docs',
+  'docs/ai-scenarios.html': 'AI scenarios: Stubstage docs',
+  'docs/where-keys-are-kept.html': 'Where keys are kept: Stubstage docs',
+  'docs/limits.html': 'Limits: Stubstage docs',
 };
 /** The pages that ship one module script, with their title and the budget for all their JS together, gzipped (gh-38 AC-14). */
 export const SCRIPT_PAGES = {
@@ -466,6 +474,15 @@ export function docsPageProblems(/** @type {string} */ html, /** @type {string} 
   if (!/<div\b[^>]*\sdata-search\b[^>]*\shidden\b/i.test(html) && !/<div\b[^>]*\shidden\b[^>]*\sdata-search\b/i.test(html)) problems.push(`${file}: the search field is not hidden until JS runs`);
   for (const m of html.matchAll(/<pre\b[^>]*>/gi)) if (!/\sdata-pagefind-ignore\b/.test(m[0])) problems.push(`${file}: a <pre> code block is not excluded from the search index (data-pagefind-ignore)`);
   if (/pagefind/i.test(html.replace(/<script\b[\s\S]*?<\/script>/gi, '').replace(/data-pagefind-(?:body|ignore)/g, ''))) problems.push(`${file}: the page links or preloads the search engine`);
+  if (/\sautoplay\b/i.test(html)) problems.push(`${file}: has an autoplay attribute`);
+  for (const m of html.matchAll(/<figure\b[^>]*\sdata-clip=[^>]*>([\s\S]*?)<\/figure>/gi)) {
+    const part = m[1] ?? '';
+    if (!/<img\b[^>]*\ssrc="\/clips\/[a-z-]+\.webp"/i.test(part)) problems.push(`${file}: a clip has no poster image`);
+    const video = /<video\b[^>]*>/i.exec(part)?.[0] ?? '';
+    if (!/\spreload="none"/.test(video)) problems.push(`${file}: a clip video has no preload="none"`);
+    if (/\ssrc=/.test(video) || /<source\b/i.test(part)) problems.push(`${file}: a clip video has files before Play`);
+    if (!/<button\b[^>]*\sdata-clip-play[^>]*>/i.test(part)) problems.push(`${file}: a clip has no Play button`);
+  }
   return problems;
 }
 
@@ -496,7 +513,7 @@ export function seoProblems(/** @type {string} */ index, /** @type {string} */ u
   const problems = [];
   if (!index.includes('<loc>https://stubstage.com/sitemap-')) problems.push('sitemap-index.xml lists no sitemap');
   const locs = [...urls.matchAll(/<loc>([^<]+)<\/loc>/g)].map((m) => m[1]);
-  for (const want of ['https://stubstage.com/', 'https://stubstage.com/privacy', 'https://stubstage.com/playground', 'https://stubstage.com/docs', 'https://stubstage.com/docs/first-mock', 'https://stubstage.com/docs/test-lab']) {
+  for (const want of ['https://stubstage.com/', 'https://stubstage.com/privacy', 'https://stubstage.com/playground', ...Object.keys(DOCS_FILES).map((f) => `https://stubstage.com/${f.replace(/\.html$/, '')}`)]) {
     if (!locs.includes(want)) problems.push(`sitemap: ${want} missing`);
   }
   if (locs.some((l) => /404/.test(l ?? ''))) problems.push('sitemap: lists the 404 page');

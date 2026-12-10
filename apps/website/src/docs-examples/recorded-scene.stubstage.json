@@ -1,0 +1,80 @@
+{
+  "version": 1,
+  "mocks": [
+    {
+      "id": "rec-cart",
+      "name": "GET /api/cart",
+      "enabled": false,
+      "sceneId": "checkout",
+      "match": {
+        "methods": [
+          "GET"
+        ],
+        "url": {
+          "type": "param",
+          "value": "/api/cart"
+        }
+      },
+      "sequence": {
+        "pick": "order",
+        "after": "last",
+        "cues": [
+          {
+            "type": "response",
+            "status": 200,
+            "json": {
+              "items": []
+            }
+          },
+          {
+            "type": "response",
+            "status": 200,
+            "json": {
+              "items": [
+                {
+                  "qty": 1,
+                  "sku": "a1"
+                }
+              ]
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "rec-pay",
+      "name": "POST /api/pay",
+      "enabled": false,
+      "sceneId": "checkout",
+      "match": {
+        "methods": [
+          "POST"
+        ],
+        "url": {
+          "type": "param",
+          "value": "/api/pay"
+        }
+      },
+      "sequence": {
+        "pick": "order",
+        "after": "last",
+        "cues": [
+          {
+            "type": "response",
+            "status": 200,
+            "json": {
+              "paid": true
+            }
+          }
+        ]
+      }
+    }
+  ],
+  "scenes": [
+    {
+      "id": "checkout",
+      "name": "Checkout, recorded 8 Dec",
+      "enabled": true
+    }
+  ]
+}

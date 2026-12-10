@@ -1,3 +1,4 @@
+import labCases from '../src/data/lab-cases.json';
 import { describe, expect, it } from 'vitest';
 import { DOCS_MENU, DOCS_PAGES, docsProblems, homeProblems, labLinkProblems, playgroundProblems, smoke, textOf, TABS } from './smoke.mjs';
 
@@ -29,18 +30,16 @@ const playgroundBody = () => `<main><h1>Playground</h1><p>${PG_INTRO}</p>
 <p>Want this on your own app?</p><a href="/install">Add to Chrome, free</a><a href="https://lab.stubstage.com">Try more cases in the lab</a></main>`;
 const PLAYGROUND = `<html lang="en"><head><title>Playground: try a Stubstage sequence</title><link rel="canonical" href="https://stubstage.com/playground"></head><body><nav aria-label="Main"><a href="/playground" aria-current="page">Playground</a><a href="/docs">Docs</a></nav>${playgroundBody()}</body></html>`;
 
-const CASES = { cases: [
-  { path: '/cases/basics/fetch-json/', title: 'Mock a JSON answer to fetch' },
-  { path: '/cases/sequences/order-repeat-loop/', title: 'Repeat cues in order and loop' },
-] };
+const CASES = labCases;
 type DocsPage = (typeof DOCS_PAGES)[number];
 const titleOf = (id: string) => CASES.cases.find((c) => c.path === `/cases/${id}/`)!.title;
 const callout = (ids: string[]) =>
   ids.length ? `<aside aria-label="Try it in the lab"><strong>Try it in the lab</strong><p>Each case has a ready mock file and a verdict.</p><ul>${ids.map((id) => `<li><a href="https://lab.stubstage.com/cases/${id}/">${titleOf(id)}</a></li>`).join('')}</ul></aside>` : '';
+const apiCallout = '<aside aria-label="Try it in the lab"><strong>Try it in the lab</strong><p>The lab has an API page with an OpenAPI file to import.</p><ul><li><a href="https://lab.stubstage.com/lab/api">Open the lab\'s API page</a></li></ul></aside>';
 const docsHtml = (p: DocsPage) =>
   `<html lang="en"><head><title>${p.title}</title><link rel="canonical" href="https://stubstage.com${p.path}"></head><body><header><nav aria-label="Main"><a href="/playground">Playground</a><a href="/docs" aria-current="page">Docs</a></nav></header>
 <div class="docs-shell"><details class="docs-menu"><summary>Docs menu</summary><nav aria-label="Docs"><div class="search" data-search hidden><label for="docs-search">Search the docs</label><input id="docs-search" type="search"><p role="status"></p><ul></ul></div>${DOCS_MENU.map(([l, h]) => `<a href="${h}"${h === p.path ? ' aria-current="page"' : ''}>${l}</a>`).join('')}</nav></details>
-<main data-pagefind-body><h1>${p.label}</h1><div><h2>Part</h2><h3>Sub</h3>${callout(p.cases)}</div></main></div></body></html>`;
+<main data-pagefind-body><h1>${p.label}</h1><div><h2>Part</h2><h3>Sub</h3>${'api' in p && p.api ? apiCallout : callout(p.cases)}</div></main></div></body></html>`;
 
 const PAGES: Record<string, { status: number; body: string; headers?: Record<string, string> }> = {
   '/': { status: 200, body: HOME },
@@ -145,6 +144,20 @@ describe('docs pages (gh-39a AC-1, AC-2, AC-5, AC-7)', () => {
     expect(labLinkProblems(docsHtml(lab).replace('>Mock a JSON answer to fetch<', '>Fetch<'), lab.cases, CASES).join()).toContain('the case title is');
     expect(labLinkProblems(docsHtml(lab).replace('<li><a href="https://lab.stubstage.com/cases/sequences/order-repeat-loop/">Repeat cues in order and loop</a></li>', ''), lab.cases, CASES).join()).toContain('does not link sequences/order-repeat-loop');
     expect(labLinkProblems(docsHtml(lab) + '<a href="https://lab.stubstage.com/cases/basics/fetch-json/">x</a>', lab.cases, CASES).join()).toContain('outside the callout');
+  });
+  it('API checks wants one callout with the single lab API link, and no case link', () => {
+    const api = DOCS_PAGES.find((p) => p.path === '/docs/api-checks')!;
+    expect(labLinkProblems(docsHtml(api), [], CASES, true)).toEqual([]);
+    expect(labLinkProblems(docsHtml(api).replace(/<aside[\s\S]*<\/aside>/, ''), [], CASES, true).join()).toContain('no "Try it in the lab" callout');
+    expect(labLinkProblems(docsHtml(api).replace('/lab/api', '/lab/other'), [], CASES, true).join()).toContain('single link');
+    expect(labLinkProblems(docsHtml(api).replace('API page</a></li>', 'API page</a></li><li><a href="https://lab.stubstage.com/lab/api">Again</a></li>'), [], CASES, true).join()).toContain('single link');
+    expect(labLinkProblems(docsHtml(api) + '<a href="https://lab.stubstage.com/cases/basics/fetch-json/">x</a>', [], CASES, true).join()).toContain('outside a callout');
+    expect(docsProblems(docsHtml(api), api)).toEqual([]);
+  });
+  it('knows the 11 pages: the eight feature pages are in the list with their callouts', () => {
+    expect(DOCS_PAGES.map((p) => p.label)).toEqual(DOCS_MENU.map(([l]) => l));
+    expect(DOCS_PAGES.map((p) => p.path)).toEqual(DOCS_MENU.map(([, h]) => h));
+    expect(DOCS_PAGES.find((p) => p.path === '/docs/limits')!.cases).toHaveLength(6);
   });
   it('wants no callout on Install', () => {
     const install = DOCS_PAGES[0]!;

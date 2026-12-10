@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { gzipSync } from 'node:zlib';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
-import { clipProblems, CLIP_SLUGS, docsPageProblems, pagefindCodeProblems, pagefindProblems, pageGraph, mp4Info, videoProblems, webmInfo, fontProblems, jsBudgetProblems, jsGraph, pageJsProblems, scriptProblems, socialProblems, webpSize, foreignCssRefs, foreignHtmlRefs, headProblems, seoProblems, wranglerProblems } from './check-dist.mjs';
+import { clipProblems, CLIP_SLUGS, DOCS_FILES, docsPageProblems, pagefindCodeProblems, pagefindProblems, pageGraph, mp4Info, videoProblems, webmInfo, fontProblems, jsBudgetProblems, jsGraph, pageJsProblems, scriptProblems, socialProblems, webpSize, foreignCssRefs, foreignHtmlRefs, headProblems, seoProblems, wranglerProblems } from './check-dist.mjs';
 
 const OG = `<meta property="og:title" content="T"><meta property="og:description" content="d"><meta property="og:url" content="https://stubstage.com/x">
 <meta property="og:type" content="website"><meta property="og:image" content="https://stubstage.com/og.png"><meta property="og:image:width" content="1200">
@@ -74,7 +74,7 @@ describe('check-dist: wrangler config (AC-2c)', () => {
 
 describe('check-dist: sitemap and robots (AC-9)', () => {
   const index = '<loc>https://stubstage.com/sitemap-0.xml</loc>';
-  const urls = ['', 'playground', 'privacy', 'docs', 'docs/first-mock', 'docs/test-lab'].map((p) => `<loc>https://stubstage.com/${p}</loc>`).join('');
+  const urls = ['', 'playground', 'privacy', 'docs', 'docs/first-mock', 'docs/test-lab', 'docs/sequences', 'docs/streams', 'docs/match-requests', 'docs/record-and-import', 'docs/api-checks', 'docs/ai-scenarios', 'docs/where-keys-are-kept', 'docs/limits'].map((p) => `<loc>https://stubstage.com/${p}</loc>`).join('');
   const robots = 'User-agent: *\nAllow: /\n\nSitemap: https://stubstage.com/sitemap-index.xml\n';
   it('accepts a good set', () => expect(seoProblems(index, urls, robots)).toEqual([]));
   it('flags a missing page, the 404 page, a blocking robots.txt and a missing sitemap line', () => {
@@ -220,6 +220,20 @@ describe('check-dist: docs pages (gh-39a AC-7, AC-8)', () => {
     expect(docsPageProblems(good.replace(' hidden', ''), 'd.html')).toHaveLength(1);
     expect(docsPageProblems(good + '<link rel="modulepreload" href="/pagefind/pagefind.js">', 'd.html')).toHaveLength(1);
     expect(docsPageProblems(good + '<script type="module">import("/pagefind/pagefind.js")</script>', 'd.html')).toEqual([]);
+  });
+  const clip = '<figure data-clip="sequences"><div><img src="/clips/sequences.webp" width="1280" height="720"><video muted loop preload="none" hidden data-clip-video></video><button type="button" data-clip-play hidden>Play</button></div></figure>';
+  it('wants a clip as poster + Play with no video files and no autoplay (gh-39b AC-7)', () => {
+    expect(docsPageProblems(good + clip, 'd.html')).toEqual([]);
+    expect(docsPageProblems(good + clip.replace('<video ', '<video autoplay '), 'd.html').join()).toContain('autoplay');
+    expect(docsPageProblems(good + clip.replace(' preload="none"', ''), 'd.html').join()).toContain('preload');
+    expect(docsPageProblems(good + clip.replace('<video ', '<video src="/clips/sequences.mp4" '), 'd.html').join()).toContain('before Play');
+    expect(docsPageProblems(good + clip.replace('</video>', '<source src="/x.webm"></video>'), 'd.html').join()).toContain('before Play');
+    expect(docsPageProblems(good + clip.replace(/<img[^>]*>/, ''), 'd.html').join()).toContain('poster');
+    expect(docsPageProblems(good + clip.replace('data-clip-play', ''), 'd.html').join()).toContain('Play button');
+  });
+  it('lists the eleven docs pages', () => {
+    expect(Object.keys(DOCS_FILES)).toHaveLength(11);
+    expect(Object.keys(DOCS_FILES)).toContain('docs/where-keys-are-kept.html');
   });
   it('wants the engine files and none of Pagefind UI, cookie or storage', () => {
     const names = ['pagefind.js', 'pagefind-entry.json', 'pagefind-worker.js', 'wasm.en.pagefind', 'pagefind.en_x.pf_meta'];

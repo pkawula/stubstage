@@ -1,0 +1,32 @@
+---
+title: Limits
+description: What Stubstage cannot mock or imitate, and what to do instead. Read it before you wonder why a request was not answered.
+order: 11
+---
+Stubstage mocks `fetch`, `XMLHttpRequest`, `EventSource` and `WebSocket` made by pages on sites you allowed. These are the things it does not do.
+
+## What is not mocked
+
+- **Web workers and service workers.** A request made inside a worker is not mocked. This includes `WebSocketStream`. Instead, make the call from the page while you test, or point the worker at a test server.
+- **socket.io long-polling.** Instead, use the WebSocket transport only, and write the automatic ping and pong as steps of your stream.
+- **The HTML page itself.** Stubstage answers the requests a page makes, not the page. Instead, serve a test page, or mock the data it asks for.
+- **Frames without a normal web address**, such as `about:blank`. Instead, give the frame an address.
+- **Pages open before you allowed the site.** Reload them.
+
+## What a mocked answer does not imitate
+
+- **`Set-Cookie`** has no effect: a mocked answer sets no cookie.
+- **CORS checks** are not applied, and the response `type` is not imitated.
+- A mocked `EventSource` is not the browser's: it is not trusted by the browser, and CORS, cookies and credentials have no effect.
+
+Instead, set cookies in your test setup, and test CORS against a real server.
+
+## What to know when you test
+
+- **Mocked requests do not show in the Network tab of Chrome DevTools.** The page gets the answer without the network. Open the <Ui>Log</Ui> tab of Stubstage to see them.
+- **Timers in a hidden tab** may run slower, so a delay can run longer there. Keep the tab in view while you test.
+- **The log is small on purpose.** It keeps no headers, bodies or response data, and a request whose address is invalid has no entry.
+- **Chrome 116 or newer** is needed. Stubstage works in Chrome only.
+- **There is no hosted mock server.** Stubstage runs in your browser. Your mocks stay on your computer, and other people, tools or computers cannot call them. To share mocks, share the mock file.
+
+<TryInLab cases={['limits/web-worker-fetch', 'limits/service-worker-fetch', 'limits/html-page', 'limits/blank-iframe-fetch', 'limits/hidden-tab-timers', 'cookies/mock-set-cookie']} />

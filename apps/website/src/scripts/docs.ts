@@ -7,6 +7,39 @@ interface Pagefind {
   search(q: string): Promise<{ results: { data(): Promise<Hit> }[] }>;
 }
 
+import { playback, pressed, type Intent } from '../lib/player';
+
+// Clips (gh-39b AC-7): poster and Play. The landing player's rules (lib/player.ts) with `reducedMotion` always on, so nothing plays until
+// Play is pressed, and no video file is asked for before that. Out of view, a clip pauses.
+for (const root of document.querySelectorAll<HTMLElement>('[data-clip]')) {
+  const video = root.querySelector<HTMLVideoElement>('[data-clip-video]');
+  const button = root.querySelector<HTMLButtonElement>('[data-clip-play]');
+  if (!video || !button) continue;
+  let intent: Intent = 'auto';
+  let inView = true;
+  let attached = false;
+  const input = () => ({ near: intent !== 'auto', inView, reducedMotion: true, intent, hasMedia: true });
+  const apply = () => {
+    const p = playback(input());
+    button.textContent = p.label;
+    button.setAttribute('aria-label', p.label === 'Pause' ? 'Pause clip' : 'Play clip');
+    if (p.load && !attached) {
+      video.replaceChildren(
+        ...(['webm', 'mp4'] as const).map((kind) => Object.assign(document.createElement('source'), { src: `/clips/${root.dataset.clip}.${kind}`, type: `video/${kind}` })),
+      );
+      video.load();
+      attached = true;
+    }
+    if (p.play) {
+      video.hidden = false;
+      void video.play().catch(() => {});
+    } else if (!video.paused) video.pause();
+  };
+  button.addEventListener('click', () => ((intent = pressed(input())), apply()));
+  if ('IntersectionObserver' in window) new IntersectionObserver((e) => ((inView = e.at(-1)!.isIntersecting), apply()), { threshold: 0.25 }).observe(root);
+  button.hidden = false;
+}
+
 // From 768 px the menu is an open side list. Setting `open` works in every Chrome, unlike `::details-content`.
 const menu = document.querySelector<HTMLDetailsElement>('details.docs-menu');
 const wide = window.matchMedia('(min-width: 768px)');

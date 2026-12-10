@@ -49,3 +49,13 @@
   .docs-menu[open] > summary { display: none; }
   .docs-menu[open] nav { padding-top: 0; }
 }
+
+/* A clip: the poster and a Play button (gh-39b). The button is shown by scripts/docs.ts, so without JS only the poster shows. */
+.prose figure.clip { display: flex; flex-direction: column; gap: 10px; }
+.clip .screen { position: relative; aspect-ratio: 16 / 9; border-radius: 14px; overflow: hidden; background: var(--velvet); }
+.clip .screen img, .clip .screen video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; display: block; }
+.clip .screen video[hidden] { display: none; }
+.clip .play { position: absolute; right: 14px; bottom: 14px; min-width: 96px; min-height: 48px; padding: 0 18px; border: 0; border-radius: 999px; background: var(--limelight); color: var(--velvet); font: 700 16px var(--font-body); cursor: pointer; }
+.clip .play[hidden] { display: none; }
+.clip .play:hover { background: #fff; }
+.clip figcaption { font-size: 15px; color: #74505F; }

@@ -1,0 +1,36 @@
+---
+title: API checks
+description: Import your OpenAPI or AsyncAPI file to make mocks from it, and to see which mocks no longer fit the API.
+order: 8
+---
+A mock that does not look like your real API can hide bugs. Give Stubstage your API file, and it tells you which mocks break it.
+
+<Clip slug="api-checks" />
+
+## Import an API file
+
+1. Open the <Ui>Import</Ui> tab.
+2. Choose your file, or copy its text and press Ctrl+V (⌘V on a Mac) in the tab. Stubstage reads OpenAPI 3.x and Swagger 2.0 files, as JSON or YAML, and AsyncAPI files for WebSocket messages.
+3. For an OpenAPI file, you see <Ui>Pick endpoints to mock</Ui>. Tick the ones you want. Each status the file lists for an endpoint becomes a cue, with a body from the file's examples, or a sample when there is none. For an AsyncAPI file, you see <Ui>Pick messages to mock</Ui>, and each message becomes a stream step.
+4. Leave <Ui>Check my mocks against this file</Ui> ticked, to keep the file for checks.
+5. Press <Ui>Import 3 endpoints</Ui> (the number is how many you picked). If you only want the checks, untick every endpoint and press <Ui>Keep file for checks</Ui>.
+
+The new mocks are switched off, in a new scene. The file is read on your computer, and nothing is sent anywhere. If it points to files on other sites, Stubstage asks first: <Ui>Load them</Ui> tells those sites your IP address, and <Ui>Skip them</Ui> uses a plain sample for those parts. The kept file must be under 4 MB once read.
+
+## What a failing check shows
+
+The <Ui>Mocks</Ui> tab shows a card for your file, "API file" with its name. A mock that does not fit it has a <Ui>Doesn't match</Ui> chip, and the card counts them: "2 mocks no longer match it." <Ui>Replace file</Ui> loads a newer version of your file, and the mocks are checked again. <Ui>Remove</Ui> forgets the file. Your mocks stay as they are.
+
+Open a mock, change it and press <Ui>Save</Ui>. Stubstage checks it against the file and lists each problem by field, in words. Here the mock sends the total as text.
+
+<Example file="api-check-bad" />
+
+The check says `total must be a number`, with the cue's status next to it and a line such as "This mock sends text." Where a fix is possible, the problem has a button for it. The check also catches a status the file does not list, a missing required field, a value outside its list, a number or text out of its range, a pattern that does not match, and a field the file does not have.
+
+For each problem you can press <Ui>Keep on purpose</Ui>, when the mock should differ from the real API on purpose. The mock then carries the chip <Ui>On purpose</Ui>, and you can press <Ui>Undo</Ui>. To save with problems left, press <Ui>Save anyway</Ui>, or <Ui>Cancel</Ui> to go back and fix them.
+
+## Fill a body from the file
+
+When a file is kept, a response cue has a <Ui>Fill body</Ui> menu. It writes sample data that follows the file: <Ui>Valid example</Ui>, <Ui>Empty values</Ui>, <Ui>Each enum value</Ui>, <Ui>Smallest and largest</Ui> or <Ui>Only required fields</Ui>. The same <Ui>Seed</Ui> gives the same data. It works offline, with no AI.
+
+<TryInLab api />

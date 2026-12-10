@@ -1,0 +1,85 @@
+{
+  "version": 1,
+  "mocks": [
+    {
+      "id": "rate-limit",
+      "name": "Rate limit after two calls",
+      "enabled": true,
+      "match": {
+        "methods": [
+          "GET"
+        ],
+        "url": {
+          "type": "contains",
+          "value": "/api/quota"
+        }
+      },
+      "sequence": {
+        "pick": "call",
+        "cues": [
+          {
+            "calls": {
+              "from": 1,
+              "to": 2
+            },
+            "type": "response",
+            "status": 200,
+            "json": {
+              "left": 1
+            }
+          },
+          {
+            "calls": {
+              "from": 3
+            },
+            "type": "response",
+            "status": 429,
+            "json": {
+              "error": "slow down"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "deploy-status",
+      "name": "Deploy ready after five seconds",
+      "enabled": true,
+      "match": {
+        "methods": [
+          "GET"
+        ],
+        "url": {
+          "type": "contains",
+          "value": "/api/deploy"
+        }
+      },
+      "sequence": {
+        "pick": "time",
+        "cues": [
+          {
+            "time": {
+              "to": 4999
+            },
+            "type": "response",
+            "status": 200,
+            "json": {
+              "state": "building"
+            }
+          },
+          {
+            "time": {
+              "from": 5000
+            },
+            "type": "response",
+            "status": 200,
+            "json": {
+              "state": "ready"
+            }
+          }
+        ]
+      }
+    }
+  ],
+  "scenes": []
+}

@@ -2,18 +2,20 @@
 // The only way the docs link to lab cases (gh-39a AC-5). `cases` are `<section>/<id>` paths; the text is the case title.
 import labCases from '../../data/lab-cases.json';
 import { labCase, labCaseUrl } from '../../lib/docs';
-interface Props { cases: string[] }
-const { cases } = Astro.props;
+interface Props { cases?: string[]; api?: boolean }
+const { cases = [], api = false } = Astro.props;
 const items = cases.map((id) => {
   const found = labCase(labCases, id);
   if (!found) throw new Error(`<TryInLab>: no lab case "${id}" in src/data/lab-cases.json (run pnpm lab-cases)`);
   return { href: labCaseUrl(id), title: found.title };
 });
+const API_URL = 'https://lab.stubstage.com/lab/api';
 ---
 <aside class="try-lab" aria-label="Try it in the lab">
   <strong>Try it in the lab</strong>
-  <p>Each case has a ready mock file and a verdict.</p>
+  {api ? <p>The lab has an API page with an OpenAPI file to import.</p> : <p>Each case has a ready mock file and a verdict.</p>}
   <ul>
+    {api && <li><a href={API_URL}>Open the lab's API page</a></li>}
     {items.map((c) => <li><a href={c.href}>{c.title}</a></li>)}
   </ul>
 </aside>

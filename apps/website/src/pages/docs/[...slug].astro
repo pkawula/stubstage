@@ -4,6 +4,7 @@ import DocsLayout from '../../layouts/DocsLayout.astro';
 import Example from '../../components/docs/Example.astro';
 import Ui from '../../components/docs/Ui.astro';
 import TryInLab from '../../components/docs/TryInLab.astro';
+import Clip from '../../components/docs/Clip.astro';
 import { DOCS_PAGES } from '../../lib/docs';
 
 export async function getStaticPaths() {
@@ -14,5 +15,5 @@ const { entry } = Astro.props;
 const { Content } = await render(entry);
 ---
 <DocsLayout label={entry.data.title} description={entry.data.description}>
-  <Content components={{ Example, Ui, TryInLab }} />
+  <Content components={{ Example, Ui, TryInLab, Clip }} />
 </DocsLayout>

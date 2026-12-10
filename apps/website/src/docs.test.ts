@@ -4,6 +4,7 @@ import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { exportText, parseImport } from '@stubstage/core/format';
 import labCases from './data/lab-cases.json';
+import clips from './data/clips.json';
 import lock from '../../extension/e2e/lab.lock.json';
 import { DOCS_PAGES, docsHref, docsTitle, exampleText, labCase, labCaseUrl, pick, uiPatterns } from './lib/docs';
 
@@ -49,6 +50,12 @@ export function tabRuns(text: string): string[][] {
 export const tryCases = (text: string) =>
   [...text.matchAll(/<TryInLab\b[^>]*\bcases=\{\[([^\]]*)\]\}/g)].flatMap((m) => [...(m[1] ?? '').matchAll(/['"]([^'"]+)['"]/g)].map((x) => x[1] as string));
 
+/** True when the page has the API callout: `<TryInLab api />`. */
+export const tryApi = (text: string) => /<TryInLab\b[^>]*\bapi\b/.test(text);
+
+/** The slugs of every `<Clip slug="…" />`. */
+export const clipSlugs = (text: string) => [...text.matchAll(/<Clip\b[^>]*\bslug="([^"]*)"/g)].map((m) => m[1] as string);
+
 /** Lab URLs written in MDX text outside `<TryInLab>`. Only the lab home and its API page are allowed. */
 export function strayLabLinks(text: string): string[] {
   const ok = new Set(['https://lab.stubstage.com/', 'https://lab.stubstage.com', 'https://lab.stubstage.com/lab/api']);
@@ -72,7 +79,7 @@ describe('docs menu (AC-2)', () => {
   });
   it('each MDX page is a menu page: title is the label, order follows the menu, no h1 and no skipped heading level in the body', () => {
     const pages = mdx();
-    expect(pages.map((p) => p.file).sort()).toEqual(['first-mock.mdx', 'install.mdx', 'test-lab.mdx']);
+    expect(pages.map((p) => p.file).sort()).toEqual(DOCS_PAGES.map((p) => `${p.slug || 'install'}.mdx`).sort());
     for (const { file, text } of pages) {
       const title = /^title: (.+)$/m.exec(text)?.[1];
       const at = DOCS_PAGES.findIndex((p) => p.label === title);
@@ -163,15 +170,31 @@ describe('docs lab links (AC-5)', () => {
   const table: Record<string, string[]> = {
     'first-mock.mdx': ['basics/fetch-json'],
     'test-lab.mdx': ['basics/fetch-json', 'sequences/order-repeat-loop'],
+    'sequences.mdx': ['sequences/order-repeat-loop', 'sequences/time-polling', 'sequences/random-weight', 'sequences/order-after-real', 'faults/delay', 'faults/network-error'],
+    'streams.mdx': ['streams/assistant-sse', 'streams/error-after-n', 'streams/order-status-events', 'streams/chat-scripted-reply'],
+    'match-requests.mdx': ['basics/url-match', 'basics/query-header-conditions', 'basics/body-condition', 'data/graphql-by-operation'],
+    'record-and-import.mdx': ['basics/fetch-json'],
+    'limits.mdx': ['limits/web-worker-fetch', 'limits/service-worker-fetch', 'limits/html-page', 'limits/blank-iframe-fetch', 'limits/hidden-tab-timers', 'cookies/mock-set-cookie'],
   };
+  const noCallout = ['install.mdx', 'ai-scenarios.mdx', 'where-keys-are-kept.mdx'];
   it('the lab list is pinned to the lab commit of the e2e lock', () => {
     expect(labCases.commit).toBe(lock.commit);
     expect(labCases.cases.length).toBeGreaterThan(0);
   });
   it('each page in the table has a callout with its cases, and Install has none', () => {
     const pages = new Map(mdx().map((p) => [p.file, p.text]));
-    for (const [file, cases] of Object.entries(table)) expect(tryCases(pages.get(file) ?? ''), file).toEqual(expect.arrayContaining(cases));
-    expect(tryCases(pages.get('install.mdx') ?? '')).toEqual([]);
+    for (const [file, cases] of Object.entries(table)) expect(tryCases(pages.get(file) ?? ''), file).toEqual(cases);
+    for (const file of noCallout) expect(pages.get(file)).toBeDefined();
+    for (const file of noCallout) expect(tryCases(pages.get(file) ?? ''), file).toEqual([]);
+    for (const file of noCallout) expect(pages.get(file)?.includes('<TryInLab'), file).toBe(false);
+  });
+  it('API checks has one callout with the single link to the lab API page, and no case links', () => {
+    const text = mdx().find((p) => p.file === 'api-checks.mdx')?.text ?? '';
+    expect(tryApi(text)).toBe(true);
+    expect(tryCases(text)).toEqual([]);
+    expect([...text.matchAll(/<TryInLab\b/g)]).toHaveLength(1);
+    expect(tryApi('<TryInLab cases={[\'a/b\']} />')).toBe(false);
+    for (const { file, text: other } of mdx()) if (file !== 'api-checks.mdx') expect(tryApi(other), file).toBe(false);
   });
   it('every case a callout names is in the lab list, with a title and the case URL', () => {
     for (const { file, text } of mdx()) {
@@ -187,5 +210,65 @@ describe('docs lab links (AC-5)', () => {
     for (const { file, text } of mdx()) expect(strayLabLinks(text), file).toEqual([]);
     expect(strayLabLinks('[x](https://lab.stubstage.com/cases/basics/fetch-json/)')).toHaveLength(1);
     expect(strayLabLinks('[x](https://lab.stubstage.com/) [y](https://lab.stubstage.com/lab/api)')).toEqual([]);
+  });
+});
+
+describe('docs clips (AC-7)', () => {
+  const table: Record<string, string> = {
+    'sequences.mdx': 'sequences',
+    'streams.mdx': 'streams',
+    'record-and-import.mdx': 'record',
+    'api-checks.mdx': 'api-checks',
+    'ai-scenarios.mdx': 'ai',
+    'first-mock.mdx': 'log',
+  };
+  it('each feature page embeds its landing clip once, and every embed is a clips.json entry', () => {
+    for (const { file, text } of mdx()) {
+      const slugs = clipSlugs(text);
+      expect(slugs, file).toEqual(table[file] ? [table[file]] : []);
+      for (const s of slugs) expect(clips.some((c) => c.slug === s), `${file}: ${s}`).toBe(true);
+    }
+    expect(clipSlugs('<Clip slug="a" /> <Clip slug="b"/>')).toEqual(['a', 'b']);
+  });
+  it('nothing in the docs autoplays; the video loads nothing before Play and the script reuses the landing player rules', () => {
+    const clip = readFileSync(here('./components/docs/Clip.astro'), 'utf8');
+    const script = readFileSync(here('./scripts/docs.ts'), 'utf8');
+    for (const [name, text] of [['Clip.astro', clip], ['docs.ts', script], ...mdx().map((p) => [p.file, p.text])] as const) expect(/autoplay/i.test(text), name).toBe(false);
+    expect(clip).toContain('preload="none"');
+    expect(clip).not.toMatch(/<source\b/);
+    expect(clip).toMatch(/data-clip-play[^>]*\shidden|\shidden[^>]*data-clip-play/);
+    expect(script).toContain("from '../lib/player'");
+    expect(script).toContain('reducedMotion: true');
+  });
+});
+
+describe('docs content (AC-5, AC-6)', () => {
+  const page = (file: string) => mdx().find((p) => p.file === file)?.text ?? '';
+  it('Sequences keeps the design text word for word', () => {
+    const text = page('sequences.mdx');
+    for (const line of [
+      'A sequence is an ordered list of responses for one endpoint. Each response in the list is called a cue. The first request gets cue 1, the next gets cue 2, and so on.',
+      '## What happens after the last cue',
+      '| Mode | What you get |',
+      '| Stay on last | The last cue repeats. |',
+      '| Loop | Starts again at cue 1. |',
+      '| Real server | Later requests go to your real server. |',
+      'Cues can also be picked at random (you set the odds), by call number, or by time since the first request.',
+      '## Example file',
+      'Reloading the page starts the sequence again. You can also count per browser tab.',
+    ]) expect(text, line).toContain(line);
+  });
+  it('Limits states every known limit (ARCHITECTURE Known limits) and what to do instead', () => {
+    const text = page('limits.mdx').toLowerCase();
+    for (const word of ['web worker', 'service worker', 'websocketstream', 'socket.io', 'html page', 'about:blank', 'set-cookie', 'cors', 'hidden tab', 'reload', 'devtools', 'chrome 116', 'hosted mock server', 'instead']) expect(text, word).toContain(word);
+  });
+  it('Where keys are kept covers the six rules in plain words', () => {
+    const text = page('where-keys-are-kept.mdx').toLowerCase();
+    for (const word of ['until the browser closes', 'passphrase', 'aes-gcm', 'pbkdf2', '600,000', 'last 4 characters', 'sync', 'anthropic', 'openai', 'openrouter', 'ollama', 'spending limit', 'never receives']) expect(text, word).toContain(word);
+  });
+  it('no page claims what MARKETING.md forbids', () => {
+    for (const { file, text } of mdx()) {
+      expect(/every browser|all browsers|works in firefox|hosted mock server (?:that|which|for)/i.test(text.replace(/no hosted mock server/gi, '')), file).toBe(false);
+    }
   });
 });

@@ -1,0 +1,34 @@
+{
+  "version": 1,
+  "mocks": [
+    {
+      "id": "order-by-id",
+      "name": "Order by id",
+      "enabled": true,
+      "match": {
+        "methods": [
+          "GET"
+        ],
+        "url": {
+          "type": "param",
+          "value": "/api/orders/:id"
+        }
+      },
+      "sequence": {
+        "pick": "order",
+        "cues": [
+          {
+            "type": "response",
+            "status": 200,
+            "json": {
+              "id": "o-1",
+              "status": "shipped",
+              "total": "12.50"
+            }
+          }
+        ]
+      }
+    }
+  ],
+  "scenes": []
+}

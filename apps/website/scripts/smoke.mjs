@@ -141,12 +141,32 @@ export const DOCS_PAGES = [
   { path: '/docs', label: 'Install', title: 'Install Stubstage: docs', cases: /** @type {string[]} */ ([]) },
   { path: '/docs/first-mock', label: 'Your first mock', title: 'Your first mock: Stubstage docs', cases: ['basics/fetch-json'] },
   { path: '/docs/test-lab', label: 'Test lab', title: 'Test lab: Stubstage docs', cases: ['basics/fetch-json', 'sequences/order-repeat-loop'] },
+  // gh-39b: the eight feature pages.
+  { path: '/docs/sequences', label: 'Sequences', title: 'Sequences: Stubstage docs', cases: ['sequences/order-repeat-loop', 'sequences/time-polling', 'sequences/random-weight', 'sequences/order-after-real', 'faults/delay', 'faults/network-error'] },
+  { path: '/docs/streams', label: 'Streams', title: 'Streams: Stubstage docs', cases: ['streams/assistant-sse', 'streams/error-after-n', 'streams/order-status-events', 'streams/chat-scripted-reply'] },
+  { path: '/docs/match-requests', label: 'Match requests', title: 'Match requests: Stubstage docs', cases: ['basics/url-match', 'basics/query-header-conditions', 'basics/body-condition', 'data/graphql-by-operation'] },
+  { path: '/docs/record-and-import', label: 'Record and import', title: 'Record and import: Stubstage docs', cases: ['basics/fetch-json'] },
+  { path: '/docs/api-checks', label: 'API checks', title: 'API checks: Stubstage docs', cases: /** @type {string[]} */ ([]), api: true },
+  { path: '/docs/ai-scenarios', label: 'AI scenarios', title: 'AI scenarios: Stubstage docs', cases: /** @type {string[]} */ ([]) },
+  { path: '/docs/where-keys-are-kept', label: 'Where keys are kept', title: 'Where keys are kept: Stubstage docs', cases: /** @type {string[]} */ ([]) },
+  { path: '/docs/limits', label: 'Limits', title: 'Limits: Stubstage docs', cases: ['limits/web-worker-fetch', 'limits/service-worker-fetch', 'limits/html-page', 'limits/blank-iframe-fetch', 'limits/hidden-tab-timers', 'cookies/mock-set-cookie'] },
 ];
+/** The one link of the API checks callout (gh-39b AC-4). */
+export const LAB_API_URL = 'https://lab.stubstage.com/lab/api';
 const LAB_CASES = JSON.parse(readFileSync(new URL('../src/data/lab-cases.json', import.meta.url), 'utf8'));
 
 /** Problems in the lab callout of a docs page: heading, line, and links that are real lab cases with the case title as text (gh-39a AC-5). */
-export function labLinkProblems(/** @type {string} */ html, /** @type {string[]} */ want, /** @type {{ cases: { path: string, title: string }[] }} */ list = LAB_CASES) {
+export function labLinkProblems(/** @type {string} */ html, /** @type {string[]} */ want, /** @type {{ cases: { path: string, title: string }[] }} */ list = LAB_CASES, /** @type {boolean} */ api = false) {
   const problems = [];
+  if (api) {
+    const only = /<aside\b[^>]*aria-label="Try it in the lab"[^>]*>([\s\S]*?)<\/aside>/.exec(html)?.[1];
+    if (only === undefined) return ['no "Try it in the lab" callout'];
+    if (!/<strong\b[^>]*>\s*Try it in the lab\s*<\/strong>/.test(only)) problems.push('the callout has no heading "Try it in the lab"');
+    const hrefs = [...only.matchAll(/<a\b([^>]*)>/g)].map((m) => attr(m[1] ?? '', 'href'));
+    if (hrefs.length !== 1 || hrefs[0] !== LAB_API_URL) problems.push(`the callout must have the single link ${LAB_API_URL}, found ${hrefs.join(', ') || 'none'}`);
+    if ([...html.matchAll(/<a\b([^>]*)>/g)].some((m) => /^https?:\/\/(?:[a-z0-9-]+\.)?lab\.stubstage\.com\/cases\//.test(attr(m[1] ?? '', 'href') ?? ''))) problems.push('links a lab case outside a callout');
+    return problems;
+  }
   const aside = /<aside\b[^>]*aria-label="Try it in the lab"[^>]*>([\s\S]*?)<\/aside>/.exec(html)?.[1];
   const links = [...html.matchAll(/<a\b([^>]*)>([\s\S]*?)<\/a>/g)].filter((m) => /^https?:\/\/(?:[a-z0-9-]+\.)?lab\.stubstage\.com\/cases\//.test(attr(m[1] ?? '', 'href') ?? ''));
   if (!want.length) {
@@ -171,7 +191,7 @@ export function labLinkProblems(/** @type {string} */ html, /** @type {string[]}
 }
 
 /** Problems in one docs page: title, headings, the docs nav (11 links in order, one current), the closed menu on small screens, search field, lab callout (gh-39a AC-1, AC-2, AC-5, AC-7). */
-export function docsProblems(/** @type {string} */ html, /** @type {{ path: string, label: string, title: string, cases: string[] }} */ page) {
+export function docsProblems(/** @type {string} */ html, /** @type {{ path: string, label: string, title: string, cases: string[], api?: boolean }} */ page) {
   const problems = [];
   if (/<title>([^<]+)<\/title>/.exec(html)?.[1] !== page.title) problems.push(`title is not "${page.title}"`);
   const levels = [...html.matchAll(/<h([1-6])\b/g)].map((m) => Number(m[1]));
@@ -196,7 +216,7 @@ export function docsProblems(/** @type {string} */ html, /** @type {{ path: stri
   const header = /<nav\b[^>]*aria-label="Main"[^>]*>([\s\S]*?)<\/nav>/.exec(html)?.[1] ?? '';
   const cur = [...header.matchAll(/<a\b([^>]*)>([\s\S]*?)<\/a>/g)].filter((m) => attr(m[1] ?? '', 'aria-current') === 'page');
   if (cur.length !== 1 || textOf(cur[0]?.[2] ?? '') !== 'Docs') problems.push('the header "Docs" link is not the one aria-current="page"');
-  problems.push(...labLinkProblems(html, page.cases));
+  problems.push(...labLinkProblems(html, page.cases, LAB_CASES, page.api === true));
   return problems;
 }
 

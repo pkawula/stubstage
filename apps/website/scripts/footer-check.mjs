@@ -12,6 +12,8 @@ const PATHS = [
   { path: '/docs', name: 'docs' },
   { path: '/docs/first-mock', name: 'docs-first-mock' },
   { path: '/docs/test-lab', name: 'docs-test-lab' },
+  { path: '/docs/limits', name: 'docs-limits' },
+  { path: '/docs/where-keys-are-kept', name: 'docs-keys' },
 ];
 const VIEWPORTS = [
   { width: 1280, height: 1000 },
