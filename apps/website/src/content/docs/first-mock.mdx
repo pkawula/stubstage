@@ -1,0 +1,49 @@
+---
+title: Your first mock
+description: Allow a site, make one mock in the side panel, check it in the Log tab and import a mock file.
+order: 2
+---
+A mock tells Stubstage what to answer when your page asks for an address. Your page gets the answer. The real server never sees the request.
+
+## Before you start
+
+Install Stubstage and allow your site. [Install](/docs) shows how.
+
+## Make a mock
+
+1. Click the Stubstage icon and press <Ui>Open panel</Ui>. The side panel has three tabs: <Ui>Mocks</Ui>, <Ui>Log</Ui> and <Ui>Import</Ui>.
+2. On the <Ui>Mocks</Ui> tab, press <Ui>New mock</Ui>, then pick <Ui>Answer it</Ui>.
+3. Set <Ui>Address type</Ui> to <Ui>Contains</Ui>. In <Ui>Address</Ui>, type part of the address your page asks for, such as `/api/orders/`.
+4. Leave the status at 200. Write the answer in <Ui>Body</Ui>.
+5. Press <Ui>Save</Ui>.
+
+Reload the page. Your mock answers.
+
+Saved, the mock is one entry in a mock file. This is the whole file:
+
+<Example file="first-mock" />
+
+## Check it in the log
+
+Open the <Ui>Log</Ui> tab. It lists each request the page made. <Ui>Answered by</Ui> says <Ui>Mock</Ui> or <Ui>Real server</Ui>, and names the mock.
+
+A mocked request does not show in the Network tab of Chrome DevTools. The page gets the answer without the network, so the log is where you see it.
+
+## Import a file
+
+Mock files are plain JSON. Import one to get mocks someone else made, or to move your own.
+
+1. Open the <Ui>Import</Ui> tab.
+2. Press <Ui>Choose file</Ui>, or copy the file text and press Ctrl+V (⌘V on a Mac) anywhere in the tab.
+3. Check the preview. It lists each mock and scene as new, the same or different.
+4. Press <Ui>Confirm import</Ui>.
+
+Nothing is saved before you confirm. The file stays on your computer.
+
+## Scenes
+
+A scene is a named group of mocks. Switch a scene off and all its mocks stop answering. Switch it on and they answer again.
+
+Press <Ui>Add scene</Ui> on the <Ui>Mocks</Ui> tab to make one. Pick it in the <Ui>Scene</Ui> field of a mock to put the mock in it. A mock is in one scene at most. The example file above has one scene, "Checkout", and its mock points to it with `sceneId`.
+
+<TryInLab cases={['basics/fetch-json']} />

@@ -1,0 +1,53 @@
+/* Docs only (Docs.dc.html). Imported by layouts/DocsLayout.astro, so no other page loads it. */
+.docs-shell { flex: 1 0 auto; width: 100%; padding-top: 24px; padding-bottom: 80px; display: flex; flex-direction: column; gap: 24px; }
+.docs-shell > main { flex: 999 1 560px; min-width: 0; max-width: 760px; padding: 0; display: flex; flex-direction: column; gap: 20px; }
+.docs-shell h1 { margin: 0; font-size: clamp(36px, 9vw, 48px); }
+.docs-shell h2 { margin: 12px 0 0; font-size: 28px; }
+.docs-shell h3 { margin: 8px 0 0; font-family: var(--font-heading); font-weight: 700; font-size: 21px; line-height: 1.15; letter-spacing: -0.015em; color: var(--velvet); }
+.prose { display: flex; flex-direction: column; gap: 20px; min-width: 0; }
+.prose > * { margin: 0; min-width: 0; }
+.prose ul, .prose ol { padding-left: 22px; }
+.prose li + li { margin-top: 0.4rem; }
+.prose code { font-size: 0.86em; background: var(--ticket); border-radius: 6px; padding: 1px 6px; overflow-wrap: anywhere; }
+.prose pre code { background: none; padding: 0; font-size: inherit; overflow-wrap: normal; }
+.prose table { border-collapse: collapse; width: 100%; text-align: left; }
+.prose th { padding: 10px 12px 10px 0; border-bottom: 2px solid var(--velvet); }
+.prose td { padding: 12px 12px 12px 0; border-bottom: 1px solid #EBD9DD; vertical-align: top; }
+.prose td:first-child { font-weight: 700; }
+.prose pre.example { font-size: 13px; line-height: 1.7; background: var(--velvet); color: var(--ticket); border-radius: 14px; padding: 22px; overflow-x: auto; max-width: 100%; }
+.prose pre.example:focus-visible { outline: 3px solid var(--limelight); outline-offset: 2px; }
+.prose :focus-visible, .docs-shell summary:focus-visible, .docs-shell nav :focus-visible { outline: 3px solid var(--velvet); outline-offset: 2px; }
+.try-lab { background: var(--ticket); border-radius: 14px; padding: 20px 22px; display: flex; flex-direction: column; gap: 10px; }
+.try-lab strong { font-size: 19px; }
+.try-lab p { margin: 0; }
+.try-lab ul { margin: 0; padding-left: 20px; }
+
+/* The menu: a closed <details> on small screens, the side column from 768 px. */
+.docs-menu summary { display: flex; align-items: center; min-height: 44px; padding: 0 14px; border-radius: 8px; background: var(--ticket); font-weight: 700; cursor: pointer; }
+.docs-menu nav { display: flex; flex-direction: column; gap: 2px; padding-top: 8px; }
+.docs-menu nav > a { display: flex; align-items: center; min-height: 44px; padding: 6px 14px; border-radius: 8px; color: var(--velvet); text-decoration: none; }
+.docs-menu nav > a:hover { text-decoration: underline; }
+.docs-menu nav > a[aria-current='page'] { background: var(--limelight); font-weight: 700; }
+.search { display: flex; flex-direction: column; gap: 6px; padding-bottom: 10px; }
+.search[hidden] { display: none; }
+.search label { font-weight: 700; padding-left: 2px; }
+.search input { font: inherit; font-size: 16px; min-height: 44px; padding: 0 12px; border: 2px solid var(--velvet); border-radius: 8px; background: #fff; color: var(--velvet); width: 100%; }
+.search .count { margin: 0; font-size: 15px; color: #74505F; min-height: 1.4em; }
+.search .results { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.search .results a { display: flex; flex-direction: column; gap: 2px; min-height: 44px; padding: 8px 12px; border-radius: 8px; background: var(--ticket); color: var(--velvet); text-decoration: none; }
+.search .results a:hover, .search .results a:focus-visible { background: var(--limelight); }
+.search .results b { font-weight: 700; }
+.search .results span { font-size: 14px; color: #74505F; }
+.search .results a:hover span { color: var(--velvet); }
+
+@media (min-width: 768px) {
+  .docs-shell { flex-direction: row; gap: 48px; align-items: flex-start; }
+  .docs-shell > .docs-menu { flex: 1 1 200px; min-width: 190px; }
+}
+@supports selector(::details-content) {
+  @media (min-width: 768px) {
+    .docs-menu summary { display: none; }
+    .docs-menu::details-content { content-visibility: visible; }
+    .docs-menu nav { padding-top: 0; }
+  }
+}

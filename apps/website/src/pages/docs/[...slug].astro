@@ -1,0 +1,18 @@
+---
+import { getCollection, render } from 'astro:content';
+import DocsLayout from '../../layouts/DocsLayout.astro';
+import Example from '../../components/docs/Example.astro';
+import Ui from '../../components/docs/Ui.astro';
+import TryInLab from '../../components/docs/TryInLab.astro';
+import { DOCS_PAGES } from '../../lib/docs';
+
+export async function getStaticPaths() {
+  const entries = await getCollection('docs');
+  return entries.map((entry) => ({ params: { slug: DOCS_PAGES.find((p) => p.label === entry.data.title)?.slug || undefined }, props: { entry } }));
+}
+const { entry } = Astro.props;
+const { Content } = await render(entry);
+---
+<DocsLayout label={entry.data.title} description={entry.data.description}>
+  <Content components={{ Example, Ui, TryInLab }} />
+</DocsLayout>

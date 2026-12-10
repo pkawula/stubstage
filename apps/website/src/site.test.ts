@@ -2,7 +2,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { contrast } from './lib/contrast';
-import { canonicalUrl, isCurrent, DOCS_URL, FOOTER_LINKS, INSTALL_URL, NAV, OG_IMAGE } from './lib/site';
+import { canonicalUrl, isCurrent, DOCS_LAB_URL, DOCS_URL, FOOTER_LINKS, INSTALL_URL, NAV, OG_IMAGE } from './lib/site';
 import { textOf } from '../scripts/smoke.mjs';
 
 const here = (p: string) => fileURLToPath(new URL(p, import.meta.url));
@@ -42,6 +42,11 @@ describe('shared layout (AC-3)', () => {
     expect(isCurrent('/playground/', '/playground')).toBe(true);
     expect(isCurrent('/', '/playground')).toBe(false);
     expect(isCurrent('/playground', 'https://lab.stubstage.com')).toBe(false);
+    expect(isCurrent('/docs', '/docs')).toBe(true); // gh-39a AC-1: every docs page marks Docs
+    expect(isCurrent('/docs/first-mock.html', '/docs')).toBe(true);
+    expect(isCurrent('/docs/test-lab', '/docs')).toBe(true);
+    expect(isCurrent('/docsx', '/docs')).toBe(false);
+    expect(isCurrent('/docs/first-mock', '/playground')).toBe(false);
     expect(read('./components/Header.astro')).toContain('aria-current');
   });
   it('builds canonical URLs on stubstage.com without .html or trailing slash', () => {
@@ -236,11 +241,10 @@ describe('landing page layout and links (AC-2, AC-8, AC-9)', () => {
   it('docs links come from one const and the home sections use it', () => {
     expect(DOCS_URL).toBe('/docs');
     expect(NAV.find((l) => l.label === 'Docs')?.href).toBe(DOCS_URL);
-    for (const f of ['Watch', 'Lab']) {
-      const src = read(`./components/home/${f}.astro`);
-      expect(src).toContain('DOCS_URL');
-      expect(src).not.toContain('"/docs"');
-    }
+    expect(read('./components/home/Watch.astro')).toContain('DOCS_URL');
+    expect(DOCS_LAB_URL).toBe('/docs/test-lab'); // gh-39a AC-12: "How the lab works" opens the Test lab page
+    expect(read('./components/home/Lab.astro')).toContain('DOCS_LAB_URL');
+    for (const f of ['Watch', 'Lab']) expect(read(`./components/home/${f}.astro`)).not.toContain('"/docs');
   });
   it('home title and Install links', () => {
     expect(read('./pages/index.astro')).toContain('title="Stubstage: decide what your API says next"');

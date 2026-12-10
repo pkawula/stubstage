@@ -1,0 +1,39 @@
+{
+  "version": 1,
+  "mocks": [
+    {
+      "id": "order-status",
+      "name": "Order status",
+      "enabled": true,
+      "sceneId": "checkout",
+      "match": {
+        "methods": [
+          "GET"
+        ],
+        "url": {
+          "type": "contains",
+          "value": "/api/orders/"
+        }
+      },
+      "sequence": {
+        "pick": "order",
+        "cues": [
+          {
+            "type": "response",
+            "status": 200,
+            "json": {
+              "status": "preparing"
+            }
+          }
+        ]
+      }
+    }
+  ],
+  "scenes": [
+    {
+      "id": "checkout",
+      "name": "Checkout",
+      "enabled": true
+    }
+  ]
+}

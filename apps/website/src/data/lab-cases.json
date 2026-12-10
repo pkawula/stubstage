@@ -1,0 +1,277 @@
+{
+  "commit": "79aed1876b0935fe5798916cb7a17c14eaf81c7a",
+  "cases": [
+    {
+      "path": "/cases/auth/bearer-header-condition/",
+      "title": "Match on a Bearer token header"
+    },
+    {
+      "path": "/cases/auth/csrf-header/",
+      "title": "A CSRF token header on a cookie login"
+    },
+    {
+      "path": "/cases/auth/expired-session/",
+      "title": "An expired session sends the app to its login"
+    },
+    {
+      "path": "/cases/auth/login-form-cookie/",
+      "title": "Log in with a form and a session cookie"
+    },
+    {
+      "path": "/cases/auth/refresh-retry/",
+      "title": "Refresh the token after a 401 and try again"
+    },
+    {
+      "path": "/cases/basics/body-condition/",
+      "title": "Match on a JSON body"
+    },
+    {
+      "path": "/cases/basics/fetch-json/",
+      "title": "Mock a JSON answer to fetch"
+    },
+    {
+      "path": "/cases/basics/first-request-on-load/",
+      "title": "Mock the first request a page makes"
+    },
+    {
+      "path": "/cases/basics/query-header-conditions/",
+      "title": "Match on a query and a header"
+    },
+    {
+      "path": "/cases/basics/sync-xhr/",
+      "title": "Mock a synchronous XHR"
+    },
+    {
+      "path": "/cases/basics/url-match/",
+      "title": "Match a URL by contains, param and regex"
+    },
+    {
+      "path": "/cases/basics/xhr-progress/",
+      "title": "Mock an XHR and see its progress events"
+    },
+    {
+      "path": "/cases/change/gzip-merge-patch/",
+      "title": "Merge-patch a gzip response"
+    },
+    {
+      "path": "/cases/change/request-json-patch/",
+      "title": "Patch the JSON a request sends"
+    },
+    {
+      "path": "/cases/change/response-merge-patch/",
+      "title": "Merge-patch a real response"
+    },
+    {
+      "path": "/cases/cookies/httponly-session/",
+      "title": "An HttpOnly session cookie the page cannot read"
+    },
+    {
+      "path": "/cases/cookies/mock-set-cookie/",
+      "title": "A mocked Set-Cookie sets no cookie"
+    },
+    {
+      "path": "/cases/cookies/samesite-other-host/",
+      "title": "SameSite cookies on the other host"
+    },
+    {
+      "path": "/cases/cors/cors-credentials/",
+      "title": "CORS with credentials"
+    },
+    {
+      "path": "/cases/cors/cors-mock-answers/",
+      "title": "A mocked answer skips CORS"
+    },
+    {
+      "path": "/cases/cors/cors-preflight/",
+      "title": "Preflight with a custom header"
+    },
+    {
+      "path": "/cases/cors/cors-simple/",
+      "title": "Simple CORS request to the other host"
+    },
+    {
+      "path": "/cases/data/empty-list/",
+      "title": "An empty list"
+    },
+    {
+      "path": "/cases/data/graphql-by-operation/",
+      "title": "GraphQL by operation"
+    },
+    {
+      "path": "/cases/data/image-base64/",
+      "title": "An image as base64"
+    },
+    {
+      "path": "/cases/data/infinite-scroll/",
+      "title": "Infinite scroll by cursor"
+    },
+    {
+      "path": "/cases/data/large-body/",
+      "title": "A 5 MB body"
+    },
+    {
+      "path": "/cases/data/pagination/",
+      "title": "Pages of a list"
+    },
+    {
+      "path": "/cases/data/thousand-rows/",
+      "title": "1,000 rows"
+    },
+    {
+      "path": "/cases/faults/cut-body-mocked/",
+      "title": "Cut a mocked body short"
+    },
+    {
+      "path": "/cases/faults/cut-body-real/",
+      "title": "Cut a real body short"
+    },
+    {
+      "path": "/cases/faults/delay/",
+      "title": "Delay an answer"
+    },
+    {
+      "path": "/cases/faults/network-error/",
+      "title": "Fail a request with a network error"
+    },
+    {
+      "path": "/cases/faults/retry-after-429/",
+      "title": "Answer 429 with Retry-After"
+    },
+    {
+      "path": "/cases/faults/timeout-abort/",
+      "title": "Never answer until the page aborts"
+    },
+    {
+      "path": "/cases/headers/header-reaches-other-host/",
+      "title": "A header rule also hits another allowed host"
+    },
+    {
+      "path": "/cases/headers/redirect/",
+      "title": "Redirect a request"
+    },
+    {
+      "path": "/cases/headers/redirect-other-site/",
+      "title": "Redirect to another site"
+    },
+    {
+      "path": "/cases/headers/replace-url/",
+      "title": "Replace part of the address"
+    },
+    {
+      "path": "/cases/headers/request-headers/",
+      "title": "Change request headers"
+    },
+    {
+      "path": "/cases/headers/response-headers/",
+      "title": "Change response headers"
+    },
+    {
+      "path": "/cases/limits/blank-iframe-fetch/",
+      "title": "A fetch from an iframe without an address"
+    },
+    {
+      "path": "/cases/limits/hidden-tab-timers/",
+      "title": "Timers in a hidden tab"
+    },
+    {
+      "path": "/cases/limits/html-page/",
+      "title": "The HTML page itself"
+    },
+    {
+      "path": "/cases/limits/service-worker-fetch/",
+      "title": "A fetch from a Service Worker"
+    },
+    {
+      "path": "/cases/limits/web-worker-fetch/",
+      "title": "A fetch from a Web Worker"
+    },
+    {
+      "path": "/cases/sequences/call-ranges/",
+      "title": "Pick a cue by call number"
+    },
+    {
+      "path": "/cases/sequences/count-tab/",
+      "title": "Keep the count per tab across a reload"
+    },
+    {
+      "path": "/cases/sequences/counter-by-path/",
+      "title": "Count each path on its own"
+    },
+    {
+      "path": "/cases/sequences/edit-restarts-counters/",
+      "title": "Editing a mock restarts its counter"
+    },
+    {
+      "path": "/cases/sequences/order-after-real/",
+      "title": "Go to the real server after the last cue"
+    },
+    {
+      "path": "/cases/sequences/order-repeat-loop/",
+      "title": "Repeat cues in order and loop"
+    },
+    {
+      "path": "/cases/sequences/random-weight/",
+      "title": "Draw cues by weight"
+    },
+    {
+      "path": "/cases/sequences/time-polling/",
+      "title": "Pick a cue by time (polling)"
+    },
+    {
+      "path": "/cases/streams/assistant-sse/",
+      "title": "Mock a streamed assistant reply"
+    },
+    {
+      "path": "/cases/streams/chat-binary/",
+      "title": "Mock a binary WebSocket frame"
+    },
+    {
+      "path": "/cases/streams/chat-close-code/",
+      "title": "Mock a WebSocket close code"
+    },
+    {
+      "path": "/cases/streams/chat-real-plus-mock/",
+      "title": "Mock messages on a real WebSocket"
+    },
+    {
+      "path": "/cases/streams/chat-scripted-reply/",
+      "title": "Mock a chat socket reply"
+    },
+    {
+      "path": "/cases/streams/chat-socketio/",
+      "title": "Mock a socket.io chat"
+    },
+    {
+      "path": "/cases/streams/chunked-text/",
+      "title": "Mock a slow chunked text body"
+    },
+    {
+      "path": "/cases/streams/error-after-n/",
+      "title": "Mock a body that fails after three chunks"
+    },
+    {
+      "path": "/cases/streams/ndjson-export/",
+      "title": "Mock an NDJSON export"
+    },
+    {
+      "path": "/cases/streams/never-ends/",
+      "title": "Mock a body that never ends"
+    },
+    {
+      "path": "/cases/streams/order-status-events/",
+      "title": "Mock an EventSource order feed"
+    },
+    {
+      "path": "/cases/streams/order-status-reconnect/",
+      "title": "Mock an EventSource reconnect"
+    },
+    {
+      "path": "/cases/streams/order-status-retry-close/",
+      "title": "Mock an EventSource retry time and close"
+    },
+    {
+      "path": "/cases/streams/utf8-split/",
+      "title": "Mock a body split inside characters"
+    }
+  ]
+}

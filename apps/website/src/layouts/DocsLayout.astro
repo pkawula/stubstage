@@ -1,0 +1,17 @@
+---
+// The docs shell: the docs menu (with search) beside, or on small screens above, the page. Only this page's `main` is indexed by Pagefind.
+import Layout from './Layout.astro';
+import DocsNav from '../components/docs/DocsNav.astro';
+import { docsTitle } from '../lib/docs';
+import '../styles/docs.css';
+interface Props { label: string; description: string }
+const { label, description } = Astro.props;
+---
+<Layout title={docsTitle(label)} description={description} docs>
+  <DocsNav slot="nav" />
+  <h1>{label}</h1>
+  <div class="prose"><slot /></div>
+</Layout>
+<script>
+  import '../scripts/docs';
+</script>

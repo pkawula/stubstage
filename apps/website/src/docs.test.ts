@@ -1,0 +1,157 @@
+import { readdirSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { describe, expect, it } from 'vitest';
+import { exportText, parseImport } from '@stubstage/core/format';
+import labCases from './data/lab-cases.json';
+import lock from '../../extension/e2e/lab.lock.json';
+import { DOCS_PAGES, docsHref, docsTitle, exampleText, labCase, labCaseUrl, pick, uiPatterns } from './lib/docs';
+
+const here = (p: string) => fileURLToPath(new URL(p, import.meta.url));
+const EXAMPLES = here('./docs-examples');
+const PAGES = here('./content/docs');
+const mdx = () => readdirSync(PAGES).filter((f) => f.endsWith('.mdx')).map((f) => ({ file: f, text: readFileSync(join(PAGES, f), 'utf8') }));
+
+/** Fenced or inline JSON in MDX text that looks like a mock file or a part of one: it must come from `<Example>` instead. */
+export function strayJson(text: string): string[] {
+  const out: string[] = [];
+  for (const m of text.matchAll(/^(`{3,}|~{3,})([^\n]*)\n([\s\S]*?)^\1/gm)) {
+    const body = (m[3] ?? '').trim();
+    if (/^(json|jsonc|json5)\b/i.test((m[2] ?? '').trim()) || /^[{[]/.test(body)) out.push(`fenced block: ${body.slice(0, 40)}`);
+  }
+  const rest = text.replace(/^(`{3,}|~{3,})[^\n]*\n[\s\S]*?^\1/gm, '');
+  for (const m of rest.matchAll(/`([^`\n]+)`/g)) {
+    const code = (m[1] ?? '').trim();
+    if (/^[{[]/.test(code) || /^"[^"]+"\s*:/.test(code)) out.push(`inline code: ${code.slice(0, 40)}`);
+  }
+  return out;
+}
+
+/** The `<Example file path>` uses in MDX text. */
+export const exampleUses = (text: string) =>
+  [...text.matchAll(/<Example\b([^>]*?)\/?>/g)].map((m) => ({ file: /\sfile="([^"]*)"/.exec(m[1] ?? '')?.[1] ?? '', path: /\spath="([^"]*)"/.exec(m[1] ?? '')?.[1] }));
+
+/** The text of every `<Ui>…</Ui>`. */
+export const uiTexts = (text: string) => [...text.matchAll(/<Ui>([\s\S]*?)<\/Ui>/g)].map((m) => (m[1] ?? '').trim());
+
+/** The case ids of every `<TryInLab cases={[…]}>`. */
+export const tryCases = (text: string) =>
+  [...text.matchAll(/<TryInLab\b[^>]*\bcases=\{\[([^\]]*)\]\}/g)].flatMap((m) => [...(m[1] ?? '').matchAll(/['"]([^'"]+)['"]/g)].map((x) => x[1] as string));
+
+/** Lab URLs written in MDX text outside `<TryInLab>`. Only the lab home and its API page are allowed. */
+export function strayLabLinks(text: string): string[] {
+  const ok = new Set(['https://lab.stubstage.com/', 'https://lab.stubstage.com', 'https://lab.stubstage.com/lab/api']);
+  return [...text.matchAll(/https?:\/\/(?:[a-z0-9-]+\.)?lab\.stubstage\.com[^\s)"'>\]]*/g)].map((m) => m[0]).filter((u) => !ok.has(u));
+}
+
+describe('docs menu (AC-2)', () => {
+  it('lists the 11 pages in design order, Install at /docs', () => {
+    expect(DOCS_PAGES.map((p) => p.label)).toEqual([
+      'Install', 'Your first mock', 'Test lab', 'Sequences', 'Streams', 'Match requests', 'Record and import', 'API checks', 'AI scenarios', 'Where keys are kept', 'Limits',
+    ]);
+    expect(DOCS_PAGES.map((p) => docsHref(p.slug)).slice(0, 3)).toEqual(['/docs', '/docs/first-mock', '/docs/test-lab']);
+  });
+  it('titles read "<Label>: Stubstage docs", Install "Install Stubstage: docs" (AC-1)', () => {
+    expect(docsTitle('Test lab')).toBe('Test lab: Stubstage docs');
+    expect(docsTitle('Install')).toBe('Install Stubstage: docs');
+  });
+  it('each MDX page is a menu page: title is the label, order follows the menu, no h1 and no skipped heading level in the body', () => {
+    const pages = mdx();
+    expect(pages.map((p) => p.file).sort()).toEqual(['first-mock.mdx', 'install.mdx', 'test-lab.mdx']);
+    for (const { file, text } of pages) {
+      const title = /^title: (.+)$/m.exec(text)?.[1];
+      const at = DOCS_PAGES.findIndex((p) => p.label === title);
+      expect(at, `${file} title ${title}`).toBeGreaterThanOrEqual(0);
+      expect(Number(/^order: (\d+)$/m.exec(text)?.[1]), file).toBe(at + 1);
+      expect(/^description: .{20,}$/m.test(text), `${file} description`).toBe(true);
+      const body = text.replace(/^---[\s\S]*?^---/m, '').replace(/^(`{3,}|~{3,})[^\n]*\n[\s\S]*?^\1/gm, '');
+      const levels = [...body.matchAll(/^(#{1,6}) /gm)].map((m) => (m[1] ?? '').length);
+      expect(levels.includes(1), `${file} has an h1 in the body`).toBe(false);
+      expect(levels.every((l, i) => l <= (levels[i - 1] ?? 1) + 1), `${file} skips a heading level`).toBe(true);
+    }
+  });
+});
+
+describe('docs examples (AC-3)', () => {
+  const files = readdirSync(EXAMPLES).filter((f) => f.endsWith('.stubstage.json'));
+  it('has example files', () => expect(files.length).toBeGreaterThan(0));
+  for (const f of files) {
+    it(`${f} imports and is exactly what Stubstage exports`, () => {
+      const text = readFileSync(join(EXAMPLES, f), 'utf8');
+      const r = parseImport(text);
+      expect(r.ok, JSON.stringify(r)).toBe(true);
+      if (r.ok) expect(text).toBe(exportText(r.file));
+    });
+  }
+  it('every <Example> in the docs resolves to a file and a path', () => {
+    for (const { file, text } of mdx()) {
+      for (const use of exampleUses(text)) {
+        const raw = readFileSync(join(EXAMPLES, `${use.file}.stubstage.json`), 'utf8');
+        expect(exampleText(raw, use.path), `${file}: <Example file="${use.file}" path="${use.path}">`).toBeTypeOf('string');
+      }
+    }
+  });
+  it('no docs page has JSON of its own: mock files and parts come from <Example>', () => {
+    for (const { file, text } of mdx()) expect(strayJson(text), file).toEqual([]);
+  });
+  it('catches a stray block, a stray fragment and a path that does not resolve', () => {
+    expect(strayJson('Text\n\n```json\n{ "version": 1 }\n```\n')).toHaveLength(1);
+    expect(strayJson('```\n[1]\n```')).toHaveLength(1);
+    expect(strayJson('Use `{"mocks": []}` here')).toHaveLength(1);
+    expect(strayJson('Use `"sceneId": "x"` here')).toHaveLength(1);
+    expect(strayJson('A `match` field and ```sh\nls\n``` ')).toEqual([]);
+    expect(exampleText('{"a":[{"b":1}]}\n', 'a[0].b')).toBe('1');
+    expect(exampleText('{"a":[]}\n', 'a[0]')).toBeUndefined();
+    expect(exampleText('{"a":1}\n', 'b')).toBeUndefined();
+    expect(pick({ a: { b: [5] } }, 'a.b[0]')).toBe(5);
+    expect(exampleUses('<Example file="x" path="a.b" />\n<Example file="y"/>')).toEqual([{ file: 'x', path: 'a.b' }, { file: 'y', path: undefined }]);
+  });
+});
+
+describe('docs labels (AC-4)', () => {
+  const source = readFileSync(here('../../extension/shared/text/en.ts'), 'utf8');
+  const patterns = uiPatterns(source);
+  const known = (t: string) => patterns.some((p) => p.test(t));
+  it('every <Ui> text is a string the extension shows', () => {
+    const all = mdx().flatMap(({ file, text }) => uiTexts(text).map((t) => ({ file, t })));
+    expect(all.length).toBeGreaterThan(5);
+    for (const { file, t } of all) expect(known(t), `${file}: <Ui>${t}</Ui> is not in en.ts`).toBe(true);
+  });
+  it('matches templates by their fixed part, and refuses a word the extension does not show', () => {
+    expect(known('Allow lab.stubstage.com')).toBe(true);
+    expect(known('Turn on and reload')).toBe(true);
+    expect(known('Press the big red button')).toBe(false);
+    expect(known('Allow')).toBe(false);
+  });
+});
+
+describe('docs lab links (AC-5)', () => {
+  const table: Record<string, string[]> = {
+    'first-mock.mdx': ['basics/fetch-json'],
+    'test-lab.mdx': ['basics/fetch-json', 'sequences/order-repeat-loop'],
+  };
+  it('the lab list is pinned to the lab commit of the e2e lock', () => {
+    expect(labCases.commit).toBe(lock.commit);
+    expect(labCases.cases.length).toBeGreaterThan(0);
+  });
+  it('each page in the table has a callout with its cases, and Install has none', () => {
+    const pages = new Map(mdx().map((p) => [p.file, p.text]));
+    for (const [file, cases] of Object.entries(table)) expect(tryCases(pages.get(file) ?? ''), file).toEqual(expect.arrayContaining(cases));
+    expect(tryCases(pages.get('install.mdx') ?? '')).toEqual([]);
+  });
+  it('every case a callout names is in the lab list, with a title and the case URL', () => {
+    for (const { file, text } of mdx()) {
+      for (const id of tryCases(text)) {
+        const c = labCase(labCases, id);
+        expect(c, `${file}: ${id}`).toBeDefined();
+        expect(c?.title.length).toBeGreaterThan(0);
+        expect(labCaseUrl(id)).toBe(`https://lab.stubstage.com${c?.path}`);
+      }
+    }
+  });
+  it('no page links a lab case outside <TryInLab>', () => {
+    for (const { file, text } of mdx()) expect(strayLabLinks(text), file).toEqual([]);
+    expect(strayLabLinks('[x](https://lab.stubstage.com/cases/basics/fetch-json/)')).toHaveLength(1);
+    expect(strayLabLinks('[x](https://lab.stubstage.com/) [y](https://lab.stubstage.com/lab/api)')).toEqual([]);
+  });
+});
