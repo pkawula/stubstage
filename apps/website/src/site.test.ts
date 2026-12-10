@@ -2,7 +2,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { contrast } from './lib/contrast';
-import { canonicalUrl, DOCS_URL, FOOTER_LINKS, INSTALL_URL, NAV, OG_IMAGE } from './lib/site';
+import { canonicalUrl, isCurrent, DOCS_URL, FOOTER_LINKS, INSTALL_URL, NAV, OG_IMAGE } from './lib/site';
 import { textOf } from '../scripts/smoke.mjs';
 
 const here = (p: string) => fileURLToPath(new URL(p, import.meta.url));
@@ -35,6 +35,14 @@ describe('shared layout (AC-3)', () => {
     const layout = read('./layouts/Layout.astro');
     for (const part of ['lang="en"', 'name="viewport"', '<title>', 'name="description"', 'rel="canonical"', 'image/svg+xml']) expect(layout).toContain(part);
     for (const page of ['index', 'privacy', '404']) expect(read(`./pages/${page}.astro`)).toContain('<Layout');
+  });
+  it('marks the nav link of the current page', () => {
+    expect(isCurrent('/playground', '/playground')).toBe(true);
+    expect(isCurrent('/playground.html', '/playground')).toBe(true);
+    expect(isCurrent('/playground/', '/playground')).toBe(true);
+    expect(isCurrent('/', '/playground')).toBe(false);
+    expect(isCurrent('/playground', 'https://lab.stubstage.com')).toBe(false);
+    expect(read('./components/Header.astro')).toContain('aria-current');
   });
   it('builds canonical URLs on stubstage.com without .html or trailing slash', () => {
     expect(canonicalUrl('/')).toBe('https://stubstage.com/');

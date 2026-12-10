@@ -27,3 +27,6 @@ export function canonicalUrl(pathname: string): string {
   const path = pathname.replace(/\.html$/, '').replace(/\/index$/, '').replace(/\/+$/, '');
   return `${SITE}${path || '/'}`;
 }
+
+/** True when `href` is the page at `pathname` (build paths end in `.html`; the home page is `/`). */
+export const isCurrent = (pathname: string, href: string): boolean => canonicalUrl(pathname) === canonicalUrl(href);

@@ -1,0 +1,30 @@
+/* Playground only (Playground.dc.html). Imported by pages/playground.astro, so no other page loads it. */
+body { background: var(--powder); }
+main.wrap { padding-top: 32px; padding-bottom: 72px; }
+.pg { display: flex; flex-direction: column; gap: 22px; }
+.pg > * { margin: 0; }
+.pg h1 { font-size: clamp(38px, 8vw, 52px); }
+.pg h2 { font-size: 30px; }
+.pg .lead { max-width: 640px; }
+.pg [hidden] { display: none !important; }
+.pg :focus-visible { outline: 3px solid var(--velvet); outline-offset: 3px; }
+.pg .box :focus-visible { outline-color: var(--limelight); }
+.pg .box .app :focus-visible, .pg .box .edit-form :focus-visible { outline-color: var(--velvet); }
+.box { --demo-max: none; background: var(--velvet); color: var(--ticket); border-radius: 24px; padding: clamp(16px, 3vw, 36px); display: flex; flex-direction: column; gap: 22px; }
+.then { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 24px; }
+.then label { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; font-weight: 600; }
+.then select { font: inherit; font-size: 16px; min-height: 44px; padding: 0 12px; border-radius: 10px; border: 0; background: var(--ticket); color: var(--velvet); max-width: 100%; }
+.then .again { margin-left: auto; min-height: 44px; padding: 0 18px; border: 1px solid var(--ticket); border-radius: 10px; background: transparent; color: var(--ticket); font: 600 16px var(--font-body); cursor: pointer; }
+.then .again:hover { background: var(--ticket); color: var(--velvet); }
+.file { display: flex; flex-direction: column; gap: 14px; }
+.file h2 { margin: 0; }
+.file p { margin: 0; max-width: 640px; }
+.file pre { margin: 0; background: var(--velvet); color: var(--ticket); border-radius: 14px; padding: 18px 20px; font-size: 13px; line-height: 1.6; max-height: 360px; overflow: auto; }
+.file .row { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 18px; }
+.file .copy { min-height: 48px; padding: 0 22px; border: 0; border-radius: 10px; background: var(--curtain-button); color: #fff; font: 700 16px var(--font-body); cursor: pointer; }
+.file .copy:hover { background: var(--curtain-button-hover); }
+.file .state { font-weight: 600; min-height: 1.55em; }
+.cta { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 24px; }
+.cta .install { display: inline-flex; align-items: center; min-height: 52px; padding: 0 26px; border-radius: 12px; background: var(--curtain-button); color: #fff; font-weight: 700; text-decoration: none; }
+.cta .install:hover { background: var(--curtain-button-hover); color: #fff; }
+.cta .lab { display: inline-flex; align-items: center; min-height: 52px; font-weight: 700; }

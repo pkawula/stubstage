@@ -4,10 +4,11 @@
 // - Every page has the shared head tags (AC-3).
 // - The generated wrangler config: name, workers.dev, previews and the one custom domain (AC-2c).
 // - Every page has the Open Graph and Twitter tags, og.png is brand/social.png (AC-9).
-// - Landing budgets: one script under 12 KB gzipped, six WebP posters of 1280x720 under 80 KB, no autoplay (AC-10).
+// - Scripts (gh-38 AC-14): / and /playground ship one module script each, other pages none; per page, the entry plus every chunk
+//   it imports is under 12 KB (/) or 16 KB (/playground) gzipped, with no valibot or re2js code. Six WebP posters of 1280x720 under 80 KB, no autoplay (AC-10).
 // - Clips (gh-37b AC-3): each slug has a WebM (VP9) and an MP4 (H.264, moov first) of 1280x720, 5 to 12 s, no audio
 //   track, each under 1.5 MB, read from the files themselves (no ffmpeg in CI).
-// - The sitemap lists / and /privacy but not the 404 page, robots.txt allows all (AC-5, AC-9).
+// - The sitemap lists /, /playground and /privacy but not the 404 page, robots.txt allows all (AC-5, AC-9).
 import { readdirSync, readFileSync } from 'node:fs';
 import { gzipSync } from 'node:zlib';
 import { extname, join } from 'node:path';
@@ -22,6 +23,14 @@ export const OG_IMAGE = 'https://stubstage.com/og.png';
 export const HOME_TITLE = 'Stubstage: decide what your API says next';
 export const CLIP_SLUGS = ['sequences', 'streams', 'record', 'api-checks', 'log', 'ai'];
 export const JS_BUDGET = 12 * 1024;
+export const PLAYGROUND_TITLE = 'Playground: try a Stubstage sequence';
+/** The pages that ship one module script, with their title and the budget for all their JS together, gzipped (gh-38 AC-14). */
+export const SCRIPT_PAGES = {
+  'index.html': { title: HOME_TITLE, budget: JS_BUDGET },
+  'playground.html': { title: PLAYGROUND_TITLE, budget: 16 * 1024 },
+};
+/** Code that must never reach a browser: the validator (valibot) and the regex engine (re2js). Their minified code keeps these strings. */
+export const CLIENT_FORBIDDEN = ['~standard', '~run', 'RE2JS', 'valibot'];
 export const POSTER_BUDGET = 80 * 1024;
 export const VIDEO_BUDGET = 1.5 * 1024 * 1024;
 export const CLIP_MIN_S = 5;
@@ -124,24 +133,67 @@ export function socialProblems(/** @type {string} */ html, /** @type {string} */
   return problems;
 }
 
-/** Problems in the landing page title and scripts. Other pages ship no script at all (AC-10). */
+/** Problems in the page titles and scripts: the landing page and the playground ship one module script each, other pages none (gh-38 AC-14). */
 export function scriptProblems(/** @type {string} */ html, /** @type {string} */ file) {
   const problems = [];
   const scripts = [...html.matchAll(/<script\b[^>]*>/gi)];
-  if (file === 'index.html') {
-    if (!new RegExp(`<title>${HOME_TITLE}</title>`).test(html)) problems.push(`${file}: title is not "${HOME_TITLE}"`);
+  const page = /** @type {Record<string, {title: string, budget: number}>} */ (SCRIPT_PAGES)[file];
+  if (page) {
+    if (!new RegExp(`<title>${page.title}</title>`).test(html)) problems.push(`${file}: title is not "${page.title}"`);
     if (scripts.length !== 1) problems.push(`${file}: want one script, found ${scripts.length}`);
+    else if (!/\stype="module"/.test(scripts[0]?.[0] ?? '')) problems.push(`${file}: the script is not a module`);
   } else if (scripts.length) {
-    problems.push(`${file}: has a script, only the landing page may`);
+    problems.push(`${file}: has a script, only ${Object.keys(SCRIPT_PAGES).join(' and ')} may`);
   }
   if (/\sautoplay\b/i.test(html)) problems.push(`${file}: has an autoplay attribute`);
   return problems;
 }
 
-/** Problems in the script size: all JS together, gzipped, under 12 KB. `sizes` maps a name to its gzipped bytes. */
-export function jsBudgetProblems(/** @type {Record<string, number>} */ sizes) {
+/** `/_astro/x.js` and the files it imports (static or dynamic), found in the code. `read` gives a file's code by its URL path. */
+export function jsGraph(/** @type {string} */ entry, /** @type {(path: string) => string | undefined} */ read) {
+  /** @type {Map<string, string>} */
+  const code = new Map();
+  const missing = [];
+  const queue = [entry];
+  while (queue.length) {
+    const at = /** @type {string} */ (queue.pop());
+    if (code.has(at)) continue;
+    const text = read(at);
+    if (text === undefined) {
+      missing.push(at);
+      continue;
+    }
+    code.set(at, text);
+    for (const m of text.matchAll(/(?:\bfrom|\bimport)\s*["']([^"']+\.js)["']|\bimport\(\s*["']([^"']+\.js)["']\s*\)/g)) {
+      const spec = m[1] ?? m[2] ?? '';
+      queue.push(spec.startsWith('/') ? spec : new URL(spec, `http://x${at}`).pathname);
+    }
+  }
+  return { code, missing };
+}
+
+/** Problems in one page's JS: the entry and every chunk it imports, gzipped, under the page's budget, with no valibot or re2js. */
+export function pageJsProblems(/** @type {string} */ html, /** @type {string} */ file, /** @type {(path: string) => string | undefined} */ read) {
+  const page = /** @type {Record<string, {title: string, budget: number}>} */ (SCRIPT_PAGES)[file];
+  const src = /<script\b[^>]*\ssrc="([^"]+)"/i.exec(html)?.[1];
+  if (!page || !src) return [];
+  const { code, missing } = jsGraph(src, read);
+  const problems = missing.map((m) => `${file}: ${m} is not in dist/`);
+  /** @type {Record<string, number>} */
+  const sizes = {};
+  for (const [path, text] of code) {
+    sizes[path] = gzipSync(text).length;
+    const bad = CLIENT_FORBIDDEN.filter((f) => text.includes(f));
+    if (bad.length) problems.push(`${file}: ${path} has ${bad.join(', ')} (valibot or re2js code in client JS)`);
+  }
+  problems.push(...jsBudgetProblems(sizes, page.budget).map((p) => `${file}: ${p}`));
+  return problems;
+}
+
+/** Problems in the script size: all JS together, gzipped, under the budget (12 KB unless told). `sizes` maps a name to its gzipped bytes. */
+export function jsBudgetProblems(/** @type {Record<string, number>} */ sizes, budget = JS_BUDGET) {
   const total = Object.values(sizes).reduce((a, b) => a + b, 0);
-  return total > JS_BUDGET ? [`JS is ${total} bytes gzipped, budget ${JS_BUDGET}`] : [];
+  return total > budget ? [`JS is ${total} bytes gzipped, budget ${budget}`] : [];
 }
 
 /** Width and height of a WebP file (lossy, lossless or extended), or null. */
@@ -385,7 +437,7 @@ export function seoProblems(/** @type {string} */ index, /** @type {string} */ u
   const problems = [];
   if (!index.includes('<loc>https://stubstage.com/sitemap-')) problems.push('sitemap-index.xml lists no sitemap');
   const locs = [...urls.matchAll(/<loc>([^<]+)<\/loc>/g)].map((m) => m[1]);
-  for (const want of ['https://stubstage.com/', 'https://stubstage.com/privacy']) {
+  for (const want of ['https://stubstage.com/', 'https://stubstage.com/privacy', 'https://stubstage.com/playground']) {
     if (!locs.includes(want)) problems.push(`sitemap: ${want} missing`);
   }
   if (locs.some((l) => /404/.test(l ?? ''))) problems.push('sitemap: lists the 404 page');
@@ -428,10 +480,27 @@ function main() {
     }
     if (extname(file) === '.css') problems.push(...foreignCssRefs(raw).map((r) => `${name}: ${r} (another host)`));
   }
-  /** @type {Record<string, number>} */
-  const js = {};
-  for (const f of files.filter((f) => extname(f) === '.js')) js[f.slice(root.length + 1)] = gzipSync(readFileSync(f)).length;
-  problems.push(...jsBudgetProblems(js));
+  const readJs = (/** @type {string} */ path) => {
+    try {
+      return readFileSync(join(root, path), 'utf8');
+    } catch {
+      return undefined;
+    }
+  };
+  /** @type {string[]} */
+  const jsSizes = [];
+  for (const page of Object.keys(SCRIPT_PAGES)) {
+    let html;
+    try {
+      html = read(page);
+    } catch {
+      problems.push(`${page} not found in dist/`);
+      continue;
+    }
+    problems.push(...pageJsProblems(html, page, readJs));
+    const src = /<script\b[^>]*\ssrc="([^"]+)"/i.exec(html)?.[1];
+    if (src) jsSizes.push(`${page} ${[...jsGraph(src, readJs).code.values()].reduce((a, c) => a + gzipSync(c).length, 0)} B`);
+  }
   try {
     const sourceOf = (/** @type {string} */ p) => fileURLToPath(new URL(p, import.meta.url));
     const posters = new Map(CLIP_SLUGS.map((slug) => [slug, readFileSync(join(root, 'clips', `${slug}.webp`))]));
@@ -467,7 +536,7 @@ function main() {
     console.error('check-dist FAILED:\n' + problems.map((p) => `  ${p}`).join('\n'));
     process.exit(1);
   }
-  console.log(`check-dist ok: ${woff2.length} woff2 files, no third-party hosts, shared head on every page, Worker config, sitemap and robots`);
+  console.log(`check-dist ok: JS gzipped per page (${jsSizes.join(', ')}), ${woff2.length} woff2 files, no third-party hosts, shared head on every page, Worker config, sitemap and robots`);
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) main();

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { homeProblems, smoke, textOf, TABS } from './smoke.mjs';
+import { homeProblems, playgroundProblems, smoke, textOf, TABS } from './smoke.mjs';
 
 const layout = (title: string, body: string) =>
   `<html lang="en"><head><title>${title}</title><link rel="canonical" href="https://stubstage.com/x"></head><body><nav aria-label="Main"></nav>${body}</body></html>`;
@@ -20,8 +20,18 @@ const homeBody = () => `<main><h1>Decide what your API says next</h1><p>${INTRO}
 <section><h2>Break your app before your users do</h2><a href="/install">Add to Chrome, free</a></section></main>`;
 const HOME = layout('Home', homeBody());
 
+const PG_INTRO = 'This order page asks the server for a status. Send the request again to play the next cue, or pick a cue yourself. Nothing to install.';
+const playgroundBody = () => `<main><h1>Playground</h1><p>${PG_INTRO}</p>
+<div><strong>Your app</strong><code>GET /api/orders/1042</code>${[1, 2, 3, 4].map((n) => `<button type="button" data-demo-cue="${n}">c</button>`).join('')}</div>
+<section><h2>Mock file</h2><pre tabindex="0" role="region" aria-label="Mock file" data-file>{
+  &quot;id&quot;: &quot;playground-order&quot;
+}</pre><p>Import it in Stubstage's side panel, Import tab.</p></section>
+<p>Want this on your own app?</p><a href="/install">Add to Chrome, free</a><a href="https://lab.stubstage.com">Try more cases in the lab</a></main>`;
+const PLAYGROUND = `<html lang="en"><head><title>Playground: try a Stubstage sequence</title><link rel="canonical" href="https://stubstage.com/playground"></head><body><nav aria-label="Main"><a href="/playground" aria-current="page">Playground</a><a href="/docs">Docs</a></nav>${playgroundBody()}</body></html>`;
+
 const PAGES: Record<string, { status: number; body: string; headers?: Record<string, string> }> = {
   '/': { status: 200, body: HOME },
+  '/playground': { status: 200, body: PLAYGROUND },
   '/privacy': { status: 200, body: layout('Privacy', '<h1>Privacy policy</h1>') },
   '/install': { status: 302, body: '', headers: { location: '/' } },
   '/does-not-exist': {
@@ -34,6 +44,7 @@ const PAGES: Record<string, { status: number; body: string; headers?: Record<str
     ),
   },
   '/sitemap-index.xml': { status: 200, body: '<loc>https://stubstage.com/sitemap-0.xml</loc>' },
+  '/sitemap-0.xml': { status: 200, body: '<loc>https://stubstage.com/</loc><loc>https://stubstage.com/playground</loc>' },
   '/robots.txt': { status: 200, body: 'Sitemap: https://stubstage.com/sitemap-index.xml' },
 };
 
@@ -60,6 +71,11 @@ describe('smoke (AC-5..8)', () => {
   it('fails when an unknown path is not a 404', async () => {
     await expect(run({ ...PAGES, '/does-not-exist': { ...PAGES['/does-not-exist']!, status: 200 } })).rejects.toThrow('/does-not-exist');
   });
+  it('fails when /playground is not 200, is broken, or is missing from the sitemap', async () => {
+    await expect(run({ ...PAGES, '/playground': { status: 404, body: '' } })).rejects.toThrow('/playground');
+    await expect(run({ ...PAGES, '/playground': { status: 200, body: layout('Playground', '<h1>Playground</h1>') } })).rejects.toThrow('/playground failed');
+    await expect(run({ ...PAGES, '/sitemap-0.xml': { status: 200, body: '<loc>https://stubstage.com/</loc>' } })).rejects.toThrow('/playground');
+  });
   it('fails when a response sets a cookie', async () => {
     await expect(run({ ...PAGES, '/': { ...PAGES['/']!, headers: { 'set-cookie': 'a=b' } } })).rejects.toThrow('Set-Cookie');
   });
@@ -73,6 +89,32 @@ describe('smoke (AC-5..8)', () => {
     const nf = PAGES['/does-not-exist']!;
     await expect(run({ ...PAGES, '/does-not-exist': { ...nf, body: nf.body.replace('Nobody mocked this page', 'Oops') } })).rejects.toThrow('h1');
     await expect(run({ ...PAGES, '/does-not-exist': { ...nf, body: nf.body.replace('/playground', '/play') } })).rejects.toThrow('Try the playground');
+  });
+});
+
+describe('playground page (gh-38 AC-1)', () => {
+  const html = PLAYGROUND;
+  it('passes on a page with everything', () => expect(playgroundProblems(html)).toEqual([]));
+  it('fails when a part is missing or out of order', () => {
+    expect(playgroundProblems(html.replace('Want this on your own app?', 'Q')).join()).toContain('Want this on your own app?');
+    expect(playgroundProblems(html.replace(PG_INTRO, 'x')).join()).toContain('Nothing to install');
+    expect(playgroundProblems(html.replace('Mock file</h2>', 'XX</h2>')).join()).toContain('Mock file');
+    expect(playgroundProblems(html.replace('GET /api/orders/1042', 'GET /x')).join()).toContain('GET /api/orders/1042');
+    const swapped = html.replace('Want this on your own app?', 'TMP').replace('Add to Chrome, free', 'Want this on your own app?').replace('TMP', 'Add to Chrome, free');
+    expect(playgroundProblems(swapped).join()).toContain('out of order');
+  });
+  it('fails on the title, headings and cards', () => {
+    expect(playgroundProblems(html.replace('Playground: try a Stubstage sequence', 'Playground')).join()).toContain('title');
+    expect(playgroundProblems(html + '<h1>Two</h1>').join()).toContain('exactly one h1');
+    expect(playgroundProblems(html.replace('<h2>Mock file</h2>', '<h3>Mock file</h3>')).join()).toContain('skipped');
+    expect(playgroundProblems(html.replace('data-demo-cue="4"', '')).join()).toContain('4 cue cards');
+  });
+  it('fails on the file box, links and the current nav link', () => {
+    expect(playgroundProblems(html.replace(' tabindex="0"', '')).join()).toContain('tabindex');
+    expect(playgroundProblems(html.replace('href="/install"', 'href="/x"')).join()).toContain('/install');
+    expect(playgroundProblems(html.replace('https://lab.stubstage.com', 'https://x.com')).join()).toContain('lab');
+    expect(playgroundProblems(html.replace(' aria-current="page"', '')).join()).toContain('aria-current');
+    expect(playgroundProblems(html.replace('<a href="/docs">', '<a href="/docs" aria-current="page">')).join()).toContain('aria-current');
   });
 });
 
