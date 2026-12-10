@@ -1,0 +1,19 @@
+source: docs
+doc: https://openrouter.ai/docs/api-reference/streaming (content adapted to a json_schema answer)
+status: 200
+content-type: text/event-stream
+---
+: OPENROUTER PROCESSING
+
+data: {"id":"gen-1733750400-AbCdEfGhIjKlMnOpQrSt","provider":"OpenAI","model":"openai/gpt-5-mini","object":"chat.completion.chunk","created":1733750400,"choices":[{"index":0,"delta":{"role":"assistant","content":""},"finish_reason":null,"native_finish_reason":null,"logprobs":null}]}
+
+data: {"id":"gen-1733750400-AbCdEfGhIjKlMnOpQrSt","provider":"OpenAI","model":"openai/gpt-5-mini","object":"chat.completion.chunk","created":1733750400,"choices":[{"index":0,"delta":{"role":"assistant","content":"{\"mocks\":[{\"path\":\"/users\","},"finish_reason":null,"native_finish_reason":null,"logprobs":null}]}
+
+: OPENROUTER PROCESSING
+
+data: {"id":"gen-1733750400-AbCdEfGhIjKlMnOpQrSt","provider":"OpenAI","model":"openai/gpt-5-mini","object":"chat.completion.chunk","created":1733750400,"choices":[{"index":0,"delta":{"role":"assistant","content":"\"status\":200}]}"},"finish_reason":null,"native_finish_reason":null,"logprobs":null}]}
+
+data: {"id":"gen-1733750400-AbCdEfGhIjKlMnOpQrSt","provider":"OpenAI","model":"openai/gpt-5-mini","object":"chat.completion.chunk","created":1733750400,"choices":[{"index":0,"delta":{"role":"assistant","content":""},"finish_reason":"stop","native_finish_reason":"completed","logprobs":null}],"usage":{"prompt_tokens":40,"completion_tokens":20,"total_tokens":60}}
+
+data: [DONE]
+

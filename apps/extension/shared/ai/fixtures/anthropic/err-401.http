@@ -1,0 +1,6 @@
+source: docs
+doc: https://docs.anthropic.com/en/api/errors (message scrubbed)
+status: 401
+content-type: application/json
+---
+{"type":"error","error":{"type":"authentication_error","message":"invalid key"}}

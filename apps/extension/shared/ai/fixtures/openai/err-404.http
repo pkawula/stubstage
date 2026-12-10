@@ -1,0 +1,6 @@
+source: docs
+doc: https://platform.openai.com/docs/guides/error-codes
+status: 404
+content-type: application/json
+---
+{"error":{"message":"The model `gpt-removed` does not exist or you do not have access to it.","type":"invalid_request_error","param":null,"code":"model_not_found"}}

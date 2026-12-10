@@ -119,7 +119,7 @@ export function createStore(api: StoreApi) {
   function change<T>(
     edit: (file: MockFile, confirmed: readonly string[]) => StoreResult<{ file: MockFile; value: T; touched?: readonly string[] }>,
     add?: string,
-    marks?: MarksOf,
+    marks?: MarksOf | readonly MarksOf[],
   ): Promise<StoreResult<T>> {
     return lock(async (): Promise<StoreResult<T>> => {
       const current = await readRaw();
@@ -175,11 +175,11 @@ export function createStore(api: StoreApi) {
    * The API file write that goes with a data write: marks of deleted mocks are dropped (AC-17), and the saved mock's marks
    * are set when the editor gives them (AC-14), in the file of the mock's kind. Nothing when there is no API file or nothing changes.
    */
-  async function marksAfter(file: MockFile, marks?: MarksOf): Promise<Record<string, unknown>> {
+  async function marksAfter(file: MockFile, given?: MarksOf | readonly MarksOf[]): Promise<Record<string, unknown>> {
+    const groups: readonly MarksOf[] = given === undefined ? [] : Array.isArray(given) ? given : [given as MarksOf];
     const got = await readApiRaw();
     if (!got) return {};
     const ids = new Set(file.mocks.map((m) => m.id));
-    const saved = marks ? file.mocks.find((m) => m.id === marks.id) : undefined;
     let changed = false;
     const parts: Partial<Record<ApiKind, Record<string, unknown>>> = {};
     for (const kind of ['openapi', 'asyncapi'] as const) {
@@ -191,7 +191,10 @@ export function createStore(api: StoreApi) {
         continue;
       }
       let next = pruneMarks(kept.marks, ids);
-      if (marks) next = [...next.filter((m) => m.mock !== marks.id), ...(saved && kindOfMock(saved) === kind ? marks.list.filter((m) => m.mock === marks.id) : [])];
+      for (const marks of groups) {
+        const saved = file.mocks.find((m) => m.id === marks.id);
+        next = [...next.filter((m) => m.mock !== marks.id), ...(saved && kindOfMock(saved) === kind ? marks.list.filter((m) => m.mock === marks.id) : [])];
+      }
       if (!deepEqual(next, kept.marks)) changed = true;
       parts[kind] = deepEqual(next, kept.marks) ? raw : { ...raw, marks: next };
     }
@@ -288,6 +291,17 @@ export function createStore(api: StoreApi) {
         },
         entryOf(next.id, key),
         marks && { id: next.id, list: marks },
+      ),
+
+    /**
+     * The AI review's "Add" (#35): the scenes and their mocks of `incoming` (as `scenesFromPack` made them) at the end, and the
+     * marks of the mocks that break the API file on purpose, in one write: a failure adds nothing.
+     */
+    addScenes: (incoming: MockFile, marks: readonly Mark[]) =>
+      change<void>(
+        (file) => ok({ ...file, scenes: [...file.scenes, ...incoming.scenes], mocks: [...file.mocks, ...incoming.mocks] }, undefined, incoming.mocks.map((m) => m.id)),
+        undefined,
+        incoming.mocks.map((m) => ({ id: m.id, list: marks.filter((x) => x.mock === m.id) })),
       ),
 
     /** `marks`: the problems of this mock kept on purpose (issue 26), written with it when an API file is kept. */

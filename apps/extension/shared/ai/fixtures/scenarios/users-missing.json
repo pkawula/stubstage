@@ -1,0 +1,233 @@
+{
+  "source": "recorded",
+  "model": "qwen3:30b-a3b",
+  "date": "2026-12-09",
+  "note": "Missing data only: the model may answer with a 4xx or a status the file does not list. Recorded with the prompt before 34c (kept: the #35 review tests use its drops); a re-record with the 34c prompt kept 3 of 4.",
+  "endpoint": "users",
+  "kinds": [
+    "missing"
+  ],
+  "count": 4,
+  "replies": [
+    {
+      "scenarios": [
+        {
+          "slot": 0,
+          "kind": "missing",
+          "name": "User without email",
+          "intent": "Test frontend handling of a user object missing the email field",
+          "marked": "broken",
+          "breaksField": "email",
+          "breaksRule": "required",
+          "cues": [
+            {
+              "status": 200,
+              "body": "{\"id\": 1, \"name\": \"John Doe\", \"age\": 30, \"role\": \"admin\"}",
+              "delayMs": 100
+            }
+          ],
+          "streamStatus": 200,
+          "steps": [
+            {
+              "text": "Check if email field is missing from user object",
+              "event": "user-data-received"
+            }
+          ]
+        },
+        {
+          "slot": 1,
+          "kind": "missing",
+          "name": "User without name",
+          "intent": "Test frontend handling of a user object missing the name field",
+          "marked": "broken",
+          "breaksField": "name",
+          "breaksRule": "required",
+          "cues": [
+            {
+              "status": 200,
+              "body": "{\"id\": 2, \"age\": 25, \"email\": \"jane@example.com\", \"role\": \"user\"}",
+              "delayMs": 150
+            }
+          ],
+          "streamStatus": 200,
+          "steps": [
+            {
+              "text": "Check if name field is missing from user object",
+              "event": "user-data-received"
+            }
+          ]
+        },
+        {
+          "slot": 2,
+          "kind": "missing",
+          "name": "User without role",
+          "intent": "Test frontend handling of a user object missing the role field",
+          "marked": "broken",
+          "breaksField": "role",
+          "breaksRule": "required",
+          "cues": [
+            {
+              "status": 200,
+              "body": "{\"id\": 3, \"name\": \"Alice\", \"age\": 28, \"email\": \"alice@example.com\"}",
+              "delayMs": 200
+            }
+          ],
+          "streamStatus": 200,
+          "steps": [
+            {
+              "text": "Check if role field is missing from user object",
+              "event": "user-data-received"
+            }
+          ]
+        },
+        {
+          "slot": 3,
+          "kind": "missing",
+          "name": "User without age",
+          "intent": "Test frontend handling of a user object missing the age field",
+          "marked": "broken",
+          "breaksField": "age",
+          "breaksRule": "required",
+          "cues": [
+            {
+              "status": 200,
+              "body": "{\"id\": 4, \"name\": \"Bob\", \"email\": \"bob@example.com\", \"role\": \"user\"}",
+              "delayMs": 250
+            }
+          ],
+          "streamStatus": 200,
+          "steps": [
+            {
+              "text": "Check if age field is missing from user object",
+              "event": "user-data-received"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "scenarios": [
+        {
+          "slot": 1,
+          "kind": "missing",
+          "name": "User without name",
+          "intent": "Verify frontend handles missing name field gracefully",
+          "marked": "broken",
+          "breaksField": "name",
+          "breaksRule": "required",
+          "cues": [
+            {
+              "status": 200,
+              "body": "{\"id\": 123, \"age\": 30, \"email\": \"user@example.com\", \"role\": \"user\"}",
+              "delayMs": 0
+            }
+          ],
+          "streamStatus": 0,
+          "steps": [
+            {
+              "text": "Fetch user data for id 123",
+              "event": "request"
+            },
+            {
+              "text": "Receive response with missing name field",
+              "event": "response"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "scenarios": [
+        {
+          "slot": 1,
+          "kind": "missing",
+          "name": "User without name",
+          "intent": "Verify frontend handles missing name field",
+          "marked": "valid",
+          "breaksField": "",
+          "breaksRule": "",
+          "cues": [
+            {
+              "status": 200,
+              "body": "{\"id\": 123, \"age\": 30, \"email\": \"user@example.com\", \"role\": \"admin\"}",
+              "delayMs": 0
+            }
+          ],
+          "streamStatus": 200,
+          "steps": []
+        }
+      ]
+    },
+    {
+      "scenarios": [
+        {
+          "slot": 3,
+          "kind": "missing",
+          "name": "User without role",
+          "intent": "to test missing role field",
+          "marked": "valid",
+          "breaksField": "",
+          "breaksRule": "",
+          "cues": [
+            {
+              "status": 200,
+              "body": "{\"id\": 1, \"name\": \"John\", \"email\": \"john@example.com\", \"age\": 30, \"role\": \"user\"}",
+              "delayMs": 0
+            }
+          ],
+          "streamStatus": 0,
+          "steps": []
+        }
+      ]
+    },
+    {
+      "scenarios": [
+        {
+          "slot": 3,
+          "kind": "missing",
+          "name": "User without role",
+          "intent": "test how the frontend handles a response missing the required 'role' field",
+          "marked": "broken",
+          "breaksField": "role",
+          "breaksRule": "enum",
+          "cues": [
+            {
+              "status": 200,
+              "body": "{\n  \"id\": 123,\n  \"name\": \"John Doe\",\n  \"email\": \"john@example.com\",\n  \"age\": 30\n}\n",
+              "delayMs": 0
+            }
+          ],
+          "streamStatus": 200,
+          "steps": [
+            {
+              "text": "Request GET /api/users/123",
+              "event": "request"
+            },
+            {
+              "text": "Received 200 OK",
+              "event": "response"
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "outcome": {
+    "kept": [
+      "missing:User without email",
+      "missing:User without role"
+    ],
+    "dropped": [
+      {
+        "kind": "missing",
+        "field": "name",
+        "rule": "required"
+      },
+      {
+        "kind": "missing",
+        "field": "role",
+        "rule": "required"
+      }
+    ]
+  }
+}

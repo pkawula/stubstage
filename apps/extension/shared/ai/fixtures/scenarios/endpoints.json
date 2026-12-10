@@ -1,0 +1,161 @@
+{
+  "users": {
+    "method": "GET",
+    "path": "/api/users/{id}",
+    "responses": [
+      {
+        "status": 200,
+        "schema": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "integer"
+            },
+            "name": {
+              "type": "string",
+              "minLength": 1
+            },
+            "email": {
+              "type": "string"
+            },
+            "role": {
+              "type": "string",
+              "enum": [
+                "admin",
+                "member"
+              ]
+            },
+            "age": {
+              "type": "integer",
+              "minimum": 0
+            }
+          },
+          "required": [
+            "id",
+            "name",
+            "email",
+            "role"
+          ],
+          "additionalProperties": false
+        }
+      },
+      {
+        "status": 404,
+        "schema": {
+          "type": "object",
+          "properties": {
+            "message": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "message"
+          ],
+          "additionalProperties": false
+        }
+      }
+    ],
+    "ranges": [
+      {
+        "status": 500,
+        "schema": {
+          "type": "object",
+          "properties": {
+            "message": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "message"
+          ],
+          "additionalProperties": false
+        }
+      }
+    ]
+  },
+  "feed": {
+    "method": "GET",
+    "path": "/api/feed",
+    "responses": [
+      {
+        "status": 200,
+        "stream": {
+          "format": "sse",
+          "itemSchema": {
+            "type": "object",
+            "properties": {
+              "event": {
+                "type": "string"
+              },
+              "data": {
+                "type": "string",
+                "contentMediaType": "application/json",
+                "contentSchema": {
+                  "type": "object",
+                  "properties": {
+                    "word": {
+                      "type": "string"
+                    },
+                    "n": {
+                      "type": "integer"
+                    }
+                  },
+                  "required": [
+                    "word"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            },
+            "required": [
+              "data"
+            ]
+          }
+        }
+      }
+    ]
+  },
+  "events": {
+    "method": "POST",
+    "path": "/api/events",
+    "responses": [
+      {
+        "status": 200,
+        "stream": {
+          "format": "ndjson",
+          "itemSchema": {
+            "type": "object",
+            "properties": {
+              "kind": {
+                "type": "string"
+              },
+              "value": {
+                "type": "number"
+              }
+            },
+            "required": [
+              "kind",
+              "value"
+            ],
+            "additionalProperties": false
+          }
+        }
+      },
+      {
+        "status": 429,
+        "schema": {
+          "type": "object",
+          "properties": {
+            "message": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "message"
+          ],
+          "additionalProperties": false
+        }
+      }
+    ]
+  }
+}

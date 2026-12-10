@@ -1,0 +1,6 @@
+source: docs
+doc: https://platform.openai.com/docs/guides/error-codes (engine overloaded)
+status: 503
+content-type: application/json
+---
+{"error":{"message":"The engine is currently overloaded, please try again later.","type":"server_error","param":null,"code":null}}

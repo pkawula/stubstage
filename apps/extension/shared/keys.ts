@@ -32,3 +32,45 @@ export const CONFIRM_KEY = 'stubstage:confirmed';
  * panel; the page script and the bridge never use it. Missing or unreadable means no API file.
  */
 export const API_KEY = 'stubstage:api';
+
+/**
+ * The AI provider keys in memory (issue 29): `{ [provider]: key }`. Only in `storage.session` (trusted contexts only, gone
+ * when the browser closes); never in `storage.local`, never exported. Read and written by `shared/key-store.ts` only.
+ */
+export const KEYS_SESSION_KEY = 'stubstage:ai-keys';
+
+/**
+ * The unlocked saved keys (issue 29): the vault's salt and the AES key bits derived from the passphrase, both base64. Only in
+ * `storage.session`, removed by "Lock now" and when the browser closes; never exported. Used by `shared/key-store.ts` only.
+ */
+export const UNLOCK_SESSION_KEY = 'stubstage:ai-unlock';
+
+/**
+ * The extension's own IndexedDB database holding the saved, encrypted keys (issue 29): one record in the `vault` store,
+ * `{ v, salt, iterations, items: { [provider]: { iv, data } } }`. Not `storage.local`, so content scripts cannot read it; never
+ * exported. Used by `shared/key-vault.ts` only.
+ */
+export const VAULT_DB = 'stubstage-keys';
+
+/**
+ * The AI settings (#30): `{ provider, models: { [provider]: modelId } }`, the chosen provider (set when its host grant is
+ * given) and the model picked for each provider. In `storage.local`, never a key; not part of the mock file, never exported.
+ * Read and written by the panel's AI settings (`shared/ai-settings-view.ts`). Missing or broken means nothing chosen.
+ */
+export const AI_KEY = 'stubstage:ai';
+
+/**
+ * Fields the user left out of what is sent to an AI (issue 33): a JSON object of site pattern (`http://host/*`) -> field
+ * paths (`user.email`, `items[].sku`, `[]`). Not part of the mock file, never exported, never in the page copy. Read and
+ * written by the panel only; the page script and the bridge never use it. Missing or broken counts as nothing left out;
+ * a failed read is an error (nothing may be sent then).
+ */
+export const AI_LEFT_OUT_KEY = 'stubstage:ai-left-out';
+
+/**
+ * The pending scenario pack (issue 34): what an AI run kept and dropped, waiting for review (#35). One at a time:
+ * `{ v: 1, packId, site, endpoint, apiName, provider, model, promptHash, seed, at, scenarios, dropped }` (`PendingPack` in
+ * `@stubstage/core/ai-scenarios`). Not part of the mock file, never exported, never read by the bridge or the page script.
+ * Read and written by the panel only (`shared/ai-pending.ts`). Missing or broken means no pack.
+ */
+export const AI_PENDING_KEY = 'stubstage:ai-pending';

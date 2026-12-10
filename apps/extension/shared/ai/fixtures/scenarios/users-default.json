@@ -1,0 +1,205 @@
+{
+  "source": "recorded",
+  "model": "qwen3:30b-a3b",
+  "date": "2026-12-09",
+  "note": "Default kinds on a plain endpoint.",
+  "endpoint": "users",
+  "kinds": [
+    "normal",
+    "missing",
+    "edge",
+    "error"
+  ],
+  "count": 6,
+  "replies": [
+    {
+      "scenarios": [
+        {
+          "slot": 0,
+          "kind": "normal",
+          "name": "User with all fields",
+          "intent": "Verify typical user response",
+          "marked": "valid",
+          "breaksField": "",
+          "breaksRule": "",
+          "cues": [
+            {
+              "status": 200,
+              "body": "{\"age\": 30, \"email\": \"john.doe@example.com\", \"id\": 123, \"name\": \"John Doe\", \"role\": \"user\"}",
+              "delayMs": null
+            }
+          ],
+          "streamStatus": null,
+          "steps": []
+        },
+        {
+          "slot": 1,
+          "kind": "missing",
+          "name": "User without email",
+          "intent": "Test missing email field",
+          "marked": "broken",
+          "breaksField": "email",
+          "breaksRule": "required",
+          "cues": [
+            {
+              "status": 200,
+              "body": "{\"age\": 30, \"id\": 123, \"name\": \"John Doe\", \"role\": \"user\"}",
+              "delayMs": null
+            }
+          ],
+          "streamStatus": null,
+          "steps": []
+        },
+        {
+          "slot": 2,
+          "kind": "edge",
+          "name": "User with edge values",
+          "intent": "Test edge cases in fields",
+          "marked": "valid",
+          "breaksField": "",
+          "breaksRule": "",
+          "cues": [
+            {
+              "status": 200,
+              "body": "{\"age\": 0, \"email\": \"\", \"id\": 9999999999, \"name\": \"Long Name With Spaces And Special Characters!@#\", \"role\": \"admin\"}",
+              "delayMs": null
+            }
+          ],
+          "streamStatus": null,
+          "steps": []
+        },
+        {
+          "slot": 3,
+          "kind": "error",
+          "name": "User not found",
+          "intent": "Test 404 error response",
+          "marked": "valid",
+          "breaksField": "",
+          "breaksRule": "",
+          "cues": [
+            {
+              "status": 404,
+              "body": "{\"message\": \"User not found\"}",
+              "delayMs": null
+            }
+          ],
+          "streamStatus": null,
+          "steps": []
+        },
+        {
+          "slot": 4,
+          "kind": "normal",
+          "name": "Another user with all fields",
+          "intent": "Verify another typical user response",
+          "marked": "valid",
+          "breaksField": "",
+          "breaksRule": "",
+          "cues": [
+            {
+              "status": 200,
+              "body": "{\"age\": 25, \"email\": \"jane.smith@example.com\", \"id\": 456, \"name\": \"Jane Smith\", \"role\": \"admin\"}",
+              "delayMs": null
+            }
+          ],
+          "streamStatus": null,
+          "steps": []
+        },
+        {
+          "slot": 5,
+          "kind": "missing",
+          "name": "User without name",
+          "intent": "Test missing name field",
+          "marked": "broken",
+          "breaksField": "name",
+          "breaksRule": "required",
+          "cues": [
+            {
+              "status": 200,
+              "body": "{\"age\": 25, \"email\": \"jane.smith@example.com\", \"id\": 456, \"role\": \"admin\"}",
+              "delayMs": null
+            }
+          ],
+          "streamStatus": null,
+          "steps": []
+        }
+      ]
+    },
+    {
+      "scenarios": [
+        {
+          "slot": 0,
+          "kind": "normal",
+          "name": "User with valid role",
+          "intent": "user",
+          "marked": "valid",
+          "breaksField": "",
+          "breaksRule": "",
+          "cues": [
+            {
+              "status": 200,
+              "body": "{\"age\": 30, \"email\": \"user@example.com\", \"id\": 123, \"name\": \"John Doe\", \"role\": \"admin\"}",
+              "delayMs": null
+            }
+          ],
+          "streamStatus": null,
+          "steps": []
+        }
+      ]
+    },
+    {
+      "scenarios": [
+        {
+          "slot": 1,
+          "kind": "missing",
+          "name": "User without role",
+          "intent": "User without role",
+          "marked": "valid",
+          "breaksField": null,
+          "breaksRule": null,
+          "cues": [
+            {
+              "status": 200,
+              "body": "{\"age\": 25, \"email\": \"user@example.com\", \"id\": 123, \"name\": \"John Doe\", \"role\": \"user\"}",
+              "delayMs": null
+            }
+          ],
+          "streamStatus": null,
+          "steps": []
+        }
+      ]
+    },
+    {
+      "scenarios": [
+        {
+          "slot": 1,
+          "kind": "missing",
+          "name": "User with missing role",
+          "intent": "User without role",
+          "marked": "broken",
+          "breaksField": "role",
+          "breaksRule": "enum",
+          "cues": [
+            {
+              "status": 200,
+              "body": "{\"age\": 30, \"email\": \"user@example.com\", \"id\": 123, \"name\": \"John Doe\", \"role\": \"\"}",
+              "delayMs": null
+            }
+          ],
+          "streamStatus": null,
+          "steps": []
+        }
+      ]
+    }
+  ],
+  "outcome": {
+    "kept": [
+      "normal:User with valid role",
+      "missing:User with missing role",
+      "edge:User with edge values",
+      "error:User not found",
+      "normal:Another user with all fields",
+      "missing:User without name"
+    ],
+    "dropped": []
+  }
+}

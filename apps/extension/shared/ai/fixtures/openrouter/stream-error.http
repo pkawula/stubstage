@@ -1,0 +1,9 @@
+source: docs
+doc: https://openrouter.ai/docs/api-reference/errors#streaming-error-formats
+status: 200
+content-type: text/event-stream
+---
+data: {"id":"gen-1733750402-AbCdEfGhIjKlMnOpQrSt","provider":"OpenAI","model":"openai/gpt-5-mini","object":"chat.completion.chunk","created":1733750402,"choices":[{"index":0,"delta":{"role":"assistant","content":"{\"mocks\":["},"finish_reason":null,"native_finish_reason":null,"logprobs":null}]}
+
+data: {"id":"cmpl-abc123","object":"chat.completion.chunk","created":1733750402,"model":"openai/gpt-5-mini","provider":"openai","error":{"code":"server_error","message":"Provider disconnected unexpectedly"},"choices":[{"index":0,"delta":{"content":""},"finish_reason":"error"}]}
+

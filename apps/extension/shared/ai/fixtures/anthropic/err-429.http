@@ -1,0 +1,8 @@
+source: docs
+doc: https://docs.anthropic.com/en/api/rate-limits#response-headers
+status: 429
+content-type: application/json
+retry-after: 17
+anthropic-ratelimit-requests-reset: 2026-12-09T12:00:40Z
+---
+{"type":"error","error":{"type":"rate_limit_error","message":"Number of request tokens has exceeded your per-minute rate limit"}}

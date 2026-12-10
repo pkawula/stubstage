@@ -1,0 +1,6 @@
+source: recorded
+doc: recorded 2026-12-09 POST /api/chat
+status: 404
+content-type: application/json; charset=utf-8
+---
+{"error":"model 'removed-model' not found"}

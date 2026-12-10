@@ -1,0 +1,79 @@
+{
+  "source": "made",
+  "model": "hand-written",
+  "date": "2026-12-09",
+  "note": "Body that is not JSON, then a name that is empty, then a good scenario.",
+  "endpoint": "users",
+  "kinds": [
+    "normal"
+  ],
+  "count": 1,
+  "replies": [
+    {
+      "scenarios": [
+        {
+          "slot": 0,
+          "kind": "normal",
+          "name": "Not json",
+          "intent": "Made for the fixture.",
+          "marked": "valid",
+          "breaksField": null,
+          "breaksRule": null,
+          "cues": [
+            {
+              "status": 200,
+              "body": "{oops",
+              "delayMs": null
+            }
+          ],
+          "streamStatus": null,
+          "steps": []
+        }
+      ]
+    },
+    {
+      "scenarios": [
+        {
+          "slot": 0,
+          "kind": "normal",
+          "name": "   ",
+          "intent": "Made for the fixture.",
+          "marked": "valid",
+          "breaksField": null,
+          "breaksRule": null,
+          "cues": [
+            {
+              "status": 200,
+              "body": "{\"id\": 1, \"name\": \"A\", \"email\": \"a@b.test\", \"role\": \"admin\"}",
+              "delayMs": null
+            }
+          ],
+          "streamStatus": null,
+          "steps": []
+        }
+      ]
+    },
+    {
+      "scenarios": [
+        {
+          "slot": 0,
+          "kind": "normal",
+          "name": "  Plain user  ",
+          "intent": "Made for the fixture.",
+          "marked": "valid",
+          "breaksField": null,
+          "breaksRule": null,
+          "cues": [
+            {
+              "status": 200,
+              "body": "{\"id\": 1, \"name\": \"A\", \"email\": \"a@b.test\", \"role\": \"admin\"}",
+              "delayMs": null
+            }
+          ],
+          "streamStatus": null,
+          "steps": []
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,79 @@
+{
+  "source": "made",
+  "model": "hand-written",
+  "date": "2026-12-09",
+  "note": "qwen3 pitfall: a Missing data scenario answered with status 210 (not listed, not a plain 2xx), every try.",
+  "endpoint": "users",
+  "kinds": [
+    "missing"
+  ],
+  "count": 1,
+  "replies": [
+    {
+      "scenarios": [
+        {
+          "slot": 0,
+          "kind": "missing",
+          "name": "User without email",
+          "intent": "Made for the fixture.",
+          "marked": "valid",
+          "breaksField": null,
+          "breaksRule": null,
+          "cues": [
+            {
+              "status": 210,
+              "body": "{\"id\": 1, \"name\": \"Ann\", \"role\": \"admin\"}",
+              "delayMs": null
+            }
+          ],
+          "streamStatus": null,
+          "steps": []
+        }
+      ]
+    },
+    {
+      "scenarios": [
+        {
+          "slot": 0,
+          "kind": "missing",
+          "name": "User without email",
+          "intent": "Made for the fixture.",
+          "marked": "valid",
+          "breaksField": null,
+          "breaksRule": null,
+          "cues": [
+            {
+              "status": 210,
+              "body": "{\"id\": 1, \"name\": \"Ann\", \"role\": \"admin\"}",
+              "delayMs": null
+            }
+          ],
+          "streamStatus": null,
+          "steps": []
+        }
+      ]
+    },
+    {
+      "scenarios": [
+        {
+          "slot": 0,
+          "kind": "missing",
+          "name": "User without email",
+          "intent": "Made for the fixture.",
+          "marked": "valid",
+          "breaksField": null,
+          "breaksRule": null,
+          "cues": [
+            {
+              "status": 210,
+              "body": "{\"id\": 1, \"name\": \"Ann\", \"role\": \"admin\"}",
+              "delayMs": null
+            }
+          ],
+          "streamStatus": null,
+          "steps": []
+        }
+      ]
+    }
+  ]
+}

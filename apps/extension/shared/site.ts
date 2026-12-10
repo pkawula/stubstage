@@ -1,4 +1,5 @@
 import { decode, forOrigin } from '@stubstage/core';
+import { isAiHost, siteGrants } from './ai/types';
 import { setSiteOff, type LocalArea } from './off';
 import { syncScripts, type RegisterApi } from './register';
 import type { Latest } from './tab-stats';
@@ -60,7 +61,8 @@ export type PopupState =
 /** What the popup shows for a tab. Chrome's grants are the only list of allowed sites: nothing of it is stored. `off` is the saved off list. */
 export async function popupState(api: SiteApi, tab: { id?: number; url?: string }, off: readonly string[] = []): Promise<PopupState> {
   const site = tab.id === undefined ? undefined : siteOf(tab.url);
-  if (!site) return { kind: 'unsupported' };
+  // An AI provider's origin (#30) is never a site, even when its grant is there.
+  if (!site || isAiHost(site.pattern)) return { kind: 'unsupported' };
   const isOff = off.includes(site.pattern);
   if (!(await api.permissions.contains({ origins: [site.pattern] }))) return { kind: 'allow', site, off: isOff };
   const { origins = [] } = await api.permissions.getAll();
@@ -180,8 +182,8 @@ export interface Grant { origin: string; host: string; label: string; wide: bool
 
 /** Everything Chrome has granted, sorted by host. Wider grants read "All sites" or show their pattern. */
 export async function listGrants(api: Pick<SiteApi, 'permissions'>): Promise<Grant[]> {
-  const { origins = [] } = await api.permissions.getAll();
-  return origins
+  // AI provider grants (#30) are not sites; they are removed in AI settings.
+  return siteGrants((await api.permissions.getAll()).origins ?? [])
     .map((origin): Grant => {
       const all = origin === '<all_urls>' || origin === '*://*/*';
       const m = /^(\*|https?):\/\/([^/]*)\//.exec(origin);

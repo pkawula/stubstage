@@ -364,10 +364,12 @@ export interface FormProps {
   scenes: readonly SceneDef[];
   played?: number;
   fill?: Fill;
+  /** The AI review's editor (#35): the scenario has no scene to pick. */
+  hideScene?: boolean;
 }
 
 /** The form: name, scene, methods, address, cues and their options, and body and status changes. */
-export function Form({ mock, change, errors, bad, setBad, scenes, played, fill }: FormProps) {
+export function Form({ mock, change, errors, bad, setBad, scenes, played, fill, hideScene }: FormProps) {
   const set = (path: Path, value: unknown) => {
     let next = setIn(mock, path, value) as J;
     const last = path[path.length - 1];
@@ -384,6 +386,7 @@ export function Form({ mock, change, errors, bad, setBad, scenes, played, fill }
     <Form_.Provider value={{ mock, set, update: (fn) => change(canonStreams(tidy(fn(mock))), true), reshape: (path, value) => change(canonStreams(tidy(setIn(mock, path, value) as J)), true), errors, bad, setBad, scenes, played, fill }}>
       <div className="stack form">
         <Text path={['name']} label={en.common.name} />
+        {!hideScene && (
         <Pick
           path={['sceneId']}
           label={en.common.scene}
@@ -391,6 +394,7 @@ export function Form({ mock, change, errors, bad, setBad, scenes, played, fill }
           options={[['', en.common.noScene], ...scenes.map((s): [string, string] => [s.id, s.name]), ...(typeof sceneId === 'string' && !known ? [[sceneId, en.form.missing(sceneId)] as [string, string]] : [])]}
           onChange={(v) => set(['sceneId'], v === '' ? undefined : v)}
         />
+        )}
         <Methods />
         <Address />
         <Sequence />
