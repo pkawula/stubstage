@@ -508,7 +508,7 @@ export function clipProblems(manifest, posters, videos) {
 /** Problems in the generated wrangler config (dist/client/wrangler.json). */
 export function wranglerProblems(/** @type {any} */ config) {
   const problems = [];
-  if (config.name !== 'stubstage-website') problems.push(`wrangler.json: name is ${config.name}, not stubstage-website`);
+  if (config.name !== 'stubstage') problems.push(`wrangler.json: name is ${config.name}, not stubstage`);
   if (config.workers_dev !== true) problems.push('wrangler.json: workers_dev is not true');
   if (config.preview_urls !== true) problems.push('wrangler.json: preview_urls is not true');
   const routes = config.routes ?? [];

@@ -61,7 +61,7 @@ describe('check-dist: shared head (AC-3)', () => {
 
 describe('check-dist: wrangler config (AC-2c, gh-41 AC-5)', () => {
   const good = {
-    name: 'stubstage-website', main: 'entry.mjs', workers_dev: true, preview_urls: true,
+    name: 'stubstage', main: 'entry.mjs', workers_dev: true, preview_urls: true,
     routes: [{ pattern: 'stubstage.com', custom_domain: true }],
     assets: { not_found_handling: '404-page', run_worker_first: ['/install'] },
     analytics_engine_datasets: [{ binding: 'INSTALLS', dataset: 'stubstage_installs' }],
