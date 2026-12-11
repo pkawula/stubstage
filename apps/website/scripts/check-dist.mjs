@@ -8,7 +8,10 @@
 //   it imports is under 12 KB (/) or 16 KB (/playground) gzipped, with no valibot or re2js code. Six WebP posters of 1280x720 under 80 KB, no autoplay (AC-10).
 // - Clips (gh-37b AC-3): each slug has a WebM (VP9) and an MP4 (H.264, moov first) of 1280x720, 5 to 12 s, no audio
 //   track, each under 1.5 MB, read from the files themselves (no ffmpeg in CI).
-// - The sitemap lists /, /playground and /privacy but not the 404 page, robots.txt allows all (AC-5, AC-9).
+// - Docs (gh-39a AC-7, AC-8): the 11 docs pages (/docs and /docs/*) ship one module script each (inline or a file) under 8 KB gzipped
+//   with the chunks it imports; their `main` is the only thing Pagefind indexes; the search engine files are in dist/pagefind, loaded
+//   only on the first search input (never linked or preloaded by a page), and Pagefind's own UI files are not shipped.
+// - The sitemap lists /, /playground, /privacy and the docs pages but not the 404 page, robots.txt allows all (AC-5, AC-9).
 import { readdirSync, readFileSync } from 'node:fs';
 import { gzipSync } from 'node:zlib';
 import { extname, join } from 'node:path';
@@ -24,10 +27,26 @@ export const HOME_TITLE = 'Stubstage: decide what your API says next';
 export const CLIP_SLUGS = ['sequences', 'streams', 'record', 'api-checks', 'log', 'ai'];
 export const JS_BUDGET = 12 * 1024;
 export const PLAYGROUND_TITLE = 'Playground: try a Stubstage sequence';
+export const DOCS_BUDGET = 8 * 1024;
+/** The docs pages of this build: their file in dist/client and their title. */
+export const DOCS_FILES = {
+  'docs.html': 'Install Stubstage: docs',
+  'docs/first-mock.html': 'Your first mock: Stubstage docs',
+  'docs/test-lab.html': 'Test lab: Stubstage docs',
+  'docs/sequences.html': 'Sequences: Stubstage docs',
+  'docs/streams.html': 'Streams: Stubstage docs',
+  'docs/match-requests.html': 'Match requests: Stubstage docs',
+  'docs/record-and-import.html': 'Record and import: Stubstage docs',
+  'docs/api-checks.html': 'API checks: Stubstage docs',
+  'docs/ai-scenarios.html': 'AI scenarios: Stubstage docs',
+  'docs/where-keys-are-kept.html': 'Where keys are kept: Stubstage docs',
+  'docs/limits.html': 'Limits: Stubstage docs',
+};
 /** The pages that ship one module script, with their title and the budget for all their JS together, gzipped (gh-38 AC-14). */
 export const SCRIPT_PAGES = {
   'index.html': { title: HOME_TITLE, budget: JS_BUDGET },
   'playground.html': { title: PLAYGROUND_TITLE, budget: 16 * 1024 },
+  ...Object.fromEntries(Object.entries(DOCS_FILES).map(([file, title]) => [file, { title, budget: DOCS_BUDGET }])),
 };
 /** Code that must never reach a browser: the validator (valibot) and the regex engine (re2js). Their minified code keeps these strings. */
 export const CLIENT_FORBIDDEN = ['~standard', '~run', 'RE2JS', 'valibot'];
@@ -172,12 +191,31 @@ export function jsGraph(/** @type {string} */ entry, /** @type {(path: string) =
   return { code, missing };
 }
 
+/** The code of a page's one module script, inline or a file, and every file it imports. Empty when the page has no script. */
+export function pageGraph(/** @type {string} */ html, /** @type {(path: string) => string | undefined} */ read) {
+  const tag = /<script\b([^>]*)>([\s\S]*?)<\/script>/i.exec(html);
+  const src = /\ssrc="([^"]+)"/i.exec(tag?.[1] ?? '')?.[1];
+  if (src) return jsGraph(src, read);
+  /** @type {Map<string, string>} */
+  const code = new Map();
+  const missing = [];
+  if (tag?.[2]) {
+    code.set('(inline script)', tag[2]);
+    for (const m of tag[2].matchAll(/(?:\bfrom|\bimport)\s*["'](\/[^"']+\.js)["']/g)) {
+      const g = jsGraph(m[1] ?? '', read);
+      for (const [k, v] of g.code) code.set(k, v);
+      missing.push(...g.missing);
+    }
+  }
+  return { code, missing };
+}
+
 /** Problems in one page's JS: the entry and every chunk it imports, gzipped, under the page's budget, with no valibot or re2js. */
 export function pageJsProblems(/** @type {string} */ html, /** @type {string} */ file, /** @type {(path: string) => string | undefined} */ read) {
   const page = /** @type {Record<string, {title: string, budget: number}>} */ (SCRIPT_PAGES)[file];
-  const src = /<script\b[^>]*\ssrc="([^"]+)"/i.exec(html)?.[1];
-  if (!page || !src) return [];
-  const { code, missing } = jsGraph(src, read);
+  if (!page) return [];
+  const { code, missing } = pageGraph(html, read);
+  if (!code.size && !missing.length) return [];
   const problems = missing.map((m) => `${file}: ${m} is not in dist/`);
   /** @type {Record<string, number>} */
   const sizes = {};
@@ -425,6 +463,44 @@ export function wranglerProblems(/** @type {any} */ config) {
   return problems;
 }
 
+/**
+ * Problems in one docs page's search setup (gh-39a AC-7, AC-8): its `main` is what Pagefind indexes, the nav has the search field
+ * (hidden until JS runs), and nothing links or preloads the search engine, which loads on the first search input only.
+ */
+export function docsPageProblems(/** @type {string} */ html, /** @type {string} */ file) {
+  const problems = [];
+  if (!/<main\b[^>]*\sdata-pagefind-body\b/i.test(html)) problems.push(`${file}: <main> has no data-pagefind-body`);
+  if (!/<nav\b[^>]*aria-label="Docs"[^>]*>[\s\S]*?<label\b[^>]*for="docs-search"[^>]*>Search the docs<\/label>/i.test(html)) problems.push(`${file}: no "Search the docs" field in the docs nav`);
+  if (!/<div\b[^>]*\sdata-search\b[^>]*\shidden\b/i.test(html) && !/<div\b[^>]*\shidden\b[^>]*\sdata-search\b/i.test(html)) problems.push(`${file}: the search field is not hidden until JS runs`);
+  for (const m of html.matchAll(/<pre\b[^>]*>/gi)) if (!/\sdata-pagefind-ignore\b/.test(m[0])) problems.push(`${file}: a <pre> code block is not excluded from the search index (data-pagefind-ignore)`);
+  if (/pagefind/i.test(html.replace(/<script\b[\s\S]*?<\/script>/gi, '').replace(/data-pagefind-(?:body|ignore)/g, ''))) problems.push(`${file}: the page links or preloads the search engine`);
+  if (/\sautoplay\b/i.test(html)) problems.push(`${file}: has an autoplay attribute`);
+  for (const m of html.matchAll(/<figure\b[^>]*\sdata-clip=[^>]*>([\s\S]*?)<\/figure>/gi)) {
+    const part = m[1] ?? '';
+    if (!/<img\b[^>]*\ssrc="\/clips\/[a-z-]+\.webp"/i.test(part)) problems.push(`${file}: a clip has no poster image`);
+    const video = /<video\b[^>]*>/i.exec(part)?.[0] ?? '';
+    if (!/\spreload="none"/.test(video)) problems.push(`${file}: a clip video has no preload="none"`);
+    if (/\ssrc=/.test(video) || /<source\b/i.test(part)) problems.push(`${file}: a clip video has files before Play`);
+    if (!/<button\b[^>]*\sdata-clip-play[^>]*>/i.test(part)) problems.push(`${file}: a clip has no Play button`);
+  }
+  return problems;
+}
+
+/** Problems in dist/pagefind: the engine and index are there, Pagefind's own UI is not (gh-39a AC-7). `names` are the files in dist/client/pagefind. */
+export function pagefindProblems(/** @type {string[]} */ names) {
+  const problems = [];
+  for (const want of ['pagefind.js', 'pagefind-entry.json', 'pagefind-worker.js']) if (!names.includes(want)) problems.push(`pagefind/${want} is missing`);
+  if (!names.some((n) => n.endsWith('.pagefind') && n.startsWith('wasm'))) problems.push('pagefind/ has no wasm file');
+  for (const n of names) if (/ui|highlight/i.test(n)) problems.push(`pagefind/${n}: the Pagefind UI is not used, do not ship it`);
+  return problems;
+}
+
+/** Problems in the code of a search engine file: no cookie, no storage (gh-39a AC-7). */
+export function pagefindCodeProblems(/** @type {string} */ code, /** @type {string} */ name) {
+  const bad = ['document.cookie', 'localStorage', 'sessionStorage', 'indexedDB'].filter((w) => code.includes(w));
+  return bad.map((w) => `${name}: uses ${w}`);
+}
+
 /** Problems in the font files (AC-2a): a woff2 for each family. */
 export function fontProblems(/** @type {string[]} */ woff2Names) {
   return ['figtree', 'rubik', 'martian-mono']
@@ -437,7 +513,7 @@ export function seoProblems(/** @type {string} */ index, /** @type {string} */ u
   const problems = [];
   if (!index.includes('<loc>https://stubstage.com/sitemap-')) problems.push('sitemap-index.xml lists no sitemap');
   const locs = [...urls.matchAll(/<loc>([^<]+)<\/loc>/g)].map((m) => m[1]);
-  for (const want of ['https://stubstage.com/', 'https://stubstage.com/privacy', 'https://stubstage.com/playground']) {
+  for (const want of ['https://stubstage.com/', 'https://stubstage.com/privacy', 'https://stubstage.com/playground', ...Object.keys(DOCS_FILES).map((f) => `https://stubstage.com/${f.replace(/\.html$/, '')}`)]) {
     if (!locs.includes(want)) problems.push(`sitemap: ${want} missing`);
   }
   if (locs.some((l) => /404/.test(l ?? ''))) problems.push('sitemap: lists the 404 page');
@@ -478,6 +554,7 @@ function main() {
       problems.push(...headProblems(raw, name));
       problems.push(...scriptProblems(raw, name));
     }
+    if (name.startsWith('pagefind/') && extname(file) === '.js') problems.push(...pagefindCodeProblems(raw, name));
     if (extname(file) === '.css') problems.push(...foreignCssRefs(raw).map((r) => `${name}: ${r} (another host)`));
   }
   const readJs = (/** @type {string} */ path) => {
@@ -498,8 +575,9 @@ function main() {
       continue;
     }
     problems.push(...pageJsProblems(html, page, readJs));
-    const src = /<script\b[^>]*\ssrc="([^"]+)"/i.exec(html)?.[1];
-    if (src) jsSizes.push(`${page} ${[...jsGraph(src, readJs).code.values()].reduce((a, c) => a + gzipSync(c).length, 0)} B`);
+    const graph = pageGraph(html, readJs);
+    if (graph.code.size) jsSizes.push(`${page} ${[...graph.code.values()].reduce((a, c) => a + gzipSync(c).length, 0)} B`);
+    if (page in DOCS_FILES) problems.push(...docsPageProblems(html, page));
   }
   try {
     const sourceOf = (/** @type {string} */ p) => fileURLToPath(new URL(p, import.meta.url));
@@ -520,6 +598,8 @@ function main() {
   } catch (err) {
     problems.push(`clips or og.png: ${err instanceof Error ? err.message : String(err)}`);
   }
+  const pagefindDir = files.filter((f) => f.startsWith(join(root, 'pagefind') + '/') && !f.includes('/pagefind/fragment/') && !f.includes('/pagefind/index/')).map((f) => f.split('/').pop() ?? '');
+  problems.push(...pagefindProblems(pagefindDir));
   const woff2 = files.filter((f) => f.endsWith('.woff2')).map((f) => f.split('/').pop() ?? '');
   problems.push(...fontProblems(woff2));
   try {

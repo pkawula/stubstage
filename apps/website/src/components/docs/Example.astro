@@ -1,0 +1,12 @@
+---
+// The one way a mock file appears in the docs (gh-39a AC-3): a whole importable file from src/docs-examples, or the part at `path`.
+import { exampleText } from '../../lib/docs';
+interface Props { file: string; path?: string }
+const { file, path } = Astro.props;
+const files = import.meta.glob('../../docs-examples/*.stubstage.json', { query: '?raw', import: 'default', eager: true }) as Record<string, string>;
+const raw = files[`../../docs-examples/${file}.stubstage.json`];
+if (raw === undefined) throw new Error(`<Example file="${file}">: no such file in src/docs-examples`);
+const text = exampleText(raw, path);
+if (text === undefined) throw new Error(`<Example file="${file}" path="${path}">: the path does not resolve`);
+---
+<pre class="example" data-pagefind-ignore tabindex="0" role="region" aria-label={path ? `Mock file part ${path}` : `Mock file ${file}`}><code>{text}</code></pre>

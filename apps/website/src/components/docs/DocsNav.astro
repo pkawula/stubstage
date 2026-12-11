@@ -1,0 +1,18 @@
+---
+import { DOCS_PAGES, docsHref, isDocsCurrent } from '../../lib/docs';
+---
+<details class="docs-menu">
+  <summary>Docs menu</summary>
+  <nav aria-label="Docs">
+    <div class="search" data-search hidden>
+      <label for="docs-search">Search the docs</label>
+      <input id="docs-search" type="search" autocomplete="off" spellcheck="false" />
+      <p class="count" role="status" data-search-count></p>
+      <ul class="results" data-search-results></ul>
+    </div>
+    {DOCS_PAGES.map((p) => {
+      const href = docsHref(p.slug);
+      return <a href={href} aria-current={isDocsCurrent(Astro.url.pathname, href) ? 'page' : undefined}>{p.label}</a>;
+    })}
+  </nav>
+</details>

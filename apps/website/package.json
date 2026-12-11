@@ -5,19 +5,21 @@
   "type": "module",
   "scripts": {
     "dev": "astro dev",
-    "build": "astro build",
-    "preview": "astro build && wrangler dev",
+    "build": "astro build && node scripts/search-index.mjs",
+    "preview": "pnpm build && wrangler dev",
     "typecheck": "astro check",
     "smoke": "node scripts/smoke.mjs"
   },
   "dependencies": {
     "@astrojs/cloudflare": "^14.4.10",
+    "@astrojs/mdx": "^8.1.6",
     "@astrojs/sitemap": "^3.7.0",
-    "@stubstage/core": "workspace:*",
     "@fontsource/figtree": "^5.3.0",
     "@fontsource/martian-mono": "^5.3.0",
     "@fontsource/rubik": "^5.3.0",
-    "astro": "^7.4.14"
+    "@stubstage/core": "workspace:*",
+    "astro": "^7.4.14",
+    "pagefind": "^1.6.0"
   },
   "devDependencies": {
     "@astrojs/check": "^0.9.12",

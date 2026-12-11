@@ -1,0 +1,41 @@
+{
+  "version": 1,
+  "mocks": [
+    {
+      "id": "flaky-search",
+      "name": "Flaky search",
+      "enabled": true,
+      "match": {
+        "methods": [
+          "GET"
+        ],
+        "url": {
+          "type": "contains",
+          "value": "/api/search"
+        }
+      },
+      "sequence": {
+        "pick": "random",
+        "cues": [
+          {
+            "weight": 8,
+            "type": "response",
+            "status": 200,
+            "json": {
+              "results": []
+            }
+          },
+          {
+            "weight": 2,
+            "type": "response",
+            "status": 503,
+            "json": {
+              "error": "busy"
+            }
+          }
+        ]
+      }
+    }
+  ],
+  "scenes": []
+}

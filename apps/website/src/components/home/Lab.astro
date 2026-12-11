@@ -1,5 +1,5 @@
 ---
-import { DOCS_URL, LAB_URL } from '../../lib/site';
+import { DOCS_LAB_URL, LAB_URL } from '../../lib/site';
 const steps = ['Add Stubstage to Chrome and turn it on for lab.stubstage.com.', 'Pick a case and import its mock file.', 'Run the case and read the verdict.'];
 const checks = ['1. First call gets 401', '2. App asks for a new token', '3. Second call gets 200'];
 ---
@@ -15,7 +15,7 @@ const checks = ['1. First call gets 401', '2. App asks for a new token', '3. Sec
         </ol>
         <div class="links">
           <a class="btn btn-primary" href={LAB_URL}>Open the lab</a>
-          <a class="btn btn-outline" href={DOCS_URL}>How the lab works</a>
+          <a class="btn btn-outline" href={DOCS_LAB_URL}>How the lab works</a>
         </div>
       </div>
       <div class="case">

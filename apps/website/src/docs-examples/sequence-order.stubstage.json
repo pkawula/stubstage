@@ -1,0 +1,41 @@
+{
+  "version": 1,
+  "mocks": [
+    {
+      "id": "order-status",
+      "name": "Order status",
+      "enabled": true,
+      "match": {
+        "methods": [
+          "GET"
+        ],
+        "url": {
+          "type": "param",
+          "value": "/api/orders/:id"
+        }
+      },
+      "sequence": {
+        "pick": "order",
+        "after": "last",
+        "cues": [
+          {
+            "type": "response",
+            "status": 200,
+            "json": {
+              "status": "preparing"
+            }
+          },
+          {
+            "delay": 2000,
+            "type": "response",
+            "status": 500,
+            "json": {
+              "error": "timeout"
+            }
+          }
+        ]
+      }
+    }
+  ],
+  "scenes": []
+}

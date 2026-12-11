@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { gzipSync } from 'node:zlib';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
-import { clipProblems, CLIP_SLUGS, mp4Info, videoProblems, webmInfo, fontProblems, jsBudgetProblems, jsGraph, pageJsProblems, scriptProblems, socialProblems, webpSize, foreignCssRefs, foreignHtmlRefs, headProblems, seoProblems, wranglerProblems } from './check-dist.mjs';
+import { clipProblems, CLIP_SLUGS, DOCS_FILES, docsPageProblems, pagefindCodeProblems, pagefindProblems, pageGraph, mp4Info, videoProblems, webmInfo, fontProblems, jsBudgetProblems, jsGraph, pageJsProblems, scriptProblems, socialProblems, webpSize, foreignCssRefs, foreignHtmlRefs, headProblems, seoProblems, wranglerProblems } from './check-dist.mjs';
 
 const OG = `<meta property="og:title" content="T"><meta property="og:description" content="d"><meta property="og:url" content="https://stubstage.com/x">
 <meta property="og:type" content="website"><meta property="og:image" content="https://stubstage.com/og.png"><meta property="og:image:width" content="1200">
@@ -74,12 +74,13 @@ describe('check-dist: wrangler config (AC-2c)', () => {
 
 describe('check-dist: sitemap and robots (AC-9)', () => {
   const index = '<loc>https://stubstage.com/sitemap-0.xml</loc>';
-  const urls = '<loc>https://stubstage.com/</loc><loc>https://stubstage.com/playground</loc><loc>https://stubstage.com/privacy</loc>';
+  const urls = ['', 'playground', 'privacy', 'docs', 'docs/first-mock', 'docs/test-lab', 'docs/sequences', 'docs/streams', 'docs/match-requests', 'docs/record-and-import', 'docs/api-checks', 'docs/ai-scenarios', 'docs/where-keys-are-kept', 'docs/limits'].map((p) => `<loc>https://stubstage.com/${p}</loc>`).join('');
   const robots = 'User-agent: *\nAllow: /\n\nSitemap: https://stubstage.com/sitemap-index.xml\n';
   it('accepts a good set', () => expect(seoProblems(index, urls, robots)).toEqual([]));
   it('flags a missing page, the 404 page, a blocking robots.txt and a missing sitemap line', () => {
-    expect(seoProblems(index, '<loc>https://stubstage.com/</loc><loc>https://stubstage.com/playground</loc>', robots)).toHaveLength(1);
-    expect(seoProblems(index, '<loc>https://stubstage.com/</loc><loc>https://stubstage.com/privacy</loc>', robots)).toEqual(['sitemap: https://stubstage.com/playground missing']);
+    expect(seoProblems(index, urls.replace('<loc>https://stubstage.com/privacy</loc>', ''), robots)).toEqual(['sitemap: https://stubstage.com/privacy missing']);
+    expect(seoProblems(index, urls.replace('<loc>https://stubstage.com/docs/test-lab</loc>', ''), robots)).toEqual(['sitemap: https://stubstage.com/docs/test-lab missing']);
+    expect(seoProblems(index, urls.replace('<loc>https://stubstage.com/playground</loc>', ''), robots)).toEqual(['sitemap: https://stubstage.com/playground missing']);
     expect(seoProblems(index, urls + '<loc>https://stubstage.com/404</loc>', robots)).toHaveLength(1);
     expect(seoProblems(index, urls, 'User-agent: *\nDisallow: /\n')).toHaveLength(2);
     expect(seoProblems(index, urls, 'User-agent: *\nAllow: /\n')).toEqual(['robots.txt does not name the sitemap']);
@@ -186,6 +187,62 @@ describe('check-dist: per-page JS (gh-38 AC-14)', () => {
   it('budgets the JS together, per page', () => {
     expect(jsBudgetProblems({ 'a.js': 9000, 'b.js': 6000 }, 16 * 1024)).toEqual([]);
     expect(jsBudgetProblems({ 'a.js': 9000, 'b.js': 7385 }, 16 * 1024)).toHaveLength(1);
+  });
+});
+
+describe('check-dist: docs pages (gh-39a AC-7, AC-8)', () => {
+  const title = 'Test lab: Stubstage docs';
+  const inline = (code: string) => `<title>${title}</title><script type="module">${code}</script>`;
+  it('wants the docs title and one module script, inline or a file', () => {
+    expect(scriptProblems(inline('x()'), 'docs/test-lab.html')).toEqual([]);
+    expect(scriptProblems(`<title>${title}</title><script type="module" src="/a.js"></script>`, 'docs/test-lab.html')).toEqual([]);
+    expect(scriptProblems(`<title>${title}</title>`, 'docs/test-lab.html')).toHaveLength(1);
+    expect(scriptProblems(inline('x()'), 'docs/first-mock.html')).toHaveLength(1);
+    expect(scriptProblems('<title>Install Stubstage: docs</title><script type="module">x()</script>', 'docs.html')).toEqual([]);
+  });
+  it('counts inline code and the chunks it imports against 8 KB gzipped', () => {
+    const noise = (n: number) => Array.from({ length: n }, (_, i) => `${(Math.sin(i) * 1e9).toString(36)}${i}`).join(',');
+    const read = (p: string) => (p === '/_astro/big.js' ? `export const a=[${noise(900)}];` : undefined);
+    expect(gzipSync(read('/_astro/big.js')!).length).toBeGreaterThan(8 * 1024);
+    expect(pageJsProblems(inline('x()'), 'docs/test-lab.html', read)).toEqual([]);
+    expect(pageJsProblems(inline('import{a}from"/_astro/big.js";a()'), 'docs/test-lab.html', read)).toHaveLength(1);
+    expect(pageJsProblems(inline('import("/_astro/gone.js")'), 'docs/test-lab.html', () => undefined)).toEqual([]); // a lazy path built at run time is not followed
+    expect([...pageGraph(inline('import{a}from"/_astro/big.js"'), read).code.keys()]).toEqual(['(inline script)', '/_astro/big.js']);
+    expect(pageJsProblems(inline('x["~standard"]'), 'docs/test-lab.html', read)).toHaveLength(1);
+  });
+  const good = '<nav aria-label="Docs"><div class="search" data-search hidden><label for="docs-search">Search the docs</label></div></nav><main data-pagefind-body></main>';
+  it('wants data-pagefind-body, the labelled hidden field and no link to the engine', () => {
+    expect(docsPageProblems(good, 'd.html')).toEqual([]);
+    expect(docsPageProblems(good + '<pre class="example" data-pagefind-ignore><code>{}</code></pre>', 'd.html')).toEqual([]);
+    expect(docsPageProblems(good + '<pre class="example"><code>{}</code></pre>', 'd.html')).toHaveLength(1);
+    expect(docsPageProblems(good.replace(' data-pagefind-body', ''), 'd.html')).toHaveLength(1);
+    expect(docsPageProblems(good.replace('Search the docs', 'Find'), 'd.html')).toHaveLength(1);
+    expect(docsPageProblems(good.replace(' hidden', ''), 'd.html')).toHaveLength(1);
+    expect(docsPageProblems(good + '<link rel="modulepreload" href="/pagefind/pagefind.js">', 'd.html')).toHaveLength(1);
+    expect(docsPageProblems(good + '<script type="module">import("/pagefind/pagefind.js")</script>', 'd.html')).toEqual([]);
+  });
+  const clip = '<figure data-clip="sequences"><div><img src="/clips/sequences.webp" width="1280" height="720"><video muted loop preload="none" hidden data-clip-video></video><button type="button" data-clip-play hidden>Play</button></div></figure>';
+  it('wants a clip as poster + Play with no video files and no autoplay (gh-39b AC-7)', () => {
+    expect(docsPageProblems(good + clip, 'd.html')).toEqual([]);
+    expect(docsPageProblems(good + clip.replace('<video ', '<video autoplay '), 'd.html').join()).toContain('autoplay');
+    expect(docsPageProblems(good + clip.replace(' preload="none"', ''), 'd.html').join()).toContain('preload');
+    expect(docsPageProblems(good + clip.replace('<video ', '<video src="/clips/sequences.mp4" '), 'd.html').join()).toContain('before Play');
+    expect(docsPageProblems(good + clip.replace('</video>', '<source src="/x.webm"></video>'), 'd.html').join()).toContain('before Play');
+    expect(docsPageProblems(good + clip.replace(/<img[^>]*>/, ''), 'd.html').join()).toContain('poster');
+    expect(docsPageProblems(good + clip.replace('data-clip-play', ''), 'd.html').join()).toContain('Play button');
+  });
+  it('lists the eleven docs pages', () => {
+    expect(Object.keys(DOCS_FILES)).toHaveLength(11);
+    expect(Object.keys(DOCS_FILES)).toContain('docs/where-keys-are-kept.html');
+  });
+  it('wants the engine files and none of Pagefind UI, cookie or storage', () => {
+    const names = ['pagefind.js', 'pagefind-entry.json', 'pagefind-worker.js', 'wasm.en.pagefind', 'pagefind.en_x.pf_meta'];
+    expect(pagefindProblems(names)).toEqual([]);
+    expect(pagefindProblems(names.filter((n) => n !== 'pagefind.js'))).toHaveLength(1);
+    expect(pagefindProblems([...names, 'pagefind-ui.js'])).toHaveLength(1);
+    expect(pagefindCodeProblems('a(document.cookie)', 'pagefind/p.js')).toHaveLength(1);
+    expect(pagefindCodeProblems('a(localStorage)', 'pagefind/p.js')).toHaveLength(1);
+    expect(pagefindCodeProblems('a(1)', 'pagefind/p.js')).toEqual([]);
   });
 });
 

@@ -1,0 +1,41 @@
+{
+  "version": 1,
+  "mocks": [
+    {
+      "id": "slow-then-down",
+      "name": "Slow, then down",
+      "enabled": true,
+      "match": {
+        "methods": [
+          "GET"
+        ],
+        "url": {
+          "type": "contains",
+          "value": "/api/orders"
+        }
+      },
+      "sequence": {
+        "pick": "order",
+        "after": "last",
+        "cues": [
+          {
+            "delay": {
+              "min": 300,
+              "max": 800
+            },
+            "type": "response",
+            "status": 200,
+            "json": {
+              "status": "preparing"
+            }
+          },
+          {
+            "type": "fault",
+            "kind": "network-error"
+          }
+        ]
+      }
+    }
+  ],
+  "scenes": []
+}

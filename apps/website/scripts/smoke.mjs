@@ -2,9 +2,10 @@
 // Smoke check of the production build served by `wrangler dev` (AC-5..8): `pnpm --filter @stubstage/website smoke`.
 // Starts `wrangler dev` on a free port, checks the pages, then stops it (also on failure). Node built-ins only.
 import { spawn } from 'node:child_process';
+import { readFileSync } from 'node:fs';
 import { createServer } from 'node:net';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { checkFooter } from './footer-check.mjs';
+import { checkDocs, checkFooter } from './footer-check.mjs';
 
 /** Visible text of an HTML string: tags dropped, common entities decoded, whitespace collapsed. */
 export function textOf(/** @type {string} */ html) {
@@ -31,7 +32,7 @@ const HOME_ORDER = [
   'Refresh the token after a 401 and try again', 'Questions people ask first', 'Break your app before your users do', 'Add to Chrome, free',
 ];
 
-const attr = (/** @type {string} */ tag, /** @type {string} */ name) => new RegExp(`\\s${name}="([^"]*)"`).exec(tag)?.[1];
+export const attr = (/** @type {string} */ tag, /** @type {string} */ name) => new RegExp(`\\s${name}="([^"]*)"`).exec(tag)?.[1];
 const linkTo = (/** @type {string} */ html, /** @type {string} */ label, /** @type {string} */ href) =>
   [...html.matchAll(/<a\b([^>]*)>([\s\S]*?)<\/a>/g)].some((m) => attr(m[1] ?? '', 'href') === href && textOf(m[2] ?? '') === label);
 
@@ -85,7 +86,7 @@ export function homeProblems(/** @type {string} */ html) {
   if (tabs.some((t) => attr(t[1] ?? '', 'aria-controls') !== panelId)) problems.push('a tab has no aria-controls to the tabpanel');
   // AC-8: lab.
   if (!linkTo(html, 'Open the lab', 'https://lab.stubstage.com')) problems.push('no "Open the lab" link to https://lab.stubstage.com');
-  if (!linkTo(html, 'How the lab works', '/docs')) problems.push('no "How the lab works" link to /docs');
+  if (!linkTo(html, 'How the lab works', '/docs/test-lab')) problems.push('no "How the lab works" link to /docs/test-lab');
   if (!linkTo(html, 'Read how in the docs', '/docs')) problems.push('no "Read how in the docs" link to /docs');
   const lab = /<section\b[^>]*aria-labelledby="lab-title"[^>]*>([\s\S]*?)<\/section>/.exec(html)?.[1] ?? '';
   if ([...(/<ol\b[^>]*>([\s\S]*?)<\/ol>/.exec(lab)?.[1] ?? '').matchAll(/<li\b/g)].length !== 3) problems.push('the lab section has no 3 steps');
@@ -126,6 +127,96 @@ export function playgroundProblems(/** @type {string} */ html) {
   const nav = /<nav\b[^>]*aria-label="Main"[^>]*>([\s\S]*?)<\/nav>/.exec(html)?.[1] ?? '';
   const current = [...nav.matchAll(/<a\b([^>]*)>([\s\S]*?)<\/a>/g)].filter((m) => attr(m[1] ?? '', 'aria-current') === 'page');
   if (current.length !== 1 || textOf(current[0]?.[2] ?? '') !== 'Playground') problems.push('the header "Playground" link is not the one aria-current="page"');
+  return problems;
+}
+
+/** The docs menu in design order, with each page's path (gh-39a AC-2). */
+export const DOCS_MENU = [
+  ['Install', '/docs'], ['Your first mock', '/docs/first-mock'], ['Test lab', '/docs/test-lab'], ['Sequences', '/docs/sequences'], ['Streams', '/docs/streams'],
+  ['Match requests', '/docs/match-requests'], ['Record and import', '/docs/record-and-import'], ['API checks', '/docs/api-checks'], ['AI scenarios', '/docs/ai-scenarios'],
+  ['Where keys are kept', '/docs/where-keys-are-kept'], ['Limits', '/docs/limits'],
+];
+/** The docs pages of gh-39a: path, menu label, title and the lab cases its callout lists (none for Install). */
+export const DOCS_PAGES = [
+  { path: '/docs', label: 'Install', title: 'Install Stubstage: docs', cases: /** @type {string[]} */ ([]) },
+  { path: '/docs/first-mock', label: 'Your first mock', title: 'Your first mock: Stubstage docs', cases: ['basics/fetch-json'] },
+  { path: '/docs/test-lab', label: 'Test lab', title: 'Test lab: Stubstage docs', cases: ['basics/fetch-json', 'sequences/order-repeat-loop'] },
+  // gh-39b: the eight feature pages.
+  { path: '/docs/sequences', label: 'Sequences', title: 'Sequences: Stubstage docs', cases: ['sequences/order-repeat-loop', 'sequences/time-polling', 'sequences/random-weight', 'sequences/order-after-real', 'faults/delay', 'faults/network-error'] },
+  { path: '/docs/streams', label: 'Streams', title: 'Streams: Stubstage docs', cases: ['streams/assistant-sse', 'streams/error-after-n', 'streams/order-status-events', 'streams/chat-scripted-reply'] },
+  { path: '/docs/match-requests', label: 'Match requests', title: 'Match requests: Stubstage docs', cases: ['basics/url-match', 'basics/query-header-conditions', 'basics/body-condition', 'data/graphql-by-operation'] },
+  { path: '/docs/record-and-import', label: 'Record and import', title: 'Record and import: Stubstage docs', cases: ['basics/fetch-json'] },
+  { path: '/docs/api-checks', label: 'API checks', title: 'API checks: Stubstage docs', cases: /** @type {string[]} */ ([]), api: true },
+  { path: '/docs/ai-scenarios', label: 'AI scenarios', title: 'AI scenarios: Stubstage docs', cases: /** @type {string[]} */ ([]) },
+  { path: '/docs/where-keys-are-kept', label: 'Where keys are kept', title: 'Where keys are kept: Stubstage docs', cases: /** @type {string[]} */ ([]) },
+  { path: '/docs/limits', label: 'Limits', title: 'Limits: Stubstage docs', cases: ['limits/web-worker-fetch', 'limits/service-worker-fetch', 'limits/html-page', 'limits/blank-iframe-fetch', 'limits/hidden-tab-timers', 'cookies/mock-set-cookie'] },
+];
+/** The one link of the API checks callout (gh-39b AC-4). */
+export const LAB_API_URL = 'https://lab.stubstage.com/lab/api';
+const LAB_CASES = JSON.parse(readFileSync(new URL('../src/data/lab-cases.json', import.meta.url), 'utf8'));
+
+/** Problems in the lab callout of a docs page: heading, line, and links that are real lab cases with the case title as text (gh-39a AC-5). */
+export function labLinkProblems(/** @type {string} */ html, /** @type {string[]} */ want, /** @type {{ cases: { path: string, title: string }[] }} */ list = LAB_CASES, /** @type {boolean} */ api = false) {
+  const problems = [];
+  if (api) {
+    const only = /<aside\b[^>]*aria-label="Try it in the lab"[^>]*>([\s\S]*?)<\/aside>/.exec(html)?.[1];
+    if (only === undefined) return ['no "Try it in the lab" callout'];
+    if (!/<strong\b[^>]*>\s*Try it in the lab\s*<\/strong>/.test(only)) problems.push('the callout has no heading "Try it in the lab"');
+    const hrefs = [...only.matchAll(/<a\b([^>]*)>/g)].map((m) => attr(m[1] ?? '', 'href'));
+    if (hrefs.length !== 1 || hrefs[0] !== LAB_API_URL) problems.push(`the callout must have the single link ${LAB_API_URL}, found ${hrefs.join(', ') || 'none'}`);
+    if ([...html.matchAll(/<a\b([^>]*)>/g)].some((m) => /^https?:\/\/(?:[a-z0-9-]+\.)?lab\.stubstage\.com\/cases\//.test(attr(m[1] ?? '', 'href') ?? ''))) problems.push('links a lab case outside a callout');
+    return problems;
+  }
+  const aside = /<aside\b[^>]*aria-label="Try it in the lab"[^>]*>([\s\S]*?)<\/aside>/.exec(html)?.[1];
+  const links = [...html.matchAll(/<a\b([^>]*)>([\s\S]*?)<\/a>/g)].filter((m) => /^https?:\/\/(?:[a-z0-9-]+\.)?lab\.stubstage\.com\/cases\//.test(attr(m[1] ?? '', 'href') ?? ''));
+  if (!want.length) {
+    if (aside !== undefined) problems.push('has a "Try it in the lab" callout, this page has none');
+    if (links.length) problems.push('links a lab case outside a callout');
+    return problems;
+  }
+  if (aside === undefined) return ['no "Try it in the lab" callout'];
+  if (!/<strong\b[^>]*>\s*Try it in the lab\s*<\/strong>/.test(aside)) problems.push('the callout has no heading "Try it in the lab"');
+  if (!textOf(aside).includes('Each case has a ready mock file and a verdict.')) problems.push('the callout has no line "Each case has a ready mock file and a verdict."');
+  const inAside = [...aside.matchAll(/<a\b([^>]*)>([\s\S]*?)<\/a>/g)];
+  if (inAside.length !== links.length) problems.push('a lab case link is outside the callout');
+  for (const m of inAside) {
+    const href = attr(m[1] ?? '', 'href') ?? '';
+    const c = list.cases.find((x) => `https://lab.stubstage.com${x.path}` === href);
+    if (!c) problems.push(`${href} is not a case in the lab list`);
+    else if (textOf(m[2] ?? '') !== c.title) problems.push(`${href} reads "${textOf(m[2] ?? '')}", the case title is "${c.title}"`);
+  }
+  const hrefs = inAside.map((m) => attr(m[1] ?? '', 'href'));
+  for (const id of want) if (!hrefs.includes(`https://lab.stubstage.com/cases/${id}/`)) problems.push(`the callout does not link ${id}`);
+  return problems;
+}
+
+/** Problems in one docs page: title, headings, the docs nav (11 links in order, one current), the closed menu on small screens, search field, lab callout (gh-39a AC-1, AC-2, AC-5, AC-7). */
+export function docsProblems(/** @type {string} */ html, /** @type {{ path: string, label: string, title: string, cases: string[], api?: boolean }} */ page) {
+  const problems = [];
+  if (/<title>([^<]+)<\/title>/.exec(html)?.[1] !== page.title) problems.push(`title is not "${page.title}"`);
+  const levels = [...html.matchAll(/<h([1-6])\b/g)].map((m) => Number(m[1]));
+  if (levels.filter((l) => l === 1).length !== 1) problems.push(`want exactly one h1, found ${levels.filter((l) => l === 1).length}`);
+  if (levels[0] !== 1) problems.push('the first heading is not the h1');
+  if (levels.some((l, i) => i > 0 && l > (levels[i - 1] ?? 0) + 1)) problems.push(`a heading level is skipped: h${levels.join(' h')}`);
+  const h1 = /<h1\b[^>]*>([\s\S]*?)<\/h1>/.exec(html)?.[1] ?? '';
+  if (textOf(h1) !== page.label) problems.push(`the h1 is "${textOf(h1)}", want "${page.label}"`);
+  if (!/<main\b[^>]*>[\s\S]*<h1\b/.test(html)) problems.push('the h1 is not inside <main>');
+  const nav = /<nav\b[^>]*aria-label="Docs"[^>]*>([\s\S]*?)<\/nav>/.exec(html)?.[1] ?? '';
+  const links = [...nav.matchAll(/<a\b([^>]*)>([\s\S]*?)<\/a>/g)];
+  if (links.map((m) => `${textOf(m[2] ?? '')}|${attr(m[1] ?? '', 'href')}`).join() !== DOCS_MENU.map(([l, h]) => `${l}|${h}`).join()) problems.push('the docs nav does not list the 11 pages in order');
+  const current = links.filter((m) => attr(m[1] ?? '', 'aria-current') === 'page');
+  if (current.length !== 1 || textOf(current[0]?.[2] ?? '') !== page.label) problems.push(`the docs nav's current link is not "${page.label}" alone`);
+  const details = /<details\b([^>]*)>\s*<summary\b[^>]*>([\s\S]*?)<\/summary>[\s\S]*?<nav\b[^>]*aria-label="Docs"/.exec(html);
+  if (!details || textOf(details[2] ?? '') !== 'Docs menu') problems.push('the docs nav is not in a <details> "Docs menu"');
+  else if (/\sopen\b/.test(details[1] ?? '')) problems.push('the "Docs menu" <details> is not closed');
+  if (!/<label\b[^>]*for="docs-search"[^>]*>\s*Search the docs\s*<\/label>\s*<input\b[^>]*id="docs-search"/.test(nav)) problems.push('no labelled "Search the docs" field at the top of the docs nav');
+  if (!/<[^>]*data-search\b[^>]*\shidden\b|<[^>]*\shidden\b[^>]*data-search\b/.test(nav)) problems.push('the search field is not hidden without JS');
+  if (!/role="status"/.test(nav)) problems.push('no role="status" result count');
+  if (!/<main\b[^>]*\sdata-pagefind-body\b/.test(html)) problems.push('<main> has no data-pagefind-body');
+  const header = /<nav\b[^>]*aria-label="Main"[^>]*>([\s\S]*?)<\/nav>/.exec(html)?.[1] ?? '';
+  const cur = [...header.matchAll(/<a\b([^>]*)>([\s\S]*?)<\/a>/g)].filter((m) => attr(m[1] ?? '', 'aria-current') === 'page');
+  if (cur.length !== 1 || textOf(cur[0]?.[2] ?? '') !== 'Docs') problems.push('the header "Docs" link is not the one aria-current="page"');
+  problems.push(...labLinkProblems(html, page.cases, LAB_CASES, page.api === true));
   return problems;
 }
 
@@ -170,6 +261,14 @@ export async function smoke(baseUrl, opts = {}) {
   if (playgroundProblem.length) fail('/playground', playgroundProblem.join('; '));
   log('ok /playground is 200 with the demo, the mock file and the links');
 
+  // gh-39a AC-1, AC-2, AC-5, AC-7: docs.
+  for (const d of DOCS_PAGES) {
+    const doc = await page(d.path, 200);
+    const problem = docsProblems(doc.body, d);
+    if (problem.length) fail(d.path, problem.join('; '));
+    log(`ok ${d.path} is 200 with the docs shell, the menu and search`);
+  }
+
   // AC-6: privacy.
   const privacy = await page('/privacy', 200);
   if (!/<h1[^>]*>\s*Privacy policy\s*<\/h1>/.test(privacy.body)) fail('/privacy', 'no h1 "Privacy policy"');
@@ -212,7 +311,9 @@ export async function smoke(baseUrl, opts = {}) {
   const index = await page('/sitemap-index.xml', 200);
   if (!index.body.includes('https://stubstage.com/sitemap-')) fail('/sitemap-index.xml', 'lists no sitemap');
   const urls = await page('/sitemap-0.xml', 200);
-  if (!urls.body.includes('<loc>https://stubstage.com/playground</loc>')) fail('/sitemap-0.xml', 'does not list /playground');
+  for (const p of ['/playground', ...DOCS_PAGES.map((d) => d.path)]) {
+    if (!urls.body.includes(`<loc>https://stubstage.com${p}</loc>`)) fail('/sitemap-0.xml', `does not list ${p}`);
+  }
   const robots = await page('/robots.txt', 200);
   if (!robots.body.includes('Sitemap: https://stubstage.com/sitemap-index.xml')) fail('/robots.txt', 'does not name the sitemap');
   log('ok sitemap-index.xml and robots.txt');
@@ -266,7 +367,8 @@ async function main() {
     if (!up) throw new Error(`wrangler dev did not start:\n${output}`);
     await smoke(base);
     await checkFooter(base, process.env.FOOTER_SHOT_DIR ? { shotDir: process.env.FOOTER_SHOT_DIR, tag: process.env.FOOTER_SHOT_TAG } : {});
-    console.log('ok footer sits at the bottom on the 404 page and /playground');
+    await checkDocs(base, process.env.FOOTER_SHOT_DIR ? { shotDir: process.env.FOOTER_SHOT_DIR } : {});
+    console.log('ok footer sits at the bottom on the 404 page, /playground and the docs pages; docs menu is 44 px links, nothing scrolls sideways');
     console.log('smoke ok');
   } catch (err) {
     console.error(err instanceof Error ? err.message : err);

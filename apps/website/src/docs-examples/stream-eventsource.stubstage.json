@@ -1,0 +1,46 @@
+{
+  "version": 1,
+  "mocks": [
+    {
+      "id": "order-feed",
+      "name": "Order feed",
+      "enabled": true,
+      "match": {
+        "methods": [
+          "GET"
+        ],
+        "url": {
+          "type": "contains",
+          "value": "/api/orders/feed"
+        }
+      },
+      "sequence": {
+        "pick": "order",
+        "cues": [
+          {
+            "type": "stream",
+            "kind": "eventsource",
+            "steps": [
+              {
+                "do": "send",
+                "text": "{\"state\":\"preparing\"}",
+                "event": "status"
+              },
+              {
+                "do": "wait",
+                "ms": 1000
+              },
+              {
+                "do": "send",
+                "text": "{\"state\":\"shipped\"}",
+                "event": "status"
+              }
+            ],
+            "end": "never"
+          }
+        ]
+      }
+    }
+  ],
+  "scenes": []
+}

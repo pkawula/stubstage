@@ -1,7 +1,9 @@
 export const SITE = 'https://stubstage.com';
 export const LAB_URL = 'https://lab.stubstage.com';
-/** Every "Read how" and "How the lab works" link goes here until the docs exist (#39). */
+/** Every "Read how" link goes here: the docs start at Install. */
 export const DOCS_URL = '/docs';
+/** "How the lab works" goes to the docs page about the lab. */
+export const DOCS_LAB_URL = '/docs/test-lab';
 /** Counted redirect to the store listing (#41). */
 export const INSTALL_URL = '/install';
 export const OG_IMAGE = 'https://stubstage.com/og.png';
@@ -28,5 +30,6 @@ export function canonicalUrl(pathname: string): string {
   return `${SITE}${path || '/'}`;
 }
 
-/** True when `href` is the page at `pathname` (build paths end in `.html`; the home page is `/`). */
-export const isCurrent = (pathname: string, href: string): boolean => canonicalUrl(pathname) === canonicalUrl(href);
+/** True when `href` is the page at `pathname` (build paths end in `.html`; the home page is `/`). Every page under /docs counts as Docs. */
+export const isCurrent = (pathname: string, href: string): boolean =>
+  canonicalUrl(pathname) === canonicalUrl(href) || (href === DOCS_URL && canonicalUrl(pathname).startsWith(`${canonicalUrl(DOCS_URL)}/`));

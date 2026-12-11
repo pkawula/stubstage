@@ -17,8 +17,10 @@ interface Props {
   fullBleed?: boolean;
   /** Ticket-coloured header text, for a header that sits on the velvet hero. */
   darkHeader?: boolean;
+  /** The docs shell: slot "nav" beside the page, and the page's `main` is what Pagefind indexes. */
+  docs?: boolean;
 }
-const { title, description, path = Astro.url.pathname, fullBleed = false, darkHeader = false } = Astro.props;
+const { title, description, path = Astro.url.pathname, fullBleed = false, darkHeader = false, docs = false } = Astro.props;
 const url = canonicalUrl(path);
 ---
 <!doctype html>
@@ -55,9 +57,18 @@ const url = canonicalUrl(path);
     ) : (
       <>
         <Header />
-        <main class={fullBleed ? 'full' : 'wrap'}>
-          <slot />
-        </main>
+        {docs ? (
+          <div class="wrap docs-shell">
+            <slot name="nav" />
+            <main data-pagefind-body>
+              <slot />
+            </main>
+          </div>
+        ) : (
+          <main class={fullBleed ? 'full' : 'wrap'}>
+            <slot />
+          </main>
+        )}
       </>
     )}
     <Footer />

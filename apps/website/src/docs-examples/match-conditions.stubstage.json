@@ -1,0 +1,48 @@
+{
+  "version": 1,
+  "mocks": [
+    {
+      "id": "coupon-orders",
+      "name": "Orders with a coupon",
+      "enabled": true,
+      "match": {
+        "methods": [
+          "POST"
+        ],
+        "url": {
+          "type": "contains",
+          "value": "/api/orders"
+        },
+        "query": {
+          "page": {
+            "equals": "2"
+          }
+        },
+        "headers": {
+          "X-Debug": {
+            "present": true
+          }
+        },
+        "body": {
+          "json": {
+            "coupon": "SAVE10"
+          }
+        }
+      },
+      "sequence": {
+        "pick": "order",
+        "cues": [
+          {
+            "type": "response",
+            "status": 201,
+            "json": {
+              "id": "o-1",
+              "total": 90
+            }
+          }
+        ]
+      }
+    }
+  ],
+  "scenes": []
+}

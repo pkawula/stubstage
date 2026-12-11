@@ -1,0 +1,53 @@
+{
+  "version": 1,
+  "mocks": [
+    {
+      "id": "assistant-reply",
+      "name": "Assistant reply",
+      "enabled": true,
+      "match": {
+        "methods": [
+          "POST"
+        ],
+        "url": {
+          "type": "contains",
+          "value": "/api/chat"
+        }
+      },
+      "sequence": {
+        "pick": "order",
+        "cues": [
+          {
+            "type": "stream",
+            "kind": "fetch",
+            "format": "sse",
+            "steps": [
+              {
+                "do": "send",
+                "text": "{\"delta\":\"Hello\"}"
+              },
+              {
+                "do": "wait",
+                "ms": 300
+              },
+              {
+                "do": "send",
+                "text": "{\"delta\":\" there\"}"
+              },
+              {
+                "do": "wait",
+                "ms": 300
+              },
+              {
+                "do": "send",
+                "text": "[DONE]"
+              }
+            ],
+            "end": "close"
+          }
+        ]
+      }
+    }
+  ],
+  "scenes": []
+}

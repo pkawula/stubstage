@@ -1,5 +1,6 @@
+import labCases from '../src/data/lab-cases.json';
 import { describe, expect, it } from 'vitest';
-import { homeProblems, playgroundProblems, smoke, textOf, TABS } from './smoke.mjs';
+import { DOCS_MENU, DOCS_PAGES, docsProblems, homeProblems, labLinkProblems, playgroundProblems, smoke, textOf, TABS } from './smoke.mjs';
 
 const layout = (title: string, body: string) =>
   `<html lang="en"><head><title>${title}</title><link rel="canonical" href="https://stubstage.com/x"></head><body><nav aria-label="Main"></nav>${body}</body></html>`;
@@ -15,7 +16,7 @@ const homeBody = () => `<main><h1>Decide what your API says next</h1><p>${INTRO}
 <section><h2>Reproduce it, see it, share it</h2>${'<h3>Card</h3><p>x</p>'.repeat(6)}</section>
 <section><h2>Let AI find the cases you missed</h2></section>
 <section aria-labelledby="lab-title"><h2 id="lab-title">Try it before you wire it in</h2><ol><li>1</li><li>2</li><li>3</li></ol>
-<a href="https://lab.stubstage.com">Open the lab</a><a href="/docs">How the lab works</a><strong>Refresh the token after a 401 and try again</strong></section>
+<a href="https://lab.stubstage.com">Open the lab</a><a href="/docs/test-lab">How the lab works</a><strong>Refresh the token after a 401 and try again</strong></section>
 <section><h2>Questions people ask first</h2><dl>${'<div><dt>q</dt><dd>a</dd></div>'.repeat(6)}</dl></section>
 <section><h2>Break your app before your users do</h2><a href="/install">Add to Chrome, free</a></section></main>`;
 const HOME = layout('Home', homeBody());
@@ -29,10 +30,22 @@ const playgroundBody = () => `<main><h1>Playground</h1><p>${PG_INTRO}</p>
 <p>Want this on your own app?</p><a href="/install">Add to Chrome, free</a><a href="https://lab.stubstage.com">Try more cases in the lab</a></main>`;
 const PLAYGROUND = `<html lang="en"><head><title>Playground: try a Stubstage sequence</title><link rel="canonical" href="https://stubstage.com/playground"></head><body><nav aria-label="Main"><a href="/playground" aria-current="page">Playground</a><a href="/docs">Docs</a></nav>${playgroundBody()}</body></html>`;
 
+const CASES = labCases;
+type DocsPage = (typeof DOCS_PAGES)[number];
+const titleOf = (id: string) => CASES.cases.find((c) => c.path === `/cases/${id}/`)!.title;
+const callout = (ids: string[]) =>
+  ids.length ? `<aside aria-label="Try it in the lab"><strong>Try it in the lab</strong><p>Each case has a ready mock file and a verdict.</p><ul>${ids.map((id) => `<li><a href="https://lab.stubstage.com/cases/${id}/">${titleOf(id)}</a></li>`).join('')}</ul></aside>` : '';
+const apiCallout = '<aside aria-label="Try it in the lab"><strong>Try it in the lab</strong><p>The lab has an API page with an OpenAPI file to import.</p><ul><li><a href="https://lab.stubstage.com/lab/api">Open the lab\'s API page</a></li></ul></aside>';
+const docsHtml = (p: DocsPage) =>
+  `<html lang="en"><head><title>${p.title}</title><link rel="canonical" href="https://stubstage.com${p.path}"></head><body><header><nav aria-label="Main"><a href="/playground">Playground</a><a href="/docs" aria-current="page">Docs</a></nav></header>
+<div class="docs-shell"><details class="docs-menu"><summary>Docs menu</summary><nav aria-label="Docs"><div class="search" data-search hidden><label for="docs-search">Search the docs</label><input id="docs-search" type="search"><p role="status"></p><ul></ul></div>${DOCS_MENU.map(([l, h]) => `<a href="${h}"${h === p.path ? ' aria-current="page"' : ''}>${l}</a>`).join('')}</nav></details>
+<main data-pagefind-body><h1>${p.label}</h1><div><h2>Part</h2><h3>Sub</h3>${'api' in p && p.api ? apiCallout : callout(p.cases)}</div></main></div></body></html>`;
+
 const PAGES: Record<string, { status: number; body: string; headers?: Record<string, string> }> = {
   '/': { status: 200, body: HOME },
   '/playground': { status: 200, body: PLAYGROUND },
   '/privacy': { status: 200, body: layout('Privacy', '<h1>Privacy policy</h1>') },
+  ...Object.fromEntries(DOCS_PAGES.map((p) => [p.path, { status: 200, body: docsHtml(p) }])),
   '/install': { status: 302, body: '', headers: { location: '/' } },
   '/does-not-exist': {
     status: 404,
@@ -44,7 +57,7 @@ const PAGES: Record<string, { status: number; body: string; headers?: Record<str
     ),
   },
   '/sitemap-index.xml': { status: 200, body: '<loc>https://stubstage.com/sitemap-0.xml</loc>' },
-  '/sitemap-0.xml': { status: 200, body: '<loc>https://stubstage.com/</loc><loc>https://stubstage.com/playground</loc>' },
+  '/sitemap-0.xml': { status: 200, body: ['/', '/playground', ...DOCS_PAGES.map((p) => p.path)].map((p) => `<loc>https://stubstage.com${p}</loc>`).join('') },
   '/robots.txt': { status: 200, body: 'Sitemap: https://stubstage.com/sitemap-index.xml' },
 };
 
@@ -89,6 +102,70 @@ describe('smoke (AC-5..8)', () => {
     const nf = PAGES['/does-not-exist']!;
     await expect(run({ ...PAGES, '/does-not-exist': { ...nf, body: nf.body.replace('Nobody mocked this page', 'Oops') } })).rejects.toThrow('h1');
     await expect(run({ ...PAGES, '/does-not-exist': { ...nf, body: nf.body.replace('/playground', '/play') } })).rejects.toThrow('Try the playground');
+  });
+});
+
+describe('docs pages (gh-39a AC-1, AC-2, AC-5, AC-7)', () => {
+  const first = DOCS_PAGES[1]!;
+  const lab = DOCS_PAGES[2]!;
+  const problems = (html: string, page: DocsPage = first) => docsProblems(html, page).join();
+  it('passes on each page with everything', () => {
+    for (const p of DOCS_PAGES) expect(docsProblems(docsHtml(p), p)).toEqual([]);
+  });
+  it('fails when a docs page is missing or has no h1, a second h1 or a skipped level', async () => {
+    await expect(run({ ...PAGES, '/docs/test-lab': { status: 404, body: '' } })).rejects.toThrow('/docs/test-lab');
+    await expect(run({ ...PAGES, '/docs': { status: 200, body: docsHtml(DOCS_PAGES[0]!).replace('<h1>Install</h1>', '') } })).rejects.toThrow('/docs failed');
+    expect(problems(docsHtml(first) + '<h1>Two</h1>')).toContain('exactly one h1');
+    expect(problems(docsHtml(first).replace('<h3>Sub</h3>', '<h4>Sub</h4>'))).toContain('skipped');
+    expect(problems(docsHtml(first).replace('<h1>Your first mock</h1>', '<h1>First</h1>'))).toContain('the h1 is "First"');
+    expect(problems(docsHtml(first).replace('Your first mock: Stubstage docs', 'First'))).toContain('title is not');
+  });
+  it('fails when the docs nav lacks a link, is out of order, has no current link or two', () => {
+    expect(problems(docsHtml(first).replace('<a href="/docs/limits">Limits</a>', ''))).toContain('11 pages');
+    expect(problems(docsHtml(first).replace('>Streams<', '>Stream<'))).toContain('11 pages');
+    expect(problems(docsHtml(first).replace(' aria-current="page">Your', '>Your'))).toContain('current link');
+    expect(problems(docsHtml(first).replace('<a href="/docs/limits">', '<a href="/docs/limits" aria-current="page">'))).toContain('current link');
+  });
+  it('fails when the menu is not a closed details, the search is not labelled or hidden, or the header link is not current', () => {
+    expect(problems(docsHtml(first).replace('<details class="docs-menu">', '<details class="docs-menu" open>'))).toContain('not closed');
+    expect(problems(docsHtml(first).replace('Docs menu', 'Menu'))).toContain('Docs menu');
+    expect(problems(docsHtml(first).replace('Search the docs', 'Find'))).toContain('Search the docs');
+    expect(problems(docsHtml(first).replace(' hidden>', '>'))).toContain('hidden');
+    expect(problems(docsHtml(first).replace('role="status"', ''))).toContain('role="status"');
+    expect(problems(docsHtml(first).replace(' data-pagefind-body', ''))).toContain('data-pagefind-body');
+    expect(problems(docsHtml(first).replace('<a href="/docs" aria-current="page">', '<a href="/docs">'))).toContain('aria-current');
+  });
+  it('fails when the lab callout is missing, misworded, links a case that is not in the list or uses another text', () => {
+    expect(labLinkProblems(docsHtml(lab), lab.cases, CASES)).toEqual([]);
+    expect(labLinkProblems(docsHtml(first).replace(/<aside[\s\S]*<\/aside>/, ''), first.cases, CASES).join()).toContain('no "Try it in the lab" callout');
+    expect(labLinkProblems(docsHtml(lab).replace('Try it in the lab</strong>', 'Lab</strong>'), lab.cases, CASES).join()).toContain('heading');
+    expect(labLinkProblems(docsHtml(lab).replace('Each case has a ready mock file and a verdict.', 'x'), lab.cases, CASES).join()).toContain('Each case has');
+    expect(labLinkProblems(docsHtml(lab).replace('/cases/basics/fetch-json/', '/cases/basics/nope/'), lab.cases, CASES).join()).toContain('not a case in the lab list');
+    expect(labLinkProblems(docsHtml(lab).replace('>Mock a JSON answer to fetch<', '>Fetch<'), lab.cases, CASES).join()).toContain('the case title is');
+    expect(labLinkProblems(docsHtml(lab).replace('<li><a href="https://lab.stubstage.com/cases/sequences/order-repeat-loop/">Repeat cues in order and loop</a></li>', ''), lab.cases, CASES).join()).toContain('does not link sequences/order-repeat-loop');
+    expect(labLinkProblems(docsHtml(lab) + '<a href="https://lab.stubstage.com/cases/basics/fetch-json/">x</a>', lab.cases, CASES).join()).toContain('outside the callout');
+  });
+  it('API checks wants one callout with the single lab API link, and no case link', () => {
+    const api = DOCS_PAGES.find((p) => p.path === '/docs/api-checks')!;
+    expect(labLinkProblems(docsHtml(api), [], CASES, true)).toEqual([]);
+    expect(labLinkProblems(docsHtml(api).replace(/<aside[\s\S]*<\/aside>/, ''), [], CASES, true).join()).toContain('no "Try it in the lab" callout');
+    expect(labLinkProblems(docsHtml(api).replace('/lab/api', '/lab/other'), [], CASES, true).join()).toContain('single link');
+    expect(labLinkProblems(docsHtml(api).replace('API page</a></li>', 'API page</a></li><li><a href="https://lab.stubstage.com/lab/api">Again</a></li>'), [], CASES, true).join()).toContain('single link');
+    expect(labLinkProblems(docsHtml(api) + '<a href="https://lab.stubstage.com/cases/basics/fetch-json/">x</a>', [], CASES, true).join()).toContain('outside a callout');
+    expect(docsProblems(docsHtml(api), api)).toEqual([]);
+  });
+  it('knows the 11 pages: the eight feature pages are in the list with their callouts', () => {
+    expect(DOCS_PAGES.map((p) => p.label)).toEqual(DOCS_MENU.map(([l]) => l));
+    expect(DOCS_PAGES.map((p) => p.path)).toEqual(DOCS_MENU.map(([, h]) => h));
+    expect(DOCS_PAGES.find((p) => p.path === '/docs/limits')!.cases).toHaveLength(6);
+  });
+  it('wants no callout on Install', () => {
+    const install = DOCS_PAGES[0]!;
+    expect(labLinkProblems(docsHtml(install), [], CASES)).toEqual([]);
+    expect(labLinkProblems(docsHtml(lab), [], CASES).join()).toContain('none');
+  });
+  it('fails when a docs page is missing from the sitemap', async () => {
+    await expect(run({ ...PAGES, '/sitemap-0.xml': { status: 200, body: '<loc>https://stubstage.com/playground</loc>' } })).rejects.toThrow('/sitemap-0.xml');
   });
 });
 
@@ -161,7 +238,7 @@ describe('landing page (AC-1, AC-5, AC-8)', () => {
   });
   it('fails when the lab section or docs links are wrong', () => {
     expect(problems(body.replace('https://lab.stubstage.com', 'https://x.com')).join()).toContain('Open the lab');
-    expect(problems(body.replace('<a href="/docs">How the lab works', '<a href="/doc">How the lab works')).join()).toContain('How the lab works');
+    expect(problems(body.replace('<a href="/docs/test-lab">How the lab works', '<a href="/docs">How the lab works')).join()).toContain('How the lab works');
     expect(problems(body.replace('<a href="/docs">Read how', '<a href="/doc">Read how')).join()).toContain('Read how');
     expect(problems(body.replace('<li>3</li>', '')).join()).toContain('3 steps');
     expect(problems(body.replace('Refresh the token after a 401 and try again', 'x')).join()).toContain('sample case');

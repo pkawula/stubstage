@@ -18,7 +18,8 @@
     "ai:record": "node apps/extension/scripts/ai-record.mjs",
     "record:scenarios": "AI_RECORD_SCENARIOS=1 vitest run apps/extension/shared/scenarios-record.test.ts",
     "ai:eval": "node apps/extension/scripts/ai-eval.mjs",
-    "clips": "node apps/website/scripts/clips.mjs"
+    "clips": "node apps/website/scripts/clips.mjs",
+    "lab-cases": "node apps/website/scripts/lab-cases.mjs"
   },
   "devDependencies": {
     "@types/node": "^26.6.11",

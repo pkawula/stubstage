@@ -1,0 +1,47 @@
+{
+  "version": 1,
+  "mocks": [
+    {
+      "id": "orders-missing-total",
+      "name": "GET /api/orders/:id, missing data",
+      "enabled": true,
+      "sceneId": "orders-missing",
+      "match": {
+        "methods": [
+          "GET"
+        ],
+        "url": {
+          "type": "param",
+          "value": "/api/orders/:id"
+        }
+      },
+      "sequence": {
+        "pick": "order",
+        "cues": [
+          {
+            "type": "response",
+            "status": 200,
+            "json": {
+              "id": "o-1",
+              "status": "shipped"
+            }
+          }
+        ]
+      }
+    }
+  ],
+  "scenes": [
+    {
+      "id": "orders-missing",
+      "name": "Orders: missing data",
+      "enabled": true,
+      "generated": {
+        "packId": "pack-1",
+        "model": "claude-example",
+        "promptHash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "seed": 1,
+        "at": "2026-12-08T10:00:00Z"
+      }
+    }
+  ]
+}

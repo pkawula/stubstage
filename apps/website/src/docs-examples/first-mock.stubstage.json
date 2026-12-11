@@ -1,0 +1,32 @@
+{
+  "version": 1,
+  "mocks": [
+    {
+      "id": "new-mock",
+      "name": "New mock",
+      "enabled": true,
+      "match": {
+        "methods": [
+          "GET"
+        ],
+        "url": {
+          "type": "contains",
+          "value": "/api/orders/"
+        }
+      },
+      "sequence": {
+        "pick": "order",
+        "cues": [
+          {
+            "type": "response",
+            "status": 200,
+            "json": {
+              "status": "preparing"
+            }
+          }
+        ]
+      }
+    }
+  ],
+  "scenes": []
+}
