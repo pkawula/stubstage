@@ -7,7 +7,7 @@ const queues = new Map<string, Promise<unknown>>();
  */
 export function withLock<T>(name: string, fn: () => Promise<T>): Promise<T> {
   if (typeof navigator !== 'undefined' && navigator.locks) return navigator.locks.request(name, fn);
-  const run = (queues.get(name) ?? Promise.resolve()).then(() => fn(), () => fn());
+  const run = (queues.get(name) ?? Promise.resolve()).then(() => fn()); // the stored tail never rejects (see next line)
   queues.set(name, run.catch(() => {}));
   return run;
 }
