@@ -96,6 +96,9 @@ importers:
       '@fontsource/rubik':
         specifier: ^5.3.0
         version: 5.3.0
+      '@stubstage/core':
+        specifier: workspace:*
+        version: link:../../packages/core
       astro:
         specifier: ^7.4.14
         version: 7.4.14(@types/node@26.6.11)(esbuild@0.28.2)(jiti@2.7.0)(yaml@2.9.1)

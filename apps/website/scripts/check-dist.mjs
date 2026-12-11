@@ -3,8 +3,13 @@
 // - Fonts are our own woff2 files, and nothing points to a third-party host for scripts, styles, fonts or images (AC-2).
 // - Every page has the shared head tags (AC-3).
 // - The generated wrangler config: name, workers.dev, previews and the one custom domain (AC-2c).
+// - Every page has the Open Graph and Twitter tags, og.png is brand/social.png (AC-9).
+// - Landing budgets: one script under 12 KB gzipped, six WebP posters of 1280x720 under 80 KB, no autoplay (AC-10).
+// - Clips (gh-37b AC-3): each slug has a WebM (VP9) and an MP4 (H.264, moov first) of 1280x720, 5 to 12 s, no audio
+//   track, each under 1.5 MB, read from the files themselves (no ffmpeg in CI).
 // - The sitemap lists / and /privacy but not the 404 page, robots.txt allows all (AC-5, AC-9).
 import { readdirSync, readFileSync } from 'node:fs';
+import { gzipSync } from 'node:zlib';
 import { extname, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
@@ -13,6 +18,14 @@ const TEXT = new Set(['.html', '.css', '.js', '.mjs', '.json', '.svg', '.xml', '
 const BAD = /fonts\.googleapis|fonts\.gstatic/i;
 /** The site's own host: allowed in <link rel="canonical"> only in practice, nothing fetches it. */
 const OWN_HOSTS = new Set(['stubstage.com']);
+export const OG_IMAGE = 'https://stubstage.com/og.png';
+export const HOME_TITLE = 'Stubstage: decide what your API says next';
+export const CLIP_SLUGS = ['sequences', 'streams', 'record', 'api-checks', 'log', 'ai'];
+export const JS_BUDGET = 12 * 1024;
+export const POSTER_BUDGET = 80 * 1024;
+export const VIDEO_BUDGET = 1.5 * 1024 * 1024;
+export const CLIP_MIN_S = 5;
+export const CLIP_MAX_S = 12;
 export const PROD_ROUTES = [{ pattern: 'stubstage.com', custom_domain: true }];
 
 /** The host of an absolute or protocol-relative http(s) URL, else null (a path, data: and the like). */
@@ -34,7 +47,7 @@ const foreign = (/** @type {string} */ ref) => {
 /** `<script src>`, `<link href>`, `<img src>` and `<source srcset>` values that point to another host. */
 export function foreignHtmlRefs(/** @type {string} */ html) {
   const out = [];
-  const attrs = [['script', 'src'], ['link', 'href'], ['img', 'src'], ['img', 'srcset'], ['source', 'srcset'], ['source', 'src'], ['iframe', 'src']];
+  const attrs = [['script', 'src'], ['link', 'href'], ['img', 'src'], ['img', 'srcset'], ['source', 'srcset'], ['source', 'src'], ['iframe', 'src'], ['video', 'src'], ['video', 'poster'], ['audio', 'src']];
   for (const [tag, attr] of attrs) {
     for (const [t] of html.matchAll(new RegExp(`<${tag}\\b[^>]*>`, 'gi'))) {
       const m = new RegExp(`\\s${attr}\\s*=\\s*(?:"([^"]*)"|'([^']*)'|([^\\s>]+))`, 'i').exec(t);
@@ -72,6 +85,278 @@ export function headProblems(/** @type {string} */ html, /** @type {string} */ f
   if (!/<nav\b[^>]*aria-label="Main"/i.test(html)) problems.push(`${file}: no nav aria-label="Main"`);
   if (/Donate/i.test(html)) problems.push(`${file}: has a Donate link`);
   if (/document\.cookie/.test(html)) problems.push(`${file}: touches document.cookie`);
+  problems.push(...socialProblems(html, file));
+  return problems;
+}
+
+/** The content of the first `<meta>` tag that has `key="name"`. */
+const metaContent = (/** @type {string} */ html, /** @type {'property' | 'name'} */ key, /** @type {string} */ name) => {
+  for (const [tag] of html.matchAll(/<meta\b[^>]*>/gi)) {
+    if (new RegExp(`\\s${key}="${name}"`).test(tag)) return /\scontent="([^"]*)"/.exec(tag)?.[1];
+  }
+  return undefined;
+};
+
+/** Problems in the Open Graph and Twitter tags of one page (AC-9). */
+export function socialProblems(/** @type {string} */ html, /** @type {string} */ file) {
+  const problems = [];
+  const canonical = /<link\b[^>]*rel="canonical"[^>]*href="([^"]*)"/i.exec(html)?.[1];
+  const title = /<title>([^<]*)<\/title>/i.exec(html)?.[1];
+  const description = metaContent(html, 'name', 'description');
+  /** @type {[string, string, string | undefined][]} */
+  const want = [
+    ['property', 'og:title', title],
+    ['property', 'og:description', description],
+    ['property', 'og:url', canonical],
+    ['property', 'og:type', 'website'],
+    ['property', 'og:image', OG_IMAGE],
+    ['property', 'og:image:width', '1200'],
+    ['property', 'og:image:height', '630'],
+    ['name', 'twitter:card', 'summary_large_image'],
+    ['name', 'twitter:image', OG_IMAGE],
+  ];
+  for (const [key, name, value] of want) {
+    if (value === undefined) continue; // the title, description or canonical itself is missing: headProblems says so
+    const got = metaContent(html, /** @type {'property' | 'name'} */ (key), name);
+    if (got === undefined || got === '' || got !== value) problems.push(`${file}: ${name} is ${JSON.stringify(got)}, want ${JSON.stringify(value)}`);
+  }
+  if (!metaContent(html, 'property', 'og:image:alt')) problems.push(`${file}: no og:image:alt`);
+  return problems;
+}
+
+/** Problems in the landing page title and scripts. Other pages ship no script at all (AC-10). */
+export function scriptProblems(/** @type {string} */ html, /** @type {string} */ file) {
+  const problems = [];
+  const scripts = [...html.matchAll(/<script\b[^>]*>/gi)];
+  if (file === 'index.html') {
+    if (!new RegExp(`<title>${HOME_TITLE}</title>`).test(html)) problems.push(`${file}: title is not "${HOME_TITLE}"`);
+    if (scripts.length !== 1) problems.push(`${file}: want one script, found ${scripts.length}`);
+  } else if (scripts.length) {
+    problems.push(`${file}: has a script, only the landing page may`);
+  }
+  if (/\sautoplay\b/i.test(html)) problems.push(`${file}: has an autoplay attribute`);
+  return problems;
+}
+
+/** Problems in the script size: all JS together, gzipped, under 12 KB. `sizes` maps a name to its gzipped bytes. */
+export function jsBudgetProblems(/** @type {Record<string, number>} */ sizes) {
+  const total = Object.values(sizes).reduce((a, b) => a + b, 0);
+  return total > JS_BUDGET ? [`JS is ${total} bytes gzipped, budget ${JS_BUDGET}`] : [];
+}
+
+/** Width and height of a WebP file (lossy, lossless or extended), or null. */
+export function webpSize(/** @type {Uint8Array} */ b) {
+  const str = (/** @type {number} */ at, /** @type {number} */ n) => String.fromCharCode(...b.subarray(at, at + n));
+  if (b.length < 30 || str(0, 4) !== 'RIFF' || str(8, 4) !== 'WEBP') return null;
+  const chunk = str(12, 4);
+  if (chunk === 'VP8 ') return { width: (b[26] | (b[27] << 8)) & 0x3fff, height: (b[28] | (b[29] << 8)) & 0x3fff };
+  if (chunk === 'VP8L') {
+    const bits = b[21] | (b[22] << 8) | (b[23] << 16) | (b[24] << 24);
+    return { width: (bits & 0x3fff) + 1, height: ((bits >> 14) & 0x3fff) + 1 };
+  }
+  if (chunk === 'VP8X') return { width: (b[24] | (b[25] << 8) | (b[26] << 16)) + 1, height: (b[27] | (b[28] << 8) | (b[29] << 16)) + 1 };
+  return null;
+}
+
+/** The four-character code at `at`. */
+const fourCc = (/** @type {Uint8Array} */ b, /** @type {number} */ at) => String.fromCharCode(...b.subarray(at, at + 4));
+
+/**
+ * What an MP4 file holds: its length, its tracks (handler, codec, size) and whether the moov box comes before the
+ * media data (+faststart). Null when it is not an MP4 file.
+ * @param {Uint8Array} b
+ * @returns {{ seconds: number, moovFirst: boolean, tracks: { handler: string, codec: string, width: number, height: number }[] } | null}
+ */
+export function mp4Info(b) {
+  const view = new DataView(b.buffer, b.byteOffset, b.byteLength);
+  /** @returns {{ type: string, start: number, end: number }[]} */
+  const boxes = (/** @type {number} */ from, /** @type {number} */ to) => {
+    const out = [];
+    for (let at = from; at + 8 <= to; ) {
+      let size = view.getUint32(at);
+      let head = 8;
+      if (size === 1) {
+        size = Number(view.getBigUint64(at + 8));
+        head = 16;
+      } else if (size === 0) size = to - at;
+      if (size < head || at + size > to) break;
+      out.push({ type: fourCc(b, at + 4), start: at + head, end: at + size });
+      at += size;
+    }
+    return out;
+  };
+  const top = boxes(0, b.length);
+  if (top[0]?.type !== 'ftyp') return null;
+  const moov = top.find((x) => x.type === 'moov');
+  const mdat = top.findIndex((x) => x.type === 'mdat');
+  if (!moov) return null;
+  const child = (/** @type {{ start: number, end: number } | undefined} */ box, /** @type {string} */ type) => (box ? boxes(box.start, box.end).find((x) => x.type === type) : undefined);
+  const mvhd = child(moov, 'mvhd');
+  if (!mvhd) return null;
+  const v1 = b[mvhd.start] === 1;
+  const timescale = view.getUint32(mvhd.start + (v1 ? 20 : 12));
+  const duration = v1 ? Number(view.getBigUint64(mvhd.start + 24)) : view.getUint32(mvhd.start + 16);
+  const tracks = boxes(moov.start, moov.end)
+    .filter((x) => x.type === 'trak')
+    .map((trak) => {
+      const tkhd = child(trak, 'tkhd');
+      const mdia = child(trak, 'mdia');
+      const hdlr = child(mdia, 'hdlr');
+      const stsd = child(child(child(mdia, 'minf'), 'stbl'), 'stsd');
+      return {
+        handler: hdlr ? fourCc(b, hdlr.start + 8) : '',
+        codec: stsd ? fourCc(b, stsd.start + 12) : '',
+        width: tkhd ? view.getUint32(tkhd.end - 8) / 65536 : 0,
+        height: tkhd ? view.getUint32(tkhd.end - 4) / 65536 : 0,
+      };
+    });
+  return { seconds: timescale ? duration / timescale : 0, moovFirst: mdat === -1 || top.indexOf(moov) < mdat, tracks };
+}
+
+/**
+ * What a WebM file holds: its doc type, length and tracks (type 1 video, 2 audio; codec; size). Null when it is not EBML.
+ * @param {Uint8Array} b
+ * @returns {{ docType: string, seconds: number, tracks: { type: number, codec: string, width: number, height: number }[] } | null}
+ */
+export function webmInfo(b) {
+  const view = new DataView(b.buffer, b.byteOffset, b.byteLength);
+  /** A variable-length integer at `at`: its length, its value with the marker bit (ids) and without it (sizes). */
+  const vint = (/** @type {number} */ at) => {
+    const first = b[at] ?? 0;
+    let len = 1;
+    while (len <= 8 && !(first & (0x80 >> (len - 1)))) len++;
+    if (len > 8 || at + len > b.length) return null;
+    let raw = 0;
+    for (let i = 0; i < len; i++) raw = raw * 256 + (b[at + i] ?? 0);
+    // The value without the marker bit, built byte by byte (raw loses precision past 2^53 for 8-byte sizes).
+    const mask = 0xff >> len;
+    let value = first & mask;
+    let unknown = value === mask;
+    for (let i = 1; i < len; i++) {
+      value = value * 256 + (b[at + i] ?? 0);
+      unknown &&= b[at + i] === 0xff;
+    }
+    return { len, raw, value, unknown };
+  };
+  const uint = (/** @type {number} */ at, /** @type {number} */ n) => {
+    let v = 0;
+    for (let i = 0; i < n; i++) v = v * 256 + (b[at + i] ?? 0);
+    return v;
+  };
+  /** @type {Record<number, true>} */
+  const MASTER = { 0x1a45dfa3: true, 0x18538067: true, 0x1549a966: true, 0x1654ae6b: true, 0xae: true, 0xe0: true };
+  const info = { docType: '', seconds: 0, tracks: /** @type {{ type: number, codec: string, width: number, height: number }[]} */ ([]) };
+  let scale = 1_000_000;
+  let duration = 0;
+  /** @type {{ type: number, codec: string, width: number, height: number } | undefined} */
+  let track;
+  const walk = (/** @type {number} */ from, /** @type {number} */ to) => {
+    for (let at = from; at < to; ) {
+      const id = vint(at);
+      if (!id) return;
+      const size = vint(at + id.len);
+      if (!size) return;
+      const start = at + id.len + size.len;
+      const end = size.unknown ? to : Math.min(start + size.value, to);
+      if (id.raw === 0xae) {
+        track = { type: 0, codec: '', width: 0, height: 0 };
+        info.tracks.push(track);
+      }
+      if (MASTER[id.raw]) walk(start, end);
+      else if (id.raw === 0x4282) info.docType = String.fromCharCode(...b.subarray(start, end));
+      else if (id.raw === 0x2ad7b1) scale = uint(start, end - start);
+      else if (id.raw === 0x4489) duration = end - start === 4 ? view.getFloat32(start) : view.getFloat64(start);
+      else if (track && id.raw === 0x83) track.type = uint(start, end - start);
+      else if (track && id.raw === 0x86) track.codec = String.fromCharCode(...b.subarray(start, end));
+      else if (track && id.raw === 0xb0) track.width = uint(start, end - start);
+      else if (track && id.raw === 0xba) track.height = uint(start, end - start);
+      else if (id.raw === 0x1f43b675) return; // the first Cluster: the headers are done
+      at = end;
+    }
+  };
+  if (uint(0, 4) !== 0x1a45dfa3) return null;
+  walk(0, b.length);
+  info.seconds = (duration * scale) / 1e9;
+  return info;
+}
+
+/**
+ * Problems in one clip's video files (gh-37b AC-3).
+ * @param {string} slug
+ * @param {number} seconds  the manifest length
+ * @param {Uint8Array | undefined} webm
+ * @param {Uint8Array | undefined} mp4
+ */
+export function videoProblems(slug, seconds, webm, mp4) {
+  const problems = [];
+  const length = (/** @type {string} */ name, /** @type {number} */ s) => {
+    if (!(s >= CLIP_MIN_S && s <= CLIP_MAX_S)) problems.push(`${name} is ${s.toFixed(1)} s, want ${CLIP_MIN_S} to ${CLIP_MAX_S}`);
+    else if (Math.abs(s - seconds) > 0.6) problems.push(`${name} is ${s.toFixed(1)} s, clips.json says ${seconds}`);
+  };
+  for (const [kind, bytes] of /** @type {const} */ ([['webm', webm], ['mp4', mp4]])) {
+    const name = `clips/${slug}.${kind}`;
+    if (!bytes) {
+      problems.push(`${name} is missing`);
+      continue;
+    }
+    if (bytes.length >= VIDEO_BUDGET) problems.push(`${name} is ${bytes.length} bytes, budget ${VIDEO_BUDGET}`);
+    if (kind === 'webm') {
+      const w = webmInfo(bytes);
+      if (!w || w.docType !== 'webm') {
+        problems.push(`${name} is not a WebM file`);
+        continue;
+      }
+      const video = w.tracks.filter((t) => t.type === 1);
+      if (video.length !== 1 || video[0]?.codec !== 'V_VP9') problems.push(`${name}: want one VP9 video track, found ${w.tracks.map((t) => t.codec).join(', ')}`);
+      if (w.tracks.some((t) => t.type === 2)) problems.push(`${name} has an audio track`);
+      if (video[0] && (video[0].width !== 1280 || video[0].height !== 720)) problems.push(`${name} is ${video[0].width}x${video[0].height}, want 1280x720`);
+      length(name, w.seconds);
+    } else {
+      const m = mp4Info(bytes);
+      if (!m) {
+        problems.push(`${name} is not an MP4 file`);
+        continue;
+      }
+      const video = m.tracks.filter((t) => t.handler === 'vide');
+      if (video.length !== 1 || video[0]?.codec !== 'avc1') problems.push(`${name}: want one H.264 (avc1) video track, found ${m.tracks.map((t) => t.codec).join(', ')}`);
+      if (m.tracks.some((t) => t.handler === 'soun')) problems.push(`${name} has an audio track`);
+      if (video[0] && (video[0].width !== 1280 || video[0].height !== 720)) problems.push(`${name} is ${video[0].width}x${video[0].height}, want 1280x720`);
+      if (!m.moovFirst) problems.push(`${name} has the moov box after the media data (no +faststart)`);
+      length(name, m.seconds);
+    }
+  }
+  return problems;
+}
+
+/**
+ * Problems in the clip manifest, its posters (AC-10) and its videos (gh-37b AC-3).
+ * @param {any} manifest  parsed clips.json
+ * @param {Map<string, Uint8Array>} posters  slug -> bytes of public/clips/<slug>.webp
+ * @param {Map<string, Uint8Array>} videos  "<slug>.webm" and "<slug>.mp4" -> bytes
+ */
+export function clipProblems(manifest, posters, videos) {
+  const problems = [];
+  const list = Array.isArray(manifest) ? manifest : [];
+  if (list.map((c) => c.slug).join() !== CLIP_SLUGS.join()) problems.push(`clips.json lists ${list.map((c) => c.slug).join(', ')}, want ${CLIP_SLUGS.join(', ')}`);
+  for (const c of list) {
+    if (typeof c.shows !== 'string' || !c.shows) problems.push(`clips.json ${c.slug}: no shows`);
+    if (typeof c.caption !== 'string' || !c.caption) problems.push(`clips.json ${c.slug}: no caption`);
+    if (typeof c.path !== 'string' || !c.path.startsWith('/')) problems.push(`clips.json ${c.slug}: no lab path`);
+    if (!(c.seconds >= CLIP_MIN_S && c.seconds <= CLIP_MAX_S)) problems.push(`clips.json ${c.slug}: ${c.seconds} s, want ${CLIP_MIN_S} to ${CLIP_MAX_S}`);
+  }
+  for (const slug of CLIP_SLUGS) {
+    const bytes = posters.get(slug);
+    if (!bytes) {
+      problems.push(`clips/${slug}.webp is missing`);
+    } else {
+      const size = webpSize(bytes);
+      if (!size) problems.push(`clips/${slug}.webp is not a WebP file`);
+      else if (size.width !== 1280 || size.height !== 720) problems.push(`clips/${slug}.webp is ${size.width}x${size.height}, want 1280x720`);
+      if (bytes.length >= POSTER_BUDGET) problems.push(`clips/${slug}.webp is ${bytes.length} bytes, budget ${POSTER_BUDGET}`);
+    }
+    const seconds = list.find((c) => c.slug === slug)?.seconds ?? 0;
+    problems.push(...videoProblems(slug, seconds, videos.get(`${slug}.webm`), videos.get(`${slug}.mp4`)));
+  }
   return problems;
 }
 
@@ -139,8 +424,32 @@ function main() {
         problems.push(...foreignCssRefs(css ?? '').map((r) => `${name}: ${r} (another host)`));
       }
       problems.push(...headProblems(raw, name));
+      problems.push(...scriptProblems(raw, name));
     }
     if (extname(file) === '.css') problems.push(...foreignCssRefs(raw).map((r) => `${name}: ${r} (another host)`));
+  }
+  /** @type {Record<string, number>} */
+  const js = {};
+  for (const f of files.filter((f) => extname(f) === '.js')) js[f.slice(root.length + 1)] = gzipSync(readFileSync(f)).length;
+  problems.push(...jsBudgetProblems(js));
+  try {
+    const sourceOf = (/** @type {string} */ p) => fileURLToPath(new URL(p, import.meta.url));
+    const posters = new Map(CLIP_SLUGS.map((slug) => [slug, readFileSync(join(root, 'clips', `${slug}.webp`))]));
+    /** @type {Map<string, Uint8Array>} */
+    const videos = new Map();
+    for (const slug of CLIP_SLUGS) {
+      for (const kind of ['webm', 'mp4']) {
+        try {
+          videos.set(`${slug}.${kind}`, readFileSync(join(root, 'clips', `${slug}.${kind}`)));
+        } catch {
+          // reported as missing
+        }
+      }
+    }
+    problems.push(...clipProblems(JSON.parse(readFileSync(sourceOf('../src/data/clips.json'), 'utf8')), posters, videos));
+    if (!readFileSync(join(root, 'og.png')).equals(readFileSync(sourceOf('../../../brand/social.png')))) problems.push('og.png is not brand/social.png');
+  } catch (err) {
+    problems.push(`clips or og.png: ${err instanceof Error ? err.message : String(err)}`);
   }
   const woff2 = files.filter((f) => f.endsWith('.woff2')).map((f) => f.split('/').pop() ?? '');
   problems.push(...fontProblems(woff2));

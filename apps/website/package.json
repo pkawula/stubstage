@@ -13,6 +13,7 @@
   "dependencies": {
     "@astrojs/cloudflare": "^14.4.10",
     "@astrojs/sitemap": "^3.7.0",
+    "@stubstage/core": "workspace:*",
     "@fontsource/figtree": "^5.3.0",
     "@fontsource/martian-mono": "^5.3.0",
     "@fontsource/rubik": "^5.3.0",

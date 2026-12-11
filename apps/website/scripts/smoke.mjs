@@ -22,6 +22,77 @@ export function textOf(/** @type {string} */ html) {
     .trim();
 }
 
+export const TABS = ['Sequences', 'Streams', 'Record', 'API checks', 'Log', 'AI'];
+const INTRO = 'Stubstage is a browser extension that answers your app’s requests with the responses you choose. Test the failed payment, the empty list or the late reply without touching the backend.';
+/** The landing page's text, in page order (AC-1). */
+const HOME_ORDER = [
+  'Decide what your API says next', INTRO, 'Add to Chrome, free', 'Your app', 'GET /api/orders/1042',
+  'Watch it work', 'Reproduce it, see it, share it', 'Let AI find the cases you missed', 'Try it before you wire it in',
+  'Refresh the token after a 401 and try again', 'Questions people ask first', 'Break your app before your users do', 'Add to Chrome, free',
+];
+
+const attr = (/** @type {string} */ tag, /** @type {string} */ name) => new RegExp(`\\s${name}="([^"]*)"`).exec(tag)?.[1];
+const linkTo = (/** @type {string} */ html, /** @type {string} */ label, /** @type {string} */ href) =>
+  [...html.matchAll(/<a\b([^>]*)>([\s\S]*?)<\/a>/g)].some((m) => attr(m[1] ?? '', 'href') === href && textOf(m[2] ?? '') === label);
+
+/** Problems in the landing page HTML: AC-1 (copy, order, headings), AC-5 (tabs), AC-8 (lab). */
+export function homeProblems(/** @type {string} */ html) {
+  const problems = [];
+  const text = textOf(html);
+  // AC-1: copy in order.
+  let at = 0;
+  for (const part of HOME_ORDER) {
+    const found = text.indexOf(part, at);
+    if (found < 0) {
+      problems.push(`text "${part}" is missing or out of order`);
+      break;
+    }
+    at = found + part.length;
+  }
+  const levels = [...html.matchAll(/<h([1-6])\b/g)].map((m) => Number(m[1]));
+  if (levels.filter((l) => l === 1).length !== 1) problems.push(`want exactly one h1, found ${levels.filter((l) => l === 1).length}`);
+  if (levels[0] !== 1) problems.push('the first heading is not the h1');
+  if (levels.some((l, i) => i > 0 && l > (levels[i - 1] ?? 0) + 1)) problems.push(`a heading level is skipped: h${levels.join(' h')}`);
+  if (levels.filter((l) => l === 3).length !== 6) problems.push('want 6 feature cards (h3)');
+  if ([...html.matchAll(/<dt\b/g)].length !== 6 || [...html.matchAll(/<dd\b/g)].length !== 6) problems.push('want 6 dt/dd pairs');
+  const install = [...html.matchAll(/<a\b([^>]*)>([\s\S]*?)<\/a>/g)].filter((m) => attr(m[1] ?? '', 'href') === '/install' && textOf(m[2] ?? '') === 'Add to Chrome, free');
+  if (install.length !== 2) problems.push(`want 2 "Add to Chrome, free" links to /install, found ${install.length}`);
+  if (/\sautoplay\b/i.test(html)) problems.push('has an autoplay attribute');
+  // gh-37a D-16: the hero is inside the main landmark.
+  const main = /<main\b[^>]*>([\s\S]*)<\/main>/.exec(html)?.[1] ?? '';
+  if (!/<h1\b/.test(main)) problems.push('the h1 is not inside <main>');
+  if (!/data-demo\b/.test(main) && /data-demo\b/.test(html)) problems.push('the hero demo is not inside <main>');
+  // gh-37b AC-4: one muted, looping, inline clip video with a fixed size, labelled like its poster, no controls.
+  const videos = [...html.matchAll(/<video\b[^>]*>/g)].map((m) => m[0]);
+  if (videos.length !== 1) problems.push(`want one clip video, found ${videos.length}`);
+  for (const v of videos) {
+    for (const a of ['muted', 'loop', 'playsinline']) if (!new RegExp(`\\s${a}\\b`).test(v)) problems.push(`the clip video is not ${a}`);
+    if (attr(v, 'width') !== '1280' || attr(v, 'height') !== '720') problems.push('the clip video has no width 1280 and height 720');
+    if (/\scontrols\b/.test(v)) problems.push('the clip video has controls');
+    const alt = attr(/<img\b[^>]*data-clip-poster[^>]*>/.exec(html)?.[0] ?? '', 'alt');
+    if (!attr(v, 'aria-label') || attr(v, 'aria-label') !== alt) problems.push('the clip video aria-label is not the clip text');
+  }
+  // AC-5: tabs.
+  const list = /<div\b[^>]*role="tablist"[^>]*>([\s\S]*?)<\/div>/.exec(html);
+  if (!list || attr(list[0], 'aria-label') !== 'Features') problems.push('no tablist labelled "Features"');
+  const tabs = [...(list?.[1] ?? '').matchAll(/<button\b([^>]*role="tab"[^>]*)>([\s\S]*?)<\/button>/g)];
+  if (tabs.map((t) => textOf(t[2] ?? '')).join('|') !== TABS.join('|')) problems.push(`tabs are not ${TABS.join(', ')}`);
+  if (tabs.filter((t) => attr(t[1] ?? '', 'aria-selected') === 'true').length !== 1) problems.push('want exactly one aria-selected tab');
+  if (tabs.map((t) => attr(t[1] ?? '', 'tabindex')).join() !== '0,-1,-1,-1,-1,-1') problems.push('tabindex is not roving (0 on the first tab, -1 on the rest)');
+  const panels = [...html.matchAll(/<div\b[^>]*role="tabpanel"[^>]*>/g)];
+  const panelId = attr(panels[0]?.[0] ?? '', 'id');
+  if (panels.length !== 1 || !panelId) problems.push('want exactly one tabpanel with an id');
+  if (tabs.some((t) => attr(t[1] ?? '', 'aria-controls') !== panelId)) problems.push('a tab has no aria-controls to the tabpanel');
+  // AC-8: lab.
+  if (!linkTo(html, 'Open the lab', 'https://lab.stubstage.com')) problems.push('no "Open the lab" link to https://lab.stubstage.com');
+  if (!linkTo(html, 'How the lab works', '/docs')) problems.push('no "How the lab works" link to /docs');
+  if (!linkTo(html, 'Read how in the docs', '/docs')) problems.push('no "Read how in the docs" link to /docs');
+  const lab = /<section\b[^>]*aria-labelledby="lab-title"[^>]*>([\s\S]*?)<\/section>/.exec(html)?.[1] ?? '';
+  if ([...(/<ol\b[^>]*>([\s\S]*?)<\/ol>/.exec(lab)?.[1] ?? '').matchAll(/<li\b/g)].length !== 3) problems.push('the lab section has no 3 steps');
+  if (!textOf(lab).includes('Refresh the token after a 401 and try again')) problems.push('the lab section has no sample case card');
+  return problems;
+}
+
 /** The Set-Cookie lines of a response. */
 const cookiesOf = (/** @type {Response} */ res) => res.headers.getSetCookie();
 
@@ -51,13 +122,11 @@ export async function smoke(baseUrl, opts = {}) {
     return { res, body };
   };
 
-  // AC-6: home.
+  // AC-1, AC-5, AC-8: home.
   const home = await page('/', 200);
-  if (!/<h1[^>]*>\s*Stubstage\s*<\/h1>/.test(home.body)) fail('/', 'no h1 "Stubstage"');
-  if (!textOf(home.body).includes('Mock any API right in your browser. Set the scene, write the cues, and let your page play them back.')) {
-    fail('/', 'the coming-soon sentence is missing');
-  }
-  log('ok / is 200 with the placeholder home');
+  const homeProblem = homeProblems(home.body);
+  if (homeProblem.length) fail('/', homeProblem.join('; '));
+  log('ok / is 200 with the landing page: copy, headings, tabs, lab');
 
   // AC-6: privacy.
   const privacy = await page('/privacy', 200);

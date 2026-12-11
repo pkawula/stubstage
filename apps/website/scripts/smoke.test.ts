@@ -1,11 +1,27 @@
 import { describe, expect, it } from 'vitest';
-import { smoke, textOf } from './smoke.mjs';
+import { homeProblems, smoke, textOf, TABS } from './smoke.mjs';
 
 const layout = (title: string, body: string) =>
   `<html lang="en"><head><title>${title}</title><link rel="canonical" href="https://stubstage.com/x"></head><body><nav aria-label="Main"></nav>${body}</body></html>`;
 
+const INTRO = 'Stubstage is a browser extension that answers your app’s requests with the responses you choose. Test the failed payment, the empty list or the late reply without touching the backend.';
+const VIDEO = '<img data-clip-poster src="/clips/sequences.webp" width="1280" height="720" alt="Polling gets pending"><video data-clip-video muted loop playsinline preload="none" width="1280" height="720" aria-label="Polling gets pending" hidden></video>';
+const homeBody = () => `<main><h1>Decide what your API says next</h1><p>${INTRO}</p>
+<a href="/install">Add to Chrome, free</a>
+<div><strong>Your app</strong><code>GET /api/orders/1042</code></div>
+<section><h2>Watch it work</h2>
+<div role="tablist" aria-label="Features">${TABS.map((t: string, i: number) => `<button type="button" role="tab" id="tab-${i}" aria-selected="${i === 0}" aria-controls="clip-panel" tabindex="${i === 0 ? 0 : -1}">${t}</button>`).join('')}</div>
+<div role="tabpanel" id="clip-panel" aria-labelledby="tab-0"><figure>${VIDEO}<figcaption>c <a href="/docs">Read how in the docs</a></figcaption></figure></div></section>
+<section><h2>Reproduce it, see it, share it</h2>${'<h3>Card</h3><p>x</p>'.repeat(6)}</section>
+<section><h2>Let AI find the cases you missed</h2></section>
+<section aria-labelledby="lab-title"><h2 id="lab-title">Try it before you wire it in</h2><ol><li>1</li><li>2</li><li>3</li></ol>
+<a href="https://lab.stubstage.com">Open the lab</a><a href="/docs">How the lab works</a><strong>Refresh the token after a 401 and try again</strong></section>
+<section><h2>Questions people ask first</h2><dl>${'<div><dt>q</dt><dd>a</dd></div>'.repeat(6)}</dl></section>
+<section><h2>Break your app before your users do</h2><a href="/install">Add to Chrome, free</a></section></main>`;
+const HOME = layout('Home', homeBody());
+
 const PAGES: Record<string, { status: number; body: string; headers?: Record<string, string> }> = {
-  '/': { status: 200, body: layout('Home', '<h1>Stubstage</h1><p>Mock any API right in your browser. Set the scene, write the cues, and let your page play them back.</p>') },
+  '/': { status: 200, body: HOME },
   '/privacy': { status: 200, body: layout('Privacy', '<h1>Privacy policy</h1>') },
   '/install': { status: 302, body: '', headers: { location: '/' } },
   '/does-not-exist': {
@@ -34,6 +50,9 @@ describe('smoke (AC-5..8)', () => {
   it('passes on the expected site', async () => {
     await expect(run(PAGES)).resolves.toBeUndefined();
   });
+  it('fails when the home page lacks the landing copy', async () => {
+    await expect(run({ ...PAGES, '/': { status: 200, body: layout('Home', '<h1>Stubstage</h1>') } })).rejects.toThrow('/ failed');
+  });
   it('fails when /install is not a 302 to /', async () => {
     await expect(run({ ...PAGES, '/install': { status: 301, body: '', headers: { location: '/' } } })).rejects.toThrow('/install');
     await expect(run({ ...PAGES, '/install': { status: 302, body: '', headers: { location: '/privacy' } } })).rejects.toThrow('/install');
@@ -54,6 +73,56 @@ describe('smoke (AC-5..8)', () => {
     const nf = PAGES['/does-not-exist']!;
     await expect(run({ ...PAGES, '/does-not-exist': { ...nf, body: nf.body.replace('Nobody mocked this page', 'Oops') } })).rejects.toThrow('h1');
     await expect(run({ ...PAGES, '/does-not-exist': { ...nf, body: nf.body.replace('/playground', '/play') } })).rejects.toThrow('Try the playground');
+  });
+});
+
+describe('landing page (AC-1, AC-5, AC-8)', () => {
+  const body = homeBody();
+  const problems = (b: string) => homeProblems(layout('Home', b));
+  it('passes on a page with everything', () => expect(problems(body)).toEqual([]));
+  it('fails on the old placeholder', () => {
+    expect(problems('<h1>Stubstage</h1><p>Mock any API</p>').length).toBeGreaterThan(3);
+  });
+  it('fails when a section is out of order or missing', () => {
+    const swapped = body.replace('Watch it work', 'XX').replace('Reproduce it, see it, share it', 'Watch it work').replace('XX', 'Reproduce it, see it, share it');
+    expect(problems(swapped).join()).toContain('out of order');
+    expect(problems(body.replace('Questions people ask first', 'Q')).join()).toContain('Questions people ask first');
+  });
+  it('fails on a second h1, a skipped level or a missing card', () => {
+    expect(problems(body + '<h1>Two</h1>').join()).toContain('exactly one h1');
+    expect(problems(body.replace('<h2 id="lab-title">', '<h4 id="lab-title">').replace('wire it in</h2>', 'wire it in</h4>')).join()).toContain('skipped');
+    expect(problems(body.replace('<h3>Card</h3>', '')).join()).toContain('6 feature cards');
+    expect(problems(body.replace('<dt>q</dt>', '')).join()).toContain('dt/dd');
+  });
+  it('fails when an install link or the autoplay rule is off', () => {
+    expect(problems(body.replace('href="/install"', 'href="/x"')).join()).toContain('/install');
+    expect(problems(body + '<video autoplay></video>').join()).toContain('autoplay');
+  });
+  it('fails when the hero is outside <main> (gh-37a D-16)', () => {
+    expect(problems(body.replace('<main><h1>Decide what your API says next</h1>', '<h1>Decide what your API says next</h1><main>')).join()).toContain('the h1 is not inside <main>');
+  });
+  it('fails when the clip video is not muted, looping, inline, sized and labelled like its poster (gh-37b AC-4)', () => {
+    for (const attr of [' muted', ' loop', ' playsinline', ' width="1280"', ' height="720"']) {
+      expect(problems(body.replace(`<video data-clip-video${VIDEO.split('<video data-clip-video')[1]!.split('>')[0]}>`, (t) => t.replace(attr, ''))).join(), attr).toContain('the clip video');
+    }
+    expect(problems(body.replace('aria-label="Polling gets pending"', 'aria-label="x"')).join()).toContain('aria-label');
+    expect(problems(body.replace('<video data-clip-video', '<video controls data-clip-video')).join()).toContain('controls');
+    expect(problems(body.replace(VIDEO, '')).join()).toContain('want one clip video');
+  });
+  it('fails on broken tabs', () => {
+    expect(problems(body.replace('aria-label="Features"', 'aria-label="X"')).join()).toContain('Features');
+    expect(problems(body.replace('>Streams<', '>Stream<')).join()).toContain('tabs are not');
+    expect(problems(body.replace('aria-selected="true"', 'aria-selected="false"')).join()).toContain('aria-selected');
+    expect(problems(body.replace('tabindex="-1"', 'tabindex="0"')).join()).toContain('roving');
+    expect(problems(body.replace('role="tabpanel"', 'role="x"')).join()).toContain('tabpanel');
+    expect(problems(body.replace('aria-controls="clip-panel"', 'aria-controls="nope"')).join()).toContain('aria-controls');
+  });
+  it('fails when the lab section or docs links are wrong', () => {
+    expect(problems(body.replace('https://lab.stubstage.com', 'https://x.com')).join()).toContain('Open the lab');
+    expect(problems(body.replace('<a href="/docs">How the lab works', '<a href="/doc">How the lab works')).join()).toContain('How the lab works');
+    expect(problems(body.replace('<a href="/docs">Read how', '<a href="/doc">Read how')).join()).toContain('Read how');
+    expect(problems(body.replace('<li>3</li>', '')).join()).toContain('3 steps');
+    expect(problems(body.replace('Refresh the token after a 401 and try again', 'x')).join()).toContain('sample case');
   });
 });
 

@@ -1,7 +1,9 @@
 ---
 import Header from '../components/Header.astro';
 import Footer from '../components/Footer.astro';
-import { canonicalUrl } from '../lib/site';
+import Curtains from '../components/home/Curtains.astro';
+import { CURTAIN_W_CSS } from '../lib/curtain';
+import { canonicalUrl, OG_IMAGE, OG_IMAGE_ALT } from '../lib/site';
 import '../styles/tokens.css';
 import '../styles/fonts.css';
 import '../styles/global.css';
@@ -11,8 +13,13 @@ interface Props {
   description: string;
   /** Path used for the canonical link. Defaults to the request path. */
   path?: string;
+  /** Full-bleed `main`: no width cap or padding, the page lays out its own sections (the landing page). */
+  fullBleed?: boolean;
+  /** Ticket-coloured header text, for a header that sits on the velvet hero. */
+  darkHeader?: boolean;
 }
-const { title, description, path = Astro.url.pathname } = Astro.props;
+const { title, description, path = Astro.url.pathname, fullBleed = false, darkHeader = false } = Astro.props;
+const url = canonicalUrl(path);
 ---
 <!doctype html>
 <html lang="en">
@@ -21,17 +28,49 @@ const { title, description, path = Astro.url.pathname } = Astro.props;
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>{title}</title>
     <meta name="description" content={description} />
-    <link rel="canonical" href={canonicalUrl(path)} />
+    <link rel="canonical" href={url} />
+    <meta property="og:title" content={title} />
+    <meta property="og:description" content={description} />
+    <meta property="og:url" content={url} />
+    <meta property="og:type" content="website" />
+    <meta property="og:image" content={OG_IMAGE} />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content={OG_IMAGE_ALT} />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:image" content={OG_IMAGE} />
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
   </head>
   <body>
-    <Header />
-    <main class="wrap">
-      <slot />
-    </main>
+    {darkHeader ? (
+      <div class="home stage-shell" style={`--curtain-w: ${CURTAIN_W_CSS}`}>
+        {/* The velvet stage behind the header and the hero: one box over both grid rows, so the curtains run unbroken. */}
+        <div class="stage on-dark" aria-hidden="true"><Curtains /></div>
+        <Header dark />
+        <main class={fullBleed ? 'full' : 'wrap'}>
+          <div class="on-dark stage-slot"><slot name="stage" /></div>
+          <slot />
+        </main>
+      </div>
+    ) : (
+      <>
+        <Header />
+        <main class={fullBleed ? 'full' : 'wrap'}>
+          <slot />
+        </main>
+      </>
+    )}
     <Footer />
   </body>
 </html>
 <style is:global>
   main { padding-top: 64px; padding-bottom: 96px; }
+  main.full { padding: 0; }
+  /* Dark header (the landing page): the header and <main> sit in one grid. The stage spans the header row and the
+     first row of <main> (the hero, through subgrid), so the hero is inside the main landmark and the look is unchanged. */
+  .stage-shell { width: 100%; flex: 1 0 auto; display: grid; grid-template-columns: 100%; grid-template-rows: auto auto 1fr; }
+  .stage-shell > .stage { grid-row: 1 / 3; grid-column: 1; }
+  .stage-shell > header { grid-row: 1; grid-column: 1; width: 100%; }
+  .stage-shell > main { grid-row: 2 / 4; grid-column: 1; display: grid; grid-template-columns: 100%; grid-template-rows: subgrid; }
+  .stage-shell > main > .stage-slot { grid-row: 1; position: relative; }
 </style>

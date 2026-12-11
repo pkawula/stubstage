@@ -1,8 +1,14 @@
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
-import { fontProblems, foreignCssRefs, foreignHtmlRefs, headProblems, seoProblems, wranglerProblems } from './check-dist.mjs';
+import { clipProblems, CLIP_SLUGS, mp4Info, videoProblems, webmInfo, fontProblems, jsBudgetProblems, scriptProblems, socialProblems, webpSize, foreignCssRefs, foreignHtmlRefs, headProblems, seoProblems, wranglerProblems } from './check-dist.mjs';
 
+const OG = `<meta property="og:title" content="T"><meta property="og:description" content="d"><meta property="og:url" content="https://stubstage.com/x">
+<meta property="og:type" content="website"><meta property="og:image" content="https://stubstage.com/og.png"><meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630"><meta property="og:image:alt" content="alt"><meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:image" content="https://stubstage.com/og.png">`;
 const goodHead = `<html lang="en"><head><meta name="viewport" content="width=device-width"><title>T</title>
-<meta name="description" content="d"><link rel="canonical" href="https://stubstage.com/x"><link rel="icon" href="/favicon.svg" type="image/svg+xml"></head>
+<meta name="description" content="d"><link rel="canonical" href="https://stubstage.com/x"><link rel="icon" href="/favicon.svg" type="image/svg+xml">${OG}</head>
 <body><nav aria-label="Main"></nav></body></html>`;
 
 describe('check-dist: fonts (AC-2a)', () => {
@@ -75,5 +81,138 @@ describe('check-dist: sitemap and robots (AC-9)', () => {
     expect(seoProblems(index, urls + '<loc>https://stubstage.com/404</loc>', robots)).toHaveLength(1);
     expect(seoProblems(index, urls, 'User-agent: *\nDisallow: /\n')).toHaveLength(2);
     expect(seoProblems(index, urls, 'User-agent: *\nAllow: /\n')).toEqual(['robots.txt does not name the sitemap']);
+  });
+});
+
+describe('check-dist: Open Graph and Twitter tags (AC-9)', () => {
+  it('accepts a full set', () => expect(socialProblems(goodHead, 'a.html')).toEqual([]));
+  it.each([
+    ['<meta property="og:title" content="T">', 'og:title'],
+    ['<meta property="og:description" content="d">', 'og:description'],
+    ['<meta property="og:url" content="https://stubstage.com/x">', 'og:url'],
+    ['<meta property="og:type" content="website">', 'og:type'],
+    ['<meta property="og:image" content="https://stubstage.com/og.png">', 'og:image'],
+    ['<meta property="og:image:width" content="1200">', 'og:image:width'],
+    ['<meta property="og:image:height" content="630">', 'og:image:height'],
+    ['<meta property="og:image:alt" content="alt">', 'og:image:alt'],
+    ['<meta name="twitter:card" content="summary_large_image">', 'twitter:card'],
+    ['<meta name="twitter:image" content="https://stubstage.com/og.png">', 'twitter:image'],
+  ])('flags a page without %s', (part, name) => {
+    const problems = socialProblems(goodHead.replace(part, ''), 'a.html');
+    expect(problems).toHaveLength(1);
+    expect(problems[0]).toContain(name);
+  });
+  it('flags an og:url that is not the canonical URL and an og:title that is not the title', () => {
+    expect(socialProblems(goodHead.replace('og:url" content="https://stubstage.com/x', 'og:url" content="https://stubstage.com/y'), 'a.html')).toHaveLength(1);
+    expect(socialProblems(goodHead.replace('og:title" content="T', 'og:title" content="U'), 'a.html')).toHaveLength(1);
+  });
+});
+
+describe('check-dist: scripts and autoplay (AC-10)', () => {
+  const home = 'Stubstage: decide what your API says next';
+  it('wants the home title and exactly one script on the landing page', () => {
+    expect(scriptProblems(`<title>${home}</title><script type="module" src="/a.js"></script>`, 'index.html')).toEqual([]);
+    expect(scriptProblems(`<title>${home}</title>`, 'index.html')).toHaveLength(1);
+    expect(scriptProblems(`<title>${home}</title><script></script><script></script>`, 'index.html')).toHaveLength(1);
+    expect(scriptProblems('<title>Other</title><script src="/a.js"></script>', 'index.html')).toHaveLength(1);
+  });
+  it('keeps every other page free of scripts', () => {
+    expect(scriptProblems('<title>P</title>', 'privacy.html')).toEqual([]);
+    expect(scriptProblems('<title>P</title><script src="/a.js"></script>', 'privacy.html')).toHaveLength(1);
+  });
+  it('flags an autoplay attribute', () => {
+    expect(scriptProblems(`<title>${home}</title><script src="/a.js"></script><video autoplay></video>`, 'index.html')).toHaveLength(1);
+  });
+});
+
+describe('check-dist: JS budget (AC-10)', () => {
+  it('passes under 12 KB gzipped in total and fails over', () => {
+    expect(jsBudgetProblems({ 'a.js': 6000, 'b.js': 6000 })).toEqual([]);
+    expect(jsBudgetProblems({ 'a.js': 6000, 'b.js': 6289 })).toHaveLength(1);
+  });
+});
+
+describe('check-dist: clips (AC-10, gh-37b AC-3)', () => {
+  const here = (p: string) => fileURLToPath(new URL(p, import.meta.url));
+  const manifest = JSON.parse(readFileSync(here('../src/data/clips.json'), 'utf8'));
+  const posters = new Map<string, Uint8Array>(CLIP_SLUGS.map((slug) => [slug, readFileSync(here(`../public/clips/${slug}.webp`))]));
+  const videos = new Map<string, Uint8Array>(CLIP_SLUGS.flatMap((slug) => ['webm', 'mp4'].map((k) => [`${slug}.${k}`, readFileSync(here(`../public/clips/${slug}.${k}`))] as const)));
+  it('the real manifest, posters and videos pass', () => {
+    expect(clipProblems(manifest, posters, videos)).toEqual([]);
+  });
+  it('reads the size of a WebP', () => {
+    expect(webpSize(posters.get('ai')!)).toEqual({ width: 1280, height: 720 });
+    expect(webpSize(new Uint8Array(40))).toBeNull();
+  });
+  it('reads the real videos: VP9 and H.264, 1280x720, no audio, moov first, the manifest length', () => {
+    for (const c of manifest as { slug: string; seconds: number }[]) {
+      const w = webmInfo(videos.get(`${c.slug}.webm`)!)!;
+      expect(w.docType).toBe('webm');
+      expect(w.tracks).toEqual([{ type: 1, codec: 'V_VP9', width: 1280, height: 720 }]);
+      expect(Math.abs(w.seconds - c.seconds)).toBeLessThanOrEqual(0.6);
+      const m = mp4Info(videos.get(`${c.slug}.mp4`)!)!;
+      expect(m.tracks).toEqual([{ handler: 'vide', codec: 'avc1', width: 1280, height: 720 }]);
+      expect(m.moovFirst).toBe(true);
+      expect(Math.abs(m.seconds - c.seconds)).toBeLessThanOrEqual(0.6);
+    }
+  });
+  it('flags a missing poster, a wrong size, a heavy file and a bad manifest', () => {
+    const without = new Map(posters);
+    without.delete('log');
+    expect(clipProblems(manifest, without, videos)).toEqual(['clips/log.webp is missing']);
+    const small = new Uint8Array(posters.get('ai')!);
+    small[26] = 0x40;
+    expect(clipProblems(manifest, new Map(posters).set('ai', small), videos)[0]).toContain('want 1280x720');
+    const heavy = new Uint8Array(81 * 1024);
+    heavy.set(posters.get('ai')!);
+    expect(clipProblems(manifest, new Map(posters).set('ai', heavy), videos).some((p) => p.includes('budget'))).toBe(true);
+    expect(clipProblems(manifest.slice(1), posters, videos)[0]).toMatch(/^clips.json lists streams/);
+    const one = (over: object) => manifest.map((c: object, i: number) => (i ? c : { ...c, ...over }));
+    expect(clipProblems(one({ path: 'x' }), posters, videos)).toEqual(['clips.json sequences: no lab path']);
+    expect(clipProblems(one({ shows: '' }), posters, videos)).toEqual(['clips.json sequences: no shows']);
+    expect(clipProblems(one({ caption: '' }), posters, videos)).toEqual(['clips.json sequences: no caption']);
+    expect(clipProblems(one({ seconds: 13 }), posters, videos)).toContain('clips.json sequences: 13 s, want 5 to 12');
+  });
+  it('flags a missing, heavy, foreign or mislabelled video', () => {
+    const [w, m] = [videos.get('log.webm')!, videos.get('log.mp4')!];
+    const s = (manifest as { slug: string; seconds: number }[]).find((c) => c.slug === 'log')!.seconds;
+    expect(videoProblems('log', s, w, m)).toEqual([]);
+    expect(videoProblems('log', s, undefined, m)).toEqual(['clips/log.webm is missing']);
+    expect(videoProblems('log', s, m, w)).toEqual(['clips/log.webm is not a WebM file', 'clips/log.mp4 is not an MP4 file']);
+    const big = new Uint8Array(1.5 * 1024 * 1024);
+    big.set(m);
+    expect(videoProblems('log', s, w, big)).toEqual([`clips/log.mp4 is ${big.length} bytes, budget ${1.5 * 1024 * 1024}`]);
+    expect(videoProblems('log', s + 2, w, m)).toEqual([expect.stringMatching(/^clips\/log.webm is [\d.]+ s, clips.json says \d+$/), expect.stringMatching(/^clips\/log.mp4 is [\d.]+ s, clips.json says \d+$/)]);
+  });
+  it('reads a synthetic MP4: an audio track and moov after mdat are flagged', () => {
+    const box = (type: string, ...parts: Uint8Array[]) => {
+      const body = Buffer.concat(parts);
+      const head = Buffer.alloc(8);
+      head.writeUInt32BE(8 + body.length);
+      head.write(type, 4, 'latin1');
+      return Buffer.concat([head, body]);
+    };
+    const mvhd = Buffer.alloc(100);
+    mvhd.writeUInt32BE(1000, 12);
+    mvhd.writeUInt32BE(8000, 16);
+    const tkhd = (w: number, h: number) => {
+      const t = Buffer.alloc(84);
+      t.writeUInt32BE(w * 65536, 76);
+      t.writeUInt32BE(h * 65536, 80);
+      return t;
+    };
+    const hdlr = (h: string) => Buffer.concat([Buffer.alloc(8), Buffer.from(h, 'latin1'), Buffer.alloc(12)]);
+    const stsd = (codec: string) => Buffer.concat([Buffer.alloc(8), Buffer.from([0, 0, 0, 16]), Buffer.from(codec, 'latin1'), Buffer.alloc(8)]);
+    const trak = (h: string, codec: string, w: number, ht: number) =>
+      box('trak', box('tkhd', tkhd(w, ht)), box('mdia', box('hdlr', hdlr(h)), box('minf', box('stbl', box('stsd', stsd(codec))))));
+    const moov = box('moov', box('mvhd', mvhd), trak('vide', 'avc1', 1280, 720), trak('soun', 'mp4a', 0, 0));
+    const ftyp = box('ftyp', Buffer.from('isom', 'latin1'));
+    const mdat = box('mdat', Buffer.alloc(4));
+    expect(mp4Info(Buffer.concat([ftyp, moov, mdat]))).toEqual({ seconds: 8, moovFirst: true, tracks: [{ handler: 'vide', codec: 'avc1', width: 1280, height: 720 }, { handler: 'soun', codec: 'mp4a', width: 0, height: 0 }] });
+    expect(videoProblems('x', 8, videos.get('log.webm')!, Buffer.concat([ftyp, mdat, moov])).filter((p) => p.includes('mp4'))).toEqual([
+      'clips/x.mp4 has an audio track',
+      'clips/x.mp4 has the moov box after the media data (no +faststart)',
+    ]);
+    expect(mp4Info(Buffer.from('not an mp4 at all'))).toBeNull();
   });
 });

@@ -1,0 +1,32 @@
+---
+// "Reproduce it, see it, share it": six cards, each a small velvet snippet, a title and a line (Main.dc.html).
+const cards = [
+  { snippet: 'GET /api/orders/:id\n<i>1</i>  200 preparing\n<i>2</i>  200 null\n<i>3</i>  500 after 2 s', title: 'Responses in order', text: 'Give one endpoint a list of cues: a good reply, two empty ones, then an error. Each request gets the next cue.' },
+  { snippet: '<i>0 ms</i>    Hel\n<i>120 ms</i>  lo\n<i>300 ms</i>  connection lost', title: 'Streams too', text: 'Play chat tokens, live events and WebSocket messages on a timeline. End them cleanly, or break them halfway.' },
+  { snippet: '<i>First</i>   Stubstage is ready\n<i>Then</i>    Your app starts\n<i>Then</i>    First request, mocked', title: 'Ready for the first request', text: 'Mocks are ready before your page’s own code runs, so even the request sent on page load is covered.' },
+  { snippet: 'checkout.har\n<i>+</i> POST /api/cart\n<i>+</i> POST /api/payment', title: 'Start from real traffic', text: 'Record a page, or open a HAR file (a saved network log). Turn any request into a mock you can edit.' },
+  { snippet: '"total": "12.50"\n<i>Expected a number, got text</i>', title: 'Catch impossible mocks', text: 'Import your OpenAPI file. Stubstage tells you when a mock does not match the API you really have.' },
+  { snippet: 'GET  /api/user     real server\nGET  /api/orders   <i>mock, cue 2</i>', title: 'Always know who answered', text: 'The log shows which mock and which cue answered each request, or that the real server did.' },
+];
+---
+<section class="features">
+  <div class="inner">
+    <h2 class="h2">Reproduce it, see it, share it</h2>
+    <div class="grid">
+      {cards.map((c) => (
+        <div class="card">
+          <pre aria-hidden="true" set:html={c.snippet}></pre>
+          <h3 class="h3">{c.title}</h3>
+          <p>{c.text}</p>
+        </div>
+      ))}
+    </div>
+  </div>
+</section>
+<style>
+  .features { background: #fff; color: var(--velvet); }
+  .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(310px, 100%), 1fr)); gap: 48px 32px; margin-top: 40px; }
+  .card { display: flex; flex-direction: column; gap: 12px; }
+  pre { margin: 0; font-size: 13px; line-height: 1.8; background: var(--velvet); color: var(--ticket); border-radius: 14px; padding: 20px; min-height: 140px; white-space: pre-wrap; }
+  pre :global(i) { font-style: normal; color: var(--limelight); }
+</style>

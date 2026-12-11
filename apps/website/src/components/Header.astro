@@ -1,8 +1,10 @@
 ---
 import Logo from './Logo.astro';
 import { NAV } from '../lib/site';
+interface Props { dark?: boolean }
+const { dark = false } = Astro.props;
 ---
-<header class="wrap bar">
+<header class:list={['wrap', 'bar', { dark }]}>
   <a class="brand" href="/"><Logo size={36} /><span>Stubstage</span></a>
   <nav aria-label="Main">
     {NAV.map((l) => <a href={l.href}>{l.label}</a>)}
@@ -15,4 +17,9 @@ import { NAV } from '../lib/site';
   nav { display: flex; flex-wrap: wrap; gap: 8px 24px; }
   nav a { display: inline-flex; align-items: center; min-height: 44px; color: var(--velvet); text-decoration: none; font-weight: 600; }
   nav a:hover { color: var(--curtain-button-hover); text-decoration: underline; }
+  /* On the velvet stage: the header is part of the flow, text in Ticket, kept clear of the curtains. */
+  .dark { position: relative; z-index: 1; padding-left: var(--text-inset); padding-right: var(--text-inset); }
+  .dark .brand span, .dark nav a { color: var(--ticket); }
+  .dark nav a:hover { color: var(--limelight); }
+  .dark a:focus-visible { outline: 3px solid var(--limelight); outline-offset: 2px; }
 </style>

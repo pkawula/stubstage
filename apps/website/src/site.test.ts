@@ -2,7 +2,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { contrast } from './lib/contrast';
-import { canonicalUrl, FOOTER_LINKS, NAV } from './lib/site';
+import { canonicalUrl, DOCS_URL, FOOTER_LINKS, INSTALL_URL, NAV, OG_IMAGE } from './lib/site';
 import { textOf } from '../scripts/smoke.mjs';
 
 const here = (p: string) => fileURLToPath(new URL(p, import.meta.url));
@@ -121,7 +121,7 @@ describe('responsive (AC-11)', () => {
   });
 });
 
-describe('placeholder pages (AC-6)', () => {
+describe('privacy page (AC-6)', () => {
   it('privacy has the text of coming-soon/privacy.html word for word', () => {
     const old = repo('coming-soon/privacy.html');
     if (!existsSync(old)) return; // coming-soon/ is deleted in a follow-up once the domain moves
@@ -129,9 +129,6 @@ describe('placeholder pages (AC-6)', () => {
     const page = /<div class="policy">([\s\S]*?)\n<\/div>\n<\/Layout>/.exec(read('./pages/privacy.astro'))?.[1] ?? '';
     expect(textOf(page)).toBe(textOf(main));
     expect(textOf(page).length).toBeGreaterThan(3000);
-  });
-  it('home has the coming-soon sentence', () => {
-    expect(textOf(read('./pages/index.astro'))).toContain('Mock any API right in your browser. Set the scene, write the cues, and let your page play them back.');
   });
 });
 
@@ -161,11 +158,15 @@ describe('config (AC-2, AC-7, AC-9, AC-12)', () => {
   it('robots.txt allows everything and names the sitemap', () => {
     expect(read('../public/robots.txt')).toBe('User-agent: *\nAllow: /\n\nSitemap: https://stubstage.com/sitemap-index.xml\n');
   });
-  it('ships no client JS, React or Tailwind', () => {
+  it('ships no React or Tailwind, and the website uses core only through the ./mock subpath', () => {
     const pkg = JSON.parse(read('../package.json'));
     const deps = Object.keys({ ...pkg.dependencies, ...pkg.devDependencies });
     expect(deps.filter((d) => /react|tailwind/.test(d))).toEqual([]);
     expect(pkg.name).toBe('@stubstage/website');
+    expect(pkg.dependencies['@stubstage/core']).toBe('workspace:*');
+    const core = JSON.parse(readFileSync(repo('packages/core/package.json'), 'utf8'));
+    expect(core.exports['./mock']).toBe('./src/mock.ts');
+    for (const f of ['lib/demo.ts', 'scripts/home.ts']) expect(read(`./${f}`)).not.toMatch(/from '@stubstage\/core'/);
     expect(pkg.scripts.typecheck).toBe('astro check');
   });
   it('CI runs on batch pushes and by hand only, with the steps in order', () => {
@@ -195,6 +196,45 @@ describe('config (AC-2, AC-7, AC-9, AC-12)', () => {
     const root = JSON.parse(readFileSync(repo('package.json'), 'utf8'));
     expect(root.scripts['build:website']).toBe('pnpm --filter @stubstage/website build');
     expect(root.scripts.build).toBe('pnpm --filter @stubstage/extension build');
+  });
+});
+
+describe('landing page layout and links (AC-2, AC-8, AC-9)', () => {
+  it('Layout has optional full-bleed and dark-header props that other pages do not set', () => {
+    const layout = read('./layouts/Layout.astro');
+    expect(layout).toContain('fullBleed?: boolean');
+    expect(layout).toContain('darkHeader?: boolean');
+    expect(layout).toMatch(/fullBleed = false, darkHeader = false/);
+    for (const page of ['privacy', '404']) expect(read(`./pages/${page}.astro`)).not.toMatch(/fullBleed|darkHeader/);
+    expect(read('./pages/index.astro')).toMatch(/fullBleed darkHeader/);
+    expect(read('./components/Header.astro')).toContain('color: var(--ticket)');
+  });
+  it('Layout writes the Open Graph and Twitter tags on every page', () => {
+    const layout = read('./layouts/Layout.astro');
+    for (const t of ['og:title', 'og:description', 'og:url', 'og:type', 'og:image"', 'og:image:width', 'og:image:height', 'og:image:alt', 'twitter:card', 'twitter:image']) expect(layout).toContain(t);
+    expect(OG_IMAGE).toBe('https://stubstage.com/og.png');
+    expect(readFileSync(here('../public/og.png')).equals(readFileSync(repo('brand/social.png')))).toBe(true);
+  });
+  it('docs links come from one const and the home sections use it', () => {
+    expect(DOCS_URL).toBe('/docs');
+    expect(NAV.find((l) => l.label === 'Docs')?.href).toBe(DOCS_URL);
+    for (const f of ['Watch', 'Lab']) {
+      const src = read(`./components/home/${f}.astro`);
+      expect(src).toContain('DOCS_URL');
+      expect(src).not.toContain('"/docs"');
+    }
+  });
+  it('home title and Install links', () => {
+    expect(read('./pages/index.astro')).toContain('title="Stubstage: decide what your API says next"');
+    for (const f of ['Hero', 'FinalCta']) expect(read(`./components/home/${f}.astro`)).toContain('INSTALL_URL');
+    expect(INSTALL_URL).toBe('/install');
+  });
+  it('white text sits on the darker red only (AC-11)', () => {
+    for (const f of ['Hero', 'FinalCta', 'Lab', 'Watch', 'Ai', 'Faq', 'Features', 'Curtains']) {
+      const css = read(`./components/home/${f}.astro`).split('<style>')[1] ?? '';
+      expect(css).not.toMatch(/var\(--curtain\)[^;]*;[^}]*color: #fff|background: var\(--curtain\)/);
+    }
+    expect(read('./components/home/FinalCta.astro')).toContain('background: var(--curtain-button)');
   });
 });
 
