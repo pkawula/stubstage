@@ -1,5 +1,6 @@
 import { KEYS_SESSION_KEY, UNLOCK_SESSION_KEY } from './keys';
 import { en } from './text/en';
+import { withLock } from './lock';
 
 /**
  * The user's AI provider keys (issue 29, docs/KEY-STORAGE.md). Only for extension pages and the worker: the memory copy and
@@ -118,8 +119,6 @@ const checkProvider = (p: Provider) => {
   if (typeof p !== 'string' || !PROVIDER.test(p) || p === '__proto__') refuse(en.ai.badProvider);
 };
 
-const locked = <T>(fn: () => Promise<T>): Promise<T> => (typeof navigator !== 'undefined' && navigator.locks ? navigator.locks.request('stubstage-keys', fn) : fn());
-
 export function keyStore({ session, vault: area }: { session: SessionArea; vault: VaultArea }) {
   const readKeys = async () => parseKeys((await session.get([KEYS_SESSION_KEY]))[KEYS_SESSION_KEY]);
   const readAll = async () => {
@@ -175,7 +174,7 @@ export function keyStore({ session, vault: area }: { session: SessionArea; vault
   };
 
   const run = <T>(fn: () => Promise<T>, lock = true): Promise<KeyResult<T>> =>
-    (lock ? locked : (f: () => Promise<KeyResult<T>>) => f())(async (): Promise<KeyResult<T>> => {
+    (lock ? (f: () => Promise<KeyResult<T>>) => withLock('stubstage-keys', f) : (f: () => Promise<KeyResult<T>>) => f())(async (): Promise<KeyResult<T>> => {
       try {
         return { ok: true, value: await fn() };
       } catch (e) {

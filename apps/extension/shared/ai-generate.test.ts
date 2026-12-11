@@ -374,6 +374,23 @@ describe('AC-13: the pending pack is kept apart', () => {
     }
     expect(names).toEqual(['stubstage-ai-pending']);
   });
+  it('gh-121 AC-9: without Web Locks, two saves at once into an empty slot: one saved, one exists, the saved pack stays', async () => {
+    const real = globalThis.navigator;
+    Object.defineProperty(globalThis, 'navigator', { configurable: true, value: {} });
+    try {
+      const fx = named('users-default.json');
+      const s = storage();
+      await startRun(input(fx), { connect: link(provider(fx).adapters).connect, area: s.area, provider: 'ollama' }).done;
+      const pack = s.data.get(AI_PENDING_KEY) as PendingPack;
+      const other: PendingPack = { ...pack, packId: `${pack.packId}-other` };
+      const { area, data } = storage();
+      const out = await Promise.all([savePending(area, pack), savePending(area, other)]);
+      expect([...out].sort()).toEqual(['exists', 'saved']);
+      expect(data.get(AI_PENDING_KEY)).toEqual(out[0] === 'saved' ? pack : other);
+    } finally {
+      Object.defineProperty(globalThis, 'navigator', { configurable: true, value: real });
+    }
+  });
   it('is never exported and never read by the bridge, the page script or the worker', () => {
     expect(exportText({ version: 1, mocks: [], scenes: [] })).not.toContain('ai-pending');
     const src = (p: string) => readFileSync(fileURLToPath(new URL(p, import.meta.url)), 'utf8');

@@ -47,4 +47,16 @@ describe('gh-13-14 AC-3: the off list', () => {
     await Promise.all([setSiteOff(a, 'http://a.test/*', true), setSiteOff(a, 'http://b.test/*', true), setSiteOff(a, 'http://c.test/*', true)]);
     expect(data.get(OFF_KEY)).toEqual(['http://a.test/*', 'http://b.test/*', 'http://c.test/*']);
   });
+  it('gh-121 AC-6: without Web Locks, three sites switched off at once all end up off', async () => {
+    const real = globalThis.navigator;
+    Object.defineProperty(globalThis, 'navigator', { configurable: true, value: {} });
+    try {
+      const { a, data } = area();
+      const out = await Promise.all([setSiteOff(a, 'http://a.test/*', true), setSiteOff(a, 'http://b.test/*', true), setSiteOff(a, 'http://c.test/*', true)]);
+      expect(out).toEqual([{ ok: true }, { ok: true }, { ok: true }]);
+      expect(data.get(OFF_KEY)).toEqual(['http://a.test/*', 'http://b.test/*', 'http://c.test/*']);
+    } finally {
+      Object.defineProperty(globalThis, 'navigator', { configurable: true, value: real });
+    }
+  });
 });
