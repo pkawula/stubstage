@@ -21,7 +21,7 @@ Visit counts come from Cloudflare Web Analytics, which Cloudflare adds at the ed
 Nothing here is done by code or CI. Do the steps in order.
 
 1. **Create the Worker from Git (Workers Builds).** Workers & Pages > Create > Import a repository > `pkawula/stubstage`. Set:
-   - Project name: `stubstage-website` (must match `name` in `apps/website/wrangler.jsonc`).
+   - Project name: `stubstage` (must match `name` in `apps/website/wrangler.jsonc`; this is the Worker that served the coming-soon page, reused).
    - Root directory: `/`
    - Build command: `pnpm install --frozen-lockfile && pnpm --filter @stubstage/website build`
    - Deploy command: `cd apps/website && npx wrangler deploy`
@@ -29,7 +29,7 @@ Nothing here is done by code or CI. Do the steps in order.
    - Production branch: `main`
    - Builds for non-production branches: on. Pull request comments: on.
 
-   You should see: a Worker `stubstage-website` in the Workers list with a Git connection to `pkawula/stubstage`, and a first build running or finished. Do not merge anything to `main` yet if you do not want stubstage.com to switch.
+   You should see: the Worker `stubstage` in the Workers list with a Git connection to `pkawula/stubstage`, and a first build running or finished. Do not merge anything to `main` yet if you do not want stubstage.com to switch.
 2. **Free stubstage.com from what serves `coming-soon/` today.** Check the Cloudflare dashboard, then the Pages list and the Workers list, for a project that has `stubstage.com` as a custom domain (or a route). Remove `stubstage.com` from that project's domains. Change nothing else on it. If nothing is found, write that in the PR and skip this step.
 
    You should see: the old project no longer lists `stubstage.com`, and DNS for the apex has no leftover record that points to it.

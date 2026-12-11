@@ -208,7 +208,7 @@ describe('README (gh-41 AC-11)', () => {
 describe('config (AC-2, AC-7, AC-9, AC-12)', () => {
   it('wrangler.jsonc has the Worker, previews, one custom domain, 404 handling, the one dataset and no other bindings', () => {
     const w = read('../wrangler.jsonc');
-    expect(w).toContain('"name": "stubstage-website"');
+    expect(w).toContain('"name": "stubstage"');
     expect(w).toContain('"workers_dev": true');
     expect(w).toContain('"preview_urls": true');
     expect(w).toContain('"routes": [{ "pattern": "stubstage.com", "custom_domain": true }]');

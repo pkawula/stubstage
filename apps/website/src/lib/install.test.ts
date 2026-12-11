@@ -51,7 +51,7 @@ describe('fromOf (AC-2)', () => {
 
 describe('no count, same redirect (AC-3)', () => {
   const cases: [string, Request][] = [
-    ['workers.dev preview', req('https://pr-1-stubstage-website.x.workers.dev/install')],
+    ['workers.dev preview', req('https://pr-1-stubstage.x.workers.dev/install')],
     ['localhost', req('http://localhost:8787/install')],
     ['127.0.0.1', req('http://127.0.0.1:8787/install')],
     ['www host', req('https://www.stubstage.com/install')],
