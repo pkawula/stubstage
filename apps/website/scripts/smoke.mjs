@@ -93,11 +93,47 @@ export function homeProblems(/** @type {string} */ html) {
   return problems;
 }
 
+const PLAYGROUND_TITLE = 'Playground: try a Stubstage sequence';
+const PLAYGROUND_INTRO = 'This order page asks the server for a status. Send the request again to play the next cue, or pick a cue yourself. Nothing to install.';
+/** The playground's text, in page order (gh-38 AC-1). */
+const PLAYGROUND_ORDER = [
+  'Playground', PLAYGROUND_INTRO, 'Your app', 'GET /api/orders/1042', 'Mock file', '"playground-order"', 'Want this on your own app?', 'Add to Chrome, free', 'Try more cases in the lab',
+];
+
+/** Problems in the playground HTML: copy in order, 4 cards, the file, links, headings, title, current nav link (gh-38 AC-1). */
+export function playgroundProblems(/** @type {string} */ html) {
+  const problems = [];
+  const text = textOf(html);
+  let at = 0;
+  for (const part of PLAYGROUND_ORDER) {
+    const found = text.indexOf(part, at);
+    if (found < 0) {
+      problems.push(`text "${part}" is missing or out of order`);
+      break;
+    }
+    at = found + part.length;
+  }
+  if (/<title>([^<]+)<\/title>/.exec(html)?.[1] !== PLAYGROUND_TITLE) problems.push(`title is not "${PLAYGROUND_TITLE}"`);
+  const levels = [...html.matchAll(/<h([1-6])\b/g)].map((m) => Number(m[1]));
+  if (levels.filter((l) => l === 1).length !== 1) problems.push(`want exactly one h1, found ${levels.filter((l) => l === 1).length}`);
+  if (levels[0] !== 1) problems.push('the first heading is not the h1');
+  if (levels.some((l, i) => i > 0 && l > (levels[i - 1] ?? 0) + 1)) problems.push(`a heading level is skipped: h${levels.join(' h')}`);
+  if (!/<h1\b[^>]*>\s*Playground\s*<\/h1>/.test(html)) problems.push('no h1 "Playground"');
+  if ([...html.matchAll(/<button\b[^>]*\sdata-demo-cue=/g)].length !== 4) problems.push('want 4 cue cards');
+  if (!/<pre\b[^>]*\stabindex="0"[^>]*\sdata-file/.test(html) && !/<pre\b[^>]*\sdata-file[^>]*\stabindex="0"/.test(html)) problems.push('the mock file <pre> is not focusable (tabindex="0")');
+  if (!linkTo(html, 'Add to Chrome, free', '/install')) problems.push('no "Add to Chrome, free" link to /install');
+  if (!linkTo(html, 'Try more cases in the lab', 'https://lab.stubstage.com')) problems.push('no "Try more cases in the lab" link to https://lab.stubstage.com');
+  const nav = /<nav\b[^>]*aria-label="Main"[^>]*>([\s\S]*?)<\/nav>/.exec(html)?.[1] ?? '';
+  const current = [...nav.matchAll(/<a\b([^>]*)>([\s\S]*?)<\/a>/g)].filter((m) => attr(m[1] ?? '', 'aria-current') === 'page');
+  if (current.length !== 1 || textOf(current[0]?.[2] ?? '') !== 'Playground') problems.push('the header "Playground" link is not the one aria-current="page"');
+  return problems;
+}
+
 /** The Set-Cookie lines of a response. */
 const cookiesOf = (/** @type {Response} */ res) => res.headers.getSetCookie();
 
 /**
- * Checks AC-5..8 against a running site. Throws on the first failed step.
+ * Checks AC-5..8 and the playground (gh-38 AC-1) against a running site. Throws on the first failed step.
  * @param {string} baseUrl
  * @param {{ fetch?: typeof fetch, log?: (line: string) => void }} [opts]
  */
@@ -127,6 +163,12 @@ export async function smoke(baseUrl, opts = {}) {
   const homeProblem = homeProblems(home.body);
   if (homeProblem.length) fail('/', homeProblem.join('; '));
   log('ok / is 200 with the landing page: copy, headings, tabs, lab');
+
+  // gh-38 AC-1: playground.
+  const playground = await page('/playground', 200);
+  const playgroundProblem = playgroundProblems(playground.body);
+  if (playgroundProblem.length) fail('/playground', playgroundProblem.join('; '));
+  log('ok /playground is 200 with the demo, the mock file and the links');
 
   // AC-6: privacy.
   const privacy = await page('/privacy', 200);
@@ -169,6 +211,8 @@ export async function smoke(baseUrl, opts = {}) {
   // AC-9: sitemap and robots.
   const index = await page('/sitemap-index.xml', 200);
   if (!index.body.includes('https://stubstage.com/sitemap-')) fail('/sitemap-index.xml', 'lists no sitemap');
+  const urls = await page('/sitemap-0.xml', 200);
+  if (!urls.body.includes('<loc>https://stubstage.com/playground</loc>')) fail('/sitemap-0.xml', 'does not list /playground');
   const robots = await page('/robots.txt', 200);
   if (!robots.body.includes('Sitemap: https://stubstage.com/sitemap-index.xml')) fail('/robots.txt', 'does not name the sitemap');
   log('ok sitemap-index.xml and robots.txt');
@@ -222,7 +266,7 @@ async function main() {
     if (!up) throw new Error(`wrangler dev did not start:\n${output}`);
     await smoke(base);
     await checkFooter(base, process.env.FOOTER_SHOT_DIR ? { shotDir: process.env.FOOTER_SHOT_DIR, tag: process.env.FOOTER_SHOT_TAG } : {});
-    console.log('ok 404 footer sits at the viewport bottom');
+    console.log('ok footer sits at the bottom on the 404 page and /playground');
     console.log('smoke ok');
   } catch (err) {
     console.error(err instanceof Error ? err.message : err);

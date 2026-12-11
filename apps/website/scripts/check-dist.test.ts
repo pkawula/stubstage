@@ -1,7 +1,8 @@
 import { readFileSync } from 'node:fs';
+import { gzipSync } from 'node:zlib';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
-import { clipProblems, CLIP_SLUGS, mp4Info, videoProblems, webmInfo, fontProblems, jsBudgetProblems, scriptProblems, socialProblems, webpSize, foreignCssRefs, foreignHtmlRefs, headProblems, seoProblems, wranglerProblems } from './check-dist.mjs';
+import { clipProblems, CLIP_SLUGS, mp4Info, videoProblems, webmInfo, fontProblems, jsBudgetProblems, jsGraph, pageJsProblems, scriptProblems, socialProblems, webpSize, foreignCssRefs, foreignHtmlRefs, headProblems, seoProblems, wranglerProblems } from './check-dist.mjs';
 
 const OG = `<meta property="og:title" content="T"><meta property="og:description" content="d"><meta property="og:url" content="https://stubstage.com/x">
 <meta property="og:type" content="website"><meta property="og:image" content="https://stubstage.com/og.png"><meta property="og:image:width" content="1200">
@@ -73,11 +74,12 @@ describe('check-dist: wrangler config (AC-2c)', () => {
 
 describe('check-dist: sitemap and robots (AC-9)', () => {
   const index = '<loc>https://stubstage.com/sitemap-0.xml</loc>';
-  const urls = '<loc>https://stubstage.com/</loc><loc>https://stubstage.com/privacy</loc>';
+  const urls = '<loc>https://stubstage.com/</loc><loc>https://stubstage.com/playground</loc><loc>https://stubstage.com/privacy</loc>';
   const robots = 'User-agent: *\nAllow: /\n\nSitemap: https://stubstage.com/sitemap-index.xml\n';
   it('accepts a good set', () => expect(seoProblems(index, urls, robots)).toEqual([]));
   it('flags a missing page, the 404 page, a blocking robots.txt and a missing sitemap line', () => {
-    expect(seoProblems(index, '<loc>https://stubstage.com/</loc>', robots)).toHaveLength(1);
+    expect(seoProblems(index, '<loc>https://stubstage.com/</loc><loc>https://stubstage.com/playground</loc>', robots)).toHaveLength(1);
+    expect(seoProblems(index, '<loc>https://stubstage.com/</loc><loc>https://stubstage.com/privacy</loc>', robots)).toEqual(['sitemap: https://stubstage.com/playground missing']);
     expect(seoProblems(index, urls + '<loc>https://stubstage.com/404</loc>', robots)).toHaveLength(1);
     expect(seoProblems(index, urls, 'User-agent: *\nDisallow: /\n')).toHaveLength(2);
     expect(seoProblems(index, urls, 'User-agent: *\nAllow: /\n')).toEqual(['robots.txt does not name the sitemap']);
@@ -114,14 +116,23 @@ describe('check-dist: scripts and autoplay (AC-10)', () => {
     expect(scriptProblems(`<title>${home}</title><script type="module" src="/a.js"></script>`, 'index.html')).toEqual([]);
     expect(scriptProblems(`<title>${home}</title>`, 'index.html')).toHaveLength(1);
     expect(scriptProblems(`<title>${home}</title><script></script><script></script>`, 'index.html')).toHaveLength(1);
-    expect(scriptProblems('<title>Other</title><script src="/a.js"></script>', 'index.html')).toHaveLength(1);
+    expect(scriptProblems('<title>Other</title><script type="module" src="/a.js"></script>', 'index.html')).toHaveLength(1);
+  });
+  it('wants the playground title and exactly one module script on /playground', () => {
+    const title = 'Playground: try a Stubstage sequence';
+    expect(scriptProblems(`<title>${title}</title><script type="module" src="/a.js"></script>`, 'playground.html')).toEqual([]);
+    expect(scriptProblems(`<title>${title}</title>`, 'playground.html')).toHaveLength(1);
+    expect(scriptProblems(`<title>${title}</title><script src="/a.js"></script>`, 'playground.html')).toHaveLength(1);
+    expect(scriptProblems(`<title>${title}</title><script type="module" src="/a.js"></script><script type="module" src="/b.js"></script>`, 'playground.html')).toHaveLength(1);
+    expect(scriptProblems('<title>Other</title><script type="module" src="/a.js"></script>', 'playground.html')).toHaveLength(1);
+    expect(scriptProblems(`<title>${title}</title><script type="module" src="/a.js"></script>`, 'privacy.html')).toHaveLength(1);
   });
   it('keeps every other page free of scripts', () => {
     expect(scriptProblems('<title>P</title>', 'privacy.html')).toEqual([]);
     expect(scriptProblems('<title>P</title><script src="/a.js"></script>', 'privacy.html')).toHaveLength(1);
   });
   it('flags an autoplay attribute', () => {
-    expect(scriptProblems(`<title>${home}</title><script src="/a.js"></script><video autoplay></video>`, 'index.html')).toHaveLength(1);
+    expect(scriptProblems(`<title>${home}</title><script type="module" src="/a.js"></script><video autoplay></video>`, 'index.html')).toHaveLength(1);
   });
 });
 
@@ -129,6 +140,52 @@ describe('check-dist: JS budget (AC-10)', () => {
   it('passes under 12 KB gzipped in total and fails over', () => {
     expect(jsBudgetProblems({ 'a.js': 6000, 'b.js': 6000 })).toEqual([]);
     expect(jsBudgetProblems({ 'a.js': 6000, 'b.js': 6289 })).toHaveLength(1);
+  });
+});
+
+describe('check-dist: per-page JS (gh-38 AC-14)', () => {
+  const files: Record<string, string> = {
+    '/_astro/home.js': 'import{a}from"./shared.js";a();',
+    '/_astro/play.js': 'import{a}from"./shared.js";import"./extra.js";x(import("./lazy.js"));',
+    '/_astro/shared.js': 'export const a=1;',
+    '/_astro/extra.js': 'export const b=2;',
+    '/_astro/lazy.js': 'export const c=3;',
+  };
+  const read = (p: string) => files[p];
+  const page = (src: string) => `<script type="module" src="${src}"></script>`;
+  it('follows static and dynamic imports from the entry', () => {
+    expect([...jsGraph('/_astro/play.js', read).code.keys()].sort()).toEqual(['/_astro/extra.js', '/_astro/lazy.js', '/_astro/play.js', '/_astro/shared.js']);
+    expect([...jsGraph('/_astro/home.js', read).code.keys()].sort()).toEqual(['/_astro/home.js', '/_astro/shared.js']);
+  });
+  it('accepts small pages and ignores pages without a script entry', () => {
+    expect(pageJsProblems(page('/_astro/home.js'), 'index.html', read)).toEqual([]);
+    expect(pageJsProblems(page('/_astro/play.js'), 'playground.html', read)).toEqual([]);
+    expect(pageJsProblems('<p>x</p>', 'privacy.html', read)).toEqual([]);
+  });
+  it('flags a chunk that is not in dist', () => {
+    expect(pageJsProblems(page('/_astro/gone.js'), 'index.html', read)).toEqual(['index.html: /_astro/gone.js is not in dist/']);
+  });
+  it('counts the chunks the entry imports: over 12 KB on / and over 16 KB on /playground', () => {
+    const noise = (n: number) => Array.from({ length: n }, (_, i) => `${(Math.sin(i) * 1e9).toString(36)}${i}`).join(',');
+    const withShared = (n: number): Record<string, string> => ({ ...files, '/_astro/shared.js': `export const a=[${noise(n)}];` });
+    const mid = withShared(1300);
+    const gzMid = gzipSync(mid['/_astro/shared.js']!).length;
+    expect(gzMid).toBeGreaterThan(12 * 1024);
+    expect(gzMid).toBeLessThan(16 * 1024);
+    expect(pageJsProblems(page('/_astro/home.js'), 'index.html', (p) => mid[p])).toHaveLength(1);
+    expect(pageJsProblems(page('/_astro/play.js'), 'playground.html', (p) => mid[p])).toEqual([]);
+    const big = withShared(2000);
+    expect(gzipSync(big['/_astro/shared.js']!).length).toBeGreaterThan(16 * 1024);
+    expect(pageJsProblems(page('/_astro/play.js'), 'playground.html', (p) => big[p])).toHaveLength(1);
+  });
+  it('flags valibot and re2js code in a chunk', () => {
+    for (const bad of ['x["~standard"]', 'x["~run"]', 'class RE2JSException{}', '/* valibot */']) {
+      expect(pageJsProblems(page('/_astro/play.js'), 'playground.html', (p) => (p === '/_astro/shared.js' ? bad : files[p]))).toHaveLength(1);
+    }
+  });
+  it('budgets the JS together, per page', () => {
+    expect(jsBudgetProblems({ 'a.js': 9000, 'b.js': 6000 }, 16 * 1024)).toEqual([]);
+    expect(jsBudgetProblems({ 'a.js': 9000, 'b.js': 7385 }, 16 * 1024)).toHaveLength(1);
   });
 });
 

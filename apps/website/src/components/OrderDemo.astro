@@ -1,0 +1,97 @@
+---
+import { CHOOSE, initialDemo, viewDemo } from '../lib/demo';
+interface Props {
+  /** Adds an Edit button to each cue card and the edit form (the playground). The hero passes nothing. */
+  editable?: boolean;
+}
+const { editable = false } = Astro.props;
+// With JS off the demo shows cue 1 (rendered here); the page's script makes the buttons work.
+const first = viewDemo(initialDemo());
+---
+<div class="demo" data-demo>
+  <div class="app">
+    <strong>Your app</strong>
+    <div class="ui" aria-live="polite" data-demo-ui>{first.ui}</div>
+    <code><span data-demo-request>{first.request}</span><br /><span data-demo-status>{first.status}</span><br /><span data-demo-body>{first.body}</span></code>
+    <div class="actions">
+      <button type="button" class="send" data-demo-send>Send request again</button>
+      <button type="button" class="reset" data-demo-reset>Start over</button>
+    </div>
+  </div>
+  <div class="cues">
+    {CHOOSE.map((c, i) => {
+      const row = viewDemo({ calls: c.n });
+      const card = (
+        <button type="button" class="cue" aria-pressed={i === 0 ? 'true' : 'false'} data-demo-cue={c.n}>
+          <span class="n">{c.n}</span>
+          <span class="txt"><strong>{c.what}</strong><span>{row.status}</span></span>
+        </button>
+      );
+      return editable ? (
+        <div class="cue-row">
+          {card}
+          <button type="button" class="edit" hidden data-js data-demo-edit={c.n} aria-label={`Edit cue ${c.n}`}>Edit</button>
+        </div>
+      ) : card;
+    })}
+    {editable && (
+      <form class="edit-form" hidden data-edit-form novalidate>
+        <fieldset>
+          <legend data-edit-title>Edit cue 1</legend>
+          <div class="field">
+            <label for="edit-status">Status</label>
+            <input id="edit-status" name="status" type="text" inputmode="numeric" autocomplete="off" />
+            <p class="err" id="edit-status-err" hidden></p>
+          </div>
+          <div class="field">
+            <label for="edit-body">Body</label>
+            <textarea id="edit-body" name="body" rows="5" spellcheck="false" autocomplete="off"></textarea>
+            <p class="err" id="edit-body-err" hidden></p>
+          </div>
+          <div class="field">
+            <label for="edit-delay">Delay in ms</label>
+            <input id="edit-delay" name="delay" type="text" inputmode="numeric" autocomplete="off" />
+            <p class="err" id="edit-delay-err" hidden></p>
+          </div>
+          <div class="actions">
+            <button type="submit" class="send">Save</button>
+            <button type="button" class="reset" data-edit-cancel>Cancel</button>
+          </div>
+        </fieldset>
+      </form>
+    )}
+  </div>
+</div>
+<style>
+  .demo { width: 100%; max-width: var(--demo-max, 820px); display: grid; grid-template-columns: repeat(auto-fit, minmax(min(300px, 100%), 1fr)); gap: 20px; align-items: stretch; }
+  .app { background: #fff; color: var(--velvet); border-radius: 16px; padding: 26px; display: flex; flex-direction: column; gap: 14px; text-align: left; }
+  .ui { font-family: var(--font-heading); font-weight: 700; font-size: 26px; line-height: 1.2; min-height: 64px; }
+  code { font-size: 13px; background: #FBF1F2; border-radius: 8px; padding: 12px; overflow-wrap: anywhere; }
+  .actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: auto; }
+  button { cursor: pointer; font-family: var(--font-body); }
+  .send { min-height: 48px; padding: 0 20px; border: 0; border-radius: 10px; background: var(--curtain-button); color: #fff; font-weight: 700; font-size: 16px; }
+  .send:hover { background: var(--curtain-button-hover); }
+  .reset { min-height: 48px; padding: 0 18px; border: 1px solid #74505F; border-radius: 10px; background: #fff; color: var(--velvet); font-weight: 600; font-size: 16px; }
+  .reset:hover { border-color: var(--curtain-button-hover); color: var(--curtain-button-hover); }
+  .cues { display: flex; flex-direction: column; gap: 10px; text-align: left; min-width: 0; }
+  .cue { flex: 1; min-height: 72px; border: 0; background: var(--ticket); color: var(--velvet); border-radius: 12px; padding: 10px 20px; display: flex; align-items: center; gap: 18px; text-align: left; font-size: 16px; }
+  .cue[aria-pressed='true'] { background: var(--limelight); }
+  .cue:hover { background: #fff; }
+  .cue[aria-pressed='true']:hover { background: var(--limelight); }
+  .n { font-family: var(--font-heading); font-weight: 800; font-size: 26px; min-width: 34px; border-right: 2px dashed #C08A98; padding-right: 14px; }
+  .txt { display: flex; flex-direction: column; }
+  /* Playground only: an Edit button beside each card, and the edit form. */
+  .cue-row { flex: 1; display: flex; gap: 8px; min-width: 0; }
+  .cue-row .cue { min-width: 0; }
+  .edit { flex: none; min-width: 64px; min-height: 72px; border: 0; border-radius: 12px; background: var(--ticket); color: var(--velvet); font-weight: 600; font-size: 16px; }
+  .edit:hover { background: #fff; }
+  .edit-form { background: #fff; color: var(--velvet); border-radius: 16px; padding: 20px; }
+  fieldset { border: 0; margin: 0; padding: 0; min-width: 0; display: flex; flex-direction: column; gap: 14px; }
+  legend { font-family: var(--font-heading); font-weight: 700; font-size: 20px; padding: 0; margin-bottom: 14px; }
+  .field { display: flex; flex-direction: column; gap: 6px; }
+  label { font-weight: 600; }
+  input, textarea { font: inherit; font-size: 16px; color: var(--velvet); background: #fff; border: 1px solid #74505F; border-radius: 8px; padding: 10px 12px; min-height: 44px; width: 100%; }
+  textarea { font-family: var(--font-mono); font-size: 14px; resize: vertical; }
+  input[aria-invalid='true'], textarea[aria-invalid='true'] { border: 2px solid var(--curtain-button-hover); }
+  .err { margin: 0; color: var(--curtain-button-hover); font-weight: 600; font-size: 15px; }
+</style>

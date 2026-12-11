@@ -1,13 +1,13 @@
 ---
 import Logo from './Logo.astro';
-import { NAV } from '../lib/site';
+import { isCurrent, NAV } from '../lib/site';
 interface Props { dark?: boolean }
 const { dark = false } = Astro.props;
 ---
 <header class:list={['wrap', 'bar', { dark }]}>
   <a class="brand" href="/"><Logo size={36} /><span>Stubstage</span></a>
   <nav aria-label="Main">
-    {NAV.map((l) => <a href={l.href}>{l.label}</a>)}
+    {NAV.map((l) => <a href={l.href} aria-current={isCurrent(Astro.url.pathname, l.href) ? 'page' : undefined}>{l.label}</a>)}
   </nav>
 </header>
 <style>
@@ -16,6 +16,7 @@ const { dark = false } = Astro.props;
   .brand span { font-family: var(--font-heading); font-weight: 800; font-size: 23px; letter-spacing: -0.02em; color: var(--velvet); }
   nav { display: flex; flex-wrap: wrap; gap: 8px 24px; }
   nav a { display: inline-flex; align-items: center; min-height: 44px; color: var(--velvet); text-decoration: none; font-weight: 600; }
+  nav a[aria-current='page'] { text-decoration: underline; text-underline-offset: 6px; text-decoration-thickness: 2px; }
   nav a:hover { color: var(--curtain-button-hover); text-decoration: underline; }
   /* On the velvet stage: the header is part of the flow, text in Ticket, kept clear of the curtains. */
   .dark { position: relative; z-index: 1; padding-left: var(--text-inset); padding-right: var(--text-inset); }

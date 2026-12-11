@@ -1,0 +1,44 @@
+---
+import Layout from '../layouts/Layout.astro';
+import OrderDemo from '../components/OrderDemo.astro';
+import { AFTERS, fileText, initialPlay } from '../lib/playground';
+import { INSTALL_URL, LAB_URL } from '../lib/site';
+import '../styles/playground.css';
+// With JS off the page shows cue 1, the 4 cards and the first file; the controls marked data-js stay hidden.
+const file = fileText(initialPlay());
+---
+<Layout title="Playground: try a Stubstage sequence" description="Play a Stubstage sequence in your browser: edit a cue, change what happens after the last one, then copy the mock file. Nothing to install.">
+  <div class="pg">
+    <h1>Playground</h1>
+    <p class="lead">This order page asks the server for a status. Send the request again to play the next cue, or pick a cue yourself. Nothing to install.</p>
+    <div class="box">
+      <OrderDemo editable />
+      <div class="then" hidden data-js>
+        <label>Then
+          <select data-then>
+            {AFTERS.map((a) => <option value={a.value} selected={a.value === 'last'}>{a.label}</option>)}
+          </select>
+        </label>
+        <button type="button" class="again" data-reset-all>Reset example</button>
+      </div>
+    </div>
+    <section class="file">
+      <h2>Mock file</h2>
+      <p>This is the mock file for the sequence above. It changes when you edit a cue or the Then rule.</p>
+      <pre tabindex="0" role="region" aria-label="Mock file" data-file>{file}</pre>
+      <div class="row">
+        <button type="button" class="copy" hidden data-js data-copy>Copy file</button>
+        <span class="state" role="status" data-copy-state></span>
+      </div>
+      <p>Import it in Stubstage's side panel, Import tab.</p>
+    </section>
+    <p>Want this on your own app?</p>
+    <div class="cta">
+      <a class="install" href={INSTALL_URL}>Add to Chrome, free</a>
+      <a class="lab" href={LAB_URL}>Try more cases in the lab</a>
+    </div>
+  </div>
+</Layout>
+<script>
+  import '../scripts/playground';
+</script>

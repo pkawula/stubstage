@@ -2,7 +2,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { contrast } from './lib/contrast';
-import { canonicalUrl, DOCS_URL, FOOTER_LINKS, INSTALL_URL, NAV, OG_IMAGE } from './lib/site';
+import { canonicalUrl, isCurrent, DOCS_URL, FOOTER_LINKS, INSTALL_URL, NAV, OG_IMAGE } from './lib/site';
 import { textOf } from '../scripts/smoke.mjs';
 
 const here = (p: string) => fileURLToPath(new URL(p, import.meta.url));
@@ -35,6 +35,14 @@ describe('shared layout (AC-3)', () => {
     const layout = read('./layouts/Layout.astro');
     for (const part of ['lang="en"', 'name="viewport"', '<title>', 'name="description"', 'rel="canonical"', 'image/svg+xml']) expect(layout).toContain(part);
     for (const page of ['index', 'privacy', '404']) expect(read(`./pages/${page}.astro`)).toContain('<Layout');
+  });
+  it('marks the nav link of the current page', () => {
+    expect(isCurrent('/playground', '/playground')).toBe(true);
+    expect(isCurrent('/playground.html', '/playground')).toBe(true);
+    expect(isCurrent('/playground/', '/playground')).toBe(true);
+    expect(isCurrent('/', '/playground')).toBe(false);
+    expect(isCurrent('/playground', 'https://lab.stubstage.com')).toBe(false);
+    expect(read('./components/Header.astro')).toContain('aria-current');
   });
   it('builds canonical URLs on stubstage.com without .html or trailing slash', () => {
     expect(canonicalUrl('/')).toBe('https://stubstage.com/');
@@ -97,12 +105,22 @@ describe('contrast (AC-11)', () => {
     ['muted text on white', '#74505F', '#FFFFFF'],
     ['muted text on ticket', '#74505F', '#FFF1EC'],
     ['body text on ticket', '#35102C', '#FFF1EC'],
+    ['body text on powder (FAQ, playground)', '#35102C', '#FBD9DC'],
+    ['lab link on powder', '#A5122F', '#FBD9DC'],
+    ['lab link hover on powder', '#35102C', '#FBD9DC'],
+    ['nav link hover on powder', '#A5122F', '#FBD9DC'],
   ];
   it.each(pairs)('%s passes AA (4.5:1)', (_n, fg, bg) => {
     expect(contrast(fg, bg)).toBeGreaterThanOrEqual(4.5);
   });
   it('shows white on the lighter curtain red fails, which is why buttons use #CF1F40', () => {
     expect(contrast('#FFFFFF', '#E5304F')).toBeLessThan(4.5);
+  });
+  it('shows the default link red fails on powder, so the playground lab link uses the hover red', () => {
+    expect(contrast('#CF1F40', '#FBD9DC')).toBeLessThan(4.5);
+    expect(read('./styles/playground.css')).toMatch(/\.cta \.lab \{[^}]*color: var\(--curtain-button-hover\)/);
+    expect(read('./styles/tokens.css')).toContain('--curtain-button-hover: #A5122F');
+    expect(read('./styles/tokens.css')).toContain('--powder: #FBD9DC');
   });
   it('never sets white text on the curtain red', () => {
     for (const f of ['components/Header.astro', 'components/Footer.astro', 'pages/404.astro', 'pages/index.astro', 'pages/privacy.astro']) {
