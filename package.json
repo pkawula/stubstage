@@ -9,6 +9,7 @@
   "scripts": {
     "dev": "pnpm --filter @stubstage/extension dev",
     "build": "pnpm --filter @stubstage/extension build",
+    "build:website": "pnpm --filter @stubstage/website build",
     "lint": "eslint . --max-warnings 0",
     "typecheck": "pnpm -r typecheck",
     "test": "vitest run",

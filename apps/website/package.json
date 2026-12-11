@@ -1,0 +1,26 @@
+{
+  "name": "@stubstage/website",
+  "version": "0.0.1",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "astro dev",
+    "build": "astro build",
+    "preview": "astro build && wrangler dev",
+    "typecheck": "astro check",
+    "smoke": "node scripts/smoke.mjs"
+  },
+  "dependencies": {
+    "@astrojs/cloudflare": "^14.4.10",
+    "@astrojs/sitemap": "^3.7.0",
+    "@fontsource/figtree": "^5.3.0",
+    "@fontsource/martian-mono": "^5.3.0",
+    "@fontsource/rubik": "^5.3.0",
+    "astro": "^7.4.14"
+  },
+  "devDependencies": {
+    "@astrojs/check": "^0.9.12",
+    "typescript": "~6.0.3",
+    "wrangler": "^4.171.1"
+  }
+}

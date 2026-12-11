@@ -7,3 +7,6 @@ playwright-report
 .DS_Store
 .ai/
 .cache
+dist
+.astro
+.wrangler

@@ -1,0 +1,65 @@
+---
+import Layout from '../layouts/Layout.astro';
+---
+<Layout title="Privacy policy · Stubstage" description="How Stubstage handles your data: the extension collects nothing and has no server.">
+<div class="policy">
+  <h1>Privacy policy</h1>
+  <p class="updated">Last updated: 4 December 2026</p>
+
+  <div class="short">
+    <p><strong>In short:</strong> the Stubstage extension collects nothing. It has no account, no tracking and no server. Your mocks stay on your computer.</p>
+    <p>This policy covers the Stubstage browser extension and the stubstage.com website.</p>
+  </div>
+
+  <h2>1. Who is responsible</h2>
+  <p>Stubstage is made by Frontwave Piotr Kawula, ul. Akacjowa 11a, 63-645 Łęka Opatowska, Poland, NIP 6192028226 (EU VAT: PL6192028226). This is the data controller. For anything about your data, write to <a href="mailto:hello@stubstage.com">hello@stubstage.com</a>.</p>
+
+  <h2>2. The extension</h2>
+  <p>Stubstage answers or changes a web page's requests with the responses you define. To do that, it works with the following data. All of it stays in your browser, on your computer:</p>
+  <ul>
+    <li><strong>Your mocks and scenes:</strong> addresses, headers and bodies you type or import. They are saved in your browser's extension storage until you delete them or remove the extension.</li>
+    <li><strong>The sites you allowed or turned off:</strong> Chrome keeps the list of sites you allowed. Stubstage saves only the sites you turned off.</li>
+    <li><strong>The request log:</strong> the address, method and time of requests on sites you allowed, and which mock answered. It is kept in memory only and deleted when you close the browser, close the tab or click Clear.</li>
+    <li><strong>Unsaved changes in the editor:</strong> kept in memory only, until the browser closes.</li>
+  </ul>
+  <p>Stubstage does not send any of this to us or to anyone else. It has no analytics, no error reporting and no remote code. It works only on sites you allow one by one, and Chrome asks you first.</p>
+  <p>If you export mocks to a file, the file contains what you put in your mocks, including header values. You decide where that file goes.</p>
+  <p>Redirects that you set up in a mock send requests to the address you chose. Stubstage does not control what that server does with them.</p>
+
+  <h2>3. The website</h2>
+  <p>stubstage.com is served by Cloudflare. Like any website host, Cloudflare processes your IP address and technical request data to deliver the pages and protect them from attacks. The website sets no cookies and has no analytics or ads.</p>
+  <p>If we add visit statistics later, they will be cookie-free and will not identify you, and we will update this policy first.</p>
+
+  <h2>4. When you contact us</h2>
+  <p>If you email us or open an issue on GitHub, we receive what you send, such as your email address, your name and your message. We use it only to answer you. Emails are kept as long as needed to handle your question, and GitHub issues are public and follow GitHub's own privacy policy.</p>
+
+  <h2>5. Chrome Web Store</h2>
+  <p>When you install Stubstage, Google runs the Chrome Web Store under its own privacy policy. We see only total numbers from it, such as installs and ratings, never who you are.</p>
+
+  <h2>6. Legal basis</h2>
+  <p>The extension processes no personal data on our behalf. For the website and for answering your messages, we rely on our legitimate interest in running a secure website and replying to you (Art. 6(1)(f) GDPR).</p>
+
+  <h2>7. Your rights</h2>
+  <p>You have the right to access, correct and delete your data, to restrict or object to its processing, and to data portability. Data in the extension is under your control: delete mocks in the side panel, or remove the extension to delete everything. For anything else, write to <a href="mailto:hello@stubstage.com">hello@stubstage.com</a>. You can also complain to the Polish data protection authority, Prezes Urzędu Ochrony Danych Osobowych, ul. Stawki 2, 00-193 Warszawa.</p>
+
+  <h2>8. What we never do</h2>
+  <ul>
+    <li>We do not sell or share your data.</li>
+    <li>We do not show ads or build profiles.</li>
+    <li>We do not use your data for anything other than Stubstage's single purpose: mocking API responses on sites you choose.</li>
+    <li>We do not use your data to decide on credit or loans.</li>
+  </ul>
+
+  <h2>9. Changes</h2>
+  <p>If this policy changes, we update it here and change the date at the top. If a change affects the extension, we say so in its release notes.</p>
+</div>
+</Layout>
+<style>
+  .policy { max-width: 720px; }
+  .policy h1 { margin: 0 0 8px; font-size: clamp(32px, 8vw, 44px); }
+  .policy h2 { font-size: 24px; margin: 2rem 0 0.5rem; }
+  .updated { color: #74505F; margin-top: 0; }
+  .short { background: var(--ticket); border-left: 4px solid var(--limelight); border-radius: 8px; padding: 4px 20px; margin: 1.5rem 0; }
+  ul { padding-left: 1.25rem; }
+  li + li { margin-top: 0.4rem; }
+</style>
