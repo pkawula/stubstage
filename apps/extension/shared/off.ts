@@ -29,7 +29,7 @@ export type OffResult = { ok: true } | { ok: false; error: string };
 let queue: Promise<unknown> = Promise.resolve();
 const locked = <T>(fn: () => Promise<T>): Promise<T> => {
   if (typeof navigator !== 'undefined' && navigator.locks) return navigator.locks.request('stubstage-off', fn);
-  const run = queue.then(fn, fn);
+  const run = queue.then(() => fn(), () => fn());
   queue = run.catch(() => {});
   return run;
 };
