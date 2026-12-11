@@ -2,7 +2,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { contrast } from './lib/contrast';
-import { canonicalUrl, isCurrent, DOCS_LAB_URL, DOCS_URL, FOOTER_LINKS, INSTALL_URL, OPEN_SOURCE, footerLinks, footerNote, NAV, OG_IMAGE } from './lib/site';
+import { canonicalUrl, isCurrent, DOCS_LAB_URL, DOCS_URL, FOOTER_LINKS, FOOTER_NOTE, INSTALL_URL, NAV, OG_IMAGE } from './lib/site';
 import { textOf } from '../scripts/smoke.mjs';
 
 const here = (p: string) => fileURLToPath(new URL(p, import.meta.url));
@@ -18,19 +18,16 @@ describe('shared layout (AC-3)', () => {
       ['Lab', 'https://lab.stubstage.com'],
     ]);
   });
-  it('has only Articles and Privacy in the footer while the repo is private, and no Donate', () => {
-    expect(OPEN_SOURCE).toBe(false);
-    expect(FOOTER_LINKS.map((l) => [l.label, l.href])).toEqual([['Articles', '/articles'], ['Privacy', '/privacy']]);
-    expect(footerNote(false)).toBeNull();
-    expect(footerLinks(false).some((l) => l.label === 'Source code')).toBe(false);
-  });
-  it('shows the licence note and Source code link when open source', () => {
-    expect(footerNote(true)).toBe('Open source under AGPL-3.0.');
-    expect(footerLinks(true).map((l) => [l.label, l.href])).toEqual([
+  it('has Articles, Privacy and Source code in the footer, an AGPL-3.0 note, and no Donate (D-23)', () => {
+    expect(FOOTER_NOTE).toBe('Open source under AGPL-3.0.');
+    expect(FOOTER_LINKS.map((l) => [l.label, l.href])).toEqual([
       ['Articles', '/articles'],
       ['Privacy', '/privacy'],
       ['Source code', 'https://github.com/pkawula/stubstage'],
     ]);
+  });
+  it('has no open-source switch left in the site code', () => {
+    expect(read('./lib/site.ts')).not.toMatch(/OPEN_SOURCE|footerNote|footerLinks/);
   });
   it('renders the shared parts in one layout that every page uses', () => {
     const header = read('./components/Header.astro');
@@ -38,7 +35,7 @@ describe('shared layout (AC-3)', () => {
     expect(header).toContain('min-height: 44px');
     expect(header).toMatch(/href="\/"/);
     const footer = read('./components/Footer.astro');
-    expect(footer).not.toContain('AGPL');
+    expect(footer).toContain('FOOTER_NOTE');
     expect(footer).toContain('background: var(--velvet)');
     const layout = read('./layouts/Layout.astro');
     for (const part of ['lang="en"', 'name="viewport"', '<title>', 'name="description"', 'rel="canonical"', 'image/svg+xml']) expect(layout).toContain(part);

@@ -11,6 +11,13 @@ rows:
       source: https://tweak-extension.com/pricing
       checked: "2026-12-10"
     edge: same
+  - need: Open source
+    stubstage: { text: "Yes, AGPL-3.0", href: https://github.com/pkawula/stubstage }
+    them:
+      text: No, you get a licence to use it; only its agent skill is open source
+      source: https://tweak-extension.com/eula
+      checked: "2026-12-10"
+    edge: us
   - need: Account
     stubstage: { text: No account, docs: ai-scenarios }
     them:

@@ -28,7 +28,7 @@ const { data } = Astro.props.entry;
           {data.rows.map((r) => (
             <tr>
               <th scope="row">{r.need}</th>
-              <td class="us">{r.stubstage.docs ? <a href={docsHref(r.stubstage.docs)}>{r.stubstage.text}</a> : r.stubstage.text}</td>
+              <td class="us">{r.stubstage.docs ? <a href={docsHref(r.stubstage.docs)}>{r.stubstage.text}</a> : r.stubstage.href ? <a href={r.stubstage.href}>{r.stubstage.text}</a> : r.stubstage.text}</td>
               <td>{r.them.source ? <a href={r.them.source}>{r.them.text}</a> : r.them.text}</td>
             </tr>
           ))}

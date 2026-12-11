@@ -25,13 +25,13 @@ export const them = z
 export const row = z
   .object({
     need: z.string().min(1),
-    stubstage: z.object({ text: z.string().min(1), docs: z.enum(DOCS_SLUGS).optional() }).strict(),
+    stubstage: z.object({ text: z.string().min(1), docs: z.enum(DOCS_SLUGS).optional(), href: z.union([httpsUrl, z.literal('/docs')]).optional() }).strict(),
     them,
     edge: z.enum(['us', 'them', 'same']),
   })
   .strict()
   .superRefine((v, ctx) => {
-    if (!v.stubstage.docs && !NO_DOCS_NEEDED.has(v.stubstage.text)) ctx.addIssue({ code: 'custom', message: 'the Stubstage cell needs a docs page', path: ['stubstage', 'docs'] });
+    if (!v.stubstage.docs && !v.stubstage.href && !NO_DOCS_NEEDED.has(v.stubstage.text)) ctx.addIssue({ code: 'custom', message: 'the Stubstage cell needs a docs page', path: ['stubstage', 'docs'] });
   });
 
 export const compareSchema = z.object({

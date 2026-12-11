@@ -265,6 +265,8 @@ describe('docs content (AC-5, AC-6)', () => {
   it('Limits states every known limit (ARCHITECTURE Known limits) and what to do instead', () => {
     const text = page('limits.mdx').toLowerCase();
     for (const word of ['web worker', 'service worker', 'websocketstream', 'socket.io', 'html page', 'about:blank', 'set-cookie', 'cors', 'hidden tab', 'reload', 'devtools', 'chrome 116', 'hosted mock server', 'instead']) expect(text, word).toContain(word);
+    expect(text).toContain('there is no limit on the number of mocks.');
+    expect(text).toContain('storage is full');
   });
   it('AI scenarios follows the real review flow (button order, discard confirm, retry note)', () => {
     const text = page('ai-scenarios.mdx');
