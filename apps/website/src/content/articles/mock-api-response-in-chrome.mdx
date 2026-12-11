@@ -1,0 +1,55 @@
+---
+title: How to mock an API response in Chrome
+description: Answer one API request with the response you choose, in Chrome, without changing your app or running a server. Install, make a mock, check it in the log.
+updated: "2026-12-10"
+order: 1
+related:
+  - label: How to test polling
+    href: /articles/test-polling
+  - label: Your first mock in the docs
+    href: /docs/first-mock
+  - label: Match requests in the docs
+    href: /docs/match-requests
+---
+To mock an API response in Chrome, add the Stubstage extension, allow your site, and make a mock for the address your page asks for. Your page gets the answer you wrote, and the real server never sees the request. You change nothing in your app, and it takes about a minute.
+
+## 1. Install it and allow your site
+
+Stubstage is a Chrome extension. It needs Chrome 116 or newer. It does nothing until you allow a site, and it works only on sites you allow.
+
+Open the page you want to mock, click the Stubstage icon and press <Ui>Turn on and reload</Ui>. Chrome asks you to allow access. [Install](/docs) shows each click, including how to pin the icon.
+
+## 2. Make the mock
+
+1. Click the Stubstage icon and press <Ui>Open panel</Ui>.
+2. On the <Ui>Mocks</Ui> tab, press <Ui>New mock</Ui>, then pick <Ui>Answer it</Ui>.
+3. Set <Ui>Address type</Ui> to <Ui>Contains</Ui>. In <Ui>Address</Ui>, type part of the address your page asks for, such as `/api/orders/`.
+4. Leave <Ui>Status</Ui> at 200. Write the answer in <Ui>Body (JSON)</Ui>, for example an order with a status.
+5. Press <Ui>Save</Ui>.
+
+Reload the page. Your mock answers.
+
+Saved, the mock is one entry in a mock file. If your address was `/api/orders/` and your answer was an order with a status, the whole file looks like this. Your mock's `id` will differ.
+
+<Example file="first-mock" />
+
+## 3. Say which requests it answers
+
+A mock answers a request only when every condition you set holds. The form has the two conditions most mocks need.
+
+- Under <Ui>Methods</Ui>, tick the methods to match. The new mock has GET ticked. Tick none to match any method.
+- <Ui>Address type</Ui> says how your text is compared with the address: <Ui>Exactly</Ui>, <Ui>Contains</Ui>, <Ui>Wildcard</Ui>, <Ui>Regex</Ui> or <Ui>With :params</Ui>. <Ui>Any address</Ui> matches every request.
+
+With <Ui>With :params</Ui>, a part of the path that changes can be a name with a colon. This mock answers `/api/jobs/1`, `/api/jobs/2` and every other job.
+
+<Example file="sequence-polling" path="mocks[0].match" />
+
+When more than one mock fits a request, the first one on the list that is switched on wins. [Match requests](/docs/match-requests) has the full list, and shows how to match on the query, the headers and the body.
+
+## 4. Check that it answered
+
+Open the <Ui>Log</Ui> tab. It lists each request the page made. <Ui>Answered by</Ui> says <Ui>Mock</Ui> or <Ui>Real server</Ui>, and names the mock.
+
+A mocked request does not show in the Network tab of Chrome DevTools. The page gets the answer without the network, so the log is where you see it.
+
+<TryInLab cases={['basics/fetch-json', 'basics/url-match']} />

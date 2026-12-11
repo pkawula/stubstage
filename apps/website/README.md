@@ -53,6 +53,12 @@ Nothing here is done by code or CI. Do the steps in order.
    - `curl -sI https://stubstage.com/install` gives `302` and `location: /`.
    - Open a pull request: the Workers Builds comment shows a `*.workers.dev` preview URL that serves the site, and `stubstage.com` is unchanged.
 
+## Release day
+
+When the repo goes public, flip these together:
+
+- [ ] Add the licence to the repo `README.md` and a `LICENSE` file (issue #45). The site already says AGPL-3.0.
+
 ## Previews
 
 Every pull request build runs `wrangler versions upload`; `preview_urls: true` gives it a `*.workers.dev` URL. Production changes only when `main` deploys.

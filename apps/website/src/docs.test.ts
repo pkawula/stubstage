@@ -11,7 +11,11 @@ import { DOCS_PAGES, docsHref, docsTitle, exampleText, labCase, labCaseUrl, pick
 const here = (p: string) => fileURLToPath(new URL(p, import.meta.url));
 const EXAMPLES = here('./docs-examples');
 const PAGES = here('./content/docs');
+const ARTICLES = here('./content/articles');
 const mdx = () => readdirSync(PAGES).filter((f) => f.endsWith('.mdx')).map((f) => ({ file: f, text: readFileSync(join(PAGES, f), 'utf8') }));
+/** The MDX of the articles (gh-40b AC-1): the docs checks on examples, labels, lab links and claims run on them too. */
+const articles = () => readdirSync(ARTICLES).filter((f) => f.endsWith('.mdx')).map((f) => ({ file: `articles/${f}`, text: readFileSync(join(ARTICLES, f), 'utf8') }));
+const everyPage = () => [...mdx(), ...articles()];
 
 /** Fenced or inline JSON in MDX text that looks like a mock file or a part of one: it must come from `<Example>` instead. */
 export function strayJson(text: string): string[] {
@@ -105,16 +109,16 @@ describe('docs examples (AC-3)', () => {
       if (r.ok) expect(text).toBe(exportText(r.file));
     });
   }
-  it('every <Example> in the docs resolves to a file and a path', () => {
-    for (const { file, text } of mdx()) {
+  it('every <Example> in the docs and the articles resolves to a file and a path', () => {
+    for (const { file, text } of everyPage()) {
       for (const use of exampleUses(text)) {
         const raw = readFileSync(join(EXAMPLES, `${use.file}.stubstage.json`), 'utf8');
         expect(exampleText(raw, use.path), `${file}: <Example file="${use.file}" path="${use.path}">`).toBeTypeOf('string');
       }
     }
   });
-  it('no docs page has JSON of its own: mock files and parts come from <Example>', () => {
-    for (const { file, text } of mdx()) expect(strayJson(text), file).toEqual([]);
+  it('no docs page or article has JSON of its own: mock files and parts come from <Example>', () => {
+    for (const { file, text } of everyPage()) expect(strayJson(text), file).toEqual([]);
   });
   it('catches a stray block, a stray fragment and a path that does not resolve', () => {
     expect(strayJson('Text\n\n```json\n{ "version": 1 }\n```\n')).toHaveLength(1);
@@ -135,7 +139,7 @@ describe('docs labels (AC-4)', () => {
   const patterns = uiPatterns(source);
   const known = (t: string) => patterns.some((p) => p.test(t));
   it('every <Ui> text is a string the extension shows', () => {
-    const all = mdx().flatMap(({ file, text }) => uiTexts(text).map((t) => ({ file, t })));
+    const all = everyPage().flatMap(({ file, text }) => uiTexts(text).map((t) => ({ file, t })));
     expect(all.length).toBeGreaterThan(5);
     for (const { file, t } of all) expect(known(t), `${file}: <Ui>${t}</Ui> is not in en.ts`).toBe(true);
   });
@@ -144,7 +148,7 @@ describe('docs labels (AC-4)', () => {
     expect(tabs).toEqual(['Mocks', 'Log', 'Import', 'AI']);
     const words = ['two', 'three', 'four', 'five', 'six'];
     let lists = 0;
-    for (const { file, text } of mdx()) {
+    for (const { file, text } of everyPage()) {
       for (const run of tabRuns(text)) {
         lists++;
         expect(run, `${file}: tab list`).toEqual(tabs);
@@ -197,7 +201,7 @@ describe('docs lab links (AC-5)', () => {
     for (const { file, text: other } of mdx()) if (file !== 'api-checks.mdx') expect(tryApi(other), file).toBe(false);
   });
   it('every case a callout names is in the lab list, with a title and the case URL', () => {
-    for (const { file, text } of mdx()) {
+    for (const { file, text } of everyPage()) {
       for (const id of tryCases(text)) {
         const c = labCase(labCases, id);
         expect(c, `${file}: ${id}`).toBeDefined();
@@ -207,7 +211,7 @@ describe('docs lab links (AC-5)', () => {
     }
   });
   it('no page links a lab case outside <TryInLab>', () => {
-    for (const { file, text } of mdx()) expect(strayLabLinks(text), file).toEqual([]);
+    for (const { file, text } of everyPage()) expect(strayLabLinks(text), file).toEqual([]);
     expect(strayLabLinks('[x](https://lab.stubstage.com/cases/basics/fetch-json/)')).toHaveLength(1);
     expect(strayLabLinks('[x](https://lab.stubstage.com/) [y](https://lab.stubstage.com/lab/api)')).toEqual([]);
   });
@@ -261,6 +265,8 @@ describe('docs content (AC-5, AC-6)', () => {
   it('Limits states every known limit (ARCHITECTURE Known limits) and what to do instead', () => {
     const text = page('limits.mdx').toLowerCase();
     for (const word of ['web worker', 'service worker', 'websocketstream', 'socket.io', 'html page', 'about:blank', 'set-cookie', 'cors', 'hidden tab', 'reload', 'devtools', 'chrome 116', 'hosted mock server', 'instead']) expect(text, word).toContain(word);
+    expect(text).toContain('there is no limit on the number of mocks.');
+    expect(text).toContain('storage is full');
   });
   it('AI scenarios follows the real review flow (button order, discard confirm, retry note)', () => {
     const text = page('ai-scenarios.mdx');
@@ -272,8 +278,15 @@ describe('docs content (AC-5, AC-6)', () => {
     for (const word of ['until the browser closes', 'passphrase', 'aes-gcm', 'pbkdf2', '600,000', 'last 4 characters', 'sync', 'anthropic', 'openai', 'openrouter', 'ollama', 'spending limit', 'never receives']) expect(text, word).toContain(word);
   });
   it('no page claims what MARKETING.md forbids', () => {
-    for (const { file, text } of mdx()) {
+    for (const { file, text } of everyPage()) {
       expect(/every browser|all browsers|works in firefox|hosted mock server (?:that|which|for)/i.test(text.replace(/no hosted mock server/gi, '')), file).toBe(false);
+    }
+    // gh-40a AC-4: the compare data is held to the same list (the Stubstage side; a competitor's "Firefox" is not a Stubstage claim).
+    const COMPARE = here('./content/compare');
+    for (const file of readdirSync(COMPARE)) {
+      const text = readFileSync(join(COMPARE, file), 'utf8');
+      expect(/every browser|all browsers|works in firefox|hosted mock server (?:that|which|for)/i.test(text), file).toBe(false);
+      for (const m of text.matchAll(/stubstage: \{([^}]*)\}/g)) expect(/firefox|safari|edge|chromium|hosted/i.test(m[1] ?? ''), `${file}: ${m[1]}`).toBe(false);
     }
   });
 });

@@ -220,6 +220,147 @@ export function docsProblems(/** @type {string} */ html, /** @type {{ path: stri
   return problems;
 }
 
+/** The comparison pages (gh-40a AC-2, AC-3): path, tool, the product in the third column and the title. */
+export const COMPARE_PAGES = [
+  { path: '/compare/requestly', tool: 'Requestly', product: 'Requestly HTTP Interceptor' },
+  { path: '/compare/tweak', tool: 'Tweak', product: 'Tweak' },
+  { path: '/compare/mokku', tool: 'Mokku', product: 'Mokku' },
+];
+
+/** Problems that every page of /compare shares: one h1, no skipped heading, the header "Compare" is the one current link. */
+function compareShellProblems(/** @type {string} */ html, /** @type {string} */ h1) {
+  const problems = [];
+  const levels = [...html.matchAll(/<h([1-6])\b/g)].map((m) => Number(m[1]));
+  if (levels.filter((l) => l === 1).length !== 1) problems.push('want exactly one h1');
+  if (levels[0] !== 1) problems.push('the first heading is not the h1');
+  if (levels.some((l, i) => i > 0 && l > (levels[i - 1] ?? 0) + 1)) problems.push(`a heading level is skipped: h${levels.join(' h')}`);
+  const heading = /<h1\b[^>]*>([\s\S]*?)<\/h1>/.exec(html)?.[1];
+  if (textOf(heading ?? '') !== h1) problems.push(`the h1 is "${textOf(heading ?? '')}", want "${h1}"`);
+  const header = /<nav\b[^>]*aria-label="Main"[^>]*>([\s\S]*?)<\/nav>/.exec(html)?.[1] ?? '';
+  const cur = [...header.matchAll(/<a\b([^>]*)>([\s\S]*?)<\/a>/g)].filter((m) => attr(m[1] ?? '', 'aria-current') === 'page');
+  if (cur.length !== 1 || textOf(cur[0]?.[2] ?? '') !== 'Compare') problems.push('the header "Compare" link is not the one aria-current="page"');
+  if (/<script\b/i.test(html)) problems.push('the page has a script');
+  return problems;
+}
+
+/** Problems in one comparison page (gh-40a AC-2, AC-3): h1, title, intro, table with row headers, links, checked line, install button. */
+export function comparePageProblems(/** @type {string} */ html, /** @type {{ path: string, tool: string, product: string }} */ page) {
+  const problems = compareShellProblems(html, `Stubstage or ${page.tool}?`);
+  if (!html.includes(`<title>Stubstage or ${page.tool}? Compared</title>`)) problems.push(`title is not "Stubstage or ${page.tool}? Compared"`);
+  const main = /<main\b[^>]*>([\s\S]*?)<\/main>/.exec(html)?.[1] ?? '';
+  const intro = textOf(/<p\b[^>]*class="intro"[^>]*>([\s\S]*?)<\/p>/.exec(main)?.[1] ?? '');
+  if (!intro.startsWith(`Pick ${page.tool} if `) || !intro.includes(' Pick Stubstage if ')) problems.push(`the intro is not "Pick ${page.tool} if … Pick Stubstage if …"`);
+  const wrap = /<div\b([^>]*)>\s*<table\b/.exec(main)?.[1] ?? '';
+  if (attr(wrap, 'tabindex') !== '0' || attr(wrap, 'role') !== 'region' || !attr(wrap, 'aria-label')) problems.push('the table wrapper is not a focusable, labelled region');
+  const heads = [...(/<thead\b[^>]*>([\s\S]*?)<\/thead>/.exec(main)?.[1] ?? '').matchAll(/<th\b([^>]*)>([\s\S]*?)<\/th>/g)];
+  if (heads.map((m) => textOf(m[2] ?? '')).join('|') !== `What you need|Stubstage|${page.product}`) problems.push('the table header is not "What you need | Stubstage | <product>"');
+  const rows = [...(/<tbody\b[^>]*>([\s\S]*?)<\/tbody>/.exec(main)?.[1] ?? '').matchAll(/<tr\b[^>]*>([\s\S]*?)<\/tr>/g)];
+  if (!rows.length) problems.push('the table has no rows');
+  for (const [, body] of rows) {
+    const th = /<th\b([^>]*)>([\s\S]*?)<\/th>/.exec(body ?? '');
+    const tds = [...(body ?? '').matchAll(/<td\b[^>]*>([\s\S]*?)<\/td>/g)].map((m) => m[1] ?? '');
+    const need = textOf(th?.[2] ?? '');
+    if (!th || attr(th[1] ?? '', 'scope') !== 'row') problems.push(`row "${need}" has no th scope="row"`);
+    if (tds.length !== 2) problems.push(`row "${need}" has ${tds.length} cells, want 2`);
+    const them = tds[1] ?? '';
+    const link = /<a\b([^>]*)>/.exec(them);
+    if (textOf(them) === 'Not documented') {
+      if (link) problems.push(`row "${need}": "Not documented" is a link`);
+    } else if (!link || !/^https:\/\//.test(attr(link[1] ?? '', 'href') ?? '')) problems.push(`row "${need}": the competitor cell does not link to its source`);
+    const us = /<a\b([^>]*)>/.exec(tds[0] ?? '');
+    if (us && !/^\/docs(\/|$)/.test(attr(us[1] ?? '', 'href') ?? '') && attr(us[1] ?? '', 'href') !== 'https://github.com/pkawula/stubstage') problems.push(`row "${need}": the Stubstage cell links outside the docs and the repo`);
+  }
+  const line = textOf(/<p\b[^>]*class="checked"[^>]*>([\s\S]*?)<\/p>/.exec(main)?.[1] ?? '');
+  if (!new RegExp(`^${page.tool} facts checked on \\d{1,2} [A-Z][a-z]+ \\d{4} from its own pages\\. (Prices are in US dollars, billed yearly\\. )?“Not documented” means we found no page about it\\.$`).test(line)) problems.push(`the checked line is "${line}"`);
+  if (!new RegExp(`<a\\b[^>]*href="/install"[^>]*>\\s*Add to Chrome, free\\s*</a>`).test(main)) problems.push('no "Add to Chrome, free" link to /install');
+  return problems;
+}
+
+/** Problems in the /compare index (gh-40a AC-7): h1, title, one link per comparison with its description. */
+export function compareIndexProblems(/** @type {string} */ html) {
+  const problems = compareShellProblems(html, 'Compare Stubstage');
+  if (!html.includes('<title>Compare Stubstage</title>')) problems.push('title is not "Compare Stubstage"');
+  const main = /<main\b[^>]*>([\s\S]*?)<\/main>/.exec(html)?.[1] ?? '';
+  for (const p of COMPARE_PAGES) {
+    const item = [...main.matchAll(/<li\b[^>]*>([\s\S]*?)<\/li>/g)].map((m) => m[1] ?? '').find((li) => new RegExp(`<a\\b[^>]*href="${p.path}"[^>]*>\\s*Stubstage or ${p.tool}\\?\\s*</a>`).test(li));
+    if (!item) problems.push(`no link "Stubstage or ${p.tool}?" to ${p.path}`);
+    else if (textOf(item.replace(/<a\b[\s\S]*?<\/a>/, '')).length < 20) problems.push(`the link to ${p.path} has no description`);
+  }
+  return problems;
+}
+
+/** The articles (gh-40b AC-2): path and title. */
+export const ARTICLE_PAGES = [
+  { path: '/articles/mock-api-response-in-chrome', title: 'How to mock an API response in Chrome' },
+  { path: '/articles/test-polling', title: 'How to test polling' },
+  { path: '/articles/test-websocket-without-backend', title: 'How to test a WebSocket without a backend' },
+  { path: '/articles/test-streaming-ai-reply-that-fails', title: 'How to test a streaming AI reply that fails' },
+];
+
+/** Problems every article page and the index share: one h1 that is the first heading, no skipped level, no script, no current link in the header. */
+function articleShellProblems(/** @type {string} */ html, /** @type {string} */ h1) {
+  const problems = [];
+  const levels = [...html.matchAll(/<h([1-6])\b/g)].map((m) => Number(m[1]));
+  if (levels.filter((l) => l === 1).length !== 1) problems.push('want exactly one h1');
+  if (levels[0] !== 1) problems.push('the first heading is not the h1');
+  if (levels.some((l, i) => i > 0 && l > (levels[i - 1] ?? 0) + 1)) problems.push(`a heading level is skipped: h${levels.join(' h')}`);
+  const heading = /<h1\b[^>]*>([\s\S]*?)<\/h1>/.exec(html)?.[1];
+  if (textOf(heading ?? '') !== h1) problems.push(`the h1 is "${textOf(heading ?? '')}", want "${h1}"`);
+  const header = /<nav\b[^>]*aria-label="Main"[^>]*>([\s\S]*?)<\/nav>/.exec(html)?.[1] ?? '';
+  if (/\saria-current="page"/.test(header)) problems.push('a header link is marked current (articles are not in the header)');
+  if (/<script\b/i.test(html)) problems.push('the page has a script');
+  return problems;
+}
+
+/** Problems in one article page (gh-40b AC-2, AC-3): title, back link, dated line, numbered steps, lab callout, install box, Related. */
+export function articlePageProblems(/** @type {string} */ html, /** @type {{ path: string, title: string }} */ page) {
+  const problems = articleShellProblems(html, page.title);
+  if (!html.includes(`<title>${page.title}: Stubstage</title>`)) problems.push(`title is not "${page.title}: Stubstage"`);
+  const main = /<main\b[^>]*>([\s\S]*?)<\/main>/.exec(html)?.[1] ?? '';
+  const back = [...main.matchAll(/<a\b([^>]*)>([\s\S]*?)<\/a>/g)][0];
+  if (!back || attr(back[1] ?? '', 'href') !== '/articles' || textOf(back[2] ?? '') !== 'Articles') problems.push('the first link is not "Articles" to /articles');
+  const meta = /<p\b[^>]*class="meta"[^>]*>([\s\S]*?)<\/p>/.exec(main)?.[1] ?? '';
+  const time = /<time\b([^>]*)>([\s\S]*?)<\/time>/.exec(meta);
+  const iso = attr(time?.[1] ?? '', 'datetime') ?? '';
+  const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+  const [y, m, d] = iso.split('-').map(Number);
+  const want = /^\d{4}-\d{2}-\d{2}$/.test(iso) ? `${d} ${MONTHS[(m ?? 1) - 1]} ${y}` : '';
+  if (!want || textOf(time?.[2] ?? '') !== want) problems.push(`the <time datetime="${iso}"> text is "${textOf(time?.[2] ?? '')}", want "${want}"`);
+  if (!/^Updated .+ · [1-9]\d* min read$/.test(textOf(meta))) problems.push(`the dated line is "${textOf(meta)}", want "Updated <date> · <N> min read"`);
+  const h2 = [...main.matchAll(/<h2\b[^>]*>([\s\S]*?)<\/h2>/g)].map((x) => textOf(x[1] ?? ''));
+  if (h2.length < 2) problems.push('want at least two numbered h2 steps');
+  h2.forEach((t, i) => {
+    if (!t.startsWith(`${i + 1}. `)) problems.push(`h2 "${t}" is not step ${i + 1}`);
+  });
+  const aside = /<aside\b[^>]*aria-label="Try it in the lab"[^>]*>([\s\S]*?)<\/aside>/.exec(main)?.[1] ?? '';
+  if (!aside) problems.push('no "Try it in the lab" callout');
+  else if (![...aside.matchAll(/<a\b[^>]*href="https:\/\/lab\.stubstage\.com\/cases\/[^"]+"/g)].length) problems.push('the lab callout links no lab case');
+  if (!textOf(main).includes('Try this on your own app')) problems.push('no "Try this on your own app" box');
+  if (!/<a\b[^>]*href="\/install"[^>]*>\s*Add to Chrome, free\s*<\/a>/.test(main)) problems.push('no "Add to Chrome, free" link to /install');
+  const related = /<nav\b[^>]*aria-label="Related"[^>]*>([\s\S]*?)<\/nav>/.exec(main)?.[1] ?? '';
+  if (!related) problems.push('no <nav aria-label="Related">');
+  else if (![...related.matchAll(/<a\b[^>]*href="\/[^"]*"/g)].length) problems.push('the Related list has no link');
+  return problems;
+}
+
+/** Problems in the /articles index (gh-40b AC-6): h1, title, one link per article with its description and date. */
+export function articleIndexProblems(/** @type {string} */ html) {
+  const problems = articleShellProblems(html, 'Articles');
+  if (!html.includes('<title>Articles: Stubstage</title>')) problems.push('title is not "Articles: Stubstage"');
+  const main = /<main\b[^>]*>([\s\S]*?)<\/main>/.exec(html)?.[1] ?? '';
+  for (const p of ARTICLE_PAGES) {
+    const item = [...main.matchAll(/<li\b[^>]*>([\s\S]*?)<\/li>/g)].map((m) => m[1] ?? '').find((li) => new RegExp(`<a\\b[^>]*href="${p.path}"[^>]*>\\s*${p.title}\\s*</a>`).test(li));
+    if (!item) problems.push(`no link "${p.title}" to ${p.path}`);
+    else {
+      if (textOf(item.replace(/<a\b[\s\S]*?<\/a>/, '').replace(/<time\b[\s\S]*?<\/time>/, '')).length < 20) problems.push(`the link to ${p.path} has no description`);
+      if (!/<time\b[^>]*datetime="\d{4}-\d{2}-\d{2}"/.test(item)) problems.push(`the link to ${p.path} has no updated date`);
+    }
+  }
+  const footer = /<footer\b[^>]*>([\s\S]*?)<\/footer>/.exec(html)?.[1] ?? '';
+  if (!/<a\b[^>]*href="\/articles"[^>]*>\s*Articles\s*<\/a>/.test(footer)) problems.push('the footer has no "Articles" link to /articles');
+  return problems;
+}
+
 /** The Set-Cookie lines of a response. */
 const cookiesOf = (/** @type {Response} */ res) => res.headers.getSetCookie();
 
@@ -269,6 +410,30 @@ export async function smoke(baseUrl, opts = {}) {
     log(`ok ${d.path} is 200 with the docs shell, the menu and search`);
   }
 
+  // gh-40a AC-2, AC-3, AC-7: compare.
+  const compareIndex = await page('/compare', 200);
+  const compareIndexProblem = compareIndexProblems(compareIndex.body);
+  if (compareIndexProblem.length) fail('/compare', compareIndexProblem.join('; '));
+  log('ok /compare is 200 with one link per comparison');
+  for (const c of COMPARE_PAGES) {
+    const cmp = await page(c.path, 200);
+    const problem = comparePageProblems(cmp.body, c);
+    if (problem.length) fail(c.path, problem.join('; '));
+    log(`ok ${c.path} is 200 with the table, its sources and the checked line`);
+  }
+
+  // gh-40b AC-2, AC-3, AC-6: articles.
+  const articleIndex = await page('/articles', 200);
+  const articleIndexProblem = articleIndexProblems(articleIndex.body);
+  if (articleIndexProblem.length) fail('/articles', articleIndexProblem.join('; '));
+  log('ok /articles is 200 with one link per article');
+  for (const a of ARTICLE_PAGES) {
+    const art = await page(a.path, 200);
+    const problem = articlePageProblems(art.body, a);
+    if (problem.length) fail(a.path, problem.join('; '));
+    log(`ok ${a.path} is 200 with its steps, lab callout and related links`);
+  }
+
   // AC-6: privacy.
   const privacy = await page('/privacy', 200);
   if (!/<h1[^>]*>\s*Privacy policy\s*<\/h1>/.test(privacy.body)) fail('/privacy', 'no h1 "Privacy policy"');
@@ -311,7 +476,7 @@ export async function smoke(baseUrl, opts = {}) {
   const index = await page('/sitemap-index.xml', 200);
   if (!index.body.includes('https://stubstage.com/sitemap-')) fail('/sitemap-index.xml', 'lists no sitemap');
   const urls = await page('/sitemap-0.xml', 200);
-  for (const p of ['/playground', ...DOCS_PAGES.map((d) => d.path)]) {
+  for (const p of ['/playground', '/compare', '/articles', ...ARTICLE_PAGES.map((a) => a.path), ...COMPARE_PAGES.map((c) => c.path), ...DOCS_PAGES.map((d) => d.path)]) {
     if (!urls.body.includes(`<loc>https://stubstage.com${p}</loc>`)) fail('/sitemap-0.xml', `does not list ${p}`);
   }
   const robots = await page('/robots.txt', 200);

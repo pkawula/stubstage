@@ -1,0 +1,52 @@
+---
+title: How to test a streaming AI reply that fails
+description: Chat apps stream replies piece by piece. Break the stream halfway, end it with an error or never end it, and check what your app does, with no backend change.
+updated: "2026-12-10"
+order: 4
+related:
+  - label: How to test a WebSocket without a backend
+    href: /articles/test-websocket-without-backend
+  - label: Streams in the docs
+    href: /docs/streams
+---
+Chat apps stream their answers token by token. The hard bugs show up when that stream breaks: the server stops halfway, sends an error, or never ends. To test each case in Chrome, give the chat address a stream mock in Stubstage and end its timeline the way you want. You change nothing in your backend.
+
+## 1. Play the reply on a timeline
+
+Give the endpoint a stream mock. Each piece of the reply is a step with a place on the timeline.
+
+1. On the <Ui>Mocks</Ui> tab, press <Ui>New mock</Ui>, then pick <Ui>Stream an answer</Ui>.
+2. Under <Ui>Methods</Ui>, untick GET and tick POST, as most chat calls are posts.
+3. Set <Ui>Address type</Ui> to <Ui>Contains</Ui>, and type part of the chat address in <Ui>Address</Ui>, such as `/api/chat`.
+4. Leave <Ui>Stream kind</Ui> on <Ui>Fetch</Ui> and <Ui>Format</Ui> on <Ui>Event stream (SSE)</Ui>.
+5. In the <Ui>Timeline</Ui>, step 1 is a <Ui>Send</Ui> step. Type the first piece of the reply in <Ui>Message</Ui>.
+6. Press <Ui>Add step</Ui> to add more. Change a step to <Ui>Wait</Ui> to pause, and set <Ui>Wait (ms)</Ui>. Each <Ui>Send</Ui> is one chunk, and the chunks reach the page in order.
+7. Press <Ui>Save</Ui>. Then press <Ui>Play again</Ui> to restart the mock and reload the page, so the stream plays from step 1.
+
+With <Ui>Event stream (SSE)</Ui>, each chunk is written as an event: its text becomes `data:` lines. This reply sends a JSON piece, waits 300 ms, sends another and ends with a final marker the app reads as the end.
+
+<Example file="stream-sse" />
+
+## 2. Break it halfway
+
+End the stream with an error after a few tokens. Change the last step to <Ui>Error</Ui>, or set the list under the timeline, "After the last step", to <Ui>Fail</Ui>. Chunks sent before the error are still read first. Then reading fails with a `TypeError`.
+
+This file sends two pieces, then breaks. Check that your app keeps the text it already has and offers to try again.
+
+<Example file="stream-ai-breaks" />
+
+## 3. Or never end it
+
+Set "After the last step" to <Ui>Stay open</Ui>. Stubstage sends the chunks and then keeps the body open. The page waits until it gives up or aborts the request, which is how you test a timeout or a stop button.
+
+<Example file="stream-ai-never-ends" />
+
+## 4. Make the retry work
+
+A mock with more than one cue answers the first request with the first cue, and the next with the second. Press the copy button of cue 1 ("Copy cue 1"), then in the copy change the <Ui>Error</Ui> step to <Ui>Send</Ui> with the message `!`. The first request now breaks, and the retry gets a whole reply. The later requests keep getting the last cue.
+
+<Example file="stream-ai-retry" />
+
+Open the <Ui>Log</Ui> tab to see each stream played: the entry names the mock and its cue, and its <Ui>Note</Ui> lists the steps it played. [Streams](/docs/streams) covers the other kinds of stream and what each one plays on.
+
+<TryInLab cases={['streams/assistant-sse', 'streams/error-after-n', 'streams/never-ends']} />

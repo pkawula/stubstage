@@ -1,0 +1,100 @@
+tool: Requestly
+product: Requestly HTTP Interceptor
+title: Stubstage or Requestly? Compared
+description: A sourced table of what Stubstage and Requestly HTTP Interceptor do today, checked against Requestly's own pages. Says when Requestly is the better pick.
+intro: Pick Requestly if you need hosted mocks, team workspaces, GraphQL by operation name or Firefox today. Pick Stubstage if you need answers that change over time, streams, or your mocks kept on your own computer.
+rows:
+  - need: Price
+    stubstage: { text: Free, href: /docs }
+    them:
+      text: "Free; Lite $90 a year; Basic $180 a year for each member; Professional $270 a year for each member"
+      source: https://app.requestly.io/pricing
+      checked: "2026-12-11"
+    edge: same
+  - need: Free plan limit
+    stubstage: { text: No limit on the number of mocks, docs: limits }
+    them:
+      text: 5 rules (3 active) and 5 API mock endpoints
+      source: https://app.requestly.io/pricing
+      checked: "2026-12-11"
+    edge: us
+  - need: Answers in order
+    stubstage: { text: Built in, docs: sequences }
+    them:
+      text: With a counter script
+      source: https://interceptor-docs.requestly.com/guides/how-to-conditionally-fail-requests-based-on-request-counts
+      checked: "2026-12-10"
+    edge: us
+  - need: WebSocket
+    stubstage: { text: Built in, docs: streams }
+    them:
+      text: Open feature request
+      source: https://github.com/requestly/interceptor/issues/45
+      checked: "2026-12-10"
+    edge: us
+  - need: Live events and streamed replies
+    stubstage: { text: Built in, docs: streams }
+    them:
+      text: Not documented
+      checked: "2026-12-10"
+      searched:
+        - https://interceptor-docs.requestly.com/llms-full.txt
+        - https://requestly.com/products/http-interceptor/
+        - https://interceptor-docs.requestly.com/mock-server/overview
+    edge: us
+  - need: See what answered
+    stubstage: { text: Log names the mock, docs: first-mock }
+    them:
+      text: List of rules that ran
+      source: https://interceptor-docs.requestly.com/http-rules/advanced-usage/validate-rules-execution
+      checked: "2026-12-10"
+    edge: same
+  - need: Delay
+    stubstage: { text: Fixed or random wait for each answer, docs: sequences }
+    them:
+      text: Extension caps it at 5 s for XHR and fetch
+      source: https://interceptor-docs.requestly.com/http-rules/rule-types/delay-network-requests
+      checked: "2026-12-10"
+    edge: same
+  - need: GraphQL by operation
+    stubstage: { text: Supported via request-body condition, docs: match-requests }
+    them:
+      text: Yes, by operation name
+      source: https://interceptor-docs.requestly.com/http-rules/advanced-usage/graphql-modify-request-response
+      checked: "2026-12-10"
+    edge: them
+  - need: Hosted mocks
+    stubstage: { text: "No", docs: limits }
+    them:
+      text: "Yes"
+      source: https://interceptor-docs.requestly.com/mock-server/overview
+      checked: "2026-12-10"
+    edge: them
+  - need: Team sharing
+    stubstage: { text: Share a mock file, docs: record-and-import }
+    them:
+      text: Cloud workspaces
+      source: https://interceptor-docs.requestly.com/getting-started/difference-between-desktop-app-and-browser-extension
+      checked: "2026-12-10"
+    edge: them
+  - need: Browsers
+    stubstage: { text: Chrome 116 or newer, docs: limits }
+    them:
+      text: Chromium, Firefox, limited Safari
+      source: https://interceptor-docs.requestly.com/interceptor/browser-extension
+      checked: "2026-12-10"
+    edge: them
+  - need: Desktop app
+    stubstage: { text: "No" }
+    them:
+      text: "Yes"
+      source: https://interceptor-docs.requestly.com/getting-started/difference-between-desktop-app-and-browser-extension
+      checked: "2026-12-10"
+    edge: them
+  - need: Open source
+    stubstage: { text: "Yes, AGPL-3.0", href: https://github.com/pkawula/stubstage }
+    them:
+      text: Yes, AGPLv3 with some exceptions
+      source: https://github.com/requestly/interceptor/blob/master/LICENSE
+      checked: "2026-12-10"
+    edge: same

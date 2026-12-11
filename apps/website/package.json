@@ -8,7 +8,8 @@
     "build": "astro build && node scripts/search-index.mjs",
     "preview": "pnpm build && wrangler dev",
     "typecheck": "astro check",
-    "smoke": "node scripts/smoke.mjs"
+    "smoke": "node scripts/smoke.mjs",
+    "facts": "node scripts/facts.mjs"
   },
   "dependencies": {
     "@astrojs/cloudflare": "^14.4.10",
@@ -24,6 +25,7 @@
   "devDependencies": {
     "@astrojs/check": "^0.9.12",
     "typescript": "~6.0.3",
-    "wrangler": "^4.171.1"
+    "wrangler": "^4.171.1",
+    "yaml": "2.9.1"
   }
 }

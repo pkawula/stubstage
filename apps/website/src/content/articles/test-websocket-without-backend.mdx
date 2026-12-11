@@ -1,0 +1,51 @@
+---
+title: How to test a WebSocket without a backend
+description: Give a WebSocket address a scripted conversation in Chrome. Send a message when the page connects, answer what it sends and close with a code, with no server.
+updated: "2026-12-10"
+order: 3
+related:
+  - label: How to test a streaming AI reply that fails
+    href: /articles/test-streaming-ai-reply-that-fails
+  - label: Streams in the docs
+    href: /docs/streams
+  - label: Limits in the docs
+    href: /docs/limits
+---
+To test a WebSocket without a backend, give its address a WebSocket stream mock in Stubstage. When your page calls `new WebSocket(url)`, the mock plays the messages you wrote, answers what the page sends and closes the socket when you say, so no server has to run. Everything stays in your browser.
+
+## 1. Make a WebSocket mock
+
+1. On the <Ui>Mocks</Ui> tab of the side panel, press <Ui>New mock</Ui>, then pick <Ui>Stream an answer</Ui>.
+2. Set <Ui>Address type</Ui> to <Ui>Contains</Ui>. In <Ui>Address</Ui>, type part of the socket address, such as `/socket`.
+3. Under <Ui>Stream kind</Ui>, pick <Ui>WebSocket</Ui>.
+4. In the <Ui>Timeline</Ui>, step 1 is a <Ui>Send</Ui> step. Type the first message the server would send in <Ui>Message</Ui>, for example a welcome message.
+
+The page receives that message as soon as the socket opens.
+
+## 2. Answer what the page sends
+
+Press <Ui>Add step</Ui>. Change the type of the new step to <Ui>Receive</Ui>. The mock now waits for a message from the page.
+
+1. Under <Ui>Match when the message</Ui>, pick <Ui>Equals</Ui>, <Ui>Contains</Ui> or <Ui>Matches regex</Ui>.
+2. In <Ui>Pattern</Ui>, type what the message must be, such as `hi`.
+3. In <Ui>Reply (optional)</Ui>, type what to send back.
+
+Steps play in order, so the page gets the welcome message first, then the reply once it has sent its own.
+
+## 3. Close with a code
+
+Press <Ui>Add step</Ui> again and change its type to <Ui>Close</Ui>. Fill in <Ui>Code</Ui> and <Ui>Reason</Ui>. The socket closes when this step plays, so the list under the timeline, "After the last step", does not matter here.
+
+Press <Ui>Save</Ui>. Then press <Ui>Play again</Ui> to restart the mock and reload the page, so the socket plays from step 1.
+
+This file sends a welcome, answers a message that contains `hi` (<Ui>Contains</Ui>), and closes with code 4001 and the reason `bye`. The page's `close` event gets that code and reason, and `wasClean` is true.
+
+<Example file="stream-websocket-close" />
+
+## 4. See what played
+
+Open the <Ui>Log</Ui> tab. The entry for the socket names the mock, its cue and the status, and its <Ui>Note</Ui> lists the steps it played, such as "Step 1: send" and "Ended: close". Message contents are never logged.
+
+A mocked socket does not show in the Network tab of Chrome DevTools. The mock answers `new WebSocket(url)` from a page on a site you allowed. [Limits](/docs/limits) lists what Stubstage cannot mock, and [Streams](/docs/streams) covers the other kinds of stream.
+
+<TryInLab cases={['streams/chat-scripted-reply', 'streams/chat-close-code']} />

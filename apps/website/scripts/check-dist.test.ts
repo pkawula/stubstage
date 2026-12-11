@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { gzipSync } from 'node:zlib';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
-import { clipProblems, CLIP_SLUGS, DOCS_FILES, docsPageProblems, pagefindCodeProblems, pagefindProblems, pageGraph, mp4Info, videoProblems, webmInfo, fontProblems, jsBudgetProblems, jsGraph, pageJsProblems, scriptProblems, socialProblems, webpSize, foreignCssRefs, foreignHtmlRefs, headProblems, seoProblems, wranglerProblems } from './check-dist.mjs';
+import { ARTICLE_FILES, articleProblems, builtFile, compareProblems, placeholderProblems, clipProblems, CLIP_SLUGS, DOCS_FILES, docsPageProblems, pagefindCodeProblems, pagefindProblems, pageGraph, mp4Info, videoProblems, webmInfo, fontProblems, jsBudgetProblems, jsGraph, pageJsProblems, scriptProblems, socialProblems, webpSize, foreignCssRefs, foreignHtmlRefs, headProblems, seoProblems, wranglerProblems } from './check-dist.mjs';
 
 const OG = `<meta property="og:title" content="T"><meta property="og:description" content="d"><meta property="og:url" content="https://stubstage.com/x">
 <meta property="og:type" content="website"><meta property="og:image" content="https://stubstage.com/og.png"><meta property="og:image:width" content="1200">
@@ -74,13 +74,15 @@ describe('check-dist: wrangler config (AC-2c)', () => {
 
 describe('check-dist: sitemap and robots (AC-9)', () => {
   const index = '<loc>https://stubstage.com/sitemap-0.xml</loc>';
-  const urls = ['', 'playground', 'privacy', 'docs', 'docs/first-mock', 'docs/test-lab', 'docs/sequences', 'docs/streams', 'docs/match-requests', 'docs/record-and-import', 'docs/api-checks', 'docs/ai-scenarios', 'docs/where-keys-are-kept', 'docs/limits'].map((p) => `<loc>https://stubstage.com/${p}</loc>`).join('');
+  const urls = ['', 'playground', 'privacy', 'docs', 'docs/first-mock', 'docs/test-lab', 'docs/sequences', 'docs/streams', 'docs/match-requests', 'docs/record-and-import', 'docs/api-checks', 'docs/ai-scenarios', 'docs/where-keys-are-kept', 'docs/limits', 'compare', 'compare/requestly', 'compare/tweak', 'compare/mokku', 'articles', 'articles/mock-api-response-in-chrome', 'articles/test-polling', 'articles/test-websocket-without-backend', 'articles/test-streaming-ai-reply-that-fails'].map((p) => `<loc>https://stubstage.com/${p}</loc>`).join('');
   const robots = 'User-agent: *\nAllow: /\n\nSitemap: https://stubstage.com/sitemap-index.xml\n';
   it('accepts a good set', () => expect(seoProblems(index, urls, robots)).toEqual([]));
   it('flags a missing page, the 404 page, a blocking robots.txt and a missing sitemap line', () => {
     expect(seoProblems(index, urls.replace('<loc>https://stubstage.com/privacy</loc>', ''), robots)).toEqual(['sitemap: https://stubstage.com/privacy missing']);
     expect(seoProblems(index, urls.replace('<loc>https://stubstage.com/docs/test-lab</loc>', ''), robots)).toEqual(['sitemap: https://stubstage.com/docs/test-lab missing']);
     expect(seoProblems(index, urls.replace('<loc>https://stubstage.com/playground</loc>', ''), robots)).toEqual(['sitemap: https://stubstage.com/playground missing']);
+    expect(seoProblems(index, urls.replace('<loc>https://stubstage.com/articles/test-polling</loc>', ''), robots)).toEqual(['sitemap: https://stubstage.com/articles/test-polling missing']);
+    expect(seoProblems(index, urls.replace('<loc>https://stubstage.com/articles</loc>', ''), robots)).toEqual(['sitemap: https://stubstage.com/articles missing']);
     expect(seoProblems(index, urls + '<loc>https://stubstage.com/404</loc>', robots)).toHaveLength(1);
     expect(seoProblems(index, urls, 'User-agent: *\nDisallow: /\n')).toHaveLength(2);
     expect(seoProblems(index, urls, 'User-agent: *\nAllow: /\n')).toEqual(['robots.txt does not name the sitemap']);
@@ -328,5 +330,56 @@ describe('check-dist: clips (AC-10, gh-37b AC-3)', () => {
       'clips/x.mp4 has the moov box after the media data (no +faststart)',
     ]);
     expect(mp4Info(Buffer.from('not an mp4 at all'))).toBeNull();
+  });
+});
+
+describe('check-dist: compare pages and placeholders (gh-40a AC-2, AC-8)', () => {
+  const page = '<html><head><title>Stubstage or Tweak? Compared</title></head><body><main><h1>Stubstage or Tweak?</h1></main></body></html>';
+  it('accepts a page with its title and no image', () => expect(compareProblems(page, 'compare/tweak.html')).toEqual([]));
+  it('flags a wrong title, an image and an embed', () => {
+    expect(compareProblems(page.replace('Tweak? Compared', 'Tweak'), 'compare/tweak.html')).toHaveLength(1);
+    expect(compareProblems(page.replace('<h1>', '<img src="/a.png"><h1>'), 'compare/tweak.html')).toHaveLength(1);
+    expect(compareProblems(page.replace('<h1>', '<iframe src="/a"></iframe><h1>'), 'compare/tweak.html')).toHaveLength(1);
+  });
+  it('gives a compare page no script, like every page outside the script pages', () => {
+    expect(scriptProblems(page, 'compare/tweak.html')).toEqual([]);
+    expect(scriptProblems(page.replace('<h1>', '<script>1</script><h1>'), 'compare/tweak.html')).toHaveLength(1);
+  });
+  it('flags [CHECK, [DATE], [N], TODO and TBD', () => {
+    for (const bad of ['[CHECK date]', '[DATE]', '[N] rows', 'TODO', 'TBD']) expect(placeholderProblems(`<p>${bad}</p>`, 'x.html'), bad).toHaveLength(1);
+    expect(placeholderProblems(page, 'x.html')).toEqual([]);
+  });
+});
+
+describe('check-dist: article pages (gh-40b AC-7)', () => {
+  const file = 'articles/test-polling.html';
+  const built = new Set(['docs/sequences.html', 'articles/mock-api-response-in-chrome.html', 'docs.html']);
+  const exists = (f: string) => built.has(f);
+  const page = '<html><head><title>How to test polling: Stubstage</title></head><body><main><h1>How to test polling</h1><nav aria-label="Related"><strong>Related</strong><a href="/docs/sequences">Sequences</a><a href="/articles/mock-api-response-in-chrome">Mock</a></nav></main></body></html>';
+  it('lists the index and the four articles with their titles', () => {
+    expect(Object.keys(ARTICLE_FILES)).toHaveLength(5);
+    expect(ARTICLE_FILES['articles.html']).toBe('Articles: Stubstage');
+    expect(ARTICLE_FILES[file]).toBe('How to test polling: Stubstage');
+  });
+  it('maps a site path to its built file', () => {
+    expect(builtFile('/docs')).toBe('docs.html');
+    expect(builtFile('/docs/streams')).toBe('docs/streams.html');
+    expect(builtFile('/articles/test-polling/')).toBe('articles/test-polling.html');
+  });
+  it('accepts a page with its title and Related links that are built', () => expect(articleProblems(page, file, exists)).toEqual([]));
+  it('flags a wrong title, an image, an embed and cookie code', () => {
+    expect(articleProblems(page.replace(': Stubstage', ''), file, exists)).toHaveLength(1);
+    expect(articleProblems(page.replace('<h1>', '<img src="/a.png"><h1>'), file, exists)).toHaveLength(1);
+    expect(articleProblems(page.replace('<h1>', '<iframe src="/a"></iframe><h1>'), file, exists)).toHaveLength(1);
+    expect(articleProblems(page.replace('<h1>', '<p>document.cookie</p><h1>'), file, exists)).toHaveLength(1);
+  });
+  it('flags a Related link that is not a built page, an outside link and a missing list', () => {
+    expect(articleProblems(page.replace('/docs/sequences', '/docs/nope'), file, exists)).toEqual([`${file}: Related link /docs/nope is not a page of the build`]);
+    expect(articleProblems(page.replace('/docs/sequences', 'https://example.com/x'), file, exists)).toHaveLength(1);
+    expect(articleProblems(page.replace(' aria-label="Related"', ''), file, exists)).toEqual([`${file}: no Related list`]);
+  });
+  it('gives an article page no script, like every page outside the script pages', () => {
+    expect(scriptProblems(page, file)).toEqual([]);
+    expect(scriptProblems(page.replace('<h1>', '<script>1</script><h1>'), file)).toHaveLength(1);
   });
 });

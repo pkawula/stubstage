@@ -27,6 +27,7 @@ Instead, set cookies in your test setup, and test CORS against a real server.
 - **Timers in a hidden tab** may run slower, so a delay can run longer there. Keep the tab in view while you test.
 - **The log is small on purpose.** It keeps no headers, bodies or response data, and a request whose address is invalid has no entry.
 - **Chrome 116 or newer** is needed.
+- **There is no limit on the number of mocks.** Only the storage space the browser gives the extension can fill up: Stubstage then says "Storage is full" and you delete some mocks.
 - **There is no hosted mock server.** Stubstage runs in your browser. Your mocks stay on your computer, and other people, tools or computers cannot call them. To share mocks, share the mock file.
 
 <TryInLab cases={['limits/web-worker-fetch', 'limits/service-worker-fetch', 'limits/html-page', 'limits/blank-iframe-fetch', 'limits/hidden-tab-timers', 'cookies/mock-set-cookie']} />
