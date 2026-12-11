@@ -10,8 +10,8 @@
   "preview_urls": true,
   // Production only (Workers Builds deploys `main` with `npx wrangler deploy`). `astro dev` and tests do not use it.
   "routes": [{ "pattern": "stubstage.com", "custom_domain": true }],
-  // Off until Analytics Engine is enabled on the account (README step 9). /install still redirects without it and counts nothing.
-  // To count "Add to Chrome" clicks, add back: "analytics_engine_datasets": [{ "binding": "INSTALLS", "dataset": "stubstage_installs" }],
+  // Counts "Add to Chrome" clicks: one data point per click (time, and the page or site it came from). Dataset is created on first write.
+  "analytics_engine_datasets": [{ "binding": "INSTALLS", "dataset": "stubstage_installs" }],
   // Where /install goes. "/" until the store listing exists; then its https://chromewebstore.google.com/detail/... URL (nothing else is accepted).
   "vars": { "INSTALL_TARGET": "/" }
 }

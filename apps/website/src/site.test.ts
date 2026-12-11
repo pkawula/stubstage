@@ -197,7 +197,7 @@ describe('README (gh-41 AC-11)', () => {
     expect(r).toContain('Web Analytics');
     expect(r).not.toMatch(/Web Analytics auto-injection[^.]*is off/);
     expect(r).toContain('dist/server/wrangler.json');
-    expect(r.indexOf('Deploy `main`')).toBeLessThan(r.indexOf('Turn on click counting'));
+    expect(r.indexOf('Enable Analytics Engine')).toBeLessThan(r.indexOf('Deploy `main`'));
     expect(r).toMatch(/Do not upload it to the old coming-soon host/);
     expect(r.indexOf('shows the new text')).toBeLessThan(r.indexOf('Turn on Web Analytics'));
     expect(r).toMatch(/SELECT[\s\S]*blob1[\s\S]*stubstage_installs/);
@@ -214,9 +214,7 @@ describe('config (AC-2, AC-7, AC-9, AC-12)', () => {
     expect(w).toContain('"routes": [{ "pattern": "stubstage.com", "custom_domain": true }]');
     expect(w).toContain('"not_found_handling": "404-page"');
     expect(w).toContain('"run_worker_first": ["/install"]');
-    // Counting is off until Analytics Engine is enabled on the account; the line to add back is in a comment.
-    expect(w).not.toMatch(/^\s*"analytics_engine_datasets"/m);
-    expect(w).toContain('// To count "Add to Chrome" clicks, add back: "analytics_engine_datasets": [{ "binding": "INSTALLS", "dataset": "stubstage_installs" }]');
+    expect(w).toContain('"analytics_engine_datasets": [{ "binding": "INSTALLS", "dataset": "stubstage_installs" }]');
     expect(w).not.toMatch(/"(?:kv_namespaces|durable_objects|d1_databases|r2_buckets|queues|services|secrets)"/);
   });
   it('INSTALL_TARGET is "/" until the store listing exists, and the only var (gh-41 AC-4)', () => {
