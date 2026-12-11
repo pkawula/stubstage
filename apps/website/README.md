@@ -77,7 +77,6 @@ When the Chrome Web Store listing exists: set `INSTALL_TARGET` in `wrangler.json
 
 When the repo goes public, flip these together:
 
-- [ ] `src/pages/privacy.astro` section 4 (and `coming-soon/privacy.html`, kept word for word) says "open an issue on GitHub" while the repo is private: when the repo goes public it is true; until then, if the repo stays private past launch, reword both together.
 - [ ] Add the licence to the repo `README.md` and a `LICENSE` file (issue #45). The site already says AGPL-3.0.
 
 ## Previews
