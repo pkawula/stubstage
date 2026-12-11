@@ -1,5 +1,7 @@
 # Requestly facts for the comparison page
 
+The published table is `apps/website/src/content/compare/requestly.yaml`; recheck it with `pnpm --filter @stubstage/website facts`. The figures below are older and some are unconfirmed.
+
 Checked on 2026-12-03. Check again before publishing. Our competitor is Requestly's **HTTP Interceptor** (the browser extension). Its **API Client** is a separate product, so never mix the two.
 
 ## Safe to publish, with the source linked

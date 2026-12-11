@@ -1,0 +1,41 @@
+{
+  "version": 1,
+  "mocks": [
+    {
+      "id": "job-status",
+      "name": "Job status",
+      "enabled": true,
+      "match": {
+        "methods": [
+          "GET"
+        ],
+        "url": {
+          "type": "param",
+          "value": "/api/jobs/:id"
+        }
+      },
+      "sequence": {
+        "pick": "order",
+        "after": "last",
+        "cues": [
+          {
+            "repeat": 2,
+            "type": "response",
+            "status": 200,
+            "json": {
+              "state": "pending"
+            }
+          },
+          {
+            "type": "response",
+            "status": 200,
+            "json": {
+              "state": "done"
+            }
+          }
+        ]
+      }
+    }
+  ],
+  "scenes": []
+}

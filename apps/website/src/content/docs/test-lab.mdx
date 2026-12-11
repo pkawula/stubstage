@@ -1,0 +1,45 @@
+---
+title: Test lab
+description: The Stubstage lab is a small shop built to be mocked. Import a case's mock file, press Run and read the verdict.
+order: 3
+---
+[lab.stubstage.com](https://lab.stubstage.com/) is a small shop built to be mocked. It has a case for each Stubstage feature. A case gives you steps, a mock file to import, a Run button and a verdict.
+
+Use it to learn a feature, or to check that Stubstage does what these docs say.
+
+## Before you start
+
+Install Stubstage ([Install](/docs)). Then allow the lab:
+
+1. Open [lab.stubstage.com](https://lab.stubstage.com/).
+2. Click the Stubstage icon and press <Ui>Turn on and reload</Ui>.
+3. Do the same on `api-lab.stubstage.com`. The lab uses it as a second site, for cases about other hosts.
+
+## Run a case
+
+1. Open a case and read its steps.
+2. Under *Mock file*, press **Copy**.
+3. In the Stubstage side panel, open the <Ui>Import</Ui> tab and press Ctrl+V (⌘V on a Mac). Check the preview and press <Ui>Confirm import</Ui>.
+4. Back on the case, press **Run**.
+
+The case fetches the addresses its mock covers. This is the mock file of the first case below:
+
+<Example file="lab-greeting" />
+
+The part that picks requests is its `match`:
+
+<Example file="lab-greeting" path="mocks[0].match" />
+
+## Read the verdict
+
+Each request gets a row. It shows the status and who answered: `mock` or `server`. A mock answered when the row says `mock`. The real server answered when it says `server`.
+
+Under the rows, each check is marked pass or fail. The verdict line reads like "5 of 5 checks pass". If a check fails, the lab says which one.
+
+If the lab says Stubstage is not detected, the site is off or the mock is not imported. Check both.
+
+## Start again
+
+Press **Reset** in the lab header. It clears the lab's own data, so the next run starts clean. Import the mock file again if you removed it from Stubstage.
+
+<TryInLab cases={['basics/fetch-json', 'sequences/order-repeat-loop']} />

@@ -1,0 +1,14 @@
+/* The one place for brand tokens (Brand.dc.html). */
+:root {
+  --velvet: #35102C;
+  --curtain: #E5304F;
+  --curtain-fold: #C3203E;
+  --curtain-button: #CF1F40;
+  --curtain-button-hover: #A5122F;
+  --limelight: #FFE27A;
+  --powder: #FBD9DC;
+  --ticket: #FFF1EC;
+  --font-heading: Rubik, Arial, sans-serif;
+  --font-body: Figtree, Arial, sans-serif;
+  --font-mono: 'Martian Mono', Menlo, monospace;
+}

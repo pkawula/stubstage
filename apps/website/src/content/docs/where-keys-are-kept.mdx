@@ -1,0 +1,23 @@
+---
+title: Where keys are kept
+description: "How Stubstage keeps the AI key you give it: in memory by default, or encrypted on your computer with a passphrase. It never reaches a server of ours."
+order: 10
+---
+Stubstage runs no server, so it never receives your key. You give it a key only to use the AI features, and the key goes from your browser to the provider you chose, and nowhere else.
+
+## The rules
+
+1. **By default, the key stays in memory until the browser closes.** This is <Ui>Until the browser closes</Ui> in <Ui>Keep the key</Ui>. It is held in the browser's session storage, and the code of web pages cannot read it.
+2. **You can save it on your computer instead.** Pick <Ui>On this computer, with a passphrase</Ui>. The key is encrypted with AES-GCM-256, and the encryption key comes from your passphrase (PBKDF2-SHA256, 600,000 rounds, with random salt and nonce). The encrypted key sits in the extension's own storage. Use at least 12 characters. The passphrase is never saved, and you type it once each time the browser opens. Once unlocked, the key made from your passphrase is held in session storage, and stays usable until you press <Ui>Lock now</Ui> or the browser closes. If you forget the passphrase, we cannot get the key back: press <Ui>Forget the key</Ui> and paste it again.
+3. **The key never leaves the extension's own code.** It is never synced between browsers, and never sent to a web page. The screens of Stubstage show at most the last 4 characters (<Ui>Key ending</Ui>, for example "Key ending …4f2a"), and nothing while the key is locked.
+4. **Only the extension's background code calls an AI provider.** Pages and content scripts do not.
+5. **It talks only to the provider you chose.** Stubstage knows three: Anthropic, OpenAI and OpenRouter. It calls only the one you picked, and Chrome asks you to allow it (<Ui>Allow access</Ui>) before the first call. Without that, a call fails before any request is sent. A model on your computer, such as Ollama, is called on this computer only: its address is `http://localhost:11434` unless you set another address on this computer.
+6. **OpenRouter can sign you in.** Instead of pasting a key, press <Ui>Sign in with OpenRouter</Ui>. You can set a spending limit. OpenRouter still returns a key, and the rules above apply to it.
+
+To remove a key at any time, press <Ui>Forget the key</Ui>. The scenarios you added stay.
+
+## What this cannot protect against
+
+Malware running as you can read the key while it is unlocked. A bad update of Stubstage could also leak it. Open code, few permissions and no analytics make that less likely.
+
+See [AI scenarios](/docs/ai-scenarios) for what the AI features send.

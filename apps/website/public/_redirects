@@ -1,0 +1,2 @@
+# No redirect rules here. /install is the one Worker route (src/pages/install.ts, src/lib/install.ts, #41): it counts the
+# "Add to Chrome" click and redirects to INSTALL_TARGET in wrangler.jsonc ("/" until the Chrome Web Store listing exists).

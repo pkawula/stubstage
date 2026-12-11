@@ -1,0 +1,17 @@
+---
+// A landing clip on a docs page (gh-39b AC-7): the poster and a Play button. Nothing starts by itself. The video has no files until Play is pressed;
+// scripts/docs.ts attaches them with the landing player's rules (lib/player.ts). Without JS the poster shows and the button stays hidden.
+import clips from '../../data/clips.json';
+interface Props { slug: string }
+const { slug } = Astro.props;
+const clip = clips.find((c) => c.slug === slug);
+if (!clip) throw new Error(`<Clip slug="${slug}">: no such clip in src/data/clips.json`);
+---
+<figure class="clip" data-clip={clip.slug} data-pagefind-ignore>
+  <div class="screen">
+    <img src={`/clips/${clip.slug}.webp`} width="1280" height="720" loading="lazy" decoding="async" alt={clip.shows} data-clip-poster />
+    <video muted loop playsinline preload="none" width="1280" height="720" aria-label={clip.shows} hidden data-clip-video></video>
+    <button type="button" class="play" data-clip-play aria-label="Play clip" hidden>Play</button>
+  </div>
+  <figcaption>{clip.caption} Clip, {clip.seconds} s, muted, loops.</figcaption>
+</figure>

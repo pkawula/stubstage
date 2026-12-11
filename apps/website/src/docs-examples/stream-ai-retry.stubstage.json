@@ -1,0 +1,80 @@
+{
+  "version": 1,
+  "mocks": [
+    {
+      "id": "chat-retry",
+      "name": "Chat breaks once, then works",
+      "enabled": true,
+      "match": {
+        "methods": [
+          "POST"
+        ],
+        "url": {
+          "type": "contains",
+          "value": "/api/chat"
+        }
+      },
+      "sequence": {
+        "pick": "order",
+        "cues": [
+          {
+            "type": "stream",
+            "kind": "fetch",
+            "format": "sse",
+            "steps": [
+              {
+                "do": "send",
+                "text": "Hel"
+              },
+              {
+                "do": "wait",
+                "ms": 120
+              },
+              {
+                "do": "send",
+                "text": "lo"
+              },
+              {
+                "do": "wait",
+                "ms": 180
+              },
+              {
+                "do": "error"
+              }
+            ],
+            "end": "close"
+          },
+          {
+            "type": "stream",
+            "kind": "fetch",
+            "format": "sse",
+            "steps": [
+              {
+                "do": "send",
+                "text": "Hel"
+              },
+              {
+                "do": "wait",
+                "ms": 120
+              },
+              {
+                "do": "send",
+                "text": "lo"
+              },
+              {
+                "do": "wait",
+                "ms": 180
+              },
+              {
+                "do": "send",
+                "text": "!"
+              }
+            ],
+            "end": "close"
+          }
+        ]
+      }
+    }
+  ],
+  "scenes": []
+}

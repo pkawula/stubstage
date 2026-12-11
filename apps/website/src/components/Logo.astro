@@ -1,0 +1,10 @@
+---
+// The mark comes from brand/logo-mark.svg (single source). Decorative: the visible "Stubstage" text names the link.
+import logo from '../../../../brand/logo-mark.svg?raw';
+interface Props { size: number }
+const { size } = Astro.props;
+const svg = logo
+  .replace(/\s(?:role|aria-label)="[^"]*"/g, '')
+  .replace(/<svg\b/, `<svg width="${size}" height="${size}" style="flex:none;display:block" aria-hidden="true" focusable="false"`);
+---
+<Fragment set:html={svg} />

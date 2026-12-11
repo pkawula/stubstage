@@ -1,0 +1,30 @@
+---
+import { getCollection } from 'astro:content';
+import Layout from '../layouts/Layout.astro';
+import { COMPARE_TOOLS, compareHeading } from '../lib/compare';
+
+const entries = await getCollection('compare');
+const list = COMPARE_TOOLS.map((id) => entries.find((e) => e.id === id)).filter((e) => e !== undefined);
+---
+<Layout title="Compare Stubstage" description="Stubstage next to Requestly, Tweak and Mokku. Each table is sourced from the other tool's own pages and says when the other tool is the better pick.">
+  <div class="index">
+    <h1>Compare Stubstage</h1>
+    <p>Stubstage next to the tools people look at first. Every fact about another tool links to its own page, with the date we checked it.</p>
+    <ul>
+      {list.map((e) => (
+        <li>
+          <a href={`/compare/${e.id}`}>{compareHeading(e.data.tool)}</a>
+          <p>{e.data.description}</p>
+        </li>
+      ))}
+    </ul>
+  </div>
+</Layout>
+<style>
+  .index { display: flex; flex-direction: column; gap: 24px; }
+  h1 { margin: 0; font-size: clamp(34px, 9vw, 52px); }
+  .index > p { margin: 0; max-width: 680px; }
+  ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 20px; max-width: 680px; }
+  li a { font-family: var(--font-heading); font-weight: 800; font-size: 24px; letter-spacing: -0.02em; }
+  li p { margin: 4px 0 0; }
+</style>

@@ -1,0 +1,53 @@
+---
+import { DOCS_LAB_URL, LAB_URL } from '../../lib/site';
+const steps = ['Add Stubstage to Chrome and turn it on for lab.stubstage.com.', 'Pick a case and import its mock file.', 'Run the case and read the verdict.'];
+const checks = ['1. First call gets 401', '2. App asks for a new token', '3. Second call gets 200'];
+---
+<section class="lab" aria-labelledby="lab-title">
+  <div class="inner">
+    <div class="grid">
+      <div class="copy">
+        <span class="mono eyebrow">Stubstage Lab</span>
+        <h2 id="lab-title" class="h2">Try it before you wire it in</h2>
+        <p>The lab is a small shop app built to be mocked. Every feature has a case with a ready mock file and a pass or fail verdict. Learn Stubstage there, then use it on your own app.</p>
+        <ol>
+          {steps.map((s, i) => <li><span class="num">{i + 1}</span><span class="step">{s}</span></li>)}
+        </ol>
+        <div class="links">
+          <a class="btn btn-primary" href={LAB_URL}>Open the lab</a>
+          <a class="btn btn-outline" href={DOCS_LAB_URL}>How the lab works</a>
+        </div>
+      </div>
+      <div class="case">
+        <div class="top">
+          <strong class="title">Refresh the token after a 401 and try again</strong>
+          <span class="mono">fetch · sequence</span>
+        </div>
+        <code>refresh-retry.json · imported</code>
+        <ul>
+          {checks.map((c) => <li><span>{c}</span><strong>Pass</strong></li>)}
+        </ul>
+        <span class="verdict">Verdict: pass, 3 of 3</span>
+      </div>
+    </div>
+  </div>
+</section>
+<style>
+  .lab { background: #fff; color: var(--velvet); }
+  .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(400px, 100%), 1fr)); gap: 48px; align-items: center; }
+  .copy { display: flex; flex-direction: column; gap: 18px; }
+  .eyebrow { font-weight: 500; color: var(--curtain-button-hover); }
+  ol { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 12px; }
+  ol li { display: flex; gap: 14px; align-items: flex-start; }
+  .num { flex: none; width: 34px; height: 34px; border-radius: 50%; background: var(--velvet); color: var(--limelight); display: flex; align-items: center; justify-content: center; font-family: var(--font-heading); font-weight: 800; }
+  .step { padding-top: 4px; }
+  .links { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 6px; }
+  .case { background: var(--ticket); border-radius: 16px; padding: 26px; display: flex; flex-direction: column; gap: 14px; }
+  .top { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px; align-items: baseline; }
+  .title { font-family: var(--font-heading); font-weight: 800; font-size: 22px; line-height: 1.2; }
+  code { font-size: 13px; background: var(--velvet); color: var(--ticket); border-radius: 8px; padding: 12px; overflow-wrap: anywhere; }
+  ul { margin: 0; padding: 0; list-style: none; }
+  ul li { display: flex; justify-content: space-between; gap: 12px; padding: 10px 0; border-bottom: 1px solid #EBD9DD; }
+  ul strong { color: #1E6B3A; }
+  .verdict { align-self: flex-start; display: inline-flex; align-items: center; min-height: 36px; padding: 0 14px; border-radius: 999px; background: var(--limelight); font-weight: 700; }
+</style>

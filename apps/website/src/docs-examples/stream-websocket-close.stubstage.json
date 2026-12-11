@@ -1,0 +1,47 @@
+{
+  "version": 1,
+  "mocks": [
+    {
+      "id": "chat-closes",
+      "name": "Chat socket closes with 4001",
+      "enabled": true,
+      "match": {
+        "url": {
+          "type": "contains",
+          "value": "/socket"
+        }
+      },
+      "sequence": {
+        "pick": "order",
+        "cues": [
+          {
+            "type": "stream",
+            "kind": "websocket",
+            "steps": [
+              {
+                "do": "send",
+                "text": "{\"type\":\"welcome\"}"
+              },
+              {
+                "do": "receive",
+                "match": {
+                  "contains": "hi"
+                },
+                "reply": {
+                  "text": "Hello from the mock"
+                }
+              },
+              {
+                "do": "close",
+                "code": 4001,
+                "reason": "bye"
+              }
+            ],
+            "end": "never"
+          }
+        ]
+      }
+    }
+  ],
+  "scenes": []
+}

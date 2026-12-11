@@ -1,0 +1,51 @@
+---
+title: AI scenarios
+description: Let an AI write test scenarios from your API file, with your own key. Review each one, then approve what you want.
+order: 9
+---
+Stubstage can write mocks for the cases you forget: missing data, edge values, errors, slow replies and more. It uses your API file, your own key and the provider you choose. Nothing is added to your mocks until you review it and press the add button.
+
+<Clip slug="ai" />
+
+## Before you start
+
+- An API file. Import one first, as [API checks](/docs/api-checks) shows. On the <Ui>AI</Ui> tab, <Ui>Import an API file first</Ui> sends you to <Ui>Go to Import</Ui>. Stubstage checks every scenario against your API file, so it needs one. It works with OpenAPI 3.0, 3.1 and 3.2, and AsyncAPI 2 and 3.
+- A model. On the <Ui>AI</Ui> tab, pick a provider.
+
+## Pick a provider
+
+- **Anthropic**, **OpenAI** or **OpenRouter** with your own key. The <Ui>Add your key</Ui> screen asks for the <Ui>Provider</Ui> and the <Ui>API key</Ui>. Paste the key and press <Ui>Use key</Ui>. Chrome asks you to allow Stubstage to contact that provider, and only that one. Pick the <Ui>Model</Ui> from the list the provider gives.
+- **OpenRouter** can also be used with <Ui>Sign in with OpenRouter</Ui>, and a spending limit you set.
+- <Ui>Use a model on this computer</Ui> runs Ollama or Chrome's built-in model. Nothing leaves your computer. The panel shows the steps to allow Stubstage in Ollama.
+
+Stubstage has no account and no server. It never receives your key. [Where keys are kept](/docs/where-keys-are-kept) says how a key is kept and how to forget it.
+
+## Write scenarios
+
+1. On the <Ui>AI</Ui> tab, under <Ui>Write test scenarios</Ui>, pick an <Ui>Endpoint</Ui> from your file.
+2. Tick the <Ui>Kinds</Ui> you want: <Ui>Normal reply</Ui>, <Ui>Missing data</Ui>, <Ui>Edge values</Ui>, <Ui>Errors</Ui>, <Ui>Slow reply</Ui>, <Ui>Good, bad, then good</Ui> and <Ui>Streams</Ui>. A kind that does not fit the endpoint is marked.
+3. Set <Ui>How many</Ui>, from 1 to 12.
+4. Press <Ui>Check what will be sent</Ui>.
+
+## See what will be sent
+
+Before anything leaves your computer, you see exactly what goes to the provider. It is the method, the path, the names and types of the fields, and the cue types. Headers, cookies and anything that looks like a token are removed, and the list says how many. Example values from your mocks are sent only if you tick <Ui>Also send example values from this mock</Ui>. You can leave a field out, and the panel shows about how many tokens the request is.
+
+Press <Ui>Send</Ui> (the button names your provider, such as "Send to Anthropic") to start, or <Ui>Cancel</Ui>.
+
+## Review, then approve
+
+Each scenario is written, then checked against your API file. A scenario that does not fit is tried again, up to 3 times, and dropped if it is still wrong. Each row shows a chip: <Ui>Matches API</Ui>, <Ui>Breaks on purpose</Ui> (for example a field left out on purpose), <Ui>Dropped</Ui> or <Ui>Failed</Ui>. While it runs you see "Nothing is added until you review it." You can press <Ui>Stop</Ui> at any time.
+
+When the run ends, the review screen lists the scenarios. Each row has a tick box, a chip and an <Ui>Edit</Ui> button. Besides the chips above, a row can show a status chip, such as a status code. Press <Ui>Edit</Ui> to change a scenario before you add it. Scenarios that were dropped or not written are listed apart, with the reason.
+
+At the bottom there are two buttons, in this order:
+
+- <Ui>Try again</Ui> throws the scenarios away and takes you back to the form. It asks first: a title like "Discard these 6 scenarios?" (the number is how many you have), with <Ui>Cancel</Ui> and <Ui>Discard</Ui>. Nothing was added to your mocks.
+- The add button, such as <Ui>Add 3 scenarios</Ui>, adds the ticked scenarios.
+
+When some scenarios were dropped or not written, a <Ui>Retry 2 slots</Ui> button (the number is how many) appears below those lists, above <Ui>Try again</Ui> and the add button. It writes only those again. First you can type an optional <Ui>Note for the AI</Ui>, for example "shorter bodies", then see what will be sent as before.
+
+Each scenario becomes its own scene. Only the first starts on. A scene an AI wrote carries a `generated` note: the model, a seed and the time. It is only a record, and it changes nothing about how the scene plays.
+
+<Example file="ai-scene" />

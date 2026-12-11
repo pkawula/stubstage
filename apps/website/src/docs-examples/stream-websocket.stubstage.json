@@ -1,0 +1,42 @@
+{
+  "version": 1,
+  "mocks": [
+    {
+      "id": "chat-socket",
+      "name": "Chat socket",
+      "enabled": true,
+      "match": {
+        "url": {
+          "type": "contains",
+          "value": "/socket"
+        }
+      },
+      "sequence": {
+        "pick": "order",
+        "cues": [
+          {
+            "type": "stream",
+            "kind": "websocket",
+            "steps": [
+              {
+                "do": "send",
+                "text": "{\"type\":\"welcome\"}"
+              },
+              {
+                "do": "receive",
+                "match": {
+                  "contains": "ping"
+                },
+                "reply": {
+                  "text": "pong"
+                }
+              }
+            ],
+            "end": "never"
+          }
+        ]
+      }
+    }
+  ],
+  "scenes": []
+}

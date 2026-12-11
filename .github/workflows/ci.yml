@@ -1,0 +1,26 @@
+name: CI
+# Runs only on batch branches (batch/<version>) and by hand, to save Actions minutes.
+# Issue branches and their PRs get no CI; a batch PR shows the run of its batch branch.
+on:
+  push:
+    branches: ['batch/**']
+  workflow_dispatch:
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  ci:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .node-version
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm lint
+      - run: pnpm typecheck
+      - run: pnpm test
+      - run: pnpm --filter @stubstage/website build
+      - run: node apps/website/scripts/check-dist.mjs

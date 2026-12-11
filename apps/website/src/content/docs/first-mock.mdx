@@ -1,0 +1,51 @@
+---
+title: Your first mock
+description: Allow a site, make one mock in the side panel, check it in the Log tab and import a mock file.
+order: 2
+---
+A mock tells Stubstage what to answer when your page asks for an address. Your page gets the answer. The real server never sees the request.
+
+## Before you start
+
+Install Stubstage and allow your site. [Install](/docs) shows how.
+
+## Make a mock
+
+1. Click the Stubstage icon and press <Ui>Open panel</Ui>. The side panel has four tabs: <Ui>Mocks</Ui>, <Ui>Log</Ui>, <Ui>Import</Ui> and <Ui>AI</Ui>.
+2. On the <Ui>Mocks</Ui> tab, press <Ui>New mock</Ui>, then pick <Ui>Answer it</Ui>.
+3. Set <Ui>Address type</Ui> to <Ui>Contains</Ui>. In <Ui>Address</Ui>, type part of the address your page asks for, such as `/api/orders/`.
+4. Leave <Ui>Status</Ui> at 200. The mock answers GET requests by default, and <Ui>Body kind</Ui> is <Ui>JSON</Ui> by default. Write the answer in <Ui>Body (JSON)</Ui>, for example an order with a status. For a plain-text answer, set <Ui>Body kind</Ui> to <Ui>Text</Ui> first.
+5. Press <Ui>Save</Ui>.
+
+Reload the page. Your mock answers.
+
+Saved, the mock is one entry in a mock file. If your address was `/api/orders/` and your answer was an order with a status, the whole file looks like this. Your mock's `id` will differ.
+
+<Example file="first-mock" />
+
+## Check it in the log
+
+Open the <Ui>Log</Ui> tab. It lists each request the page made. <Ui>Answered by</Ui> says <Ui>Mock</Ui> or <Ui>Real server</Ui>, and names the mock.
+
+<Clip slug="log" />
+
+A mocked request does not show in the Network tab of Chrome DevTools. The page gets the answer without the network, so the log is where you see it.
+
+## Import a file
+
+Mock files are plain JSON. Import one to get mocks someone else made, or to move your own.
+
+1. Open the <Ui>Import</Ui> tab.
+2. Press <Ui>Choose file</Ui>, or copy the file text and press Ctrl+V (⌘V on a Mac) anywhere in the tab.
+3. Check the preview. It lists each mock and scene as new, the same or different.
+4. Press <Ui>Confirm import</Ui>.
+
+Nothing is saved before you confirm. The file stays on your computer.
+
+## Scenes
+
+A scene is a named group of mocks. Switch a scene off and all its mocks stop answering. Switch it on and they answer again.
+
+Press <Ui>Add scene</Ui> on the <Ui>Mocks</Ui> tab to make one. Pick it in the <Ui>Scene</Ui> field of a mock to put the mock in it. A mock is in one scene at most. In a mock file, the mock then carries a `sceneId` that points to the scene, and the scene sits in the `scenes` list (empty above, because the mock has no scene).
+
+<TryInLab cases={['basics/fetch-json']} />

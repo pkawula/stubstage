@@ -1,0 +1,24 @@
+---
+import { getCollection } from 'astro:content';
+import Layout from '../layouts/Layout.astro';
+import { articleHref } from '../lib/articles';
+import { longDate } from '../lib/compare';
+import '../styles/articles.css';
+
+const entries = (await getCollection('articles')).sort((a, b) => a.data.order - b.data.order);
+---
+<Layout title="Articles: Stubstage" description="How-to articles for testing in Chrome: mock an API response, test polling, a WebSocket and a streaming AI reply that fails. Each ends with lab cases to try.">
+  <div class="article index">
+    <h1>Articles</h1>
+    <p>Short how-tos for testing a web app in Chrome. Each one has steps you can follow with Stubstage and lab cases to try first.</p>
+    <ul>
+      {entries.map((e) => (
+        <li>
+          <a href={articleHref(e.id)}>{e.data.title}</a>
+          <p>{e.data.description}</p>
+          <p class="meta">Updated <time datetime={e.data.updated}>{longDate(e.data.updated)}</time></p>
+        </li>
+      ))}
+    </ul>
+  </div>
+</Layout>

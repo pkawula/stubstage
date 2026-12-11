@@ -1,0 +1,40 @@
+---
+// One how-to article (gh-40b, Article.dc.html): the shared layout, no script. Text from an MDX file; the numbers come from its frontmatter and body.
+import { getCollection, render } from 'astro:content';
+import Layout from '../../layouts/Layout.astro';
+import Example from '../../components/docs/Example.astro';
+import Ui from '../../components/docs/Ui.astro';
+import TryInLab from '../../components/docs/TryInLab.astro';
+import { articleTitle, readingMinutes } from '../../lib/articles';
+import { longDate } from '../../lib/compare';
+import { ARTICLES_URL, INSTALL_URL } from '../../lib/site';
+import '../../styles/docs.css';
+import '../../styles/articles.css';
+
+export async function getStaticPaths() {
+  const entries = await getCollection('articles');
+  return entries.map((entry) => ({ params: { slug: entry.id }, props: { entry } }));
+}
+const { entry } = Astro.props;
+const { data } = entry;
+const { Content } = await render(entry);
+const minutes = readingMinutes(entry.body ?? '');
+---
+<Layout title={articleTitle(data.title)} description={data.description}>
+  <article class="article">
+    <a class="back" href={ARTICLES_URL}>Articles</a>
+    <h1>{data.title}</h1>
+    <p class="meta">Updated <time datetime={data.updated}>{longDate(data.updated)}</time> · {minutes} min read</p>
+    <div class="prose">
+      <Content components={{ Example, Ui, TryInLab }} />
+    </div>
+    <div class="try-own">
+      <strong>Try this on your own app</strong>
+      <a class="btn" href={INSTALL_URL}>Add to Chrome, free</a>
+    </div>
+    <nav class="related" aria-label="Related">
+      <strong>Related</strong>
+      {data.related.map((r) => <a href={r.href}>{r.label}</a>)}
+    </nav>
+  </article>
+</Layout>

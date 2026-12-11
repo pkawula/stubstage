@@ -1,0 +1,44 @@
+{
+  "version": 1,
+  "mocks": [
+    {
+      "id": "graphql-products",
+      "name": "Mock the Products operation",
+      "enabled": true,
+      "match": {
+        "methods": [
+          "POST"
+        ],
+        "url": {
+          "type": "contains",
+          "value": "/api/graphql"
+        },
+        "body": {
+          "json": {
+            "operationName": "Products"
+          }
+        }
+      },
+      "sequence": {
+        "pick": "order",
+        "cues": [
+          {
+            "type": "response",
+            "status": 200,
+            "json": {
+              "data": {
+                "products": [
+                  {
+                    "id": 1,
+                    "name": "Mocked product"
+                  }
+                ]
+              }
+            }
+          }
+        ]
+      }
+    }
+  ],
+  "scenes": []
+}

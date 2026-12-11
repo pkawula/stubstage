@@ -1,0 +1,21 @@
+---
+import OrderDemo from '../OrderDemo.astro';
+import { INSTALL_URL } from '../../lib/site';
+---
+<section class="hero on-dark">
+  <div class="body">
+    <h1>Decide what your API says next</h1>
+    <p class="intro">Stubstage is a browser extension that answers your app’s requests with the responses you choose. Test the failed payment, the empty list or the late reply without touching the backend.</p>
+    <a class="btn btn-primary" href={INSTALL_URL}>Add to Chrome, free</a>
+    <div class="demo-slot"><OrderDemo /></div>
+  </div>
+</section>
+<style>
+  .hero { position: relative; color: var(--ticket); }
+  .body { position: relative; max-width: 1120px; margin: 0 auto; padding: 48px 24px 80px; display: flex; flex-direction: column; align-items: center; gap: 22px; text-align: center; }
+  /* Text stays clear of the curtains; the demo cards are white boxes and may overlap them. */
+  .body > :is(h1, .intro, .btn) { margin-left: calc(var(--text-inset) - 24px); margin-right: calc(var(--text-inset) - 24px); }
+  h1 { margin: 0; font-size: clamp(40px, 6vw, 72px); color: var(--ticket); max-width: 780px; }
+  .intro { max-width: 600px; font-size: 19px; }
+  .demo-slot { width: 100%; display: flex; justify-content: center; margin-top: 20px; }
+</style>

@@ -1,0 +1,24 @@
+---
+const faq = [
+  ['What does it cost?', 'Nothing. All mocking features are free, and AI works with your own key. Donations are welcome.'],
+  ['Which websites can it see?', 'Only the ones you turn on, one by one.'],
+  ['Does it track me?', 'No. The extension sends no usage data.'],
+  ['Why are mocks missing in DevTools Network?', 'Mocked requests never leave the page, so the browser does not list them. Stubstage keeps its own log.'],
+  ['Which browsers work?', 'Chrome 116 or newer.'],
+  ['How does my team share mocks?', 'Export them as JSON files and keep them in git next to your code.'],
+] as const;
+---
+<section class="faq">
+  <div class="inner">
+    <h2 class="h2">Questions people ask first</h2>
+    <dl>
+      {faq.map(([q, a]) => <div><dt>{q}</dt><dd>{a}</dd></div>)}
+    </dl>
+  </div>
+</section>
+<style>
+  .faq { background: var(--powder); color: var(--velvet); }
+  dl { margin: 32px 0 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(380px, 100%), 1fr)); gap: 28px 48px; }
+  dt { font-weight: 700; font-size: 20px; }
+  dd { margin: 6px 0 0; }
+</style>

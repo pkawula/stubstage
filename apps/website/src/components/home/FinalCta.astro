@@ -1,0 +1,16 @@
+---
+import { INSTALL_URL } from '../../lib/site';
+---
+<section class="cta on-dark">
+  <div class="inner">
+    <div class="col">
+      <h2 class="h2">Break your app before your users do</h2>
+      <a class="btn btn-limelight" href={INSTALL_URL}>Add to Chrome, free</a>
+    </div>
+  </div>
+</section>
+<style>
+  .cta { background: var(--curtain-button); color: #fff; }
+  .col { display: flex; flex-direction: column; align-items: center; gap: 26px; text-align: center; }
+  .cta :global(.h2) { font-size: 48px; color: #fff; }
+</style>

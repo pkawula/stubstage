@@ -1,0 +1,45 @@
+{
+  "version": 1,
+  "mocks": [
+    {
+      "id": "chat-hangs",
+      "name": "Chat reply never ends",
+      "enabled": true,
+      "match": {
+        "methods": [
+          "POST"
+        ],
+        "url": {
+          "type": "contains",
+          "value": "/api/chat"
+        }
+      },
+      "sequence": {
+        "pick": "order",
+        "cues": [
+          {
+            "type": "stream",
+            "kind": "fetch",
+            "format": "sse",
+            "steps": [
+              {
+                "do": "send",
+                "text": "Hel"
+              },
+              {
+                "do": "wait",
+                "ms": 120
+              },
+              {
+                "do": "send",
+                "text": "lo"
+              }
+            ],
+            "end": "never"
+          }
+        ]
+      }
+    }
+  ],
+  "scenes": []
+}

@@ -1,0 +1,63 @@
+---
+title: Streams
+description: "Mock replies that arrive over time: chat tokens over fetch, live events over EventSource and messages over a WebSocket. Break them halfway to test errors."
+order: 5
+---
+A stream cue answers with a reply that arrives in parts, with the timing you choose. Use it for a chat reply that types out, a live feed, or a socket that talks both ways. You can also stop it halfway.
+
+<Clip slug="streams" />
+
+## Make a stream
+
+1. On the <Ui>Mocks</Ui> tab, press <Ui>New mock</Ui>, then pick <Ui>Stream an answer</Ui>.
+2. Set the address, as for any mock.
+3. Pick the <Ui>Stream kind</Ui>: <Ui>Fetch</Ui>, <Ui>EventSource</Ui> or <Ui>WebSocket</Ui>.
+4. Build the <Ui>Timeline</Ui> with <Ui>Add step</Ui>. A step is <Ui>Send</Ui>, <Ui>Wait</Ui>, <Ui>Receive</Ui>, <Ui>Reconnect</Ui>, <Ui>Close</Ui> or <Ui>Error</Ui>. Which ones you can pick depends on the kind.
+5. Choose what happens after the last step: <Ui>Close</Ui>, <Ui>Fail</Ui> or <Ui>Stay open</Ui>.
+6. Press <Ui>Save</Ui>. Then press <Ui>Play again</Ui> to restart the mock and reload the page, so the stream plays from step 1.
+
+Already have a recorded stream? Press <Ui>Paste a recorded stream</Ui> and paste event stream (SSE) text, one message per line, or a HAR entry. The gaps between messages become waits. The text stays in the panel, and nothing is replaced until you confirm.
+
+## A chat reply over fetch
+
+A <Ui>Fetch</Ui> stream is a reply whose body arrives in parts, like the tokens of a chat. Pick a <Ui>Format</Ui>: <Ui>Event stream (SSE)</Ui>, <Ui>One JSON per line (NDJSON)</Ui> or <Ui>Plain text</Ui>. Each <Ui>Send</Ui> is one chunk, and the chunks reach the page in order. A <Ui>Wait</Ui> pauses before the next step, counted from the step before it.
+
+<Example file="stream-sse" />
+
+With <Ui>Event stream (SSE)</Ui>, each chunk is written as an event: its text becomes `data:` lines, and the optional <Ui>Event</Ui>, <Ui>Id</Ui> and <Ui>Retry (ms)</Ui> become the matching SSE lines. <Ui>Status</Ui> is 200 unless you change it.
+
+If the page aborts its request, or cancels the reader, the timeline stops.
+
+## Break a stream halfway
+
+To test what your app does when a reply fails, end the timeline with an error. This one sends three chunks, then fails the body.
+
+<Example file="stream-error" />
+
+Chunks sent before the error are still read first. Then reading fails with a `TypeError`. A timeline can also end with an <Ui>Error</Ui> step, or with <Ui>Stay open</Ui> to keep the body open until the page gives up.
+
+## Live events over EventSource
+
+An <Ui>EventSource</Ui> stream answers `new EventSource(url)`. Each <Ui>Send</Ui> can carry an <Ui>Event</Ui> name.
+
+<Example file="stream-eventsource" />
+
+A <Ui>Close</Ui> step or ending drops the connection. After the stream's retry time, the page connects again, and this goes through your mocks once more: the sequence moves on, and it can reach the real server. A <Ui>Reconnect</Ui> step does the same inside one cue, without a new call. An <Ui>Error</Ui> step ends it for good, with no reconnect.
+
+## Messages both ways over a WebSocket
+
+A <Ui>WebSocket</Ui> mock answers `new WebSocket(url)`. The mock can send messages, and it can wait for one from the page with a <Ui>Receive</Ui> step. Say what the message must be (<Ui>Equals</Ui>, <Ui>Contains</Ui> or <Ui>Matches regex</Ui>) and what to send back in <Ui>Reply (optional)</Ui>.
+
+<Example file="stream-websocket" />
+
+Tick <Ui>Real server too</Ui> to connect to the real server as well. Its messages reach the page, and your steps add messages on top.
+
+## What each kind plays on
+
+- A <Ui>Fetch</Ui> stream plays for `fetch`. A synchronous or asynchronous XHR does not play it and tries the next mock.
+- An <Ui>EventSource</Ui> stream plays only for `EventSource`, and a <Ui>WebSocket</Ui> stream only for `WebSocket`.
+- A mock whose stream is of another kind is skipped, and the next mock is tried. The [Limits](/docs/limits) page lists what Stubstage cannot mock.
+
+Open the <Ui>Log</Ui> tab to see a stream played: the entry names the mock, its cue and the status, and its <Ui>Note</Ui> lists the steps it played, such as "Step 1: send" and "Ended: close". Message contents are never logged.
+
+<TryInLab cases={['streams/assistant-sse', 'streams/error-after-n', 'streams/order-status-events', 'streams/chat-scripted-reply']} />
