@@ -4,7 +4,7 @@
 
 **Decide what your API says next.**
 
-Stubstage is a free browser extension that answers an app's requests with the responses you choose. It is for anyone who builds, maintains or tests a web product.
+Stubstage is a free and open source (AGPL-3.0) browser extension that answers an app's requests with the responses you choose. It is for anyone who builds, maintains or tests a web product.
 
 | Who | Their problem | What we show |
 |---|---|---|
@@ -13,9 +13,9 @@ Stubstage is a free browser extension that answers an app's requests with the re
 | Maintainers and support | A user's bug cannot be reproduced | The user's HAR file turned into mocks |
 | AI app builders | Broken chat replies are hard to test | A stream that stops halfway |
 
-Reasons to choose us: ordered responses, streams, checks against your API file, AI with your own key, no account and no tracking.
+Reasons to choose us: answers in order, WebSocket, checks against your API file, AI with your own key, no tracking, free and open source (AGPL-3.0).
 
-Do not claim: mocking of whole HTML pages, requests from web workers, a hosted mock server, or support on every browser.
+Do not claim: mocking of whole HTML pages, requests from web workers, a hosted mock server, or support on every browser. Support is Chrome 116 or newer.
 
 ## Before launch
 
@@ -28,7 +28,6 @@ Do not claim: mocking of whole HTML pages, requests from web workers, a hosted m
   - how to test a streaming AI reply that fails
 - Ask 10 people to try it on their own app. Fix what stops them.
 - Make the store listing, 5 screenshots and one short demo.
-- Open the source code.
 
 ## Launch
 
@@ -58,4 +57,4 @@ Set goals after the first month, when there are real numbers.
 
 ## Money
 
-v1 is free, with optional donations. Built-in AI, where users need no key, may become a paid product. That decision comes after v1.
+v1 is free and open source (AGPL-3.0), with optional donations. Built-in AI, where users need no key, may become a paid product. That decision comes after v1.
