@@ -515,12 +515,13 @@ export function wranglerProblems(/** @type {any} */ config) {
   if (JSON.stringify(routes) !== JSON.stringify(PROD_ROUTES) || config.route) {
     problems.push(`wrangler.json: routes are ${JSON.stringify(routes)}, not the one custom domain stubstage.com`);
   }
-  // #41: exactly one Worker route (/install), one Analytics Engine dataset, one var. Nothing else.
+  // #41: exactly one Worker route (/install), at most the one Analytics Engine dataset, one var. Nothing else.
   if (JSON.stringify(config.assets?.run_worker_first) !== JSON.stringify(['/install'])) problems.push(`wrangler.json: run_worker_first is ${JSON.stringify(config.assets?.run_worker_first)}, not ["/install"]`);
   if (config.assets?.not_found_handling !== '404-page') problems.push('wrangler.json: not_found_handling is not 404-page');
   if (!config.main) problems.push('wrangler.json: no Worker entry (main)');
-  if (JSON.stringify(config.analytics_engine_datasets) !== JSON.stringify([{ binding: 'INSTALLS', dataset: 'stubstage_installs' }])) {
-    problems.push(`wrangler.json: analytics_engine_datasets is ${JSON.stringify(config.analytics_engine_datasets)}, not INSTALLS / stubstage_installs`);
+  const datasets = config.analytics_engine_datasets ?? [];
+  if (datasets.length && JSON.stringify(datasets) !== JSON.stringify([{ binding: 'INSTALLS', dataset: 'stubstage_installs' }])) {
+    problems.push(`wrangler.json: analytics_engine_datasets is ${JSON.stringify(config.analytics_engine_datasets)}, not none or INSTALLS / stubstage_installs`);
   }
   const vars = config.vars ?? {};
   if (JSON.stringify(Object.keys(vars)) !== JSON.stringify(['INSTALL_TARGET'])) problems.push(`wrangler.json: vars are ${JSON.stringify(Object.keys(vars))}, not just INSTALL_TARGET`);

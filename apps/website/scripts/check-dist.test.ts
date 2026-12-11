@@ -69,6 +69,12 @@ describe('check-dist: wrangler config (AC-2c, gh-41 AC-5)', () => {
     kv_namespaces: [], d1_databases: [], r2_buckets: [], durable_objects: { bindings: [] }, queues: { producers: [], consumers: [] },
   };
   it('accepts the expected config', () => expect(wranglerProblems(good)).toEqual([]));
+  it('accepts the config without the Analytics Engine dataset (counting off)', () => {
+    const off: Record<string, unknown> = { ...good };
+    delete off.analytics_engine_datasets;
+    expect(wranglerProblems(off)).toEqual([]);
+    expect(wranglerProblems({ ...good, analytics_engine_datasets: [] })).toEqual([]);
+  });
   it('accepts a Chrome Web Store listing as INSTALL_TARGET', () => {
     expect(wranglerProblems({ ...good, vars: { INSTALL_TARGET: 'https://chromewebstore.google.com/detail/stubstage/abc' } })).toEqual([]);
   });
@@ -85,7 +91,7 @@ describe('check-dist: wrangler config (AC-2c, gh-41 AC-5)', () => {
     expect(wranglerProblems({ ...good, assets: { ...good.assets, run_worker_first: ['/install', '/x'] } })).toHaveLength(1);
     expect(wranglerProblems({ ...good, assets: { run_worker_first: ['/install'] } })).toHaveLength(1);
     expect(wranglerProblems({ ...good, main: undefined })).toHaveLength(1);
-    expect(wranglerProblems({ ...good, analytics_engine_datasets: [] })).toHaveLength(1);
+    expect(wranglerProblems({ ...good, analytics_engine_datasets: [...good.analytics_engine_datasets, { binding: 'Y', dataset: 'other' }] })).toHaveLength(1);
     expect(wranglerProblems({ ...good, analytics_engine_datasets: [{ binding: 'X', dataset: 'stubstage_installs' }] })).toHaveLength(1);
     expect(wranglerProblems({ ...good, vars: {} })).toHaveLength(1);
     expect(wranglerProblems({ ...good, vars: { INSTALL_TARGET: '/', KEY: 'x' } })).toHaveLength(1);
