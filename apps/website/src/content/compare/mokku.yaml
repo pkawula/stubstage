@@ -2,19 +2,26 @@ tool: Mokku
 product: Mokku
 title: Stubstage or Mokku? Compared
 description: A sourced table of what Stubstage and the Mokku extension do today, checked against Mokku's own repository. Says when Mokku is the better pick.
-intro: Pick Mokku if you want an open-source tool whose code you can read today, or responses written as JavaScript functions. Pick Stubstage if you need answers that change over time, streams, WebSocket messages or HAR import.
+intro: Pick Mokku if you want responses written as JavaScript functions, or a panel inside Chrome DevTools. Pick Stubstage if you need answers that change over time, streams, WebSocket messages or HAR import.
 rows:
   - need: Open source
-    stubstage: { text: Not yet }
+    stubstage: { text: "Yes, AGPL-3.0", href: https://github.com/pkawula/stubstage }
     them:
       text: Yes, MIT licence
       source: https://github.com/mukuljainx/Mokku
       checked: "2026-12-10"
-    edge: them
+    edge: same
   - need: Responses written as JavaScript
     stubstage: { text: "No" }
     them:
       text: Yes, JavaScript functions
+      source: https://github.com/mukuljainx/Mokku
+      checked: "2026-12-10"
+    edge: them
+  - need: Where it lives
+    stubstage: { text: The Chrome side panel, docs: record-and-import }
+    them:
+      text: A tab in the Chrome DevTools panel
       source: https://github.com/mukuljainx/Mokku
       checked: "2026-12-10"
     edge: them

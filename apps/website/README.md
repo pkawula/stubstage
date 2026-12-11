@@ -77,11 +77,8 @@ When the Chrome Web Store listing exists: set `INSTALL_TARGET` in `wrangler.json
 
 When the repo goes public, flip these together:
 
-- [ ] `OPEN_SOURCE = true` in `src/lib/site.ts` (footer licence note and Source code link).
-- [ ] The "Open source" row in `src/content/compare/*.yaml`: change Stubstage's "Not yet" to the real licence and the `edge`.
-- [ ] `src/content/docs/where-keys-are-kept.mdx`: add "Open code," back to the last sentence of "What this cannot protect against".
 - [ ] `src/pages/privacy.astro` section 4 (and `coming-soon/privacy.html`, kept word for word) says "open an issue on GitHub" while the repo is private: when the repo goes public it is true; until then, if the repo stays private past launch, reword both together.
-- [ ] Add the licence to the repo `README.md` and a `LICENSE` file.
+- [ ] Add the licence to the repo `README.md` and a `LICENSE` file (issue #45). The site already says AGPL-3.0.
 
 ## Previews
 

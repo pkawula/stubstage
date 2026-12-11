@@ -2,8 +2,22 @@ tool: Requestly
 product: Requestly HTTP Interceptor
 title: Stubstage or Requestly? Compared
 description: A sourced table of what Stubstage and Requestly HTTP Interceptor do today, checked against Requestly's own pages. Says when Requestly is the better pick.
-intro: Pick Requestly if you need hosted mocks, team workspaces, an open-source tool, GraphQL by operation name or Firefox today. Pick Stubstage if you need answers that change over time, streams, or your mocks kept on your own computer.
+intro: Pick Requestly if you need hosted mocks, team workspaces, GraphQL by operation name or Firefox today. Pick Stubstage if you need answers that change over time, streams, or your mocks kept on your own computer.
 rows:
+  - need: Price
+    stubstage: { text: Free, href: /docs }
+    them:
+      text: "Free; Lite $90 a year; Basic $180 a year for each member; Professional $270 a year for each member"
+      source: https://app.requestly.io/pricing
+      checked: "2026-12-11"
+    edge: same
+  - need: Free plan limit
+    stubstage: { text: No limit on the number of mocks, docs: limits }
+    them:
+      text: 5 rules (3 active) and 5 API mock endpoints
+      source: https://app.requestly.io/pricing
+      checked: "2026-12-11"
+    edge: us
   - need: Answers in order
     stubstage: { text: Built in, docs: sequences }
     them:
@@ -78,9 +92,9 @@ rows:
       checked: "2026-12-10"
     edge: them
   - need: Open source
-    stubstage: { text: Not yet }
+    stubstage: { text: "Yes, AGPL-3.0", href: https://github.com/pkawula/stubstage }
     them:
       text: Yes, AGPLv3 with some exceptions
       source: https://github.com/requestly/interceptor/blob/master/LICENSE
       checked: "2026-12-10"
-    edge: them
+    edge: same

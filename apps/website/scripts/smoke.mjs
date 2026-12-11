@@ -268,7 +268,7 @@ export function comparePageProblems(/** @type {string} */ html, /** @type {{ pat
       if (link) problems.push(`row "${need}": "Not documented" is a link`);
     } else if (!link || !/^https:\/\//.test(attr(link[1] ?? '', 'href') ?? '')) problems.push(`row "${need}": the competitor cell does not link to its source`);
     const us = /<a\b([^>]*)>/.exec(tds[0] ?? '');
-    if (us && !/^\/docs(\/|$)/.test(attr(us[1] ?? '', 'href') ?? '')) problems.push(`row "${need}": the Stubstage cell links outside the docs`);
+    if (us && !/^\/docs(\/|$)/.test(attr(us[1] ?? '', 'href') ?? '') && attr(us[1] ?? '', 'href') !== 'https://github.com/pkawula/stubstage') problems.push(`row "${need}": the Stubstage cell links outside the docs and the repo`);
   }
   const line = textOf(/<p\b[^>]*class="checked"[^>]*>([\s\S]*?)<\/p>/.exec(main)?.[1] ?? '');
   if (!new RegExp(`^${page.tool} facts checked on \\d{1,2} [A-Z][a-z]+ \\d{4} from its own pages\\. (Prices are in US dollars, billed yearly\\. )?“Not documented” means we found no page about it\\.$`).test(line)) problems.push(`the checked line is "${line}"`);

@@ -12,7 +12,12 @@ const DIR = here('./content/compare');
 const load = (tool: string): unknown => parse(readFileSync(join(DIR, `${tool}.yaml`), 'utf8'));
 const today = new Date().toISOString().slice(0, 10);
 
-const good = (): Compare => structuredClone(compareSchema.parse(load('requestly')));
+/** The Requestly data without its price rows, so rows[0] has a docs page and rows[2] is "Not documented". */
+const good = (): Compare => {
+  const c = structuredClone(compareSchema.parse(load('requestly')));
+  c.rows = c.rows.filter((r) => r.need !== 'Price' && r.need !== 'Free plan limit');
+  return c;
+};
 
 describe('compare data (gh-40a AC-1)', () => {
   it('has one file per comparison and nothing else', () => {
@@ -37,8 +42,8 @@ describe('compare data (gh-40a AC-1)', () => {
           }
         }
       });
-      it('links every Stubstage cell to a docs page unless it is Free, No or Not yet', () => {
-        for (const r of data.rows) if (!r.stubstage.docs) expect(['Free', 'No', 'Not yet'], r.need).toContain(r.stubstage.text);
+      it('links every Stubstage cell to a docs page or the repo unless it is Free, No or Not yet', () => {
+        for (const r of data.rows) if (!r.stubstage.docs && !r.stubstage.href) expect(['Free', 'No', 'Not yet'], r.need).toContain(r.stubstage.text);
       });
       it('is titled and headed "Stubstage or <Tool>?"', () => {
         expect(data.title).toBe(`${compareHeading(data.tool)} Compared`);
@@ -79,10 +84,35 @@ describe('compare data is fair (gh-40a AC-4)', () => {
       }
     }
   });
-  it('drops the Requestly price and free-plan-limit rows (D-11)', () => {
-    const needs = compareSchema.parse(load('requestly')).rows.map((r) => r.need);
-    expect(needs).not.toContain('Price');
-    expect(needs).not.toContain('Free plan limit');
+  it('has the Requestly price and free-plan rows from the pricing page, checked 2026-12-11 (D-24)', () => {
+    const rows = compareSchema.parse(load('requestly')).rows;
+    const price = rows.find((r) => r.need === 'Price')!;
+    expect(price.them.text).toBe('Free; Lite $90 a year; Basic $180 a year for each member; Professional $270 a year for each member');
+    expect(price.them.source).toBe('https://app.requestly.io/pricing');
+    expect(price.them.checked).toBe('2026-12-11');
+    expect(price.stubstage).toEqual({ text: 'Free', href: '/docs' });
+    const limit = rows.find((r) => r.need === 'Free plan limit')!;
+    expect(limit.them.text).toBe('5 rules (3 active) and 5 API mock endpoints');
+    expect(limit.them.checked).toBe('2026-12-11');
+    expect(limit.stubstage).toEqual({ text: 'No limit on the number of mocks', docs: 'limits' });
+  });
+  it('says Stubstage is AGPL-3.0, linked to the repo, with edges same / us (D-23)', () => {
+    const edge = { requestly: 'same', mokku: 'same', tweak: 'us' } as const;
+    for (const tool of COMPARE_TOOLS) {
+      const r = compareSchema.parse(load(tool)).rows.find((x) => x.need === 'Open source')!;
+      expect(r.stubstage).toEqual({ text: 'Yes, AGPL-3.0', href: 'https://github.com/pkawula/stubstage' });
+      expect(r.edge, tool).toBe(edge[tool]);
+    }
+  });
+  it('gives Mokku a confirmed win without open source (D-23)', () => {
+    const r = compareSchema.parse(load('mokku')).rows.find((x) => x.need === 'Where it lives')!;
+    expect(r.edge).toBe('them');
+    expect(r.them.source).toBe('https://github.com/mukuljainx/Mokku');
+  });
+  it('rejects a Stubstage cell with neither a docs page nor a link', () => {
+    const c = good();
+    c.rows[0]!.stubstage = { text: 'Yes' };
+    expect(compareSchema.safeParse(c).success).toBe(false);
   });
 });
 
