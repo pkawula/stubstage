@@ -386,6 +386,8 @@ export async function smoke(baseUrl, opts = {}) {
     if (cookiesOf(res).length) fail(path, `Set-Cookie: ${cookiesOf(res).join(' | ')}`);
     const body = await res.text();
     if (/document\.cookie/.test(body)) fail(path, 'a script touches document.cookie');
+    if (/speculationrules/i.test(body)) fail(path, 'has speculation rules (a prefetch of /install would be counted as a click)');
+    if (/<link\b[^>]*rel=["']?(?:prefetch|prerender)/i.test(body)) fail(path, 'has a rel=prefetch/prerender link');
     bodies.set(path, body);
     return { res, body };
   };
@@ -437,7 +439,8 @@ export async function smoke(baseUrl, opts = {}) {
   // AC-6: privacy.
   const privacy = await page('/privacy', 200);
   if (!/<h1[^>]*>\s*Privacy policy\s*<\/h1>/.test(privacy.body)) fail('/privacy', 'no h1 "Privacy policy"');
-  log('ok /privacy is 200');
+  if (!textOf(privacy.body).includes('Cloudflare Web Analytics') || !textOf(privacy.body).includes('/install')) fail('/privacy', 'does not name Cloudflare Web Analytics and /install');
+  log('ok /privacy is 200 and names the visit counting');
 
   // AC-7: install redirect.
   const install = await get('/install');
@@ -445,7 +448,8 @@ export async function smoke(baseUrl, opts = {}) {
   const target = new URL(install.headers.get('location') ?? '', base);
   if (target.pathname !== '/') fail('/install', `location is ${install.headers.get('location')}, want /`);
   if (cookiesOf(install).length) fail('/install', 'Set-Cookie on the redirect');
-  log('ok /install is a 302 to /');
+  if (install.headers.get('cache-control') !== 'no-store') fail('/install', `cache-control is ${install.headers.get('cache-control')}, want no-store`);
+  log('ok /install is a 302 to / with no-store and no cookie (not counted: host is not stubstage.com)');
 
   // AC-5: 404 page.
   const nf = await page('/does-not-exist', 404);

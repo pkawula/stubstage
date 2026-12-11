@@ -69,13 +69,13 @@ const articleIndexHtml = () =>
 const PAGES: Record<string, { status: number; body: string; headers?: Record<string, string> }> = {
   '/': { status: 200, body: HOME },
   '/playground': { status: 200, body: PLAYGROUND },
-  '/privacy': { status: 200, body: layout('Privacy', '<h1>Privacy policy</h1>') },
+  '/privacy': { status: 200, body: layout('Privacy', '<h1>Privacy policy</h1><p>We count visits with Cloudflare Web Analytics. The Add to Chrome button goes through stubstage.com/install.</p>') },
   ...Object.fromEntries(DOCS_PAGES.map((p) => [p.path, { status: 200, body: docsHtml(p) }])),
   '/compare': { status: 200, body: compareIndexHtml() },
   ...Object.fromEntries(COMPARE_PAGES.map((c) => [c.path, { status: 200, body: compareHtml(c) }])),
   '/articles': { status: 200, body: articleIndexHtml() },
   ...Object.fromEntries(ARTICLE_PAGES.map((a) => [a.path, { status: 200, body: articleHtml(a) }])),
-  '/install': { status: 302, body: '', headers: { location: '/' } },
+  '/install': { status: 302, body: '', headers: { location: '/', 'cache-control': 'no-store' } },
   '/does-not-exist': {
     status: 404,
     body: layout(
@@ -110,6 +110,12 @@ describe('smoke (AC-5..8)', () => {
     await expect(run({ ...PAGES, '/install': { status: 301, body: '', headers: { location: '/' } } })).rejects.toThrow('/install');
     await expect(run({ ...PAGES, '/install': { status: 302, body: '', headers: { location: '/privacy' } } })).rejects.toThrow('/install');
   });
+  it('fails when /install is cacheable, when /privacy lacks the counting text, or a page has speculation rules or a prefetch link', async () => {
+    await expect(run({ ...PAGES, '/install': { status: 302, body: '', headers: { location: '/' } } })).rejects.toThrow('no-store');
+    await expect(run({ ...PAGES, '/privacy': { status: 200, body: layout('Privacy', '<h1>Privacy policy</h1>') } })).rejects.toThrow('Cloudflare Web Analytics');
+    await expect(run({ ...PAGES, '/privacy': { status: 200, body: PAGES['/privacy']!.body + '<script type="speculationrules">{}</script>' } })).rejects.toThrow('speculation');
+    await expect(run({ ...PAGES, '/privacy': { status: 200, body: PAGES['/privacy']!.body + '<link rel="prefetch" href="/install">' } })).rejects.toThrow('prefetch');
+  });
   it('fails when an unknown path is not a 404', async () => {
     await expect(run({ ...PAGES, '/does-not-exist': { ...PAGES['/does-not-exist']!, status: 200 } })).rejects.toThrow('/does-not-exist');
   });
@@ -125,7 +131,7 @@ describe('smoke (AC-5..8)', () => {
     await expect(run({ ...PAGES, '/privacy': { status: 200, body: PAGES['/privacy']!.body + '<script>document.cookie="a=b"</script>' } })).rejects.toThrow('document.cookie');
   });
   it('fails when two pages share a title', async () => {
-    await expect(run({ ...PAGES, '/privacy': { status: 200, body: layout('Home', '<h1>Privacy policy</h1>') } })).rejects.toThrow('unique');
+    await expect(run({ ...PAGES, '/privacy': { status: 200, body: layout('Home', '<h1>Privacy policy</h1><p>Cloudflare Web Analytics /install</p>') } })).rejects.toThrow('unique');
   });
   it('fails when the 404 page lacks the heading or a link', async () => {
     const nf = PAGES['/does-not-exist']!;

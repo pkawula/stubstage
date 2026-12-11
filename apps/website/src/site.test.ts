@@ -1,4 +1,4 @@
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { contrast } from './lib/contrast';
@@ -160,21 +160,85 @@ describe('privacy page (AC-6)', () => {
   });
 });
 
+describe('privacy page: counting visits (gh-41 AC-8)', () => {
+  const page = () => textOf(/<div class="policy">([\s\S]*?)\n<\/div>\n<\/Layout>/.exec(read('./pages/privacy.astro'))?.[1] ?? '');
+  it('names Cloudflare Web Analytics, /install and what is stored, and drops the "later" sentence', () => {
+    const t = page();
+    expect(t).toContain('Cloudflare Web Analytics');
+    expect(t).toContain('/install');
+    expect(t).toContain('no cookies');
+    expect(t).toContain('no browser storage');
+    expect(t).toContain('it does not identify you');
+    expect(t).toContain('page views per page, referring sites, countries, browser and device type, and page load speed');
+    expect(t).toMatch(/only the time and the page or site the click came from/);
+    expect(t).toMatch(/never stores your IP address, your browser details or a cookie/);
+    expect(t).not.toContain('If we add visit statistics later');
+    expect(t).toMatch(/legitimate interest in running a secure website, counting visits/);
+  });
+  it('coming-soon/privacy.html says the same, with the same date', () => {
+    const old = repo('coming-soon/privacy.html');
+    if (!existsSync(old)) return;
+    const html = readFileSync(old, 'utf8');
+    expect(textOf(html)).toContain('Cloudflare Web Analytics');
+    const date = /Last updated: [^<]+/.exec(html)?.[0];
+    expect(date).toBeDefined();
+    expect(page()).toContain(date);
+  });
+});
+
+describe('README (gh-41 AC-11)', () => {
+  const readme = () => read('../README.md');
+  it('names the one Worker route, the binding, the var and the Web Analytics step, in the right order', () => {
+    const r = readme();
+    expect(r).not.toMatch(/no cookies, no Worker code/i);
+    expect(r).toContain('one Worker route: /install');
+    expect(r).toContain('INSTALLS');
+    expect(r).toContain('INSTALL_TARGET');
+    expect(r).toContain('Web Analytics');
+    expect(r).not.toMatch(/Web Analytics auto-injection[^.]*is off/);
+    expect(r).toContain('dist/server/wrangler.json');
+    expect(r.indexOf('Enable Analytics Engine first')).toBeLessThan(r.indexOf('Deploy `main`'));
+    expect(r).toMatch(/Do not upload it to the old coming-soon host/);
+    expect(r.indexOf('shows the new text')).toBeLessThan(r.indexOf('Turn on Web Analytics'));
+    expect(r).toMatch(/SELECT[\s\S]*blob1[\s\S]*stubstage_installs/);
+    expect(r).toMatch(/cache-control: no-store/);
+  });
+});
+
 describe('config (AC-2, AC-7, AC-9, AC-12)', () => {
-  it('wrangler.jsonc has the Worker, previews, one custom domain, 404 handling and no bindings', () => {
+  it('wrangler.jsonc has the Worker, previews, one custom domain, 404 handling, the one dataset and no other bindings', () => {
     const w = read('../wrangler.jsonc');
     expect(w).toContain('"name": "stubstage-website"');
     expect(w).toContain('"workers_dev": true');
     expect(w).toContain('"preview_urls": true');
     expect(w).toContain('"routes": [{ "pattern": "stubstage.com", "custom_domain": true }]');
     expect(w).toContain('"not_found_handling": "404-page"');
-    expect(w).not.toMatch(/"(?:main|kv_namespaces|durable_objects|d1_databases|r2_buckets|run_worker_first)"/);
+    expect(w).toContain('"run_worker_first": ["/install"]');
+    expect(w).toContain('"analytics_engine_datasets": [{ "binding": "INSTALLS", "dataset": "stubstage_installs" }]');
+    expect(w).not.toMatch(/"(?:kv_namespaces|durable_objects|d1_databases|r2_buckets|queues|services|secrets)"/);
   });
-  it('/install is a 302 to / in public/_redirects, with a comment naming #41', () => {
+  it('INSTALL_TARGET is "/" until the store listing exists, and the only var (gh-41 AC-4)', () => {
+    const w = read('../wrangler.jsonc');
+    expect(/"vars":\s*\{([^}]*)\}/.exec(w)?.[1]?.trim()).toBe('"INSTALL_TARGET": "/"');
+  });
+  it('/install has no rule in public/_redirects: it is the Worker route (gh-41 AC-5)', () => {
     const r = read('../public/_redirects');
-    const rules = r.split('\n').filter((l) => l.trim() && !l.startsWith('#'));
-    expect(rules).toEqual(['/install / 302']);
-    expect(r.split('\n').filter((l) => l.startsWith('#')).join('\n')).toMatch(/#41[\s\S]*store listing|store listing[\s\S]*#41/i);
+    expect(r.split('\n').filter((l) => l.trim() && !l.startsWith('#'))).toEqual([]);
+    expect(r).toMatch(/#41/);
+    expect(read('../astro.config.mjs')).toMatch(/one on-demand route.*\/install/i);
+  });
+  it('/install is the one on-demand page and no client code touches storage or cookies', () => {
+    const page = read('./pages/install.ts');
+    expect(page).toContain('export const prerender = false');
+    for (const f of ['./lib/install.ts', './pages/install.ts']) expect(read(f)).not.toMatch(/localStorage|sessionStorage|indexedDB|document\.cookie|set-cookie/i);
+  });
+  it('no page links /install with prefetch or prerender, and no page has speculation rules (gh-41 AC-6)', () => {
+    const files = readdirSync(here('.'), { recursive: true }).map(String).filter((f) => /\.(astro|mdx?|ts)$/.test(f) && !f.endsWith('.test.ts'));
+    for (const f of files) {
+      const text = read(`./${f}`);
+      expect(text, f).not.toMatch(/speculationrules/i);
+      expect(text, f).not.toMatch(/rel=["'](?:prefetch|prerender)["']/i);
+    }
   });
   it('astro config: site, passthrough image service, sitemap, no sessions', () => {
     const a = read('../astro.config.mjs');

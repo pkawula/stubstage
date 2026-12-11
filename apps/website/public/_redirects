@@ -1,3 +1,2 @@
-# /install is the counted "Add to Chrome" link (#41). Until the store listing exists (#41), it goes home.
-# When #41 lands, point this at the Chrome Web Store listing URL (keep 302 so the target can change).
-/install / 302
+# No redirect rules here. /install is the one Worker route (src/pages/install.ts, src/lib/install.ts, #41): it counts the
+# "Add to Chrome" click and redirects to INSTALL_TARGET in wrangler.jsonc ("/" until the Chrome Web Store listing exists).
