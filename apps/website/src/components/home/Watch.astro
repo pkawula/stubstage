@@ -20,11 +20,11 @@ const first = clips[0]!;
           <div class="chrome">
             <svg aria-hidden="true" width="44" height="12" viewBox="0 0 44 12"><circle cx="6" cy="6" r="5" fill="var(--curtain)" /><circle cx="22" cy="6" r="5" fill="var(--limelight)" /><circle cx="38" cy="6" r="5" fill="var(--ticket)" /></svg>
             <span class="addr mono">lab.stubstage.com<span data-clip-path>{first.path}</span></span>
+            <span class="meta mono">Clip, <span data-clip-secs>{first.seconds}</span> s, muted, loops</span>
           </div>
           <div class="screen">
             <img data-clip-poster src={`/clips/${first.slug}.webp`} width="1280" height="720" alt={first.shows} />
             <video data-clip-video muted loop playsinline preload="none" width="1280" height="720" aria-label={first.shows} hidden></video>
-            <span class="meta mono">Clip, <span data-clip-secs>{first.seconds}</span> s, muted, loops</span>
             <button type="button" class="play" data-clip-play aria-label="Play clip" disabled>Play</button>
           </div>
         </div>
@@ -48,7 +48,8 @@ const first = clips[0]!;
   .screen { position: relative; aspect-ratio: 16 / 9; color: var(--ticket); }
   .screen img, .screen video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; display: block; }
   .screen video[hidden] { display: none; }
-  .meta { position: absolute; top: 14px; left: 0; right: 0; text-align: center; color: var(--limelight); }
+  .meta { flex: none; color: var(--limelight); font-size: 13px; white-space: nowrap; }
+  @media (max-width: 520px) { .meta { display: none; } }
   .play { position: absolute; right: 18px; bottom: 18px; min-width: 96px; min-height: 48px; padding: 0 18px; border: 0; border-radius: 999px; background: var(--limelight); color: var(--velvet); font: 700 16px var(--font-body); cursor: pointer; }
   .play:hover { background: #fff; }
   .play:disabled { cursor: not-allowed; opacity: 0.85; background: var(--limelight); }
