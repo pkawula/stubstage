@@ -21,7 +21,7 @@ rows:
   - need: Where it lives
     stubstage: { text: The Chrome side panel, docs: record-and-import }
     them:
-      text: A tab in the Chrome DevTools panel
+      text: A tab in the DevTools panel
       source: https://github.com/mukuljainx/Mokku
       checked: "2026-12-10"
     edge: them
