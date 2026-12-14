@@ -73,7 +73,7 @@ export default class MatrixReporter implements Reporter {
       }
     }
     if (target === 'chrome-store') this.lab = { run: false, pass: 0, fail: 0, skipped: 0, failing: [], reason: 'store build: lab suite needs the e2e build' };
-    else if (info.unsupported && !this.lab.run) this.lab.reason = info.unsupported;
+    else if (info.unsupported) this.lab.reason = info.unsupported;
     const count = (s: Status) => cells.filter((c) => c.status === s).length;
     const summary = { pass: count('pass'), fail: count('fail'), skipped: count('skipped') };
     const out = {

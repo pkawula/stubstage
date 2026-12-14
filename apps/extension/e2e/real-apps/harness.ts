@@ -71,6 +71,12 @@ export class Ext {
     }, [LIVE_KEY, expect.present ?? [], expect.absent ?? [], expect.redirects ?? 0] as const, { timeout: 20_000 });
   }
 
+  /** Number of dynamic redirect rules the extension holds now. */
+  async redirectRules(): Promise<number> {
+    const page = await this.page();
+    return page.evaluate(async () => (await chrome.declarativeNetRequest.getDynamicRules()).filter((r) => r.action.type === 'redirect').length);
+  }
+
   /** The toolbar badge text of the tab showing `url` (empty string when none). */
   async badge(url: string): Promise<string> {
     const page = await this.page();

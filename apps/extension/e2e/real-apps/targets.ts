@@ -2,7 +2,7 @@
 import { spawn } from 'node:child_process';
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { join, resolve } from 'node:path';
 import { chromium, type BrowserContext } from '@playwright/test';
 
 export type Target = 'chromium' | 'brave' | 'edge' | 'chrome-store';
@@ -15,7 +15,12 @@ export function targetName(env: Record<string, string | undefined> = process.env
   return t as Target;
 }
 
-export const storeProfile = () => process.env.STUBSTAGE_CHROME_PROFILE || join(homedir(), 'Library/Application Support/stubstage-test-chrome');
+export const storeProfile = () => {
+  const dir = resolve(process.env.STUBSTAGE_CHROME_PROFILE || join(homedir(), 'Library/Application Support/stubstage-test-chrome'));
+  const real = join(homedir(), 'Library/Application Support/Google/Chrome');
+  if (dir === real || dir.startsWith(`${real}/`)) throw new Error(`STUBSTAGE_CHROME_PROFILE ${dir} is inside your real Chrome profile; use a dedicated directory`);
+  return dir;
+};
 
 const PATHS = {
   brave: () => process.env.BRAVE_PATH || '/Applications/Brave Browser.app/Contents/MacOS/Brave Browser',
@@ -39,6 +44,7 @@ async function launchByHand(executablePath: string, extension: string): Promise<
     } catch {
       // gone
     }
+    rmSync(profile, { recursive: true, force: true });
   };
   process.once('exit', stop);
   const gone = new Promise<void>((done) => child.once('exit', () => done()));

@@ -14,6 +14,13 @@ const APPS: AppName[] = ['react', 'vue', 'angular', 'plain'];
 const STORE_UNSUPPORTED: Record<string, string> = {
 };
 
+/**
+ * Cells that fail because of the app, not the extension: `app/flow id` -> note shown on the cell. The cell still fails.
+ */
+const KNOWN_APP_ISSUES: Record<string, string> = {
+  'react/flow3': 'app-caused: the React app throws on an unhandled 500 even without the extension',
+};
+
 interface Ctx {
   app: AppName;
   url: string;
@@ -198,7 +205,12 @@ const FLOWS: Flow[] = [
     id: 'flow7',
     title: 'redirect',
     async run(c) {
-      // Full address: the extension holds a redirect whose original site it cannot know (a path only) until a person confirms it.
+      // A path-only redirect creates no rule by design: its original site is unknown until a person confirms it. Pin that, then use full URLs.
+      const pathOnly = { ...get('ra-redirect', '/api/tags'), request: { redirect: '/api/tags-alt' } };
+      c.log('path-only redirect /api/tags to /api/tags-alt creates no redirect rule');
+      await c.ext.write({ data: file([pathOnly]) }, { present: ['ra-redirect'] });
+      expect(await c.ext.redirectRules(), 'redirect rules for a path-only redirect').toBe(0);
+      c.note('redirect uses full URLs: a path-only redirect creates no rule until the user confirms the origin (unknown destination)');
       const mock = { ...get('ra-redirect', `${c.url}/api/tags`), request: { redirect: `${c.url}/api/tags-alt` } };
       c.log('redirect /api/tags to /api/tags-alt');
       await c.ext.write({ data: file([mock]) }, { present: ['ra-redirect'], redirects: 1 });
@@ -255,6 +267,8 @@ for (const app of APPS) {
       const context = await launch('');
       let restoreError: unknown;
       const ext = new Ext(context, info.extensionId);
+      const known = KNOWN_APP_ISSUES[`${app}/${flow.id}`];
+      if (known) note('note', known);
       try {
         await ext.ready(targetName() !== 'chrome-store');
         const page = await context.newPage();
