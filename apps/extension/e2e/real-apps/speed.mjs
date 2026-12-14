@@ -38,16 +38,28 @@ const unpacked = target !== 'chrome-store';
 
 const open = new Set(); // everything to stop on exit: { close() }
 let storeSnapshot; // chrome-store: stubstage:data / stubstage:off as found
-let cleaning;
-async function cleanup() {
-  cleaning ??= (async () => {
-    for (const r of [...open]) await r.close().catch(() => {});
-    open.clear();
-  })();
-  return cleaning;
+const restoring = new Set(); // the store-restore browser (kept apart so cleanup() never closes it mid-restore)
+async function closeAll(set) {
+  for (const r of [...set]) await r.close().catch(() => {});
+  set.clear();
 }
+const cleanup = () => closeAll(open);
+let signalled = false;
+// Playwright's own SIGINT/SIGTERM/SIGHUP handlers call process.exit(130) right after closing browsers, which would cut the
+// store restore short. After a signal only exit() below (the real one) may end the process.
+const exit = process.exit.bind(process);
+process.exit = (code) => { if (!signalled) exit(code); };
 for (const sig of ['SIGINT', 'SIGTERM', 'SIGHUP']) {
-  process.on(sig, () => cleanup().finally(() => process.exit(130)));
+  process.on(sig, () => {
+    if (signalled) {
+      // second signal: stop waiting, close whatever is still open (incl. the restore browser)
+      Promise.all([closeAll(open), closeAll(restoring)]).finally(() => exit(130));
+      return;
+    }
+    signalled = true;
+    // first signal: close the arms, put the store profile back (once), exit
+    cleanup().then(restoreOnce).catch((e) => console.error(`speed: ${String(e.message ?? e).split('\n')[0]}`)).finally(() => exit(130));
+  });
 }
 
 // ---- stats
@@ -107,9 +119,11 @@ async function optionsPage(context, id) {
 
 /** Launches an arm. With the extension: waits until it runs, the site is allowed, and there are no mocks. */
 async function openArm(app, withExt, info) {
+  if (signalled) throw new Fatal('interrupted');
   const context = await launch(withExt);
   const handle = { close: () => context.close() };
   open.add(handle);
+  if (signalled) { await cleanup(); throw new Fatal('interrupted'); }
   const arm = { context, close: async () => { open.delete(handle); await context.close().catch(() => {}); } };
   try {
     const page0 = context.pages()[0] ?? (await context.newPage());
@@ -207,8 +221,10 @@ async function measureApp(app, info) {
           await load(withExt, server.url, label('with'));
         }
         for (let i = 0; i < N; i++) {
-          record('without', await load(without, server.url, label('without')));
-          record('with', await load(withExt, server.url, label('with')));
+          // alternate which arm goes first in each pair
+          for (const name of i % 2 ? ['with', 'without'] : ['without', 'with']) {
+            record(name, await load(name === 'with' ? withExt : without, server.url, label(name)));
+          }
         }
       } finally {
         await withExt.close();
@@ -252,7 +268,7 @@ async function measureApp(app, info) {
     app,
     appReady,
     loadEventEnd: stat('loadEventEndMs'),
-    verdict: appReady.diffPct > THRESHOLD ? 'FAIL' : 'PASS',
+    verdict: pct(median(of('without', 'appReadyMs')), median(of('with', 'appReadyMs'))) > THRESHOLD ? 'FAIL' : 'PASS',
     noisy: pre.noisy || post.noisy,
     load: { before: pre.load, after: post.load, cores },
     samples,
@@ -262,9 +278,19 @@ async function measureApp(app, info) {
 /** chrome-store: stubstage:data and stubstage:off back to what they were. */
 async function restoreStore() {
   if (!storeSnapshot) return;
-  const context = await launch(true);
+  let context;
+  for (let i = 0; ; i++) {
+    try {
+      context = await launch(true);
+      break;
+    } catch (e) {
+      // the arm that was just closed may still hold the profile lock for a moment
+      if (i >= 20 || !/ProcessSingleton|already in use/.test(String(e.message))) throw e;
+      await new Promise((r) => setTimeout(r, 500));
+    }
+  }
   const handle = { close: () => context.close() };
-  open.add(handle);
+  restoring.add(handle);
   try {
     const page = await optionsPage(context, STORE_ID);
     const now = await page.evaluate(async ([d, o, data, off]) => {
@@ -278,10 +304,12 @@ async function restoreStore() {
     }
     console.log('store profile: stubstage:data and stubstage:off restored');
   } finally {
-    open.delete(handle);
+    restoring.delete(handle);
     await context.close().catch(() => {});
   }
 }
+let restored;
+const restoreOnce = () => (restored ??= restoreStore());
 
 const row = (r) => `${r.app.padEnd(8)} ${String(r.appReady.without.median).padStart(8)} ${String(r.appReady.with.median).padStart(8)} ${(`${r.appReady.diffPct > 0 ? '+' : ''}${r.appReady.diffPct}%`).padStart(8)} | p90 ${String(r.appReady.without.p90).padStart(7)} ${String(r.appReady.with.p90).padStart(7)} | load ${String(r.loadEventEnd.without.median).padStart(7)} ${String(r.loadEventEnd.with.median).padStart(7)} ${(`${r.loadEventEnd.diffPct > 0 ? '+' : ''}${r.loadEventEnd.diffPct}%`).padStart(8)} | ${r.verdict}${r.noisy ? ' (noisy)' : ''}`;
 const HEAD = 'app      ready-wo ready-w  diff     | p90 wo   p90 w   | loadEventEnd wo/w   diff     | verdict';
@@ -312,15 +340,25 @@ async function main() {
   const start0 = loadCheck('start');
   const info = { browser: '', extensionName: '', extensionVersion: '' };
   const results = [];
+  let failure;
   try {
     for (const app of ALL_APPS.filter((a) => apps.includes(a))) {
       console.log(`measuring ${target}/${app} (N=${N}, warm-up=${WARMUP})`);
       results.push(await measureApp(app, info));
     }
-  } finally {
-    await cleanup();
-    if (!unpacked) await restoreStore();
+  } catch (e) {
+    failure = e;
   }
+  await cleanup();
+  if (!unpacked) {
+    try {
+      await restoreOnce();
+    } catch (e) {
+      if (!failure) failure = e;
+      else console.error(`speed: ${String(e.message ?? e).split('\n')[0]}`); // do not mask the original error
+    }
+  }
+  if (failure) throw failure;
   const fail = results.some((r) => r.verdict === 'FAIL');
   const res = {
     target, ...info, n: N, warmup: WARMUP, thresholdPct: THRESHOLD,

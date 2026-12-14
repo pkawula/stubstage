@@ -40,6 +40,14 @@ From TS: `const s = await start('vue')` -> `{ url, journal(), reset(), close() }
 - Unpacked targets use the e2e build (auto-allows `127.0.0.1`, test-only hooks), so their numbers include those hooks. `chrome-store` is the true store-build measurement.
 - Noise: when the 1-min load average is above 0.7 x cores (before and after each app) it prints `WARNING: machine busy (load x / y cores); results may be noisy` and marks the app `noisy`. The verdict and exit code stay. Rerun when idle before trusting a number.
 
+### Stability record
+
+Target: chromium, back-to-back pairs, app-ready diff % (react / vue / angular / plain). Goal was < 2 pp between runs with no `noisy`; not met.
+
+- N=100: run 1 23.1 / 16.9 / 13.6 / 90.4 (all noisy); run 2 22.7 / 14.7 / 17.5 / 92.8 (react, vue noisy; angular, plain not). Largest gap 3.9 pp (angular).
+- N=30: run 1 40.2 / 33.1 / 31.9 / 130.9 (angular, plain noisy); run 2 30.4 / 18.0 / 25.3 / 121.5 (all noisy).
+- Why: shared, busy machine (1-min load 7 to 12 on 12 cores) while other sessions ran. Method kept; rerun on an idle machine pending. Treat any `noisy` number as indicative only.
+
 ## Reading results
 
 `apps/extension/test-results/real-apps/speed-<target>.{json,md}`: target, browser, extension name + version, N, warm-ups, threshold, machine load, per-app stats and verdict (JSON also has every sample). Columns: median and p90 app-ready (without / with), % diff of medians (decides the verdict), median `loadEventEnd` (without / with) and % diff (reported only), `noisy`. Flow results are `<target>.{json,md}` in the same folder.
