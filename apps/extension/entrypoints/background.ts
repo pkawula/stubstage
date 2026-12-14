@@ -72,7 +72,7 @@ export default defineBackground(() => {
         const test = globalThis as unknown as { stubstageNetFaults?: number };
         if (import.meta.env.MODE === 'e2e' && test.stubstageNetFaults) {
           test.stubstageNetFaults--;
-          throw new Error('rules failed');
+          throw new Error('rules-failed');
         }
         await dnr.updateDynamicRules(change as Parameters<typeof dnr.updateDynamicRules>[0]);
       },
@@ -211,7 +211,7 @@ export default defineBackground(() => {
     // Test build only: make the log fail ('throw') or never answer ('hang'), to show requests do not depend on it.
     const fault = import.meta.env.MODE === 'e2e' ? (globalThis as unknown as { stubstageLogFault?: string }).stubstageLogFault : undefined;
     if (fault && (message as { type?: unknown } | null)?.type === 'log') {
-      if (fault === 'throw') throw new Error('log failed');
+      if (fault === 'throw') throw new Error('log-failed');
       return true;
     }
     const answer = handleMessage(message, sender, {

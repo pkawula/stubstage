@@ -1,7 +1,8 @@
-import { FORMAT_VERSION, loadMockFile, type MockDef, type MockFile, type SceneDef } from '@stubstage/core/format';
+import { FORMAT_VERSION, loadMockFile, type LoadError, type MockDef, type MockFile, type SceneDef } from '@stubstage/core/format';
 import { deepEqual } from './store';
 import { DRAFT_KEY } from './keys';
 import { newStreamCue } from './stream-editor';
+import { wordsOf } from './problem-text';
 import { en } from './text/en';
 
 /** A mock as the editor holds it: plain JSON that may be wrong halfway through an edit. The loader judges it on save. */
@@ -137,6 +138,8 @@ export interface FieldError {
   /** Dotted path inside the mock (`sequence.cues.0.status`), or '' for the mock as a whole. */
   path: string;
   message: string;
+  /** What the loader found, when it is the loader's finding: the form decides by this, not by the words. */
+  code?: LoadError['code'];
 }
 
 /** `mocks[0].sequence.cues[1].status` -> `sequence.cues.1.status`. Undefined for a path outside the mock. */
@@ -152,7 +155,7 @@ export function loaderErrors(mock: unknown, scenes: readonly SceneDef[]): FieldE
   const out: FieldError[] = [];
   for (const e of loaded.errors) {
     const path = relative(e.path);
-    if (path !== undefined) out.push({ path, message: e.message });
+    if (path !== undefined) out.push({ path, message: wordsOf(e), code: e.code });
   }
   return out;
 }

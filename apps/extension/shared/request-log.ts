@@ -68,7 +68,7 @@ export function requestLog(area: Area, { maxEntries = MAX_ENTRIES, maxBytes = MA
     const attempt = (async () => {
       let timer: ReturnType<typeof setTimeout> | undefined;
       try {
-        const all = await Promise.race([area.get(null), new Promise<never>((_, reject) => void (timer = setTimeout(() => reject(new Error('storage did not answer')), LOAD_MS)))]);
+        const all = await Promise.race([area.get(null), new Promise<never>((_, reject) => void (timer = setTimeout(() => reject(new Error('storage-no-answer')), LOAD_MS)))]);
         for (const [key, value] of Object.entries(all)) {
           const id = key.startsWith(LOG_PREFIX) ? Number(key.slice(LOG_PREFIX.length)) : NaN;
           const rec = value as Partial<LogRecord> | undefined;

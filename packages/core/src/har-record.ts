@@ -1,12 +1,12 @@
 import { groupEntries, secretSpans, utf8ToBase64, type EntryExtra, type HarResult, type HarStep, type HarStream } from './har-read';
 import { MAX_RECORD_BODY, MAX_STREAM_BYTES, MAX_STREAM_STEPS, type RecordedCall } from './record';
 import { chunkOf, type SendStep } from './stream';
+import { problem } from './problem';
 
 // Reads calls recorded on a page into the same groups as a HAR file: each call becomes a HAR-shaped entry and goes
 // through the HAR entry reader, so grouping and secret removal are the HAR rules. Pure: no browser API, network or timers.
 
 export { MAX_RECORD_BODY, MAX_STREAM_BYTES, MAX_STREAM_STEPS, type RecordedCall, type RecordedPart, type RecordedStream } from './record';
-export const RECORDING_UNREADABLE = 'The recording cannot be read';
 
 type Obj = Record<string, unknown>;
 const isObj = (x: unknown): x is Obj => typeof x === 'object' && x !== null && !Array.isArray(x);
@@ -381,6 +381,6 @@ export function readRecording(calls: readonly RecordedCall[]): HarResult {
       read.map((r) => r.extra),
     );
   } catch {
-    return { ok: false, errors: [{ path: '(file)', message: RECORDING_UNREADABLE }] };
+    return { ok: false, errors: [problem('(file)', 'RECORDING_UNREADABLE')] };
   }
 }

@@ -87,7 +87,7 @@ describe('tab counters', () => {
     const { area } = memory();
     const c = tabCounters(area);
     for (let i = 0; i < 1000; i++) await c.tick(1, 'm', `k${i}`);
-    await expect(c.tick(1, 'm', 'one-more')).rejects.toThrow('too many');
+    await expect(c.tick(1, 'm', 'one-more')).rejects.toThrow('too-many-counters');
     expect((await c.tick(1, 'm', 'k5')).calls).toBe(1);
     expect((await c.tick(2, 'm', 'one-more')).calls).toBe(0); // another tab has its own room
   });
@@ -102,7 +102,7 @@ describe('tab counters', () => {
     const c = tabCounters(slow, Date.now, 30);
     const first = c.tick(1, 'm', '');
     const second = c.tick(1, 'm', '');
-    await expect(first).rejects.toThrow('did not answer');
+    await expect(first).rejects.toThrow('storage-no-answer');
     expect((await second).calls).toBe(0);
     wake();
     await new Promise((r) => setTimeout(r, 20));
@@ -117,7 +117,7 @@ describe('tab counters', () => {
       set: (items) => (sets++ === 0 ? new Promise<void>((done) => void (release = () => void area.set(items).then(done))) : area.set(items)),
     };
     const c = tabCounters(slow, Date.now, 30);
-    await expect(c.tick(1, 'm', '')).rejects.toThrow('did not answer');
+    await expect(c.tick(1, 'm', '')).rejects.toThrow('storage-no-answer');
     expect([(await c.tick(1, 'm', '')).calls, (await c.tick(1, 'm', '')).calls, (await c.tick(1, 'm', '')).calls]).toEqual([0, 1, 2]);
     release();
     await new Promise((r) => setTimeout(r, 20));

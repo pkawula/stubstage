@@ -1,9 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { HAR_TOO_BIG_MESSAGE, harTooBig } from '@stubstage/core/har';
+import { harTooBig, MAX_HAR_BYTES } from '@stubstage/core/har';
 import type { RecordedCall } from '@stubstage/core/har';
-import type { LoadError, MockFile } from '@stubstage/core/format';
+import type { MockFile } from '@stubstage/core/format';
+import { problem } from '@stubstage/core/format';
 import type { HarIn, HarOut, HarPreview, HarSummary } from '../../shared/har-session';
 import { uniqueScenes } from '../../shared/import-view';
+import { panelText, type Problem } from '../../shared/problem-text';
 import { store } from '../../shared/store';
 import { en } from '../../shared/text/en';
 
@@ -13,7 +15,7 @@ import { en } from '../../shared/text/en';
 export type HarPhase =
   | { kind: 'empty' }
   | { kind: 'reading'; name: string; size: number; browser?: string; done: number; total?: number }
-  | { kind: 'failed'; errors: LoadError[] }
+  | { kind: 'failed'; errors: Problem[] }
   | { kind: 'ready'; name: string; size: number; summary: HarSummary };
 
 export interface HarImport {
@@ -48,7 +50,7 @@ const EMPTY: HarPhase = { kind: 'empty' };
 
 /** Told when a read fails or a create is done (the import screen shows both, #28). */
 export interface HarEvents {
-  onFailed?(errors: LoadError[]): void;
+  onFailed?(errors: Problem[]): void;
   onDone?(status: string): void;
 }
 
@@ -102,7 +104,7 @@ export function useHarImport(events: HarEvents = {}): HarImport {
     reset();
     if (!f) return setPhase(EMPTY);
     if (harTooBig(f.size)) {
-      const errors = [{ path: '(file)', message: HAR_TOO_BIG_MESSAGE }];
+      const errors = [problem('(file)', 'TOO_BIG', { mb: MAX_HAR_BYTES / 1024 / 1024 })];
       setPhase({ kind: 'failed', errors });
       return on.current.onFailed?.(errors);
     }
@@ -144,7 +146,7 @@ export function useHarImport(events: HarEvents = {}): HarImport {
       e.preventDefault();
       if (worker.current !== w) return;
       stop();
-      const errors = [{ path: '(file)', message: en.har.workerFailed }];
+      const errors = [panelText(en.har.workerFailed)];
       setPhase({ kind: 'failed', errors });
       on.current.onFailed?.(errors);
     };

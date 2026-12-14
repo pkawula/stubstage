@@ -3,7 +3,8 @@ import { API_KEY, CONFIRM_KEY, DATA_KEY, LIVE_KEY } from './keys';
 import { kindOfMock, keptSize, MAX_API_BYTES, parseKeptFiles, pruneMarks, type ApiKind, type KeptApi, type KeptFiles, type Mark } from './api-check';
 import { entryOf, neededEntry, parseConfirmed, pruned } from './confirmations';
 import { en } from './text/en';
-import { FORMAT_VERSION, loadMockFile, pageMocks, planImport, type Choices, type ImportPlan, type LoadError, type MockDef, type MockFile, type SceneDef } from '@stubstage/core/format';
+import { lineOf, wordsOf, type ProblemLine } from './problem-text';
+import { FORMAT_VERSION, loadMockFile, pageMocks, planImport, type Choices, type ImportPlan, type MockDef, type MockFile, type SceneDef } from '@stubstage/core/format';
 import { withLock } from './lock';
 
 export { DATA_KEY, LIVE_KEY };
@@ -13,10 +14,10 @@ export type StoreError =
   | { type: 'write-failed'; message: string }
   | { type: 'read-failed'; message: string }
   /** Stored data is broken. Writes are refused so it is never overwritten. */
-  | { type: 'broken'; message: string; errors: LoadError[] }
-  | { type: 'newer-version'; message: string; errors: LoadError[] }
+  | { type: 'broken'; message: string; errors: ProblemLine[] }
+  | { type: 'newer-version'; message: string; errors: ProblemLine[] }
   /** The change would make the file invalid. */
-  | { type: 'invalid'; message: string; errors: LoadError[] }
+  | { type: 'invalid'; message: string; errors: ProblemLine[] }
   | { type: 'conflict'; message: string }
   /** The derived API file is over 4 MB (issue 26). */
   | { type: 'too-big'; message: string }
@@ -46,10 +47,9 @@ export function parseStored(value: unknown): StoreResult<MockFile> {
   const loaded = loadMockFile(value);
   if (loaded.ok) return { ok: true, value: loaded.file };
   const newer = typeof value === 'object' && value !== null && typeof (value as { version?: unknown }).version === 'number' && (value as { version: number }).version > FORMAT_VERSION;
-  const first = loaded.errors[0]?.message ?? en.store.notValid;
-  return newer
-    ? fail({ type: 'newer-version', message: first, errors: loaded.errors })
-    : fail({ type: 'broken', message: en.store.broken(first), errors: loaded.errors });
+  const first = loaded.errors[0] ? wordsOf(loaded.errors[0]) : en.store.notValid;
+  const errors = loaded.errors.map(lineOf);
+  return newer ? fail({ type: 'newer-version', message: first, errors }) : fail({ type: 'broken', message: en.store.broken(first), errors });
 }
 
 export function deepEqual(a: unknown, b: unknown): boolean {
@@ -123,7 +123,7 @@ export function createStore(api: StoreApi) {
       if (!edited.ok) return edited;
       const checked = loadMockFile(edited.value.file);
       if (!checked.ok) {
-        return fail({ type: 'invalid', message: en.store.invalid(checked.errors[0]?.path ?? '', checked.errors[0]?.message ?? ''), errors: checked.errors });
+        return fail({ type: 'invalid', message: en.store.invalid(checked.errors[0]?.path ?? '', checked.errors[0] ? wordsOf(checked.errors[0]) : ''), errors: checked.errors.map(lineOf) });
       }
       const after = confirmed === undefined ? undefined : pruned(checked.file, confirmed, edited.value.touched ?? [], add);
       const write = after !== undefined && !deepEqual(after, confirmed) ? { [CONFIRM_KEY]: after } : {};

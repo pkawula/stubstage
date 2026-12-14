@@ -174,7 +174,7 @@ function Step({ cuePath, cue, i, count, at, focusAfter, rekey }: { cuePath: Path
   const type = typeof step.do === 'string' ? step.do : '';
   const n = i + 1;
   // The loader judges a step that does not fit the kind on the cue, not on the step: show it beside the row.
-  const onCue = type === 'receive' || type === 'reconnect' ? errors.filter((x) => x.path === key(cuePath) && x.message.includes(type)).map((x) => x.message) : [];
+  const onCue = type === 'receive' || type === 'reconnect' ? errors.filter((x) => x.path === key(cuePath) && x.code === (type === 'receive' ? 'WEBSOCKET_ONLY' : 'EVENTSOURCE_ONLY')).map((x) => x.message) : [];
   const e = useErr(path, onCue);
   const edit = (fn: (list: J[]) => J[], act: string, to: number, keys: (k: number[]) => number[]) => {
     rekey(keys);

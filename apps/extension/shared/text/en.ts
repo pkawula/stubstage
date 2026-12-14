@@ -1,5 +1,6 @@
 // Every word the extension UI shows, in one place (English). Texts that take values are functions with typed parameters.
-// No imports: this file holds text only (issue 58 can turn it into a locale file).
+// Only type imports: this file holds text only (issue 58 can turn it into a locale file).
+import type { ProblemParams } from '@stubstage/core/format';
 
 /** "1 mock", "2 mocks". */
 const plural = (n: number, one: string, many: string): string => `${n} ${n === 1 ? one : many}`;
@@ -52,7 +53,12 @@ const nothingRemovedWord = 'Nothing removed';
 const aboutTokens = (n: number): string => `About ${count(n)} ${n === 1 ? 'token' : 'tokens'}`;
 /** A cut body whose size is not known. */
 const overCap = 'over 1 MB';
+/** "a, b and c" */
+const joinWords = (w: readonly string[]): string => (w.length < 2 ? (w[0] ?? '') : `${w.slice(0, -1).join(', ')} and ${w[w.length - 1]}`);
 const harFrom = (browser?: string): string => (browser ? `${harWord} from ${browser}` : `${harWord} file`);
+
+/** One text for each problem code of core: the same code with its values gives the words. */
+export type ProblemText = { [C in keyof ProblemParams]: (params: ProblemParams[C]) => string };
 
 const offsite = {
   title: 'Warning',
@@ -126,6 +132,76 @@ const common = {
 
 const en = {
   common,
+  // What went wrong in a file core read: one text per problem code (from `@stubstage/core`), each taking that code's values.
+  // A code without text here fails the typecheck. `detail` is the words of another library, shown as they are.
+  problem: {
+    NOT_AN_OBJECT: () => 'Must be a JSON object',
+    NO_VERSION: () => 'Missing version',
+    BAD_VERSION: () => 'Version must be a whole number, 1 or higher',
+    NEWER_VERSION: ({ version, current }) => `This file is version ${version}, but this Stubstage reads up to version ${current}. Update Stubstage to open it.`,
+    NOT_COPYABLE: () => 'File cannot be copied for migration',
+    NO_MIGRATION: ({ from, to }) => `No migration from version ${from} to ${to}`,
+    MIGRATION_FAILED: ({ from, to, detail }) => `Migration from version ${from} to ${to} failed: ${detail}`,
+    UNKNOWN_FIELD: () => 'Unknown field',
+    MISSING_FIELD: () => 'Missing required field',
+    REPEATED_ID: ({ id }) => `Repeated id "${id}"`,
+    MISSING_SCENE: ({ id }) => `Scene "${id}" does not exist`,
+    WRONG_TYPE: ({ expected, received }) => `Invalid type: Expected ${expected} but received ${received}`,
+    BAD_VALUE: ({ expected, received }) => `Invalid value: Expected ${expected} but received ${received}`,
+    BAD_LENGTH: ({ expected, received }) => `Invalid length: Expected ${expected} but received ${received}`,
+    NOT_INTEGER: ({ received }) => `Invalid integer: Received ${received}`,
+    NOT_FINITE: ({ received }) => `Invalid finite: Received ${received}`,
+    INVALID: ({ detail }) => detail,
+    NOT_PLAIN_JSON: () => 'Must be plain JSON data',
+    MUST_NOT_BE_EMPTY: () => 'Must not be empty',
+    RANGE_NEEDS_END: () => 'Needs from or to',
+    RANGE_FROM_ABOVE_TO: () => 'from must not be above to',
+    NOT_HASH64: () => 'Must be 64 lowercase hex characters',
+    NOT_UTC_TIMESTAMP: () => 'Must be an ISO 8601 UTC timestamp',
+    NEEDS_CONDITION: () => 'Needs at least one of equals, contains, regex, present, absent',
+    PRESENT_AND_ABSENT: () => 'present and absent cannot both be set',
+    NEEDS_BODY_CONDITION: () => 'Needs at least one of equals, contains, regex, json',
+    NEEDS_RECEIVE_MATCH: () => 'Needs at least one of equals, contains, regex',
+    DELAY_MIN_ABOVE_MAX: () => 'min must not be above max',
+    ONE_BODY_AT_MOST: () => 'Use only one of json, text, base64',
+    ONE_BODY_EXACT: () => 'Use exactly one of json, text, base64',
+    ONE_PAYLOAD_EXACT: () => 'Use exactly one of text, base64',
+    FETCH_ONLY_FIELDS: () => 'status, headers and format apply only to kind fetch',
+    FETCH_NEEDS_FORMAT: () => 'kind fetch needs format',
+    WEBSOCKET_ONLY: () => 'real and receive apply only to kind websocket',
+    EVENTSOURCE_ONLY: () => 'reconnect applies only to kind eventsource',
+    STATUS_NEEDS_BODY: () => 'status needs a body (json, text or base64)',
+    HEADERS_NEED_BODY: () => 'headers need a body (json, text or base64)',
+    NEEDS_ONE_CUE: () => 'Needs at least one cue',
+    HEADER_OP_VALUE: () => 'remove takes no value; add and set need a value',
+    NEEDS_BEHAVIOUR: () => 'Needs at least one of sequence, request, response',
+    REGEX_TOO_LONG: ({ max }) => `Regex is longer than ${max} characters`,
+    REGEX_UNSUPPORTED: ({ detail }) => `Invalid or unsupported regex (no lookaround or backreferences): ${detail}`,
+    SYNTAX: ({ syntax, detail }) => `Not valid ${syntax}: ${detail}`,
+    SYNTAX_AT: ({ syntax, line, col, detail }) => `Not valid ${syntax} at line ${line}, column ${col}: ${detail}`,
+    TOO_DEEP: () => 'The file is nested too deeply to read',
+    NOTHING_TO_IMPORT: () => 'Nothing to import',
+    TOO_BIG: ({ mb }) => `The file is larger than ${mb} MB`,
+    PROTO_KEY: () => 'A __proto__ key is not allowed',
+    TOO_LARGE_TO_READ: () => 'The file is too large to read',
+    YAML_LOOP: () => 'The file refers to itself in a loop (YAML anchors)',
+    YAML_ALIASES: () => 'The file uses too many YAML aliases (anchors) to read safely',
+    UNREADABLE: () => 'The file cannot be read',
+    RECORDING_UNREADABLE: () => 'The recording cannot be read',
+    REF_MISSING: ({ ref }) => `The reference ${ref} points to something that does not exist`,
+    REF_LOOP: () => 'The references loop and never reach a value',
+    NOT_API_OBJECT: () => 'Expected an API description (an object), found something else',
+    MISSING_OPENAPI: () => "Missing the 'openapi' (or 'swagger') field. This may be a schema fragment, not a whole API file",
+    MISSING_PATHS: () => "Missing the 'paths' field",
+    UNSUPPORTED_API_VERSION: ({ swagger, version }) => `${swagger ? 'Swagger' : 'OpenAPI'} version ${version} is not supported. Use OpenAPI 3.0, 3.1, 3.2 or Swagger 2.0`,
+    NO_ENDPOINTS: () => 'No endpoints in this file',
+    NOT_ASYNCAPI_OBJECT: () => 'Expected an AsyncAPI file (an object), found something else',
+    MISSING_ASYNCAPI: () => "Missing the 'asyncapi' field. This may not be an AsyncAPI file",
+    UNSUPPORTED_ASYNCAPI_VERSION: ({ version }) => `AsyncAPI ${version} is not supported. Use 2.x or 3.x`,
+    NO_WS_CHANNELS: ({ found }) => (found.length > 0 ? `No WebSocket channels in this file. Found: ${found.join(', ')}` : 'No WebSocket channels in this file'),
+    NO_MESSAGES: () => 'No messages in this file',
+    NOT_HAR: () => 'This is not a HAR file: no log.entries',
+  } satisfies ProblemText,
   site: {
     cannotRun: 'Stubstage cannot run on this page',
     accessNotGiven: 'Access was not given',
@@ -614,6 +690,7 @@ const en = {
   },
   share: {
     heading: 'Share mocks',
+    exportWarning: 'This file contains header values and bodies. Check for secrets before sharing.',
     exportAll: 'Export all',
     exportScene: (name: string) => `Export scene ${name}`,
     exportMock: (name: string) => `Export mock ${name}`,
@@ -668,7 +745,7 @@ const en = {
     unreadFile: 'This file could not be read',
     unreadText: 'This text could not be read',
     problems: (n: number, text: boolean) => `This ${thing(text)} has ${n} problems`,
-    syntaxAt: (syntax: string, line: string, col: string, reason: string) => `Line ${line}, column ${col} is not valid ${syntax}: ${reason.replace(/\.?$/, '.')}`,
+    syntaxAt: ({ syntax, line, col, detail }: { syntax: string; line: number; col: number; detail: string }) => `Line ${line}, column ${col} is not valid ${syntax}: ${detail.replace(/\.?$/, '.')}`,
     where: 'Where',
     fixFile: 'Fix the file and choose it again, or choose another file.',
     fixText: 'Fix the text and read it again, or choose a file instead.',
@@ -704,10 +781,17 @@ const en = {
     noMocksLine: 'It is a Stubstage file, but it has no mocks and no scenes.',
     noMocksFix: 'Export again from a project that has mocks, or choose another file.',
     bigTitle: (text: boolean) => `This ${thing(text)} is too big`,
-    bigLine: (mb: string, what: string) => `It is larger than ${mb} MB, the most Stubstage reads for ${what}.`,
+    bigLine: ({ mb }: { mb: number }) => `It is larger than ${mb} MB, the most Stubstage reads for ${mb === 100 ? 'a network log' : 'an API or Stubstage file'}.`,
     bigFix: (text: boolean) => (text ? 'Paste a smaller part, or choose a file instead.' : 'Choose a smaller file, or export fewer requests.'),
     unknownTitle: (text: boolean) => `Stubstage does not know this ${thing(text)}`,
+    unknownLine: 'Not a file Stubstage knows: no openapi, swagger, asyncapi or log key at the top',
     unknownFix: 'Choose an OpenAPI, Swagger, HAR or Stubstage file.',
+    /** What a pasted piece of an API file has and lacks. */
+    fragmentLine: ({ found, missing, name }: { found: readonly string[]; missing: readonly ('openapi' | 'paths')[]; name?: string }) => {
+      const has = name ? `a schema called ${name}` : found.length > 0 ? `${joinWords(found)} at the top` : 'some text';
+      const none = missing.length === 2 ? 'no openapi line and no paths' : missing[0] === 'paths' ? 'no paths' : 'no openapi line';
+      return missing.length === 2 && !name && found.length === 0 ? `It has ${none}, so there are no endpoints to mock.` : `It has ${has}, but ${none}, so there are no endpoints to mock.`;
+    },
     notHarTitle: 'This is not a HAR file',
     notHarLine: 'It has no log with entries, so there are no requests to read.',
     notHarFix: 'Save the file again from the Network panel with "Save all as HAR".',

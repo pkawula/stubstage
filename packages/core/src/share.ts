@@ -1,16 +1,14 @@
 import { FORMAT_VERSION, type MockDef, type MockFile, type SceneDef } from './format';
 import { isSensitiveHeader } from './network';
-import { loadMockFile, MAX_ERRORS, type LoadError } from './load';
+import { loadMockFile, MAX_ERRORS } from './load';
+import { problem, type LoadError } from './problem';
 
 // Sharing mock files: a fixed way to write them (export), and a checked way to bring them in (import).
 // Pure TypeScript, no extension APIs. Never imported by the page script or the bridge.
 
-export const EXPORT_WARNING = 'This file contains header values and bodies. Check for secrets before sharing.';
 /** Follows the name of a header about sign-in, cookies or browser protection in the import preview. */
 export const SENSITIVE_MARK = ' (security header: check)';
 export const MAX_IMPORT_BYTES = 10 * 1024 * 1024;
-export const NOTHING_TO_IMPORT = 'Nothing to import';
-export const TOO_BIG_MESSAGE = 'The file is larger than 10 MB';
 
 // --- Export: the same data always gives the same bytes ---
 
@@ -145,7 +143,7 @@ export function exportText(file: MockFile, selection: Selection = { kind: 'all' 
 // --- Import: check, preview, decide, then one save ---
 
 export type ParseResult = { ok: true; file: MockFile } | { ok: false; errors: LoadError[] };
-const refuse = (message: string, path = '(file)'): { ok: false; errors: LoadError[] } => ({ ok: false, errors: [{ path, message }] });
+const refuse = (error: LoadError): { ok: false; errors: LoadError[] } => ({ ok: false, errors: [error] });
 
 /** True when a file of this many bytes is too big. Lets a page refuse before reading the file. */
 export const tooBig = (bytes: number) => bytes > MAX_IMPORT_BYTES;
@@ -171,10 +169,10 @@ function protoPaths(root: unknown): string[] {
 /** Checks the text of a file to import. All or nothing; never throws. Errors have paths, at most 50. */
 export function parseImport(text: string): ParseResult {
   const body = text.charCodeAt(0) === 0xfeff ? text.slice(1) : text;
-  if (body.trim() === '') return refuse(NOTHING_TO_IMPORT);
+  if (body.trim() === '') return refuse(problem('(file)', 'NOTHING_TO_IMPORT'));
   // A UTF-8 byte count is never below the character count and never above three times it.
   if (body.length > MAX_IMPORT_BYTES || (body.length * 3 > MAX_IMPORT_BYTES && new TextEncoder().encode(body).length > MAX_IMPORT_BYTES)) {
-    return refuse(TOO_BIG_MESSAGE);
+    return refuse(problem('(file)', 'TOO_BIG', { mb: MAX_IMPORT_BYTES / 1024 / 1024 }));
   }
   try {
     let data: unknown;
@@ -184,13 +182,13 @@ export function parseImport(text: string): ParseResult {
       return loadMockFile(body) as ParseResult; // the loader words the JSON error
     }
     const bad = protoPaths(data);
-    if (bad.length > 0) return { ok: false, errors: bad.map((path) => ({ path, message: 'A __proto__ key is not allowed' })) };
+    if (bad.length > 0) return { ok: false, errors: bad.map((path) => problem(path, 'PROTO_KEY')) };
     const loaded = loadMockFile(data);
     if (!loaded.ok) return loaded;
-    if (loaded.file.mocks.length === 0 && loaded.file.scenes.length === 0) return refuse(NOTHING_TO_IMPORT);
+    if (loaded.file.mocks.length === 0 && loaded.file.scenes.length === 0) return refuse(problem('(file)', 'NOTHING_TO_IMPORT'));
     return loaded;
   } catch {
-    return refuse('The file is nested too deeply to read');
+    return refuse(problem('(file)', 'TOO_DEEP'));
   }
 }
 

@@ -1,9 +1,10 @@
 import { explain, type Explained } from '../../shared/openapi-view';
+import type { Problem } from '../../shared/problem-text';
 import { en } from '../../shared/text/en';
 
 // Pieces shared by the import sections (API file, network log): the error box, the file card icons, status chips.
 
-export type Problem = { path: string; message: string };
+export type { Problem };
 export type Source = 'file' | 'text';
 
 export const chipClass = (s: number) => (s < 300 ? 'chip ok' : s >= 400 ? 'chip bad' : 'chip');

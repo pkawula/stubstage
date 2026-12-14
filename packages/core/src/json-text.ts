@@ -1,9 +1,8 @@
-import type { LoadError } from './load';
+import { problem, type LoadError } from './problem';
 
-// Plain wording for a JSON text that does not parse. Shared by the OpenAPI and HAR readers.
+// The problem for a JSON text that does not parse. Shared by the OpenAPI and HAR readers.
 
 export const MAX_DEPTH = 100;
-export const TOO_DEEP = 'The file is nested too deeply to read';
 
 export function lineCol(text: string, pos: number): { line: number; col: number } {
   let line = 1;
@@ -35,13 +34,13 @@ function jsonErrorAt(text: string, msg: string): { line: number; col: number } |
   return lineCol(text, at + (lead ? Math.min(10, core.length - 1) : Math.max(0, core.length - 1)));
 }
 
-/** The error for a `JSON.parse` failure of `text`: a plain reason with the line and column when known. */
+/** The error for a `JSON.parse` failure of `text`: the engine's reason as `detail`, with the line and column when known. */
 export function jsonParseError(text: string, e: unknown): LoadError {
-  if (e instanceof RangeError) return { path: '(file)', message: TOO_DEEP };
+  if (e instanceof RangeError) return problem('(file)', 'TOO_DEEP');
   const msg = e instanceof Error ? e.message : 'Not valid JSON';
   const where = jsonErrorAt(text, msg);
   const reason = msg.replace(/, (\.\.\.)?"[\s\S]*"(\.\.\.)? is not valid JSON$/, '').replace(/\s*\(line.*$/, '').replace(/\s+in JSON at position \d+.*$/, '').replace(/\s+at position \d+.*$/, '');
   return where
-    ? { path: `line ${where.line}, column ${where.col}`, message: `Not valid JSON at line ${where.line}, column ${where.col}: ${reason}` }
-    : { path: '(file)', message: `Not valid JSON: ${reason}` };
+    ? problem(`line ${where.line}, column ${where.col}`, 'SYNTAX_AT', { syntax: 'JSON', line: where.line, col: where.col, detail: reason })
+    : problem('(file)', 'SYNTAX', { syntax: 'JSON', detail: reason });
 }

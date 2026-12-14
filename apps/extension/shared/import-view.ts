@@ -1,5 +1,6 @@
-import { detectImport, UNKNOWN_MESSAGE, type Detected } from '@stubstage/core/detect';
+import { detectImport, type Detected } from '@stubstage/core/detect';
 import type { MockFile } from '@stubstage/core/format';
+import type { Problem } from './problem-text';
 import { en } from './text/en';
 
 // The import screen (#28): what a text looks like, the paste chip, and the lines around an error. Pure, no browser calls.
@@ -20,7 +21,7 @@ function binary(text: string): boolean {
 }
 
 /** `detectImport`, with a binary file read as unknown (not as broken YAML). */
-export const detectText = (text: string): Detected => (binary(text) ? { kind: 'unknown', message: UNKNOWN_MESSAGE } : detectImport(text));
+export const detectText = (text: string): Detected => (binary(text) ? { kind: 'unknown' } : detectImport(text));
 
 /** `3.1.0` → `3.1`. */
 export const shortVersion = (v: string): string => v.split('.').slice(0, 2).join('.');
@@ -71,12 +72,13 @@ export function chipOf(d: Detected): Chip | undefined {
 
 const LINE = /\bline (\d+)\b/i;
 
-/** The line of the one problem, from its path (`line 4, column 1`) or its words. Undefined for several problems. */
-export function errorLine(problems: readonly { path: string; message: string }[]): number | undefined {
+/** The line of the one problem, from its path (`line 4, column 1`) or its values (a syntax problem knows its line). Undefined for several problems. */
+export function errorLine(problems: readonly Problem[]): number | undefined {
   if (problems.length !== 1) return undefined;
   const p = problems[0]!;
-  const m = LINE.exec(p.path) ?? LINE.exec(p.message);
-  return m ? Number(m[1]) : undefined;
+  const m = LINE.exec(p.path);
+  if (m) return Number(m[1]);
+  return p.code === 'SYNTAX_AT' ? p.params.line : undefined;
 }
 
 export interface ExcerptLine {

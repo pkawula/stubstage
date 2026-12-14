@@ -61,7 +61,7 @@ export function tabCounters(area: Area, now: () => number = Date.now, stepMs: nu
       const limit = new Promise<never>((_, reject) => {
         timer = setTimeout(() => {
           alive = false;
-          reject(new Error('storage did not answer'));
+          reject(new Error('storage-no-answer'));
         }, stepMs);
       });
       const run = work(() => alive);
@@ -84,8 +84,8 @@ export function tabCounters(area: Area, now: () => number = Date.now, stepMs: nu
       once(async (alive) => {
         const rec = await read(tabId);
         const k = name(mockId, by);
-        if (!alive()) throw new Error('given up');
-        if (!Object.hasOwn(rec, k) && Object.keys(rec).length >= MAX_COUNTERS) throw new Error('too many counters');
+        if (!alive()) throw new Error('given-up');
+        if (!Object.hasOwn(rec, k) && Object.keys(rec).length >= MAX_COUNTERS) throw new Error('too-many-counters');
         const [calls, first] = Object.hasOwn(rec, k) ? rec[k]! : [0, now()];
         rec[k] = [calls + 1, first];
         await area.set({ [key(tabId)]: rec });
@@ -93,7 +93,7 @@ export function tabCounters(area: Area, now: () => number = Date.now, stepMs: nu
           // Given up while the write was on its way: it landed after the steps that came later. Put their state back.
           const newer = latest.get(tabId);
           if (newer) await area.set({ [key(tabId)]: newer });
-          throw new Error('given up');
+          throw new Error('given-up');
         }
         latest.set(tabId, rec);
         return { calls, elapsed: now() - first };

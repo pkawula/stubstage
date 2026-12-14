@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import * as v from 'valibot';
-import { MockFileSchema, TOO_BIG_MESSAGE, MAX_ERRORS } from './format-entry';
+import { MockFileSchema, MAX_ERRORS } from './format-entry';
 import { websocketReasons } from './match';
 import { readAsyncApi, asyncToMockFile, type AsyncApiFile } from './asyncapi';
 import { readOpenApi, cuesOf } from './openapi';
@@ -95,9 +95,9 @@ describe('AC-3 references', () => {
   it('names a missing ref', () => {
     const e = errs(j({ asyncapi: '2.6.0', info: {}, channels: { '/a': { subscribe: { message: { $ref: '#/components/messages/Nope' } } } } }));
     expect(e).toHaveLength(1);
-    expect(e[0]!.message).toContain('#/components/messages/Nope');
+    expect(e[0]).toMatchObject({ code: 'REF_MISSING', params: { ref: '#/components/messages/Nope' } });
     const e2 = errs(j({ asyncapi: '2.6.0', info: {}, channels: { '/a': { subscribe: { message: { payload: { $ref: '#/components/schemas/Nope' } } } } } }));
-    expect(e2[0]!.message).toContain('#/components/schemas/Nope');
+    expect(e2[0]).toMatchObject({ code: 'REF_MISSING', params: { ref: '#/components/schemas/Nope' } });
   });
   it('lists remote refs and does not fetch; a given remote text is read', () => {
     const t = j({ asyncapi: '2.6.0', info: {}, channels: { '/a': { subscribe: { message: { payload: { $ref: 'other.json#/Thing' } } } } } });
@@ -138,25 +138,25 @@ describe('AC-4 other schema formats', () => {
 
 describe('AC-5 errors', () => {
   it('names unsupported versions', () => {
-    expect(errs(j({ asyncapi: '1.2.0', channels: {} }))[0]!.message).toBe('AsyncAPI 1.2.0 is not supported. Use 2.x or 3.x');
-    expect(errs(j({ asyncapi: '4.0.0', channels: {} }))[0]!.message).toBe('AsyncAPI 4.0.0 is not supported. Use 2.x or 3.x');
+    expect(errs(j({ asyncapi: '1.2.0', channels: {} }))[0]).toEqual({ path: 'asyncapi', code: 'UNSUPPORTED_ASYNCAPI_VERSION', params: { version: '1.2.0' } });
+    expect(errs(j({ asyncapi: '4.0.0', channels: {} }))[0]).toEqual({ path: 'asyncapi', code: 'UNSUPPORTED_ASYNCAPI_VERSION', params: { version: '4.0.0' } });
   });
   it('lists the protocols found when no WebSocket channel', () => {
     const t = j({ asyncapi: '2.6.0', info: {}, servers: { a: { url: 'a.test', protocol: 'mqtt' }, b: { url: 'b.test', protocol: 'kafka' } }, channels: { x: { subscribe: { message: { payload: {} } } } } });
-    expect(errs(t)[0]!.message).toBe('No WebSocket channels in this file. Found: mqtt, kafka');
+    expect(errs(t)[0]).toEqual({ path: 'channels', code: 'NO_WS_CHANNELS', params: { found: ['mqtt', 'kafka'] } });
   });
   it('no messages', () => {
-    expect(errs(j({ asyncapi: '2.6.0', info: {}, channels: { '/a': {} } }))[0]!.message).toBe('No messages in this file');
+    expect(errs(j({ asyncapi: '2.6.0', info: {}, channels: { '/a': {} } }))[0]).toEqual({ path: 'channels', code: 'NO_MESSAGES', params: {} });
   });
   it('invalid, empty, too big, deep, __proto__, not an object', () => {
-    expect(errs('{"asyncapi": ')[0]!.message).toBeTruthy();
-    expect(errs('a: [b')[0]!.message).toContain('YAML');
-    expect(errs('   ')[0]!.message).toBeTruthy();
-    expect(errs('x'.repeat(11 * 1024 * 1024))[0]!.message).toBe(TOO_BIG_MESSAGE);
-    expect(errs('{"asyncapi":"2.6.0","channels":' + '['.repeat(5000) + ']'.repeat(5000) + '}')[0]!.message).toBeTruthy();
-    expect(errs('{"asyncapi":"2.6.0","channels":{"__proto__":{}}}')[0]!.message).toContain('__proto__');
-    expect(errs('[1]')[0]!.message).toBeTruthy();
-    expect(errs(j({ info: {} }))[0]!.message).toContain('asyncapi');
+    expect(errs('{"asyncapi": ')[0]).toMatchObject({ code: 'SYNTAX_AT', params: { syntax: 'JSON' } });
+    expect(errs('a: [b')[0]).toMatchObject({ code: expect.stringMatching(/^SYNTAX/), params: { syntax: 'YAML' } });
+    expect(errs('   ')[0]).toEqual({ path: '(file)', code: 'NOTHING_TO_IMPORT', params: {} });
+    expect(errs('x'.repeat(11 * 1024 * 1024))[0]).toEqual({ path: '(file)', code: 'TOO_BIG', params: { mb: 10 } });
+    expect(errs('{"asyncapi":"2.6.0","channels":' + '['.repeat(5000) + ']'.repeat(5000) + '}')[0]!.code).toMatch(/^(TOO_DEEP|SYNTAX|UNREADABLE)/);
+    expect(errs('{"asyncapi":"2.6.0","channels":{"__proto__":{}}}')[0]).toMatchObject({ code: 'PROTO_KEY' });
+    expect(errs('[1]')[0]!.code).toBe('NOT_ASYNCAPI_OBJECT');
+    expect(errs(j({ info: {} }))[0]).toEqual({ path: 'asyncapi', code: 'MISSING_ASYNCAPI', params: {} });
   });
   it('never throws and limits errors', () => {
     const subs: Record<string, unknown> = {};
@@ -229,7 +229,7 @@ describe('AC-7 OpenAPI 3.2 streams', () => {
   it('accepts 3.2, names it, and still rejects others listing 3.2', () => {
     expect(file().format).toBe('OpenAPI 3.2');
     const r = readOpenApi('{"openapi":"3.3.0","paths":{}}');
-    expect(r.ok === false && r.errors[0]!.message).toMatch(/3\.3\.0.*3\.2/);
+    expect(r.ok === false && r.errors[0]).toEqual({ path: 'openapi', code: 'UNSUPPORTED_API_VERSION', params: { swagger: false, version: '3.3.0' } });
   });
   it('reads stream responses', () => {
     const e = file().endpoints;
@@ -317,8 +317,8 @@ describe('#92 AC-2: contentSchema refs in a payload resolve, as for OpenAPI 3.2'
     for (const make of [v2, v3]) {
       const viaContent = errs(make('Nope', only({ type: 'object', properties: { body: { type: 'string', contentSchema: { $ref: '#/components/schemas/Nope' } } } })));
       const viaProp = errs(make('Nope', only({ type: 'object', properties: { body: { $ref: '#/components/schemas/Nope' } } })));
-      expect(viaContent.map((e) => e.message)).toEqual(viaProp.map((e) => e.message));
-      expect(viaContent[0]!.message).toContain('#/components/schemas/Nope');
+      expect(viaContent.map((e) => [e.code, e.params])).toEqual(viaProp.map((e) => [e.code, e.params]));
+      expect(viaContent[0]).toMatchObject({ code: 'REF_MISSING', params: { ref: '#/components/schemas/Nope' } });
     }
   });
 });

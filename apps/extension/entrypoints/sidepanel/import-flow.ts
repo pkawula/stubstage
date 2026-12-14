@@ -1,8 +1,8 @@
 import { useRef, useState } from 'react';
 import { MAX_IMPORT_BYTES } from '@stubstage/core/format';
 import { detectImport, SNIFF_CHARS, type Detected } from '@stubstage/core/detect';
-import type { LoadError } from '@stubstage/core/format';
 import { byteSize, detectText, errorLine, PASTE_BOX_MAX } from '../../shared/import-view';
+import { panelText, type Problem } from '../../shared/problem-text';
 import { explain, explainDetected, type Explained, type ReadBy } from '../../shared/openapi-view';
 import { useMockImport, type MockImport } from '../../shared/Share';
 import { en } from '../../shared/text/en';
@@ -59,7 +59,7 @@ export interface Importer {
   clear(): void;
   /** A flow is done: back to the start with its status. */
   finish(status: string): void;
-  fail(errors: LoadError[]): void;
+  fail(errors: Problem[]): void;
 }
 
 const isText = (o: Origin | undefined) => o?.source === 'text';
@@ -81,7 +81,7 @@ export function useImport(confirmed: string[]): Importer {
     setShown(s);
     setView(o?.source === 'text' ? 'paste' : 'error');
   };
-  const failWith = (errors: readonly { path: string; message: string }[], by?: ReadBy) => {
+  const failWith = (errors: readonly Problem[], by?: ReadBy) => {
     const o = originRef.current;
     show({ x: explain(errors, isText(o), by), line: isText(o) ? undefined : errorLine(errors) }, o);
   };
@@ -162,7 +162,7 @@ export function useImport(confirmed: string[]): Importer {
       }
       default: {
         const x = explainDetected(d, o.source === 'text')!;
-        const at = d.kind === 'invalid' && d.where && o.source === 'file' ? errorLine([{ path: d.where, message: d.message }]) : undefined;
+        const at = d.kind === 'invalid' && d.where && o.source === 'file' ? errorLine([d.error]) : undefined;
         return show({ x, line: at }, next);
       }
     }
@@ -184,7 +184,7 @@ export function useImport(confirmed: string[]): Importer {
     const my = gen.current;
     void f.text().then(
       (body) => my === gen.current && void route(body, o, f),
-      () => my === gen.current && show({ x: explain([{ path: '(file)', message: en.har.workerFailed }], false) }, o),
+      () => my === gen.current && show({ x: explain([panelText(en.har.workerFailed)], false) }, o),
     );
   };
 

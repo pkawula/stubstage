@@ -97,7 +97,7 @@ export function badgeFor(stats: Stats, off: boolean, host?: string): { text: str
 
 /** A step that takes longer than this (a hung storage read) is given up, so it cannot block the steps after it. */
 export const STEP_MS = 800;
-const TIMED_OUT = Symbol('timed out');
+const TIMED_OUT = Symbol('timed-out');
 
 export interface StatsOptions {
   /** Called after a tab's stats changed (the worker paints the badge). Errors are swallowed. */

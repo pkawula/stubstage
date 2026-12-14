@@ -1,5 +1,6 @@
 import { OLLAMA_ORIGIN, SUGGESTED_MODELS, type LanguageModelApi } from './ai/types';
 import type { ListState } from './ai-settings-view';
+import { commands } from './text/commands';
 
 /**
  * What the "model on this computer" screen (#32, design AiLocal) shows and does, apart from React: the exact commands for
@@ -18,11 +19,11 @@ export type Shell = 'posix' | 'powershell' | 'cmd';
 /** Windows has no `VAR=value command`: PowerShell sets `$env:VAR`, Command Prompt uses `set "VAR=value" &&`. */
 export const startCommand = (origin: string, address: string = OLLAMA_ORIGIN, shell: Shell = 'posix'): string => {
   const host = hostFor(address);
-  if (shell === 'powershell') return `${host ? `$env:OLLAMA_HOST="${host}"; ` : ''}$env:OLLAMA_ORIGINS="${origin}"; ollama serve`;
-  if (shell === 'cmd') return `${host ? `set "OLLAMA_HOST=${host}" && ` : ''}set "OLLAMA_ORIGINS=${origin}" && ollama serve`;
-  return `${host ? `OLLAMA_HOST=${host} ` : ''}OLLAMA_ORIGINS="${origin}" ollama serve`;
+  if (shell === 'powershell') return commands.startPowershell(origin, host);
+  if (shell === 'cmd') return commands.startCmd(origin, host);
+  return commands.startPosix(origin, host);
 };
-export const PULL_COMMAND = `ollama pull ${OLLAMA_MODEL}`;
+export const PULL_COMMAND = commands.pull(OLLAMA_MODEL);
 
 /** This install's own origin, read from the runtime (`runtime.getURL('/')`): the Firefox uuid differs per install. */
 export function ownOrigin(getURL: (path: string) => string): string {
@@ -58,8 +59,8 @@ export function stepsFor(method: Method, origin: string, address: string = OLLAM
   switch (method) {
     case 'mac':
       return [
-        { id: 'macSet', command: `launchctl setenv OLLAMA_ORIGINS "${origin}"` },
-        ...(host ? [{ id: 'macHost' as const, command: `launchctl setenv OLLAMA_HOST "${host}"` }] : []),
+        { id: 'macSet', command: commands.macSetOrigin(origin) },
+        ...(host ? [{ id: 'macHost' as const, command: commands.macSetHost(host) }] : []),
         { id: 'macRestart' },
         { id: 'macLasts' },
       ];
@@ -74,9 +75,9 @@ export function stepsFor(method: Method, origin: string, address: string = OLLAM
       ];
     case 'linux':
       return [
-        { id: 'linEdit', command: 'sudo systemctl edit ollama.service' },
+        { id: 'linEdit', command: commands.linEdit },
         { id: 'linAdd', command: `[Service]\nEnvironment="OLLAMA_ORIGINS=${origin}"${host ? `\nEnvironment="OLLAMA_HOST=${host}"` : ''}` },
-        { id: 'linRestart', command: 'sudo systemctl daemon-reload && sudo systemctl restart ollama' },
+        { id: 'linRestart', command: commands.linRestart },
       ];
     case 'manual':
       return os === 'windows'
@@ -90,13 +91,13 @@ export type TroubleKey = 'offline' | 'blocked' | 'addressBad' | 'inUse' | 'stopM
 export interface Trouble { id: TroubleId; items: { key: TroubleKey; command?: string }[] }
 const STOP: Record<'mac' | 'linux' | 'windows', { key: TroubleKey; command: string }[]> = {
   // Quitting the app (menu bar, tray) and `systemctl stop ollama` are in the Ollama docs; the process names are the app's own.
-  mac: [{ key: 'stopMac', command: 'pkill -x Ollama; pkill -x ollama' }],
-  linux: [{ key: 'stopLinux', command: 'sudo systemctl stop ollama' }],
-  windows: [{ key: 'stopWindows', command: 'taskkill /IM "ollama app.exe" /F' }, { key: 'stopWindows2', command: 'taskkill /IM ollama.exe /F' }],
+  mac: [{ key: 'stopMac', command: commands.stopMac }],
+  linux: [{ key: 'stopLinux', command: commands.stopLinux }],
+  windows: [{ key: 'stopWindows', command: commands.stopWindowsApp }, { key: 'stopWindows2', command: commands.stopWindowsServer }],
 };
 const PORT: Record<'mac' | 'linux' | 'windows', { key: TroubleKey; command: string }> = {
-  mac: { key: 'portMac', command: 'launchctl getenv OLLAMA_HOST' },
-  linux: { key: 'portLinux', command: 'systemctl show ollama --property=Environment' },
+  mac: { key: 'portMac', command: commands.portMac },
+  linux: { key: 'portLinux', command: commands.portLinux },
   windows: { key: 'portWindows', command: 'echo %OLLAMA_HOST%' },
 };
 /** Common problems and what to do, the user's own system first. */

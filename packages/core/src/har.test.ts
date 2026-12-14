@@ -1,9 +1,9 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import * as v from 'valibot';
-import { MockFileSchema, NOTHING_TO_IMPORT } from './format-entry';
+import { MockFileSchema } from './format-entry';
 import { MAX_DEPTH } from './json-text';
-import { HAR_TOO_BIG_MESSAGE, MAX_HAR_BYTES, NOT_HAR_MESSAGE, REMOVED, canMerge, harCues, harToMockFile, harTooBig, readHar, type HarFile, type HarGroup } from './har';
+import { MAX_HAR_BYTES, REMOVED, canMerge, harCues, harToMockFile, harTooBig, readHar, type HarFile, type HarGroup } from './har';
 
 type Rec = any; // eslint-disable-line @typescript-eslint/no-explicit-any
 const fixture = (name: string) => readFileSync(new URL(`./fixtures/${name}`, import.meta.url), 'utf8');
@@ -471,23 +471,22 @@ describe('AC-5 merge same calls', () => {
 describe('AC-6 broken input gives a plain error, never a throw', () => {
   it('not JSON: message with line and column', () => {
     const e = errs('{\n  "log": {\n    "entries": [,]\n  }\n}');
-    expect(e[0]).toEqual({ path: 'line 3, column 17', message: "Not valid JSON at line 3, column 17: Unexpected token ','" });
+    expect(e[0]).toEqual({ path: 'line 3, column 17', code: 'SYNTAX_AT', params: { syntax: 'JSON', line: 3, col: 17, detail: "Unexpected token ','" } });
   });
   it('JSON without log.entries', () => {
-    for (const t of ['{}', '[]', '{"log":{}}', '{"log":{"entries":{}}}', 'null', '"x"']) expect(errs(t)).toEqual([{ path: '(file)', message: NOT_HAR_MESSAGE }]);
+    for (const t of ['{}', '[]', '{"log":{}}', '{"log":{"entries":{}}}', 'null', '"x"']) expect(errs(t)).toEqual([{ path: '(file)', code: 'NOT_HAR', params: {} }]);
   });
   it('empty or no usable entries', () => {
-    for (const t of ['', '  \n', '﻿', '{"log":{"entries":[]}}', har({ status: 304 }), har({ url: 'data:text/plain,hi' })]) expect(errs(t)).toEqual([{ path: '(file)', message: NOTHING_TO_IMPORT }]);
+    for (const t of ['', '  \n', '﻿', '{"log":{"entries":[]}}', har({ status: 304 }), har({ url: 'data:text/plain,hi' })]) expect(errs(t)).toEqual([{ path: '(file)', code: 'NOTHING_TO_IMPORT', params: {} }]);
   });
   it('over the 100 MB cap names the cap', () => {
-    expect(HAR_TOO_BIG_MESSAGE).toContain('100 MB');
     expect(harTooBig(MAX_HAR_BYTES)).toBe(false);
     expect(harTooBig(MAX_HAR_BYTES + 1)).toBe(true);
-    expect(errs(`[${' '.repeat(MAX_HAR_BYTES)}]`)).toEqual([{ path: '(file)', message: HAR_TOO_BIG_MESSAGE }]);
+    expect(errs(`[${' '.repeat(MAX_HAR_BYTES)}]`)).toEqual([{ path: '(file)', code: 'TOO_BIG', params: { mb: 100 } }]);
   });
   it('__proto__ keys are refused and nothing is polluted', () => {
     const e = errs('{"log":{"entries":[{"__proto__":{"polluted":1},"request":{"method":"GET","url":"https://a.test/"},"response":{"status":200,"content":{"text":"{\\"__proto__\\":{\\"x\\":1}}","mimeType":"application/json"}}}]}}');
-    expect(e[0]!.message).toBe('A __proto__ key is not allowed');
+    expect(e[0]!.code).toBe('PROTO_KEY');
     expect(({} as Rec).polluted).toBeUndefined();
   });
   it('a __proto__ key inside a body keeps the body as text', () => {
@@ -497,9 +496,9 @@ describe('AC-6 broken input gives a plain error, never a throw', () => {
   });
   it('nesting over MAX_DEPTH is stopped', () => {
     const deep = '{"log":{"entries":[],"x":' + '['.repeat(MAX_DEPTH + 5) + ']'.repeat(MAX_DEPTH + 5) + '}}';
-    expect(errs(deep)[0]!.message).toBe('The file is nested too deeply to read');
+    expect(errs(deep)[0]!.code).toBe('TOO_DEEP');
     const veryDeep = '['.repeat(200_000) + ']'.repeat(200_000);
-    expect(errs(veryDeep)[0]!.message).toMatch(/nested too deeply|Not valid JSON/);
+    expect(errs(veryDeep)[0]!.code).toMatch(/^(TOO_DEEP|SYNTAX)/);
   });
   it('skips and counts entries without a valid http(s) URL or method', () => {
     const file = read(har({ text: '1' }, { url: 'data:text/plain,x' }, { url: 'not a url' }, { url: 'wss://a.test/s' }, { method: 'G ET' }, { method: '' }));

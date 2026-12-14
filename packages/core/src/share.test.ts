@@ -4,13 +4,11 @@ import { loadMockFile, type MockFile } from './format-entry';
 import { FULL } from './share.fixture';
 import {
   choicesFor,
-  EXPORT_WARNING,
   exportText,
   FIELD_ORDERS,
   keyOf,
   MAX_IMPORT_BYTES,
   NO_SCENE_NOTE,
-  NOTHING_TO_IMPORT,
   parseImport,
   planImport,
   previewImport,
@@ -65,10 +63,6 @@ describe('AC-1: export holds the right items', () => {
     expect(JSON.parse(text).version).toBe(1);
     expect(exportText(FILE(), { kind: 'mock', id: 'nope' })).toBeUndefined();
     expect(exportText(FILE(), { kind: 'scene', id: 'nope' })).toBeUndefined();
-  });
-
-  it('has the warning text to show', () => {
-    expect(EXPORT_WARNING).toBe('This file contains header values and bodies. Check for secrets before sharing.');
   });
 });
 
@@ -300,7 +294,7 @@ describe('AC-6: files that are refused', () => {
 
   it('not JSON', () => {
     expect(errors('{nope')[0]).toMatchObject({ path: '(file)' });
-    expect(errors('{nope')[0]?.message).toMatch(/Not valid JSON/);
+    expect(errors('{nope')[0]).toMatchObject({ code: 'SYNTAX', params: { syntax: 'JSON', detail: expect.any(String) } });
   });
 
   it('invalid, with paths', () => {
@@ -309,21 +303,21 @@ describe('AC-6: files that are refused', () => {
   });
 
   it('newer version', () => {
-    expect(errors('{"version":2,"mocks":[],"scenes":[]}')[0]?.message).toMatch(/Update Stubstage/);
+    expect(errors('{"version":2,"mocks":[],"scenes":[]}')[0]).toEqual({ path: 'version', code: 'NEWER_VERSION', params: { version: 2, current: 1 } });
   });
 
   it('over 10 MB', () => {
     expect(tooBig(MAX_IMPORT_BYTES)).toBe(false);
     expect(tooBig(MAX_IMPORT_BYTES + 1)).toBe(true);
-    expect(errors(' '.repeat(MAX_IMPORT_BYTES) + 'x')[0]?.message).toMatch(/10 MB/);
+    expect(errors(' '.repeat(MAX_IMPORT_BYTES) + 'x')[0]).toEqual({ path: '(file)', code: 'TOO_BIG', params: { mb: 10 } });
     // below it in characters, above it in UTF-8 bytes
-    expect(errors(`"${'ż'.repeat(MAX_IMPORT_BYTES / 2)}"`)[0]?.message).toMatch(/10 MB/);
+    expect(errors(`"${'ż'.repeat(MAX_IMPORT_BYTES / 2)}"`)[0]).toEqual({ path: '(file)', code: 'TOO_BIG', params: { mb: 10 } });
   });
 
   it('a __proto__ key anywhere, with its path', () => {
     const text = '{"version":1,"scenes":[],"mocks":[{"id":"a","name":"a","enabled":true,"match":{},"response":{"status":200,"body":{"type":"merge-patch","patch":{"x":{"__proto__":{"y":1}}}}}}]}';
     const e = errors(text);
-    expect(e).toEqual([{ path: 'mocks[0].response.body.patch.x.__proto__', message: expect.stringContaining('__proto__') }]);
+    expect(e).toEqual([{ path: 'mocks[0].response.body.patch.x.__proto__', code: 'PROTO_KEY', params: {} }]);
     expect(errors('{"__proto__":{},"version":1,"mocks":[],"scenes":[]}')[0]?.path).toBe('__proto__');
   });
 
@@ -333,9 +327,9 @@ describe('AC-6: files that are refused', () => {
   });
 
   it('an empty file says Nothing to import', () => {
-    expect(errors('')).toEqual([{ path: '(file)', message: NOTHING_TO_IMPORT }]);
-    expect(errors(' \n\t ')[0]?.message).toBe('Nothing to import');
-    expect(errors('{"version":1,"mocks":[],"scenes":[]}')[0]?.message).toBe('Nothing to import');
+    expect(errors('')).toEqual([{ path: '(file)', code: 'NOTHING_TO_IMPORT', params: {} }]);
+    expect(errors(' \n\t ')[0]?.code).toBe('NOTHING_TO_IMPORT');
+    expect(errors('{"version":1,"mocks":[],"scenes":[]}')[0]?.code).toBe('NOTHING_TO_IMPORT');
   });
 
   it('very deep data is refused, not a crash', () => {

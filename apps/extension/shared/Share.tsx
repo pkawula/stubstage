@@ -1,13 +1,13 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   choicesFor,
-  EXPORT_WARNING,
   exportText,
   parseImport,
   planImport,
   previewImport,
+  MAX_IMPORT_BYTES,
+  problem,
   tooBig,
-  TOO_BIG_MESSAGE,
   type Choice,
   type Choices,
   type MockFile,
@@ -17,6 +17,7 @@ import { DropFile } from './DropFile';
 import { warnView } from './network-view';
 import { en } from './text/en';
 import { problemOf } from './panel-view';
+import { panelText, wordsOf, type Problem } from './problem-text';
 import { heldAfterImport, store } from './store';
 import { OffSiteWarning, useConfirmed } from './Warning';
 
@@ -50,8 +51,6 @@ interface Opened {
   incoming: MockFile;
   base: MockFile;
 }
-
-type Problem = { path: string; message: string };
 
 /** What a mock-file import holds while it is open: the file read, the choice per item, and what came of it. */
 export interface MockImport {
@@ -104,7 +103,7 @@ export function useMockImport(confirmed: string[]): MockImport {
     const current = await store().read();
     if (my !== gen.current) return undefined;
     if (!current.ok) {
-      const p = [{ path: en.share.pathSaved, message: current.error.message }];
+      const p = [panelText(current.error.message, en.share.pathSaved)];
       return (setProblems(p), p);
     }
     setProblems([]);
@@ -121,7 +120,7 @@ export function useMockImport(confirmed: string[]): MockImport {
     if (!opened) return undefined;
     const r = await store().importFile(opened.base, opened.incoming, choices);
     if (!r.ok) {
-      setProblems([{ path: en.share.pathImport, message: r.error.message }]);
+      setProblems([panelText(r.error.message, en.share.pathImport)]);
       setFailure(r.error.message);
       return undefined;
     }
@@ -185,7 +184,7 @@ export function ExportLinks({ file }: { file: MockFile | undefined }) {
   const links = useDownloads(file);
   return (
     <>
-      <p className="notice">{EXPORT_WARNING}</p>
+      <p className="notice">{en.share.exportWarning}</p>
       <ul className="plain">
         {links.map((d) => (
           <li key={d.href}>
@@ -225,7 +224,7 @@ export function Share() {
     m.setDone(undefined);
     m.reset();
     if (!picked) return;
-    if (tooBig(picked.size)) return m.setProblems([{ path: en.share.pathFile, message: TOO_BIG_MESSAGE }]);
+    if (tooBig(picked.size)) return m.setProblems([problem(en.share.pathFile, 'TOO_BIG', { mb: MAX_IMPORT_BYTES / 1024 / 1024 })]);
     await m.openText(await picked.text());
   };
 
@@ -250,7 +249,7 @@ export function Share() {
         <ul role="alert" className="notice bad">
           {m.problems.slice(0, 50).map((p, i) => (
             <li key={i}>
-              {p.path}: {p.message}
+              {p.path}: {wordsOf(p)}
             </li>
           ))}
         </ul>
