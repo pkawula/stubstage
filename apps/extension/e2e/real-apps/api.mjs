@@ -135,6 +135,8 @@ export function createApi() {
     if (a === 'live' && method === 'GET') return live(req, res);
     if (a === 'tags' && method === 'GET') return send(res, 200, { tags: [...new Set(db.articles.flatMap((x) => x.tagList))].sort() });
 
+    if (a === 'tags-alt' && method === 'GET') return send(res, 200, { tags: ['alt-one', 'alt-two'] });
+
     if (a === 'articles' && !b && method === 'GET') {
       let list = db.articles;
       if (q.get('tag')) list = list.filter((x) => x.tagList.includes(q.get('tag')));

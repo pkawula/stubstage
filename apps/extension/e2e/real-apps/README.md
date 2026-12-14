@@ -19,3 +19,7 @@ From TS: `const s = await start('vue')` -> `{ url, journal(), reset(), close() }
   - vue and angular ship a `bun.lock` (new format), so installs run `npx bun@1.3.5` to honour it; needs network at prepare time only.
 - React decision: built from the pinned fork (CRA 4) on Node 24. Needs `NODE_OPTIONS=--openssl-legacy-provider`, `SKIP_PREFLIGHT_CHECK=true` (the pnpm workspace root has a newer eslint) and `TSC_COMPILE_ON_ERROR=true` (a `@types/react` JSX error in `HashRouter`; build output is fine). No fallback app needed.
 - plain: `plain/`, no build. List via `fetch`, article via `XMLHttpRequest`, login via `fetch` POST, live banner via `EventSource`.
+- plain: also fetches `/api/tags` into an `#tags` list ("Tags unavailable" on an error), used by the sequence and redirect flows of `test:real-apps`.
+- `pnpm -C apps/extension test:real-apps` (`TARGET=chromium|brave|edge|chrome-store`) runs the main flows on these apps; results in `apps/extension/test-results/real-apps/<target>.{json,md}`.
+- plain: also fetches `/api/tags` into an `#tags` list ("Tags unavailable" on an error), used by the sequence and redirect flows of `test:real-apps`.
+- `pnpm -C apps/extension test:real-apps` (`TARGET=chromium|brave|edge|chrome-store`) runs the main flows on these apps; results in `apps/extension/test-results/real-apps/<target>.{json,md}`.
