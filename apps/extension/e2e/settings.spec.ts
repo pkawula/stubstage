@@ -141,7 +141,7 @@ test('AC-7, AC-11: export links look like buttons, import uses DropFile, tab ord
   await expect(page.locator('input[type=file]')).toHaveClass(/sr-only/);
 
   const links = await page.locator('a[download]').count();
-  const expected = ['button.small', 'button.small', ...Array(links).fill('a[download]'), 'button.secondary'];
+  const expected = [...SITES.map(() => 'button.small'), ...Array(links).fill('a[download]'), 'button.secondary'];
   await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
   for (const sel of expected) {
     await page.keyboard.press('Tab');
@@ -153,7 +153,8 @@ test('AC-7, AC-11: export links look like buttons, import uses DropFile, tab ord
   // Import preview: choices and Import/Cancel are reached next.
   const text = IMPORT;
   await page.locator('input[type=file]').setInputFiles({ name: 'a.json', mimeType: 'application/json', buffer: Buffer.from(text) });
-  await expect(page.getByRole('button', { name: /^Import/ })).toBeVisible();
+  // The file input itself is a button named "Import a mock file": wait for the preview's own Cancel.
+  await expect(page.getByRole('button', { name: 'Cancel' })).toBeVisible();
   await page.getByRole('button', { name: 'Choose file' }).focus();
   const order: string[] = [];
   for (let i = 0; i < 3; i++) {
@@ -208,6 +209,7 @@ test('AC-10: axe finds nothing on settings empty, with sites, and with an import
   await run(page, 'sites');
   const text = IMPORT;
   await page.locator('input[type=file]').setInputFiles({ name: 'a.json', mimeType: 'application/json', buffer: Buffer.from(text) });
-  await expect(page.getByRole('button', { name: /^Import/ })).toBeVisible();
+  // The file input itself is a button named "Import a mock file": wait for the preview's own Cancel.
+  await expect(page.getByRole('button', { name: 'Cancel' })).toBeVisible();
   await run(page, 'preview');
 });
