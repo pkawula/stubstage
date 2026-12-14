@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it } from 'vitest';
 import { keyStore, ITERATIONS, type SessionArea, type Vault, type VaultArea } from './key-store';
 import { KEYS_SESSION_KEY, UNLOCK_SESSION_KEY } from './keys';
 import { en } from './text/en';
@@ -531,5 +531,57 @@ describe('key store', { timeout: 60_000 }, () => {
         });
       }
     }
+  });
+});
+
+describe('gh-121: key-store writes share one lock', { timeout: 60_000 }, () => {
+  const real = globalThis.navigator;
+  const setNavigator = (value: unknown) => Object.defineProperty(globalThis, 'navigator', { configurable: true, value });
+  afterEach(() => setNavigator(real));
+  const KEY3 = 'sk-proj-openai-9876543210';
+
+  it('AC-10: without Web Locks, two saves at once keep both providers in session and in the vault', async () => {
+    setNavigator({});
+    const { store, session, vault } = setup();
+    await saved(store);
+    ok(await store.setKey('anthropic', KEY2));
+    ok(await store.setKey('openai', KEY3));
+    const out = await Promise.all([store.keep('anthropic', { save: true }), store.keep('openai', { save: true })]);
+    expect(out.every((r) => r.ok)).toBe(true);
+    expect(session.dump()[KEYS_SESSION_KEY]).toEqual({ openrouter: KEY, anthropic: KEY2, openai: KEY3 });
+    const v = vault.peek()!;
+    expect(Object.keys(v.items).sort()).toEqual(['anthropic', 'openai', 'openrouter']);
+    expect(await openItem(v, 'anthropic', PASS)).toBe(KEY2);
+    expect(await openItem(v, 'openai', PASS)).toBe(KEY3);
+    expect(await openItem(v, 'openrouter', PASS)).toBe(KEY);
+  });
+
+  it('AC-10: writes take the stubstage-keys lock; getKey stays unlocked', async () => {
+    const names: string[] = [];
+    setNavigator({ locks: { request: (name: string, fn: () => Promise<unknown>) => (names.push(name), fn()) } });
+    const { store } = setup();
+    ok(await store.setKey('openrouter', KEY));
+    expect(names).toEqual(['stubstage-keys']);
+    expect(ok(await store.getKey('openrouter'))).toBe(KEY);
+    expect(names).toEqual(['stubstage-keys']);
+    ok(await store.status());
+    expect(names).toEqual(['stubstage-keys', 'stubstage-keys']);
+  });
+
+  it('AC-11: without Web Locks, a write that fails inside the lock rolls back and the write queued behind it still completes', async () => {
+    setNavigator({});
+    const { store, session, vault } = setup();
+    await saved(store);
+    const before = vault.peek();
+    vault.failWrite = 1;
+    const [failed, next] = await Promise.all([store.setKey('anthropic', KEY2, { save: true }), store.setKey('openai', KEY3, { save: true })]);
+    expect(err(failed)).toBe(en.ai.storeFailed);
+    expect(ok(next)).toBeUndefined();
+    expect(session.dump()[KEYS_SESSION_KEY]).toEqual({ openrouter: KEY, openai: KEY3 });
+    const v = vault.peek()!;
+    expect(Object.keys(v.items).sort()).toEqual(['openai', 'openrouter']);
+    expect(v.salt).toEqual(before!.salt);
+    expect(await openItem(v, 'openrouter', PASS)).toBe(KEY);
+    expect(await openItem(v, 'openai', PASS)).toBe(KEY3);
   });
 });

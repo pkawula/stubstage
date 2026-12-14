@@ -4,6 +4,7 @@ import { kindOfMock, keptSize, MAX_API_BYTES, parseKeptFiles, pruneMarks, type A
 import { entryOf, neededEntry, parseConfirmed, pruned } from './confirmations';
 import { en } from './text/en';
 import { FORMAT_VERSION, loadMockFile, pageMocks, planImport, type Choices, type ImportPlan, type LoadError, type MockDef, type MockFile, type SceneDef } from '@stubstage/core/format';
+import { withLock } from './lock';
 
 export { DATA_KEY, LIVE_KEY };
 
@@ -70,14 +71,6 @@ export const heldAfterImport = (base: MockFile, next: MockFile, confirmed: reado
 /** The marks one save sets for its mock. */
 type MarksOf = { id: string; list: readonly Mark[] };
 
-let localQueue: Promise<unknown> = Promise.resolve();
-const defaultLock: NonNullable<StoreApi['lock']> = (fn) => {
-  if (typeof navigator !== 'undefined' && navigator.locks) return navigator.locks.request('stubstage-store', fn);
-  const run = localQueue.then(fn, fn);
-  localQueue = run.catch(() => {});
-  return run;
-};
-
 /** Move the item with `id` to `index` (clamped). */
 function moved<T extends { id: string }>(list: readonly T[], id: string, index: number): T[] | undefined {
   const from = list.findIndex((x) => x.id === id);
@@ -89,7 +82,7 @@ function moved<T extends { id: string }>(list: readonly T[], id: string, index: 
 }
 
 export function createStore(api: StoreApi) {
-  const lock = api.lock ?? defaultLock;
+  const lock: NonNullable<StoreApi['lock']> = api.lock ?? ((fn) => withLock('stubstage-store', fn));
   const newId = api.newId ?? (() => crypto.randomUUID());
 
   async function readRaw(): Promise<StoreResult<MockFile>> {

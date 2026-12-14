@@ -1,6 +1,7 @@
 import { AI_LEFT_OUT_KEY } from './keys';
 import type { LocalArea } from './off';
 import { en } from './text/en';
+import { withLock } from './lock';
 
 // The fields left out of what is sent to an AI, per site (issue 33). Like `off.ts`: parse, read, a locked set.
 // Unlike the off list, a read that fails is reported: nothing may be sent when the list is not known (D-7).
@@ -37,12 +38,10 @@ export async function readLeftOut(area: Pick<LocalArea, 'get'>, site: string): P
 
 export type LeftOutResult = { ok: true } | { ok: false; error: string };
 
-const locked = <T>(fn: () => Promise<T>): Promise<T> => (typeof navigator !== 'undefined' && navigator.locks ? navigator.locks.request('stubstage-ai-left-out', fn) : fn());
-
 /** Leaves one path out on a site, or puts it back. Read, edited and written under a lock, so two panels cannot undo each other. */
 export function setLeftOut(area: LocalArea, site: string, path: string, out: boolean): Promise<LeftOutResult> {
   if (!PATTERN.test(site) || path.length === 0 || path.length > MAX_PATH) return Promise.resolve({ ok: false, error: en.ai.saveError() });
-  return locked(async (): Promise<LeftOutResult> => {
+  return withLock('stubstage-ai-left-out', async (): Promise<LeftOutResult> => {
     try {
       const map = parseLeftOut((await area.get(AI_LEFT_OUT_KEY))[AI_LEFT_OUT_KEY]);
       const have = map[site] ?? [];

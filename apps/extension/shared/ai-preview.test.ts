@@ -53,6 +53,18 @@ describe('AC-15: left-out fields are kept per site', () => {
     }
     expect(names).toEqual(['stubstage-ai-left-out']);
   });
+  it('gh-121 AC-8: without Web Locks, paths left out at once (same and other sites) are all kept', async () => {
+    const real = globalThis.navigator;
+    Object.defineProperty(globalThis, 'navigator', { configurable: true, value: {} });
+    try {
+      const { a, data } = area();
+      const out = await Promise.all([setLeftOut(a, A, 'id', true), setLeftOut(a, A, 'user.email', true), setLeftOut(a, B, 'token', true), setLeftOut(a, B, 'id', true)]);
+      expect(out.every((r) => r.ok)).toBe(true);
+      expect(data.get(AI_LEFT_OUT_KEY)).toEqual({ [A]: ['id', 'user.email'], [B]: ['id', 'token'] });
+    } finally {
+      Object.defineProperty(globalThis, 'navigator', { configurable: true, value: real });
+    }
+  });
   it('is never exported, never in the page copy, never read by the bridge or the page script', () => {
     expect(exportText({ version: 1, mocks: [mock], scenes: [] })).not.toContain('ai-left-out');
     const src = (p: string) => readFileSync(fileURLToPath(new URL(p, import.meta.url)), 'utf8');
