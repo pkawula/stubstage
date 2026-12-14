@@ -406,3 +406,20 @@ pre.ai-payload { margin: 0 0 12px; padding: 8px; max-height: 240px; overflow: au
 .ai-rows { display: flex; flex-direction: column; }
 .ai-slot { padding-top: 11px; }
 .ai-live { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
+/* The settings page (#107) */
+.settings { max-width: 640px; margin: 0 auto; display: flex; flex-direction: column; gap: 28px; }
+.settings > header { display: flex; align-items: center; gap: 10px; }
+.settings h1 { margin: 0; font-family: var(--display); font-size: 22px; }
+.settings h2 { margin: 0; font-family: var(--display); font-size: 18px; }
+.settings > section + section { padding-top: 24px; border-top: 1px solid var(--line); }
+.settings .empty h3 { margin: 0; font-family: var(--display); font-weight: 700; font-size: 16px; }
+.settings .empty p { font-weight: 400; }
+.settings .empty:focus { outline: none; }
+.settings .empty:focus-visible { outline: 3px solid var(--ink); outline-offset: 2px; }
+.settings .sites li { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 0; border-bottom: 1px solid var(--line); }
+.settings .site-name { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; min-width: 0; }
+.settings .sites button { flex: none; margin-left: auto; }
+.settings ul.plain:has(a[download]) { display: flex; flex-wrap: wrap; gap: 10px; }
+.settings a[download] { display: inline-flex; align-items: center; min-height: 44px; padding: 0 16px; border: 1px solid var(--muted); border-radius: 10px; background: var(--bg); color: var(--ink); font-weight: 700; text-decoration: none; }
+.settings a[download]:hover { background: var(--sub); }
