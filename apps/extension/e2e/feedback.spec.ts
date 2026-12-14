@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import type { BrowserContext, Locator } from '@playwright/test';
 import { expect, type Page, type Worker } from './fixtures';
@@ -99,9 +99,16 @@ test('AC-2: the bug button opens a bug report, Feedback opens feedback; Back and
 
   await feedbackButton(p).click();
   await expect(typeSelect(p)).toHaveValue('feedback');
+  // The bug button while the form is open as another type switches it to Bug report; what is typed stays.
+  await message(p).fill('typed before');
+  await bugButton(p).click();
+  await expect(typeSelect(p)).toHaveValue('bug');
+  // (by role: once filled, the wrapping label's text holds the value too)
+  await expect(form(p).getByRole('textbox', { name: 'Message', exact: true })).toHaveValue('typed before');
   await form(p).getByRole('button', { name: 'Cancel' }).click();
   await expect(form(p)).toHaveCount(0);
   await expect(editor.getByLabel('Name', { exact: true })).toHaveValue('Orders draft');
+  await expect(feedbackButton(p)).toBeFocused();
 });
 
 test('AC-3, AC-4, AC-14: the fields; Send waits for a message; feature and steps only for bug reports', async ({ context, worker, rig }) => {
@@ -299,4 +306,18 @@ test('AC-17: axe finds nothing on the form with every part picked, light and dar
     }
     await form(p).getByRole('button', { name: 'Cancel' }).click();
   }
+});
+
+// AC-13: `?github` is read in the test build only; the production side panel has no such check, so GitHub stays off there.
+test('AC-13: the production build ignores ?github (the check is in the test build only)', () => {
+  const HAS_GITHUB = /\.has\([`'"]github[`'"]\)/;
+  const panelCode = (build: string) => {
+    const dir = new URL(`../.output/${build}/chunks/`, import.meta.url);
+    return readdirSync(dir)
+      .filter((f) => f.startsWith('sidepanel') && f.endsWith('.js'))
+      .map((f) => readFileSync(new URL(f, dir), 'utf8'))
+      .join('\n');
+  };
+  expect(panelCode('chrome-mv3-e2e')).toMatch(HAS_GITHUB);
+  expect(panelCode('chrome-mv3')).not.toMatch(HAS_GITHUB);
 });

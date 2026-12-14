@@ -1,5 +1,5 @@
 import type { MockDef, MockFile } from './format';
-import { SECRET_KEY } from './har-read';
+import { safeDecode, SECRET_KEY, URL_PARAM } from './har-read';
 import { exportText } from './share';
 
 // Feedback, feature requests and bug reports (#59). Stubstage has no server: this builds a prefilled GitHub issue address
@@ -43,6 +43,21 @@ function hideJson(x: unknown): unknown {
   return x;
 }
 
+/** A URL (or URL-like text) with the values of secret-named query or fragment parameters hidden. Paths stay. */
+const hideUrl = (url: string): string => url.replace(URL_PARAM, (all, sep: string, key: string) => (isSecret(safeDecode(key)) ? `${sep}${key}=${HIDDEN}` : all));
+/** Text that parses as JSON, with secret-named keys hidden; unchanged (same text) when nothing was hidden or it is not JSON. */
+function hideText(text: string): string {
+  let data: unknown;
+  try {
+    data = JSON.parse(text);
+  } catch {
+    return text;
+  }
+  const before = JSON.stringify(data);
+  const after = JSON.stringify(hideJson(data));
+  return after === before ? text : after;
+}
+
 const hideRecord = (r: Record<string, string> | undefined) => {
   if (r) for (const k of Object.keys(r)) r[k] = HIDDEN;
 };
@@ -52,8 +67,10 @@ const hideOps = (ops: { value?: string }[] | undefined) => {
 type Body = NonNullable<NonNullable<MockDef['response']>['body']>;
 function hideBody(b: Body | undefined) {
   if (!b) return;
-  if (b.type === 'replace') b.json = hideJson(b.json) as typeof b.json;
-  else if (b.type === 'merge-patch') b.patch = hideJson(b.patch) as typeof b.patch;
+  if (b.type === 'replace') {
+    if (b.json !== undefined) b.json = hideJson(b.json) as typeof b.json;
+    if (b.text !== undefined) b.text = hideText(b.text);
+  } else if (b.type === 'merge-patch') b.patch = hideJson(b.patch) as typeof b.patch;
   else
     for (const op of b.ops) {
       if (op.value === undefined) continue;
@@ -64,7 +81,8 @@ function hideBody(b: Body | undefined) {
 
 /**
  * A copy of the mock with every header value hidden (match conditions, request and response header changes, cue
- * headers), and the values of secret-named query parameters and JSON keys. Header names stay. The input is not changed.
+ * headers), and the values of secret-named query parameters (match.query, request.query.set, inside URL strings) and
+ * JSON keys (JSON data and JSON-parsable text). Header names stay; non-JSON text stays. The input is not changed.
  */
 export function hideMock(mock: MockDef): MockDef {
   const m = structuredClone(mock);
@@ -73,9 +91,20 @@ export function hideMock(mock: MockDef): MockDef {
     if (c.contains !== undefined) c.contains = HIDDEN;
     if (c.regex !== undefined) c.regex = HIDDEN;
   }
+  for (const [k, c] of Object.entries(m.match.query ?? {})) {
+    if (!isSecret(k)) continue;
+    if (c.equals !== undefined) c.equals = HIDDEN;
+    if (c.contains !== undefined) c.contains = HIDDEN;
+    if (c.regex !== undefined) c.regex = HIDDEN;
+  }
+  if (m.match.url) m.match.url.value = hideUrl(m.match.url.value);
   const body = m.match.body;
   if (body?.json !== undefined) body.json = hideJson(body.json) as typeof body.json;
+  if (body?.equals !== undefined) body.equals = hideText(body.equals);
+  if (body?.contains !== undefined) body.contains = hideText(body.contains);
   if (m.request) {
+    if (m.request.redirect !== undefined) m.request.redirect = hideUrl(m.request.redirect);
+    if (m.request.replaceUrl) m.request.replaceUrl.with = hideUrl(m.request.replaceUrl.with);
     hideOps(m.request.headers);
     const set = m.request.query?.set;
     if (set) for (const k of Object.keys(set)) if (isSecret(k)) set[k] = HIDDEN;
@@ -88,6 +117,8 @@ export function hideMock(mock: MockDef): MockDef {
   for (const cue of m.sequence?.cues ?? []) {
     if ('headers' in cue) hideRecord(cue.headers);
     if ('json' in cue && cue.json !== undefined) cue.json = hideJson(cue.json) as typeof cue.json;
+    if ('text' in cue && cue.text !== undefined) cue.text = hideText(cue.text);
+    if (cue.type === 'stream') for (const step of cue.steps) if (step.do === 'send' && step.text !== undefined) step.text = hideText(step.text);
   }
   return m;
 }

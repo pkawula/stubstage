@@ -111,10 +111,67 @@ describe('AC-7: hideMock hides every header value and secret-named values', () =
     ]);
   });
 
+  it('match.query condition values with secret names are hidden; other names and present/absent stay (r3 AC-7.2)', () => {
+    const m = one({
+      match: { query: { api_key: { equals: 'sk_live_1' }, access_token: { contains: 'abc', regex: '^a' }, session: { present: true }, page: { equals: '2' } } },
+      response: { status: 200 },
+    });
+    expect(hideMock(m).match.query).toEqual({
+      api_key: { equals: HIDDEN },
+      access_token: { contains: HIDDEN, regex: HIDDEN },
+      session: { present: true },
+      page: { equals: '2' },
+    });
+  });
+
+  it('secret-named query params inside URL strings are hidden: request.redirect, replaceUrl.with, match.url (r3 AC-7.3)', () => {
+    const m = one({
+      match: { url: { type: 'contains', value: 'https://api.test/v1?api_key=sk1&page=2' } },
+      request: { redirect: 'https://x.test/cb?access_token=t1&state=ok#id_token=j', replaceUrl: { find: 'old', with: '/new?password=p&q=a' } },
+    });
+    const h = hideMock(m);
+    expect(h.match.url).toEqual({ type: 'contains', value: `https://api.test/v1?api_key=${HIDDEN}&page=2` });
+    expect(h.request!.redirect).toBe(`https://x.test/cb?access_token=${HIDDEN}&state=ok#id_token=${HIDDEN}`);
+    expect(h.request!.replaceUrl).toEqual({ find: 'old', with: `/new?password=${HIDDEN}&q=a` });
+    expect(hideMock(one({ request: { redirect: 'https://x.test/plain?page=1' } })).request!.redirect).toBe('https://x.test/plain?page=1');
+  });
+
+  it('secret-named JSON keys inside JSON-parsable text fields are hidden; non-JSON text stays (r3 AC-7.4)', () => {
+    const secret = JSON.stringify({ user: { name: 'Ann', token: 't' }, list: [{ password: 'p' }] });
+    const want = JSON.stringify({ user: { name: 'Ann', token: HIDDEN }, list: [{ password: HIDDEN }] });
+    const plain = 'token=abc not json';
+    const m = one({
+      match: { body: { equals: secret, contains: plain } },
+      request: { body: { type: 'replace', text: secret } },
+      response: { body: { type: 'replace', text: plain } },
+      sequence: {
+        pick: 'order',
+        cues: [
+          { type: 'response', status: 200, text: secret },
+          { type: 'fault', kind: 'cut-body', bytes: 1, text: secret },
+          { type: 'stream', kind: 'eventsource', steps: [{ do: 'send', text: secret }, { do: 'send', text: plain }], end: 'close' },
+        ],
+      },
+    });
+    const h = hideMock(m);
+    expect(h.match.body).toEqual({ equals: want, contains: plain });
+    expect(h.request!.body).toEqual({ type: 'replace', text: want });
+    expect(h.response!.body).toEqual({ type: 'replace', text: plain });
+    const cues = h.sequence!.cues as { text?: string; steps?: { text?: string }[] }[];
+    expect(cues[0]!.text).toBe(want);
+    expect(cues[1]!.text).toBe(want);
+    expect(cues[2]!.steps!.map((s) => s.text)).toEqual([want, plain]);
+    // match.body.contains is checked too (a JSON fragment that parses).
+    expect(hideMock(one({ match: { body: { contains: secret } }, response: { status: 200 } })).match.body).toEqual({ contains: want });
+    // JSON without secrets keeps its exact text (formatting not changed).
+    const pretty = '{\n  "name": "Ann"\n}';
+    expect(hideMock(one({ response: { body: { type: 'replace', text: pretty } } })).response!.body).toEqual({ type: 'replace', text: pretty });
+  });
+
   it('never mutates the input', () => {
     const m = one({
-      match: { headers: { a: { equals: '1' } }, body: { json: { token: 't' } } },
-      request: { headers: [{ op: 'set', name: 'a', value: '1' }], query: { set: { token: 't' } } },
+      match: { headers: { a: { equals: '1' } }, query: { token: { equals: 't' } }, url: { type: 'contains', value: '/a?token=t' }, body: { json: { token: 't' }, equals: '{"token":"t"}' } },
+      request: { headers: [{ op: 'set', name: 'a', value: '1' }], query: { set: { token: 't' } }, redirect: '/b?token=t', replaceUrl: { find: 'x', with: '/c?token=t' } },
       response: { status: 200, headers: [{ op: 'set', name: 'b', value: '2' }], body: { type: 'replace', json: { password: 'p' } } },
       sequence: { pick: 'order', cues: [{ type: 'response', status: 200, headers: { c: '3' }, json: { secret: 's' } }] },
     });
@@ -226,6 +283,22 @@ describe('AC-10: issue text, GitHub URL and mailto link', () => {
     expect(l.emailCut).toBe(true);
     expect(params(l.github).get('message')).toBe('x'.repeat(2500));
     expect(params(l.github).get('message')).not.toContain('(cut');
+  });
+
+  it('a link exactly at its limit is not cut; one character over is', () => {
+    const at = (n: number) => feedbackLinks({ type: 'feedback', topic: 't', message: 'x'.repeat(n) }, WORDS);
+    const ghBase = at(1).github.length - 1;
+    expect(at(MAX_GITHUB_URL - ghBase).github.length).toBe(MAX_GITHUB_URL);
+    expect(at(MAX_GITHUB_URL - ghBase).githubCut).toBe(false);
+    expect(at(MAX_GITHUB_URL - ghBase + 1).githubCut).toBe(true);
+    const mailBase = bodyParam(at(1).email).length - 1;
+    expect(bodyParam(at(MAX_MAILTO_BODY - mailBase).email).length).toBe(MAX_MAILTO_BODY);
+    expect(at(MAX_MAILTO_BODY - mailBase).emailCut).toBe(false);
+    expect(at(MAX_MAILTO_BODY - mailBase + 1).emailCut).toBe(true);
+    // A cut keeps the longest prefix that fits: one-unit characters fill each link to its limit exactly.
+    const cut = at(20000);
+    expect(cut.github.length).toBe(MAX_GITHUB_URL);
+    expect(bodyParam(cut.email).length).toBe(MAX_MAILTO_BODY);
   });
 
   it('steps are cut before the message', () => {

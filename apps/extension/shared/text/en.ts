@@ -670,7 +670,6 @@ const en = {
     attachNote: 'Nothing is attached unless you pick it. Check each part before sending.',
     mock: 'One mock',
     pickMock: 'Pick a mock',
-    noMock: 'No mock picked',
     noMocks: 'No saved mocks',
     mockPreview: 'Mock to attach',
     mockHiddenNote: 'Header values and secret-looking values are shown as [hidden].',

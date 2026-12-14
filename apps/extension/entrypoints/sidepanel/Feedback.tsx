@@ -40,14 +40,21 @@ function Part({ label, part, text, children, onRemove }: { label: string; part: 
 
 interface Props {
   start: FeedbackType;
+  /** Goes up each time the bug button is pressed while the form is open: the type becomes Bug report. */
+  bugAsks: number;
   file: MockFile | undefined;
   tabId: number | undefined;
   onClose(): void;
 }
 
 /** Feedback, feature request or bug report (#59): prefills a GitHub issue or an email the user sends; nothing is sent from here. */
-export function Feedback({ start, file, tabId, onClose }: Props) {
+export function Feedback({ start, bugAsks, file, tabId, onClose }: Props) {
   const [type, setType] = useState<FeedbackType>(start);
+  const [bugAsksSeen, setBugAsksSeen] = useState(bugAsks);
+  if (bugAsks !== bugAsksSeen) {
+    setBugAsksSeen(bugAsks);
+    setType('bug');
+  }
   const [topic, setTopic] = useState('');
   const [message, setMessage] = useState('');
   const [feature, setFeature] = useState<Feature | ''>('');

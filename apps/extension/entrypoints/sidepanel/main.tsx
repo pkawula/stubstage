@@ -45,8 +45,13 @@ function Panel() {
   const opener = useRef<HTMLButtonElement | null>(null);
   const reportButton = useRef<HTMLButtonElement>(null);
   const feedbackButton = useRef<HTMLButtonElement>(null);
+  // Each press of the bug button while the form is open: the form switches to Bug report, what is typed there stays.
+  const [bugAsks, setBugAsks] = useState(0);
   const openFeedback = (type: FeedbackType, from: HTMLButtonElement | null) => {
-    if (feedback) return; // already open: what is typed there stays
+    if (feedback) {
+      if (type === 'bug') setBugAsks((n) => n + 1);
+      return;
+    }
     opener.current = from;
     setFeedback(type);
   };
@@ -183,7 +188,7 @@ function Panel() {
       <Header target={target} state={site.state} refresh={site.refresh} onReport={() => openFeedback('bug', reportButton.current)} reportRef={reportButton} />
       {feedback && (
         <div className="p-body">
-          <Feedback start={feedback} file={file} tabId={target.tabId} onClose={closeFeedback} />
+          <Feedback start={feedback} bugAsks={bugAsks} file={file} tabId={target.tabId} onClose={closeFeedback} />
         </div>
       )}
       <div role="tablist" aria-label={en.panel.label} className="tabs" ref={tabs} hidden={!!feedback}>
