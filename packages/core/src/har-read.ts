@@ -151,7 +151,7 @@ export const SECRET_KEY = /token|secret|passw(?:or)?d|pwd|api[-_ ]?key|private[-
  * The value runs to the next `&`, `#`, `>` (end of a `<url>` in `link`) or the end, so `token=a,b` or `token=a;b` is removed whole.
  */
 export const URL_PARAM = /([?&#])([^=&#\s"'<>,;]+)=([^&#>]+)/g;
-const isSecretParam = (name: string) => SECRET_KEY.test(name) || /^(code|otp)$/i.test(name);
+export const isSecretParam = (name: string) => SECRET_KEY.test(name) || /^(code|otp)$/i.test(name);
 const JWT = /eyJ[A-Za-z0-9_-]{2,}\.[A-Za-z0-9_-]{2,}\.[A-Za-z0-9_-]*/g;
 const hasJwt = (s: string) => s.search(JWT) >= 0;
 const REQUEST_SECRETS = ['cookie', 'authorization', 'proxy-authorization'];

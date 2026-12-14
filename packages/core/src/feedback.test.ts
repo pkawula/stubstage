@@ -136,6 +136,13 @@ describe('AC-7: hideMock hides every header value and secret-named values', () =
     expect(hideMock(one({ request: { redirect: 'https://x.test/plain?page=1' } })).request!.redirect).toBe('https://x.test/plain?page=1');
   });
 
+  it("URL strings use the import's secret-param names: OAuth code and otp are hidden too", () => {
+    const h = hideMock(one({ match: { url: { type: 'contains', value: '/v?otp=1&page=2' } }, request: { redirect: 'https://x.test/cb?code=c1&state=ok' } }));
+    expect(h.request!.redirect).toBe(`https://x.test/cb?code=${HIDDEN}&state=ok`);
+    expect(h.match.url!.value).toBe(`/v?otp=${HIDDEN}&page=2`);
+    expect(hideMock(one({ request: { redirect: '/cb?codec=x' } })).request!.redirect).toBe('/cb?codec=x');
+  });
+
   it('secret-named JSON keys inside JSON-parsable text fields are hidden; non-JSON text stays (r3 AC-7.4)', () => {
     const secret = JSON.stringify({ user: { name: 'Ann', token: 't' }, list: [{ password: 'p' }] });
     const want = JSON.stringify({ user: { name: 'Ann', token: HIDDEN }, list: [{ password: HIDDEN }] });
@@ -161,6 +168,31 @@ describe('AC-7: hideMock hides every header value and secret-named values', () =
     expect(cues[0]!.text).toBe(want);
     expect(cues[1]!.text).toBe(want);
     expect(cues[2]!.steps!.map((s) => s.text)).toEqual([want, plain]);
+    // WebSocket receive steps: reply text and match equals/contains; plain text and regex stay.
+    const ws = hideMock(
+      one({
+        sequence: {
+          pick: 'order',
+          cues: [
+            {
+              type: 'stream',
+              kind: 'websocket',
+              steps: [
+                { do: 'receive', match: { equals: secret, contains: secret }, reply: { text: secret } },
+                { do: 'receive', match: { contains: plain, regex: 'token' }, reply: { text: plain } },
+                { do: 'receive', match: { equals: plain }, reply: { base64: 'AA==' } },
+              ],
+              end: 'close',
+            },
+          ],
+        },
+      }),
+    );
+    expect((ws.sequence!.cues[0] as { steps: unknown[] }).steps).toEqual([
+      { do: 'receive', match: { equals: want, contains: want }, reply: { text: want } },
+      { do: 'receive', match: { contains: plain, regex: 'token' }, reply: { text: plain } },
+      { do: 'receive', match: { equals: plain }, reply: { base64: 'AA==' } },
+    ]);
     // match.body.contains is checked too (a JSON fragment that parses).
     expect(hideMock(one({ match: { body: { contains: secret } }, response: { status: 200 } })).match.body).toEqual({ contains: want });
     // JSON without secrets keeps its exact text (formatting not changed).

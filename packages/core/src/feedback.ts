@@ -1,5 +1,5 @@
 import type { MockDef, MockFile } from './format';
-import { safeDecode, SECRET_KEY, URL_PARAM } from './har-read';
+import { isSecretParam, safeDecode, SECRET_KEY, URL_PARAM } from './har-read';
 import { exportText } from './share';
 
 // Feedback, feature requests and bug reports (#59). Stubstage has no server: this builds a prefilled GitHub issue address
@@ -43,8 +43,8 @@ function hideJson(x: unknown): unknown {
   return x;
 }
 
-/** A URL (or URL-like text) with the values of secret-named query or fragment parameters hidden. Paths stay. */
-const hideUrl = (url: string): string => url.replace(URL_PARAM, (all, sep: string, key: string) => (isSecret(safeDecode(key)) ? `${sep}${key}=${HIDDEN}` : all));
+/** A URL (or URL-like text) with the values of secret-named query or fragment parameters hidden (the import's names: also code, otp). Paths stay. */
+const hideUrl = (url: string): string => url.replace(URL_PARAM, (all, sep: string, key: string) => (isSecretParam(safeDecode(key)) ? `${sep}${key}=${HIDDEN}` : all));
 /** Text that parses as JSON, with secret-named keys hidden; unchanged (same text) when nothing was hidden or it is not JSON. */
 function hideText(text: string): string {
   let data: unknown;
@@ -118,7 +118,14 @@ export function hideMock(mock: MockDef): MockDef {
     if ('headers' in cue) hideRecord(cue.headers);
     if ('json' in cue && cue.json !== undefined) cue.json = hideJson(cue.json) as typeof cue.json;
     if ('text' in cue && cue.text !== undefined) cue.text = hideText(cue.text);
-    if (cue.type === 'stream') for (const step of cue.steps) if (step.do === 'send' && step.text !== undefined) step.text = hideText(step.text);
+    if (cue.type === 'stream')
+      for (const step of cue.steps) {
+        if (step.do === 'send' && step.text !== undefined) step.text = hideText(step.text);
+        if (step.do !== 'receive') continue;
+        if (step.match.equals !== undefined) step.match.equals = hideText(step.match.equals);
+        if (step.match.contains !== undefined) step.match.contains = hideText(step.match.contains);
+        if (step.reply?.text !== undefined) step.reply.text = hideText(step.reply.text);
+      }
   }
   return m;
 }
