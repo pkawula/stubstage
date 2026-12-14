@@ -35,7 +35,7 @@ function fake(initial?: unknown) {
     },
     newId: () => `new-${++n}`,
   };
-  return { data, state, store: createStore(api) };
+  return { data, state, api, store: createStore(api) };
 }
 
 const must = async <T>(p: Promise<{ ok: true; value: T } | { ok: false; error: unknown }>): Promise<T> => {
@@ -125,6 +125,25 @@ describe('saving (AC-7)', () => {
     expect(results.every((r) => r.ok)).toBe(true);
     const file = await must(store.read());
     expect(file.mocks.map((m) => m.name)).toEqual(['A2', 'B2', 'Mock c']);
+  });
+
+  it('gh-121 AC-7: without Web Locks or api.lock, two saves at once on different items keep both; an injected api.lock still wins', async () => {
+    const real = globalThis.navigator;
+    Object.defineProperty(globalThis, 'navigator', { configurable: true, value: {} });
+    try {
+      const { store, api } = fake();
+      await must(store.createMock(mock('a')));
+      await must(store.createMock(mock('b')));
+      const results = await Promise.all([store.updateMock(mock('a'), mock('a', { name: 'A2' })), store.updateMock(mock('b'), mock('b', { name: 'B2' }))]);
+      expect(results.every((r) => r.ok)).toBe(true);
+      expect((await must(store.read())).mocks.map((m) => m.name)).toEqual(['A2', 'B2']);
+      let used = 0;
+      const injected = createStore({ ...api, lock: (fn) => (used++, fn()) });
+      await must(injected.updateMock(mock('a', { name: 'A2' }), mock('a', { name: 'A3' })));
+      expect(used).toBe(1);
+    } finally {
+      Object.defineProperty(globalThis, 'navigator', { configurable: true, value: real });
+    }
   });
 });
 

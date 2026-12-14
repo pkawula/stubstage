@@ -1,6 +1,7 @@
 import type { PendingPack } from '@stubstage/core/ai-scenarios';
 import { AI_PENDING_KEY } from './keys';
 import type { LocalArea } from './off';
+import { withLock } from './lock';
 
 // The pending scenario pack (issue 34): one at a time in `storage.local`, until #35 adds or discards it. Like `off.ts`.
 
@@ -31,14 +32,12 @@ export async function readPending(area: Pick<LocalArea, 'get'>): Promise<Pending
   }
 }
 
-const locked = <T>(fn: () => Promise<T>): Promise<T> => (typeof navigator !== 'undefined' && navigator.locks ? navigator.locks.request('stubstage-ai-pending', fn) : fn());
-
 /** `exists`: another pack is waiting (one at a time), nothing was written. */
 export type PendingSave = 'saved' | 'exists' | 'failed';
 
 /** Keeps a pack when none is waiting (and `keep()` still holds). Read and written under a lock, so two panels cannot both keep one. */
 export function savePending(area: LocalArea, pack: PendingPack, keep: () => boolean = () => true): Promise<PendingSave> {
-  return locked(async (): Promise<PendingSave> => {
+  return withLock('stubstage-ai-pending', async (): Promise<PendingSave> => {
     try {
       // `keep` is asked once the lock is ours and again right before the write: a panel that closed meanwhile stores nothing.
       if (!keep()) return 'failed';
@@ -68,7 +67,7 @@ export type PendingUpdate = 'saved' | 'gone' | 'changed' | 'failed';
 
 /** Replaces the waiting pack with `change(pack)` (the review's edit, #35). Read and written under the same lock as `savePending`. */
 export function updatePending(area: LocalArea, change: (pack: PendingPack) => PendingPack | undefined, keep: () => boolean = () => true): Promise<PendingUpdate> {
-  return locked(async (): Promise<PendingUpdate> => {
+  return withLock('stubstage-ai-pending', async (): Promise<PendingUpdate> => {
     try {
       if (!keep()) return 'failed';
       const have = parsePending((await area.get(AI_PENDING_KEY))[AI_PENDING_KEY]);
