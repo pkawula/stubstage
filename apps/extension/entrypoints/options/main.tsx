@@ -28,8 +28,8 @@ function Settings() {
   };
   return (
     <main>
-      <LanguagePicker />
       <h1>{text.options.title}</h1>
+      <LanguagePicker />
       {grants?.length === 0 && <p>{text.options.none}</p>}
       <ul>
         {grants?.map((g) => (

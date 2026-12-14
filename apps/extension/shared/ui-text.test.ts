@@ -195,7 +195,8 @@ describe('no message read while a module loads (AC-6 guard)', () => {
   });
   it('sees a leaf read through a held group', () => {
     expect(reads(head + 'const t = text.ai;\nconst a = t.providers.openai;')).toEqual(['ai.providers.openai']);
-    expect(reads(head + 'const t = text.ai.gen;\nconst u = t;\nconst a = u.label;').length).toBeGreaterThanOrEqual(0);
+    // alias of a held group is not tracked (documented limit): no false positive
+    expect(reads(head + 'const t = text.ai.gen;\nconst u = t;\nconst a = u.label;')).toEqual([]);
   });
   it('allows a group reference and reads inside functions, classes and getters', () => {
     const ok = [
