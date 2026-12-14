@@ -36,6 +36,20 @@
       });
   }
 
+  function tags() {
+    var box = document.getElementById('tags');
+    box.replaceChildren(el('p', 'Fetching tags...'));
+    fetch('/api/tags')
+      .then(function (r) {
+        if (!r.ok) throw new Error('tags ' + r.status);
+        return r.json();
+      })
+      .then(function (data) {
+        box.replaceChildren.apply(box, data.tags.map(function (t) { return el('span', t, { class: 'tag' }); }));
+      })
+      .catch(function () { box.replaceChildren(el('p', 'Tags unavailable', { class: 'error' })); });
+  }
+
   function article(slug) {
     show(el('p', 'Loading article...'));
     var xhr = new XMLHttpRequest();
@@ -98,5 +112,6 @@
     banner.textContent = 'New article: ' + n.title;
   };
 
+  tags();
   route();
 })();
