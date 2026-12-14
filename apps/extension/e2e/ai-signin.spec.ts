@@ -4,12 +4,12 @@ import { fileURLToPath } from 'node:url';
 import type { BrowserContext, Page, Worker } from '@playwright/test';
 import { expect } from './fixtures';
 import { cue, mock, open, reply, test } from './rig';
-import { en } from '../shared/text/en';
+import { text as ui } from '../shared/text/text';
 
 // Issue 31: Sign in with OpenRouter. The worker's `chrome.identity`, its OpenRouter fetch and the `identity` grant are stubbed
 // (no network, no account): each auth window waits until the test answers it.
-const t = en.ai;
-const s = en.ai.signIn;
+const t = ui.ai;
+const s = ui.ai.signIn;
 const CALLBACK = 'https://lcbebgocohhmkefplkbcjjfaghdekncp.chromiumapp.org/';
 const KEY = 'sk-or-v1-SENTINEL31-e2e-7a6b5c4d3e2f1a0b';
 const CODE_OLD = 'code-SENTINEL31-old';
@@ -180,14 +180,14 @@ test('AC-2..AC-12, AC-14: sign in with OpenRouter, refuse, cancel, close, open a
   // AC-3, AC-7: allowed: the waiting box, the limit disabled; the auth URL has the callback, S256 and the limit
   await answer(page, true);
   await button(page, s.button).click();
-  await heading(page, s.title);
+  await heading(page, ui.ai.signIn.button);
   for (const line of [s.waitTitle, s.waitText, s.keepNote]) await expect(section(page).getByText(line, { exact: true })).toBeVisible();
   const bar = section(page).getByRole('progressbar', { name: s.waiting });
   await expect(bar).toBeVisible();
   await expect(bar).not.toHaveAttribute('aria-valuenow');
   await expect(limit).toBeDisabled();
   await expect(limit).toHaveValue('2');
-  for (const name of [s.cancel, s.again]) await expect(button(page, name)).toBeVisible();
+  for (const name of [ui.common.cancel, s.again]) await expect(button(page, name)).toBeVisible();
   await axe(page, 'waiting');
   await expect.poll(async () => (await stub(worker)).launches.length).toBe(1);
   const l0 = (await stub(worker)).launches[0]!;
@@ -196,7 +196,7 @@ test('AC-2..AC-12, AC-14: sign in with OpenRouter, refuse, cancel, close, open a
   expect(Object.fromEntries(paramsOf(l0.url))).toEqual({ callback_url: CALLBACK, code_challenge: expect.stringMatching(/^[A-Za-z0-9_-]{43}$/), code_challenge_method: 'S256', limit: '2' });
 
   // AC-8: Cancel: back to the form, limit kept, no message; the late redirect of that attempt is ignored
-  await button(page, s.cancel).click();
+  await button(page, ui.common.cancel).click();
   await expect(button(page, s.button)).toBeVisible();
   await expect(limit).toHaveValue('2');
   await expect(section(page).getByRole('alert')).toHaveCount(0);
@@ -256,7 +256,7 @@ test('AC-2..AC-12, AC-14: sign in with OpenRouter, refuse, cancel, close, open a
   await finish(worker, 6, { url: `${CALLBACK}?code=${CODE_B}` });
   await heading(page, t.title);
   await expect(section(page).locator('.ai-row').first()).toHaveText(`OpenRouter${t.keyEnding} …${KEY.slice(-4)}`);
-  await expect(section(page).getByRole('status')).toHaveText(s.done(t.sessionNote));
+  await expect(section(page).getByRole('status')).toHaveText(s.done({ how: t.sessionNote }));
   await expect(page.getByRole('radio', { name: t.keepSession })).toBeChecked();
   await expect(page.getByRole('radio', { name: t.keepSaved })).toBeVisible();
   const ex = (await stub(worker)).exchanges;
@@ -317,7 +317,7 @@ test('AC-2..AC-12, AC-14: sign in with OpenRouter, refuse, cancel, close, open a
   await button(page, s.button).click();
   await expect.poll(async () => (await stub(worker)).launches.length).toBe(8);
   expect(paramsOf((await stub(worker)).launches[7]!.url).has('limit')).toBe(false);
-  await button(page, s.cancel).click();
+  await button(page, ui.common.cancel).click();
 
   expect(leaks(consoleText.join('\n'))).toEqual([]);
 });
@@ -412,7 +412,7 @@ test('#29 replace rule: over a locked saved OpenRouter key, Enter in the limit f
   await limit.press('Enter');
   await expect(replace).toContainText(t.replaceSavedText);
   expect(await asked(page)).toEqual([]);
-  await replace.getByRole('button', { name: en.common.cancel }).click();
+  await replace.getByRole('button', { name: ui.common.cancel }).click();
   await expect(replace).toHaveCount(0);
   await heading(page, t.entryTitle);
   await settle();
@@ -431,14 +431,14 @@ test('#29 replace rule: over a locked saved OpenRouter key, Enter in the limit f
   expect((await keys())['stubstage:ai-keys']).toBeUndefined();
 
   // "Try again": the confirm again, nothing more asked, no window
-  await button(page, en.ai.tryAgain).click();
+  await button(page, ui.ai.tryAgain).click();
   await expect(replace).toContainText(t.replaceSavedText);
-  await replace.getByRole('button', { name: en.common.cancel }).click();
+  await replace.getByRole('button', { name: ui.common.cancel }).click();
   await settle();
   expect(await asked(page)).toEqual([GRANTS]);
   expect((await stub(worker)).launches).toHaveLength(1);
   expect((await keys())['stubstage:ai-keys']).toBeUndefined();
-  await button(page, s.cancel).click();
+  await button(page, ui.common.cancel).click();
   await heading(page, t.entryTitle);
 });
 
@@ -515,7 +515,7 @@ test('#31 keep choice: "On this computer" before sign-in leads to the #29 save f
   await axe(page, 'passphrase step after sign-in');
   await savePass();
   await heading(page, t.title);
-  await expect(note).toHaveText(s.done(t.savedNote));
+  await expect(note).toHaveText(s.done({ how: t.savedNote }));
   await expect(page.getByRole('radio', { name: t.keepSaved })).toBeChecked();
   const vault = (await vaultOf(page)) as { salt: { bytes: number[] }; items: Record<string, { iv: { bytes: number[] }; data: { bytes: number[] } }> };
   expect(Object.keys(vault.items)).toEqual(['openrouter']);
@@ -550,7 +550,7 @@ test('#31 keep choice: "On this computer" before sign-in leads to the #29 save f
   await page.getByLabel(t.passphrase, { exact: true }).fill(PASS);
   await button(page, t.unlock).click();
   await heading(page, t.title);
-  await expect(note).toHaveText(s.done(t.savedNote));
+  await expect(note).toHaveText(s.done({ how: t.savedNote }));
   await expect(page.getByRole('radio', { name: t.keepSaved })).toBeChecked();
   expect(Object.keys(((await vaultOf(page)) as typeof vault).items).sort()).toEqual(['anthropic', 'openrouter']);
   expect(await keys()).toEqual({ anthropic: ANT, openrouter: KEY });
@@ -560,7 +560,7 @@ test('#31 keep choice: "On this computer" before sign-in leads to the #29 save f
   await signInSaving();
   await approve(3);
   await heading(page, t.title);
-  await expect(note).toHaveText(s.done(t.savedNote));
+  await expect(note).toHaveText(s.done({ how: t.savedNote }));
   await expect(page.getByRole('radio', { name: t.keepSaved })).toBeChecked();
   const last = (await vaultOf(page)) as typeof vault;
   expect(Object.keys(last.items).sort()).toEqual(['anthropic', 'openrouter']);

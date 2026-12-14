@@ -1,7 +1,7 @@
 import { canMerge, harCues, harToMockFile, readHar, readRecording, type HarBody, type HarFile, type HarGroup, type HarRemoval, type HarResult, type RecordedCall } from '@stubstage/core/har';
 import type { MockFile } from '@stubstage/core/format';
 import { panelText, type Problem } from './problem-text';
-import { en } from './text/en';
+import { text } from './text/text';
 
 // The worker side of the HAR import (#23). The read file, with the originals of removed secrets (`call.restore`), stays here
 // for the life of the worker. The panel only gets summaries and previews made from the cleaned calls; a `built` mock file
@@ -131,7 +131,7 @@ export function createHarSession(post: (m: HarOut) => void) {
         await run(m);
       } catch {
         file = undefined;
-        post({ type: 'failed', errors: [panelText(en.har.workerFailed)] });
+        post({ type: 'failed', errors: [panelText(text.har.workerFailed)] });
       }
     },
   };

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { liveRows, type RecordRow } from '../../shared/record-view';
 import { browserRecordApi, MAX_RECORD_BYTES, MAX_RECORD_CALLS, recordTab, type Recording } from '../../shared/recording';
-import { en } from '../../shared/text/en';
+import { text } from '../../shared/text/text';
 import { useHarImport, type HarImport } from './har-import';
 
 // "Record this page" (#22). The recording lives in this panel only: while recording in `recordTab`, after Stop in the panel's
@@ -63,7 +63,7 @@ export function useRecording(onAutoStop?: () => void): Recorder {
     const r = rec.current;
     const a = about.current;
     if (!r || !a) return;
-    const full = r.full === 'calls' ? en.record.fullCalls(MAX_RECORD_CALLS) : r.full === 'bytes' ? en.record.fullBytes(MAX_RECORD_BYTES / 1024 / 1024) : undefined;
+    const full = r.full === 'calls' ? text.record.fullCalls({ n: MAX_RECORD_CALLS }) : r.full === 'bytes' ? text.record.fullBytes({ mb: MAX_RECORD_BYTES / 1024 / 1024 }) : undefined;
     const calls = r.stop();
     // The calls now live in the worker only.
     drop();
@@ -128,7 +128,7 @@ export function useRecording(onAutoStop?: () => void): Recorder {
     const gone = (tabId: number) => {
       if (tabId !== about.current?.tabId) return;
       discard();
-      setNote(en.record.tabClosed);
+      setNote(text.record.tabClosed);
     };
     browser.tabs.onRemoved.addListener(gone);
     return () => browser.tabs.onRemoved.removeListener(gone);

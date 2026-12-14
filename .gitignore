@@ -10,3 +10,6 @@ playwright-report
 dist
 .astro
 .wrangler
+
+# Compiled language assets (scripts/i18n.mjs)
+apps/extension/shared/text/compiled/

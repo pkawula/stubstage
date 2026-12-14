@@ -2,7 +2,7 @@ import { linkMock, listedResponse, type ApiEndpoint } from '@stubstage/core/chec
 import type { MockDef } from '@stubstage/core/format';
 import { MAX_SEED, sample, type SampleMode, type SampleResult, type Unfilled } from '@stubstage/core/sample';
 import { isRecord, withBody, type J } from './editor';
-import { en } from './text/en';
+import { text as ui } from './text/text';
 
 // The "Fill body" menu of a response cue (issue 27): which schema the cue answers with, the five modes, and the draft after a pick.
 // Runs the generator and `linkMock` (the check module), so only the side panel imports this file.
@@ -46,15 +46,15 @@ const shown = (v: unknown) => (typeof v === 'string' ? v : JSON.stringify(v));
 export function fillItems(schema: unknown, seed: number): FillItem[] {
   return MODES.map((mode) => {
     const result = sample(schema, mode, seed);
-    const { label, hint } = en.sample.modes[mode];
+    const { label, hint } = ui.sample.modes[mode];
     if (!result.available || result.bodies.length === 0) {
-      const why = mode === 'empty' ? en.sample.noNull : mode === 'enum' ? en.sample.noEnum : mode === 'minmax' && result.unfilled.length === 0 ? en.sample.noBounds : en.sample.none;
+      const why = mode === 'empty' ? ui.sample.noNull : mode === 'enum' ? ui.sample.noEnum : mode === 'minmax' && result.unfilled.length === 0 ? ui.sample.noBounds : ui.sample.none;
       return { mode, label, hint: why, disabled: true, result };
     }
     if (mode === 'enum') {
       const values = result.values ?? [];
-      const list = values.slice(0, SHOWN_VALUES).map(shown).join(', ') + (values.length > SHOWN_VALUES ? ` ${en.sample.andMore(values.length - SHOWN_VALUES)}` : '');
-      return { mode, label, hint: en.sample.enumHint(result.field ?? '', list), result };
+      const list = values.slice(0, SHOWN_VALUES).map(shown).join(', ') + (values.length > SHOWN_VALUES ? ` ${ui.sample.andMore({ n: values.length - SHOWN_VALUES })}` : '');
+      return { mode, label, hint: ui.sample.enumHint({ field: result.field ?? '', shown: list }), result };
     }
     return { mode, label, hint, result };
   });
@@ -90,7 +90,7 @@ export function applyFill(mock: J, cue: number, bodies: readonly unknown[]): J {
 
 /** "Could not fill: items[0].sku (pattern)", or undefined when every field was filled. */
 export const unfilledText = (unfilled: readonly Unfilled[]): string | undefined =>
-  unfilled.length === 0 ? undefined : en.sample.couldNot(unfilled.map((u) => `${u.path} (${en.sample.reasons[u.reason]})`).join(', '));
+  unfilled.length === 0 ? undefined : ui.sample.couldNot({ fields: unfilled.map((u) => `${u.path} (${ui.sample.reasons[u.reason]})`).join(', ') });
 
 /** A typed seed: a whole number 0..2^32-1, or undefined. */
 export function parseSeed(text: string): number | undefined {

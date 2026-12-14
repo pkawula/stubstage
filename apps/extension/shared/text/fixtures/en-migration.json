@@ -1,0 +1,5120 @@
+{
+ "common.brand": {
+  "to": "common.brand",
+  "mode": "string"
+ },
+ "common.logo": {
+  "to": "common.logo",
+  "mode": "string"
+ },
+ "common.cancel": {
+  "to": "common.cancel",
+  "mode": "string"
+ },
+ "common.save": {
+  "to": "common.save",
+  "mode": "string"
+ },
+ "common.delete": {
+  "to": "common.delete",
+  "mode": "string"
+ },
+ "common.open": {
+  "to": "common.open",
+  "mode": "string"
+ },
+ "common.copy": {
+  "to": "common.copy",
+  "mode": "string"
+ },
+ "common.up": {
+  "to": "common.up",
+  "mode": "string"
+ },
+ "common.down": {
+  "to": "common.down",
+  "mode": "string"
+ },
+ "common.add": {
+  "to": "common.add",
+  "mode": "string"
+ },
+ "common.remove": {
+  "to": "common.remove",
+  "mode": "string"
+ },
+ "common.all": {
+  "to": "common.all",
+  "mode": "string"
+ },
+ "common.on": {
+  "to": "common.on",
+  "mode": "string"
+ },
+ "common.off": {
+  "to": "common.off",
+  "mode": "string"
+ },
+ "common.text": {
+  "to": "common.text",
+  "mode": "string"
+ },
+ "common.base64": {
+  "to": "common.base64",
+  "mode": "string"
+ },
+ "common.realServer": {
+  "to": "common.realServer",
+  "mode": "string"
+ },
+ "common.stream": {
+  "to": "common.stream",
+  "mode": "string"
+ },
+ "common.fail": {
+  "to": "common.fail",
+  "mode": "string"
+ },
+ "common.close": {
+  "to": "common.close",
+  "mode": "string"
+ },
+ "common.status": {
+  "to": "common.status",
+  "mode": "string"
+ },
+ "common.headers": {
+  "to": "common.headers",
+  "mode": "string"
+ },
+ "common.address": {
+  "to": "common.address",
+  "mode": "string"
+ },
+ "common.name": {
+  "to": "common.name",
+  "mode": "string"
+ },
+ "common.mock": {
+  "to": "common.mock",
+  "mode": "string"
+ },
+ "common.scene": {
+  "to": "common.scene",
+  "mode": "string"
+ },
+ "common.newMock": {
+  "to": "common.newMock",
+  "mode": "string"
+ },
+ "common.noScene": {
+  "to": "common.noScene",
+  "mode": "string"
+ },
+ "common.clear": {
+  "to": "common.clear",
+  "mode": "string"
+ },
+ "common.method": {
+  "to": "common.method",
+  "mode": "string"
+ },
+ "common.answeredBy": {
+  "to": "common.answeredBy",
+  "mode": "string"
+ },
+ "common.cue": {
+  "to": "common.cue",
+  "mode": "string"
+ },
+ "common.anyAddress": {
+  "to": "common.anyAddress",
+  "mode": "string"
+ },
+ "common.changeSent": {
+  "to": "common.changeSent",
+  "mode": "string"
+ },
+ "common.contains": {
+  "to": "common.contains",
+  "mode": "string"
+ },
+ "common.eventSource": {
+  "to": "common.eventSource",
+  "mode": "string"
+ },
+ "common.webSocket": {
+  "to": "common.webSocket",
+  "mode": "string"
+ },
+ "common.pasteStream": {
+  "to": "common.pasteStream",
+  "mode": "string"
+ },
+ "common.reason": {
+  "to": "common.reason",
+  "mode": "string"
+ },
+ "common.couldNotSave": {
+  "mode": "compose",
+  "compose": "couldNotSave",
+  "to": "common.couldNotSave"
+ },
+ "common.couldNotRead": {
+  "to": "common.couldNotRead",
+  "mode": "named",
+  "params": [
+   "message"
+  ]
+ },
+ "common.notValidJson": {
+  "to": "common.notValidJson",
+  "mode": "named",
+  "params": [
+   "message"
+  ]
+ },
+ "common.idCannotChange": {
+  "to": "common.idCannotChange",
+  "mode": "named",
+  "params": [
+   "what"
+  ]
+ },
+ "problem.NOT_AN_OBJECT": {
+  "to": "problem.NOT_AN_OBJECT",
+  "mode": "object"
+ },
+ "problem.NO_VERSION": {
+  "to": "problem.NO_VERSION",
+  "mode": "object"
+ },
+ "problem.BAD_VERSION": {
+  "to": "problem.BAD_VERSION",
+  "mode": "object"
+ },
+ "problem.NEWER_VERSION": {
+  "to": "problem.NEWER_VERSION",
+  "mode": "object"
+ },
+ "problem.NOT_COPYABLE": {
+  "to": "problem.NOT_COPYABLE",
+  "mode": "object"
+ },
+ "problem.NO_MIGRATION": {
+  "to": "problem.NO_MIGRATION",
+  "mode": "object"
+ },
+ "problem.MIGRATION_FAILED": {
+  "to": "problem.MIGRATION_FAILED",
+  "mode": "object"
+ },
+ "problem.UNKNOWN_FIELD": {
+  "to": "problem.UNKNOWN_FIELD",
+  "mode": "object"
+ },
+ "problem.MISSING_FIELD": {
+  "to": "problem.MISSING_FIELD",
+  "mode": "object"
+ },
+ "problem.REPEATED_ID": {
+  "to": "problem.REPEATED_ID",
+  "mode": "object"
+ },
+ "problem.MISSING_SCENE": {
+  "to": "problem.MISSING_SCENE",
+  "mode": "object"
+ },
+ "problem.WRONG_TYPE": {
+  "to": "problem.WRONG_TYPE",
+  "mode": "object"
+ },
+ "problem.BAD_VALUE": {
+  "to": "problem.BAD_VALUE",
+  "mode": "object"
+ },
+ "problem.BAD_LENGTH": {
+  "to": "problem.BAD_LENGTH",
+  "mode": "object"
+ },
+ "problem.NOT_INTEGER": {
+  "to": "problem.NOT_INTEGER",
+  "mode": "object"
+ },
+ "problem.NOT_FINITE": {
+  "to": "problem.NOT_FINITE",
+  "mode": "object"
+ },
+ "problem.INVALID": {
+  "to": "problem.INVALID",
+  "mode": "object"
+ },
+ "problem.NOT_PLAIN_JSON": {
+  "to": "problem.NOT_PLAIN_JSON",
+  "mode": "object"
+ },
+ "problem.MUST_NOT_BE_EMPTY": {
+  "to": "problem.MUST_NOT_BE_EMPTY",
+  "mode": "object"
+ },
+ "problem.RANGE_NEEDS_END": {
+  "to": "problem.RANGE_NEEDS_END",
+  "mode": "object"
+ },
+ "problem.RANGE_FROM_ABOVE_TO": {
+  "to": "problem.RANGE_FROM_ABOVE_TO",
+  "mode": "object"
+ },
+ "problem.NOT_HASH64": {
+  "to": "problem.NOT_HASH64",
+  "mode": "object"
+ },
+ "problem.NOT_UTC_TIMESTAMP": {
+  "to": "problem.NOT_UTC_TIMESTAMP",
+  "mode": "object"
+ },
+ "problem.NEEDS_CONDITION": {
+  "to": "problem.NEEDS_CONDITION",
+  "mode": "object"
+ },
+ "problem.PRESENT_AND_ABSENT": {
+  "to": "problem.PRESENT_AND_ABSENT",
+  "mode": "object"
+ },
+ "problem.NEEDS_BODY_CONDITION": {
+  "to": "problem.NEEDS_BODY_CONDITION",
+  "mode": "object"
+ },
+ "problem.NEEDS_RECEIVE_MATCH": {
+  "to": "problem.NEEDS_RECEIVE_MATCH",
+  "mode": "object"
+ },
+ "problem.DELAY_MIN_ABOVE_MAX": {
+  "to": "problem.DELAY_MIN_ABOVE_MAX",
+  "mode": "object"
+ },
+ "problem.ONE_BODY_AT_MOST": {
+  "to": "problem.ONE_BODY_AT_MOST",
+  "mode": "object"
+ },
+ "problem.ONE_BODY_EXACT": {
+  "to": "problem.ONE_BODY_EXACT",
+  "mode": "object"
+ },
+ "problem.ONE_PAYLOAD_EXACT": {
+  "to": "problem.ONE_PAYLOAD_EXACT",
+  "mode": "object"
+ },
+ "problem.FETCH_ONLY_FIELDS": {
+  "to": "problem.FETCH_ONLY_FIELDS",
+  "mode": "object"
+ },
+ "problem.FETCH_NEEDS_FORMAT": {
+  "to": "problem.FETCH_NEEDS_FORMAT",
+  "mode": "object"
+ },
+ "problem.WEBSOCKET_ONLY": {
+  "to": "problem.WEBSOCKET_ONLY",
+  "mode": "object"
+ },
+ "problem.EVENTSOURCE_ONLY": {
+  "to": "problem.EVENTSOURCE_ONLY",
+  "mode": "object"
+ },
+ "problem.STATUS_NEEDS_BODY": {
+  "to": "problem.STATUS_NEEDS_BODY",
+  "mode": "object"
+ },
+ "problem.HEADERS_NEED_BODY": {
+  "to": "problem.HEADERS_NEED_BODY",
+  "mode": "object"
+ },
+ "problem.NEEDS_ONE_CUE": {
+  "to": "problem.NEEDS_ONE_CUE",
+  "mode": "object"
+ },
+ "problem.HEADER_OP_VALUE": {
+  "to": "problem.HEADER_OP_VALUE",
+  "mode": "object"
+ },
+ "problem.NEEDS_BEHAVIOUR": {
+  "to": "problem.NEEDS_BEHAVIOUR",
+  "mode": "object"
+ },
+ "problem.REGEX_TOO_LONG": {
+  "to": "problem.REGEX_TOO_LONG",
+  "mode": "object"
+ },
+ "problem.REGEX_UNSUPPORTED": {
+  "to": "problem.REGEX_UNSUPPORTED",
+  "mode": "object"
+ },
+ "problem.SYNTAX": {
+  "to": "problem.SYNTAX",
+  "mode": "object"
+ },
+ "problem.SYNTAX_AT": {
+  "to": "problem.SYNTAX_AT",
+  "mode": "object"
+ },
+ "problem.TOO_DEEP": {
+  "to": "problem.TOO_DEEP",
+  "mode": "object"
+ },
+ "problem.NOTHING_TO_IMPORT": {
+  "to": "problem.NOTHING_TO_IMPORT",
+  "mode": "object"
+ },
+ "problem.TOO_BIG": {
+  "to": "problem.TOO_BIG",
+  "mode": "object"
+ },
+ "problem.PROTO_KEY": {
+  "to": "problem.PROTO_KEY",
+  "mode": "object"
+ },
+ "problem.TOO_LARGE_TO_READ": {
+  "to": "problem.TOO_LARGE_TO_READ",
+  "mode": "object"
+ },
+ "problem.YAML_LOOP": {
+  "to": "problem.YAML_LOOP",
+  "mode": "object"
+ },
+ "problem.YAML_ALIASES": {
+  "to": "problem.YAML_ALIASES",
+  "mode": "object"
+ },
+ "problem.UNREADABLE": {
+  "to": "problem.UNREADABLE",
+  "mode": "object"
+ },
+ "problem.RECORDING_UNREADABLE": {
+  "to": "problem.RECORDING_UNREADABLE",
+  "mode": "object"
+ },
+ "problem.REF_MISSING": {
+  "to": "problem.REF_MISSING",
+  "mode": "object"
+ },
+ "problem.REF_LOOP": {
+  "to": "problem.REF_LOOP",
+  "mode": "object"
+ },
+ "problem.NOT_API_OBJECT": {
+  "to": "problem.NOT_API_OBJECT",
+  "mode": "object"
+ },
+ "problem.MISSING_OPENAPI": {
+  "to": "problem.MISSING_OPENAPI",
+  "mode": "object"
+ },
+ "problem.MISSING_PATHS": {
+  "to": "problem.MISSING_PATHS",
+  "mode": "object"
+ },
+ "problem.UNSUPPORTED_API_VERSION": {
+  "to": "problem.UNSUPPORTED_API_VERSION",
+  "mode": "object"
+ },
+ "problem.NO_ENDPOINTS": {
+  "to": "problem.NO_ENDPOINTS",
+  "mode": "object"
+ },
+ "problem.NOT_ASYNCAPI_OBJECT": {
+  "to": "problem.NOT_ASYNCAPI_OBJECT",
+  "mode": "object"
+ },
+ "problem.MISSING_ASYNCAPI": {
+  "to": "problem.MISSING_ASYNCAPI",
+  "mode": "object"
+ },
+ "problem.UNSUPPORTED_ASYNCAPI_VERSION": {
+  "to": "problem.UNSUPPORTED_ASYNCAPI_VERSION",
+  "mode": "object"
+ },
+ "problem.NO_WS_CHANNELS": {
+  "to": "problem.NO_WS_CHANNELS",
+  "mode": "object"
+ },
+ "problem.NO_MESSAGES": {
+  "to": "problem.NO_MESSAGES",
+  "mode": "object"
+ },
+ "problem.NOT_HAR": {
+  "to": "problem.NOT_HAR",
+  "mode": "object"
+ },
+ "site.cannotRun": {
+  "to": "site.cannotRun",
+  "mode": "string"
+ },
+ "site.accessNotGiven": {
+  "to": "site.accessNotGiven",
+  "mode": "string"
+ },
+ "site.turnOnReload": {
+  "to": "site.turnOnReload",
+  "mode": "string"
+ },
+ "site.turnOnReloadLabel": {
+  "to": "site.turnOnReloadLabel",
+  "mode": "named",
+  "params": [
+   "host"
+  ]
+ },
+ "site.reloadNote": {
+  "to": "site.reloadNote",
+  "mode": "string"
+ },
+ "site.permission": {
+  "to": "site.permission",
+  "mode": "string"
+ },
+ "site.cannotSwitch": {
+  "to": "site.cannotSwitch",
+  "mode": "string"
+ },
+ "site.notRemoved": {
+  "to": "site.notRemoved",
+  "mode": "string"
+ },
+ "site.removeFailed": {
+  "to": "site.removeFailed",
+  "mode": "string"
+ },
+ "site.allSites": {
+  "to": "site.allSites",
+  "mode": "string"
+ },
+ "site.grant": {
+  "to": "site.grant",
+  "mode": "named",
+  "params": [
+   "host",
+   "scheme"
+  ]
+ },
+ "site.removeGrant": {
+  "to": "site.removeGrant",
+  "mode": "named",
+  "params": [
+   "label"
+  ]
+ },
+ "toolbar.title": {
+  "to": "common.brand",
+  "mode": "string"
+ },
+ "toolbar.offFor": {
+  "mode": "compose",
+  "compose": "toolbarOffFor",
+  "to": "toolbar.offFor"
+ },
+ "toolbar.answered": {
+  "to": "toolbar.answered",
+  "mode": "named",
+  "params": [
+   "n"
+  ]
+ },
+ "toolbar.missedLate": {
+  "to": "toolbar.missedLate",
+  "mode": "named",
+  "params": [
+   "n"
+  ]
+ },
+ "toolbar.missedLateFlag": {
+  "to": "toolbar.missedLateFlag",
+  "mode": "string"
+ },
+ "toolbar.withMissed": {
+  "to": "toolbar.withMissed",
+  "mode": "named",
+  "params": [
+   "missed",
+   "answered"
+  ]
+ },
+ "toolbar.withAnswered": {
+  "to": "toolbar.withAnswered",
+  "mode": "named",
+  "params": [
+   "answered"
+  ]
+ },
+ "popup.useOn": {
+  "to": "popup.useOn",
+  "mode": "named",
+  "params": [
+   "host"
+  ]
+ },
+ "popup.accessRemoved": {
+  "to": "popup.accessRemoved",
+  "mode": "string"
+ },
+ "popup.removeAccess": {
+  "to": "popup.removeAccess",
+  "mode": "string"
+ },
+ "popup.removeAccessLabel": {
+  "to": "popup.removeAccessLabel",
+  "mode": "named",
+  "params": [
+   "host"
+  ]
+ },
+ "popup.manage": {
+  "to": "popup.manage",
+  "mode": "string"
+ },
+ "popup.offFor": {
+  "to": "popup.offFor",
+  "mode": "named",
+  "params": [
+   "host"
+  ]
+ },
+ "popup.paused": {
+  "to": "popup.paused",
+  "mode": "string"
+ },
+ "popup.turnOn": {
+  "to": "popup.turnOn",
+  "mode": "string"
+ },
+ "popup.turnOnLabel": {
+  "to": "popup.turnOnLabel",
+  "mode": "named",
+  "params": [
+   "host"
+  ]
+ },
+ "popup.turnOff": {
+  "to": "popup.turnOff",
+  "mode": "string"
+ },
+ "popup.turnOffLabel": {
+  "to": "popup.turnOffLabel",
+  "mode": "named",
+  "params": [
+   "host"
+  ]
+ },
+ "popup.mocking": {
+  "to": "popup.mocking",
+  "mode": "named",
+  "params": [
+   "host"
+  ]
+ },
+ "popup.counts": {
+  "to": "popup.counts",
+  "mode": "named",
+  "params": [
+   "mocksOn",
+   "answered"
+  ]
+ },
+ "popup.nextCue": {
+  "to": "popup.nextCue",
+  "mode": "named",
+  "params": [
+   "name",
+   "next"
+  ]
+ },
+ "popup.openPanel": {
+  "to": "popup.openPanel",
+  "mode": "string"
+ },
+ "popup.panelNotOpened": {
+  "to": "popup.panelNotOpened",
+  "mode": "string"
+ },
+ "popup.settings": {
+  "to": "popup.settings",
+  "mode": "string"
+ },
+ "options.title": {
+  "to": "options.title",
+  "mode": "string"
+ },
+ "options.none": {
+  "to": "options.none",
+  "mode": "string"
+ },
+ "options.removeFailed": {
+  "to": "options.removeFailed",
+  "mode": "named",
+  "params": [
+   "label",
+   "error"
+  ]
+ },
+ "ai.providers.anthropic": {
+  "to": "ai.providers.anthropic",
+  "mode": "string"
+ },
+ "ai.providers.openai": {
+  "to": "ai.providers.openai",
+  "mode": "string"
+ },
+ "ai.providers.openrouter": {
+  "to": "ai.providers.openrouter",
+  "mode": "string"
+ },
+ "ai.providers.ollama": {
+  "to": "ai.providers.ollama",
+  "mode": "string"
+ },
+ "ai.providers.chrome": {
+  "to": "ai.providers.chrome",
+  "mode": "string"
+ },
+ "ai.entryTitle": {
+  "to": "ai.entryTitle",
+  "mode": "string"
+ },
+ "ai.entryNote": {
+  "to": "ai.entryNote",
+  "mode": "string"
+ },
+ "ai.changeKeyTitle": {
+  "to": "ai.changeKeyTitle",
+  "mode": "string"
+ },
+ "ai.provider": {
+  "to": "ai.provider",
+  "mode": "string"
+ },
+ "ai.key": {
+  "to": "ai.key",
+  "mode": "string"
+ },
+ "ai.useKey": {
+  "to": "ai.useKey",
+  "mode": "string"
+ },
+ "ai.back": {
+  "to": "ai.back",
+  "mode": "string"
+ },
+ "ai.title": {
+  "to": "ai.title",
+  "mode": "string"
+ },
+ "ai.keyEnding": {
+  "to": "ai.keyEnding",
+  "mode": "string"
+ },
+ "ai.unlockedChip": {
+  "to": "ai.unlockedChip",
+  "mode": "string"
+ },
+ "ai.keep": {
+  "to": "ai.keep",
+  "mode": "string"
+ },
+ "ai.keepSession": {
+  "to": "ai.keepSession",
+  "mode": "string"
+ },
+ "ai.keepSaved": {
+  "to": "ai.keepSaved",
+  "mode": "string"
+ },
+ "ai.lockNow": {
+  "to": "ai.lockNow",
+  "mode": "string"
+ },
+ "ai.changeKey": {
+  "to": "ai.changeKeyTitle",
+  "mode": "string"
+ },
+ "ai.anotherProvider": {
+  "to": "ai.anotherProvider",
+  "mode": "string"
+ },
+ "ai.changePassphrase": {
+  "to": "ai.changePassphrase",
+  "mode": "string"
+ },
+ "ai.forget": {
+  "to": "ai.forget",
+  "mode": "string"
+ },
+ "ai.forgetHelp": {
+  "to": "ai.forgetHelp",
+  "mode": "string"
+ },
+ "ai.done": {
+  "to": "ai.done",
+  "mode": "string"
+ },
+ "ai.saveTitle": {
+  "to": "ai.saveTitle",
+  "mode": "string"
+ },
+ "ai.saveNote": {
+  "to": "ai.saveNote",
+  "mode": "string"
+ },
+ "ai.passphrase": {
+  "to": "ai.passphrase",
+  "mode": "string"
+ },
+ "ai.passphraseHint": {
+  "to": "ai.passphraseHint",
+  "mode": "string"
+ },
+ "ai.repeat": {
+  "to": "ai.repeat",
+  "mode": "string"
+ },
+ "ai.noRecoveryTitle": {
+  "to": "ai.noRecoveryTitle",
+  "mode": "string"
+ },
+ "ai.noRecovery": {
+  "to": "ai.noRecovery",
+  "mode": "string"
+ },
+ "ai.saveKey": {
+  "to": "ai.saveKey",
+  "mode": "string"
+ },
+ "ai.unlockTitle": {
+  "to": "ai.unlockTitle",
+  "mode": "string"
+ },
+ "ai.unlockYour": {
+  "to": "ai.unlockYour",
+  "mode": "string"
+ },
+ "ai.unlockLocked": {
+  "to": "ai.unlockLocked",
+  "mode": "string"
+ },
+ "ai.forgotIt": {
+  "to": "ai.forgotIt",
+  "mode": "string"
+ },
+ "ai.forgetSaved": {
+  "to": "ai.forgetSaved",
+  "mode": "string"
+ },
+ "ai.forgetSavedTitle": {
+  "to": "ai.forgetSavedTitle",
+  "mode": "string"
+ },
+ "ai.forgetSavedText": {
+  "to": "ai.forgetSavedText",
+  "mode": "string"
+ },
+ "ai.anotherKey": {
+  "to": "ai.anotherKey",
+  "mode": "string"
+ },
+ "ai.replaceSavedTitle": {
+  "to": "ai.replaceSavedTitle",
+  "mode": "string"
+ },
+ "ai.replaceSavedText": {
+  "to": "ai.replaceSavedText",
+  "mode": "string"
+ },
+ "ai.replaceSaved": {
+  "to": "ai.replaceSaved",
+  "mode": "string"
+ },
+ "ai.unlock": {
+  "to": "ai.unlock",
+  "mode": "string"
+ },
+ "ai.currentPassphrase": {
+  "to": "ai.currentPassphrase",
+  "mode": "string"
+ },
+ "ai.newPassphrase": {
+  "to": "ai.newPassphrase",
+  "mode": "string"
+ },
+ "ai.repeatNew": {
+  "to": "ai.repeatNew",
+  "mode": "string"
+ },
+ "ai.working": {
+  "to": "ai.working",
+  "mode": "string"
+ },
+ "ai.added": {
+  "to": "ai.added",
+  "mode": "named",
+  "params": [
+   "name"
+  ]
+ },
+ "ai.savedNote": {
+  "to": "ai.savedNote",
+  "mode": "string"
+ },
+ "ai.sessionNote": {
+  "to": "ai.sessionNote",
+  "mode": "string"
+ },
+ "ai.unlocked": {
+  "to": "ai.unlocked",
+  "mode": "string"
+ },
+ "ai.lockedNow": {
+  "to": "ai.lockedNow",
+  "mode": "string"
+ },
+ "ai.changed": {
+  "to": "ai.changed",
+  "mode": "string"
+ },
+ "ai.forgotten": {
+  "to": "ai.forgotten",
+  "mode": "named",
+  "params": [
+   "name"
+  ]
+ },
+ "ai.forgetSavedDone": {
+  "to": "ai.forgetSavedDone",
+  "mode": "string"
+ },
+ "ai.emptyKey": {
+  "to": "ai.emptyKey",
+  "mode": "string"
+ },
+ "ai.noKey": {
+  "to": "ai.noKey",
+  "mode": "string"
+ },
+ "ai.tooShort": {
+  "to": "ai.tooShort",
+  "mode": "named",
+  "params": [
+   "n"
+  ]
+ },
+ "ai.mismatch": {
+  "to": "ai.mismatch",
+  "mode": "string"
+ },
+ "ai.wrongPassphrase": {
+  "to": "ai.wrongPassphrase",
+  "mode": "string"
+ },
+ "ai.unlockFirst": {
+  "to": "ai.unlockFirst",
+  "mode": "string"
+ },
+ "ai.needPassphrase": {
+  "to": "ai.needPassphrase",
+  "mode": "string"
+ },
+ "ai.hasPassphrase": {
+  "to": "ai.hasPassphrase",
+  "mode": "string"
+ },
+ "ai.noVault": {
+  "to": "ai.noVault",
+  "mode": "string"
+ },
+ "ai.broken": {
+  "to": "ai.broken",
+  "mode": "string"
+ },
+ "ai.badProvider": {
+  "to": "ai.badProvider",
+  "mode": "string"
+ },
+ "ai.storeFailed": {
+  "to": "ai.storeFailed",
+  "mode": "string"
+ },
+ "ai.model": {
+  "to": "ai.model",
+  "mode": "string"
+ },
+ "ai.suggested": {
+  "to": "ai.suggested",
+  "mode": "string"
+ },
+ "ai.unavailable": {
+  "to": "ai.unavailable",
+  "mode": "string"
+ },
+ "ai.modelsFrom": {
+  "to": "ai.modelsFrom",
+  "mode": "named",
+  "params": [
+   "name"
+  ]
+ },
+ "ai.modelsLoading": {
+  "to": "ai.modelsLoading",
+  "mode": "string"
+ },
+ "ai.listFailed": {
+  "to": "ai.listFailed",
+  "mode": "string"
+ },
+ "ai.needsAccessLine": {
+  "to": "ai.needsAccessLine",
+  "mode": "named",
+  "params": [
+   "name"
+  ]
+ },
+ "ai.allowAccess": {
+  "to": "ai.allowAccess",
+  "mode": "string"
+ },
+ "ai.accessRefused": {
+  "to": "ai.accessRefused",
+  "mode": "named",
+  "params": [
+   "name"
+  ]
+ },
+ "ai.accessKept": {
+  "to": "ai.accessKept",
+  "mode": "named",
+  "params": [
+   "name",
+   "prev"
+  ]
+ },
+ "ai.removeFailed": {
+  "to": "ai.removeFailed",
+  "mode": "string"
+ },
+ "ai.signIn.button": {
+  "to": "ai.signIn.button",
+  "mode": "string"
+ },
+ "ai.signIn.title": {
+  "to": "ai.signIn.button",
+  "mode": "string"
+ },
+ "ai.signIn.limit": {
+  "to": "ai.signIn.limit",
+  "mode": "string"
+ },
+ "ai.signIn.limitHint": {
+  "to": "ai.signIn.limitHint",
+  "mode": "string"
+ },
+ "ai.signIn.limitError": {
+  "to": "ai.signIn.limitError",
+  "mode": "string"
+ },
+ "ai.signIn.waitTitle": {
+  "to": "ai.signIn.waitTitle",
+  "mode": "string"
+ },
+ "ai.signIn.waitText": {
+  "to": "ai.signIn.waitText",
+  "mode": "string"
+ },
+ "ai.signIn.waiting": {
+  "to": "ai.signIn.waiting",
+  "mode": "string"
+ },
+ "ai.signIn.keepNote": {
+  "to": "ai.signIn.keepNote",
+  "mode": "string"
+ },
+ "ai.signIn.done": {
+  "to": "ai.signIn.done",
+  "mode": "named",
+  "params": [
+   "how"
+  ]
+ },
+ "ai.signIn.notSaved": {
+  "to": "ai.signIn.notSaved",
+  "mode": "string"
+ },
+ "ai.signIn.cancel": {
+  "to": "common.cancel",
+  "mode": "string"
+ },
+ "ai.signIn.again": {
+  "to": "ai.signIn.again",
+  "mode": "string"
+ },
+ "ai.signIn.failed": {
+  "to": "ai.signIn.failed",
+  "mode": "string"
+ },
+ "ai.signIn.refused": {
+  "to": "ai.signIn.refused",
+  "mode": "string"
+ },
+ "ai.signIn.orPaste": {
+  "to": "ai.signIn.orPaste",
+  "mode": "string"
+ },
+ "ai.signIn.deleteAt": {
+  "to": "ai.signIn.deleteAt",
+  "mode": "string"
+ },
+ "ai.signIn.keysPage": {
+  "to": "ai.signIn.keysPage",
+  "mode": "string"
+ },
+ "ai.signIn.newTab": {
+  "to": "ai.signIn.newTab",
+  "mode": "string"
+ },
+ "ai.local.open": {
+  "to": "ai.local.open",
+  "mode": "string"
+ },
+ "ai.local.title": {
+  "to": "ai.local.open",
+  "mode": "string"
+ },
+ "ai.local.note": {
+  "to": "ai.local.note",
+  "mode": "string"
+ },
+ "ai.local.ollamaState.checking": {
+  "to": "ai.local.ollamaState.checking",
+  "mode": "string"
+ },
+ "ai.local.ollamaState.ready": {
+  "to": "ai.local.ollamaState.ready",
+  "mode": "string"
+ },
+ "ai.local.ollamaState.offline": {
+  "to": "ai.local.ollamaState.offline",
+  "mode": "string"
+ },
+ "ai.local.ollamaState.blocked": {
+  "to": "ai.local.ollamaState.blocked",
+  "mode": "string"
+ },
+ "ai.local.ollamaState.noModel": {
+  "to": "ai.local.ollamaState.noModel",
+  "mode": "string"
+ },
+ "ai.local.ollamaState.error": {
+  "to": "ai.local.ollamaState.error",
+  "mode": "string"
+ },
+ "ai.local.offlineHelp": {
+  "to": "ai.local.offlineHelp",
+  "mode": "string"
+ },
+ "ai.local.blockedHelp": {
+  "to": "ai.local.blockedHelp",
+  "mode": "string"
+ },
+ "ai.local.methodLabel": {
+  "to": "ai.local.methodLabel",
+  "mode": "string"
+ },
+ "ai.local.methods.mac": {
+  "to": "ai.local.methods.mac",
+  "mode": "string"
+ },
+ "ai.local.methods.windows": {
+  "to": "ai.local.methods.windows",
+  "mode": "string"
+ },
+ "ai.local.methods.linux": {
+  "to": "ai.local.methods.linux",
+  "mode": "string"
+ },
+ "ai.local.methods.manual": {
+  "to": "ai.local.methods.manual",
+  "mode": "string"
+ },
+ "ai.local.steps.macSet.text": {
+  "to": "ai.local.steps.macSet.text",
+  "mode": "string"
+ },
+ "ai.local.steps.macSet.what": {
+  "to": "ai.local.steps.macSet.what",
+  "mode": "string"
+ },
+ "ai.local.steps.macHost.text": {
+  "to": "ai.local.steps.macHost.text",
+  "mode": "string"
+ },
+ "ai.local.steps.macHost.what": {
+  "to": "ai.local.steps.macHost.what",
+  "mode": "string"
+ },
+ "ai.local.steps.macRestart.text": {
+  "to": "ai.local.steps.macRestart.text",
+  "mode": "string"
+ },
+ "ai.local.steps.macLasts.text": {
+  "to": "ai.local.steps.macLasts.text",
+  "mode": "string"
+ },
+ "ai.local.steps.winQuit.text": {
+  "to": "ai.local.steps.winQuit.text",
+  "mode": "string"
+ },
+ "ai.local.steps.winOpen.text": {
+  "to": "ai.local.steps.winOpen.text",
+  "mode": "string"
+ },
+ "ai.local.steps.winName.text": {
+  "to": "ai.local.steps.winName.text",
+  "mode": "string"
+ },
+ "ai.local.steps.winName.what": {
+  "to": "ai.local.steps.winName.what",
+  "mode": "string"
+ },
+ "ai.local.steps.winValue.text": {
+  "to": "ai.local.steps.winValue.text",
+  "mode": "string"
+ },
+ "ai.local.steps.winValue.what": {
+  "to": "ai.local.steps.winValue.what",
+  "mode": "string"
+ },
+ "ai.local.steps.winHostName.text": {
+  "to": "ai.local.steps.winHostName.text",
+  "mode": "string"
+ },
+ "ai.local.steps.winHostName.what": {
+  "to": "ai.local.steps.winHostName.what",
+  "mode": "string"
+ },
+ "ai.local.steps.winHostValue.text": {
+  "to": "ai.local.steps.winHostValue.text",
+  "mode": "string"
+ },
+ "ai.local.steps.winHostValue.what": {
+  "to": "ai.local.steps.winHostValue.what",
+  "mode": "string"
+ },
+ "ai.local.steps.winStart.text": {
+  "to": "ai.local.steps.winStart.text",
+  "mode": "string"
+ },
+ "ai.local.steps.linEdit.text": {
+  "to": "ai.local.steps.linEdit.text",
+  "mode": "string"
+ },
+ "ai.local.steps.linEdit.what": {
+  "to": "ai.local.steps.linEdit.what",
+  "mode": "string"
+ },
+ "ai.local.steps.linAdd.text": {
+  "to": "ai.local.steps.linAdd.text",
+  "mode": "string"
+ },
+ "ai.local.steps.linAdd.what": {
+  "to": "ai.local.steps.linAdd.what",
+  "mode": "string"
+ },
+ "ai.local.steps.linRestart.text": {
+  "to": "ai.local.steps.linRestart.text",
+  "mode": "string"
+ },
+ "ai.local.steps.linRestart.what": {
+  "to": "ai.local.steps.linRestart.what",
+  "mode": "string"
+ },
+ "ai.local.steps.manQuit.text": {
+  "to": "ai.local.steps.manQuit.text",
+  "mode": "string"
+ },
+ "ai.local.steps.manRun.text": {
+  "to": "ai.local.steps.manRun.text",
+  "mode": "string"
+ },
+ "ai.local.steps.manRun.what": {
+  "to": "ai.local.steps.manRun.what",
+  "mode": "string"
+ },
+ "ai.local.steps.manRunPs.text": {
+  "to": "ai.local.steps.manRunPs.text",
+  "mode": "string"
+ },
+ "ai.local.steps.manRunPs.what": {
+  "to": "ai.local.steps.manRunPs.what",
+  "mode": "string"
+ },
+ "ai.local.steps.manRunCmd.text": {
+  "to": "ai.local.steps.manRunCmd.text",
+  "mode": "string"
+ },
+ "ai.local.steps.manRunCmd.what": {
+  "to": "ai.local.steps.manRunCmd.what",
+  "mode": "string"
+ },
+ "ai.local.troubleOpen": {
+  "to": "ai.local.troubleOpen",
+  "mode": "string"
+ },
+ "ai.local.troubleTitle": {
+  "to": "ai.local.troubleTitle",
+  "mode": "string"
+ },
+ "ai.local.troubleHeadings.offline": {
+  "to": "ai.local.troubleHeadings.offline",
+  "mode": "string"
+ },
+ "ai.local.troubleHeadings.blocked": {
+  "to": "ai.local.troubleHeadings.blocked",
+  "mode": "string"
+ },
+ "ai.local.troubleHeadings.addressBad": {
+  "to": "ai.local.troubleHeadings.addressBad",
+  "mode": "string"
+ },
+ "ai.local.troubleHeadings.inUse": {
+  "to": "ai.local.troubleHeadings.inUse",
+  "mode": "string"
+ },
+ "ai.local.troubleHeadings.port": {
+  "to": "ai.local.troubleHeadings.port",
+  "mode": "string"
+ },
+ "ai.local.troubleHeadings.origin": {
+  "to": "ai.local.troubleHeadings.origin",
+  "mode": "string"
+ },
+ "ai.local.troubleHeadings.models": {
+  "to": "ai.local.troubleHeadings.models",
+  "mode": "string"
+ },
+ "ai.local.trouble.offline.text": {
+  "to": "ai.local.trouble.offline.text",
+  "mode": "string"
+ },
+ "ai.local.trouble.blocked.text": {
+  "to": "ai.local.trouble.blocked.text",
+  "mode": "string"
+ },
+ "ai.local.trouble.addressBad.text": {
+  "to": "ai.local.trouble.addressBad.text",
+  "mode": "string"
+ },
+ "ai.local.trouble.inUse.text": {
+  "to": "ai.local.trouble.inUse.text",
+  "mode": "string"
+ },
+ "ai.local.trouble.stopMac.text": {
+  "to": "ai.local.trouble.stopMac.text",
+  "mode": "string"
+ },
+ "ai.local.trouble.stopMac.what": {
+  "to": "ai.local.trouble.stopMac.what",
+  "mode": "string"
+ },
+ "ai.local.trouble.stopLinux.text": {
+  "to": "ai.local.trouble.stopLinux.text",
+  "mode": "string"
+ },
+ "ai.local.trouble.stopLinux.what": {
+  "to": "ai.local.trouble.stopLinux.what",
+  "mode": "string"
+ },
+ "ai.local.trouble.stopWindows.text": {
+  "to": "ai.local.trouble.stopWindows.text",
+  "mode": "string"
+ },
+ "ai.local.trouble.stopWindows.what": {
+  "to": "ai.local.trouble.stopWindows.what",
+  "mode": "string"
+ },
+ "ai.local.trouble.stopWindows2.text": {
+  "to": "ai.local.trouble.stopWindows2.text",
+  "mode": "string"
+ },
+ "ai.local.trouble.stopWindows2.what": {
+  "to": "ai.local.trouble.stopWindows2.what",
+  "mode": "string"
+ },
+ "ai.local.trouble.startAgain.text": {
+  "to": "ai.local.trouble.startAgain.text",
+  "mode": "string"
+ },
+ "ai.local.trouble.startAgain.what": {
+  "to": "ai.local.trouble.startAgain.what",
+  "mode": "string"
+ },
+ "ai.local.trouble.startAgainPs.text": {
+  "to": "ai.local.trouble.startAgainPs.text",
+  "mode": "string"
+ },
+ "ai.local.trouble.startAgainPs.what": {
+  "to": "ai.local.trouble.startAgainPs.what",
+  "mode": "string"
+ },
+ "ai.local.trouble.startAgainCmd.text": {
+  "to": "ai.local.trouble.startAgainCmd.text",
+  "mode": "string"
+ },
+ "ai.local.trouble.startAgainCmd.what": {
+  "to": "ai.local.trouble.startAgainCmd.what",
+  "mode": "string"
+ },
+ "ai.local.trouble.port.text": {
+  "to": "ai.local.trouble.port.text",
+  "mode": "string"
+ },
+ "ai.local.trouble.portMac.text": {
+  "to": "ai.local.trouble.portMac.text",
+  "mode": "string"
+ },
+ "ai.local.trouble.portMac.what": {
+  "to": "ai.local.trouble.portMac.what",
+  "mode": "string"
+ },
+ "ai.local.trouble.portLinux.text": {
+  "to": "ai.local.trouble.portLinux.text",
+  "mode": "string"
+ },
+ "ai.local.trouble.portLinux.what": {
+  "to": "ai.local.trouble.portLinux.what",
+  "mode": "string"
+ },
+ "ai.local.trouble.portWindows.text": {
+  "to": "ai.local.trouble.portWindows.text",
+  "mode": "string"
+ },
+ "ai.local.trouble.portWindows.what": {
+  "to": "ai.local.trouble.portWindows.what",
+  "mode": "string"
+ },
+ "ai.local.trouble.origin.text": {
+  "to": "ai.local.trouble.origin.text",
+  "mode": "string"
+ },
+ "ai.local.trouble.originMac.text": {
+  "to": "ai.local.trouble.originMac.text",
+  "mode": "string"
+ },
+ "ai.local.trouble.models.text": {
+  "to": "ai.local.trouble.models.text",
+  "mode": "string"
+ },
+ "ai.local.trouble.models.what": {
+  "to": "ai.local.trouble.models.what",
+  "mode": "string"
+ },
+ "ai.local.addressLabel": {
+  "to": "ai.local.addressLabel",
+  "mode": "string"
+ },
+ "ai.local.addressHint": {
+  "to": "ai.local.addressHint",
+  "mode": "string"
+ },
+ "ai.local.addressSave": {
+  "to": "ai.local.addressSave",
+  "mode": "string"
+ },
+ "ai.local.addressReset": {
+  "to": "ai.local.addressReset",
+  "mode": "string"
+ },
+ "ai.local.addressInvalid": {
+  "to": "ai.local.addressInvalid",
+  "mode": "string"
+ },
+ "ai.local.addressNotSaved": {
+  "to": "ai.local.addressNotSaved",
+  "mode": "string"
+ },
+ "ai.local.pullHelp": {
+  "to": "ai.local.pullHelp",
+  "mode": "string"
+ },
+ "ai.local.copy": {
+  "to": "common.copy",
+  "mode": "string"
+ },
+ "ai.local.copied": {
+  "to": "ai.local.copied",
+  "mode": "string"
+ },
+ "ai.local.copyLabel": {
+  "to": "ai.local.copyLabel",
+  "mode": "named",
+  "params": [
+   "what"
+  ]
+ },
+ "ai.local.pullWhat": {
+  "to": "ai.local.pullWhat",
+  "mode": "string"
+ },
+ "ai.local.checkAgain": {
+  "to": "ai.local.checkAgain",
+  "mode": "string"
+ },
+ "ai.local.useOllama": {
+  "to": "ai.local.useOllama",
+  "mode": "string"
+ },
+ "ai.local.using": {
+  "to": "ai.local.using",
+  "mode": "string"
+ },
+ "ai.local.chromeName": {
+  "to": "ai.local.chromeName",
+  "mode": "string"
+ },
+ "ai.local.chromeNote": {
+  "to": "ai.local.chromeNote",
+  "mode": "string"
+ },
+ "ai.local.chromeState.ready": {
+  "to": "ai.local.ollamaState.ready",
+  "mode": "string"
+ },
+ "ai.local.chromeState.needsDownload": {
+  "to": "ai.local.chromeState.needsDownload",
+  "mode": "string"
+ },
+ "ai.local.chromeState.downloading": {
+  "to": "ai.local.chromeState.downloading",
+  "mode": "string"
+ },
+ "ai.local.download": {
+  "to": "ai.local.download",
+  "mode": "string"
+ },
+ "ai.local.downloadProgress": {
+  "to": "ai.local.downloadProgress",
+  "mode": "named",
+  "params": [
+   "percent"
+  ]
+ },
+ "ai.local.downloadFailed": {
+  "to": "ai.local.downloadFailed",
+  "mode": "string"
+ },
+ "ai.local.useChrome": {
+  "to": "ai.local.useChrome",
+  "mode": "string"
+ },
+ "ai.local.back": {
+  "to": "ai.back",
+  "mode": "string"
+ },
+ "ai.local.mode": {
+  "to": "ai.local.mode",
+  "mode": "string"
+ },
+ "ai.settings": {
+  "to": "popup.settings",
+  "mode": "string"
+ },
+ "ai.connectionLabel": {
+  "to": "ai.connectionLabel",
+  "mode": "string"
+ },
+ "ai.connection.ready": {
+  "to": "ai.connection.ready",
+  "mode": "string"
+ },
+ "ai.connection.needsKey": {
+  "to": "ai.connection.needsKey",
+  "mode": "string"
+ },
+ "ai.connection.locked": {
+  "to": "ai.connection.locked",
+  "mode": "string"
+ },
+ "ai.connection.needsAccess": {
+  "to": "ai.connection.needsAccess",
+  "mode": "string"
+ },
+ "ai.noModel": {
+  "to": "ai.noModel",
+  "mode": "string"
+ },
+ "ai.errors.key": {
+  "mode": "compose",
+  "compose": "aiErrors.key"
+ },
+ "ai.errors.credit": {
+  "mode": "compose",
+  "compose": "aiErrors.credit"
+ },
+ "ai.errors.limit": {
+  "mode": "compose",
+  "compose": "aiErrors.limit"
+ },
+ "ai.errors.offline": {
+  "mode": "compose",
+  "compose": "aiErrors.offline"
+ },
+ "ai.errors.localOffline": {
+  "mode": "compose",
+  "compose": "aiErrors.localOffline"
+ },
+ "ai.errors.model": {
+  "mode": "compose",
+  "compose": "aiErrors.model"
+ },
+ "ai.errors.noKey": {
+  "mode": "compose",
+  "compose": "aiErrors.noKey"
+ },
+ "ai.errors.locked": {
+  "mode": "compose",
+  "compose": "aiErrors.locked"
+ },
+ "ai.errors.noAccess": {
+  "mode": "compose",
+  "compose": "aiErrors.noAccess"
+ },
+ "ai.errors.localNoAccess": {
+  "mode": "compose",
+  "compose": "aiErrors.localNoAccess"
+ },
+ "ai.errors.addressInvalid": {
+  "mode": "compose",
+  "compose": "aiErrors.addressInvalid"
+ },
+ "ai.errors.output": {
+  "mode": "compose",
+  "compose": "aiErrors.output"
+ },
+ "ai.errors.download": {
+  "mode": "compose",
+  "compose": "aiErrors.download"
+ },
+ "ai.errors.provider": {
+  "mode": "compose",
+  "compose": "aiErrors.provider"
+ },
+ "ai.tryAgain": {
+  "to": "ai.tryAgain",
+  "mode": "string"
+ },
+ "ai.previewTitle": {
+  "to": "ai.previewTitle",
+  "mode": "string"
+ },
+ "ai.previewFor": {
+  "mode": "compose",
+  "compose": "previewFor",
+  "to": "ai.previewFor"
+ },
+ "ai.fieldsLegend": {
+  "to": "ai.fieldsLegend",
+  "mode": "string"
+ },
+ "ai.typeWord": {
+  "mode": "compose",
+  "compose": "aiTypeWord"
+ },
+ "ai.leftOutOn": {
+  "to": "ai.leftOutOn",
+  "mode": "named",
+  "params": [
+   "host"
+  ]
+ },
+ "ai.leftOutRun": {
+  "to": "ai.leftOutRun",
+  "mode": "string"
+ },
+ "ai.noFields": {
+  "to": "ai.noFields",
+  "mode": "string"
+ },
+ "ai.examples": {
+  "to": "ai.examples",
+  "mode": "string"
+ },
+ "ai.removedTitle": {
+  "to": "ai.removedTitle",
+  "mode": "string"
+ },
+ "ai.removed": {
+  "to": "ai.removed",
+  "mode": "named",
+  "params": [
+   "n"
+  ]
+ },
+ "ai.leftOut": {
+  "to": "ai.leftOut",
+  "mode": "named",
+  "params": [
+   "n"
+  ]
+ },
+ "ai.tokens": {
+  "to": "ai.tokens",
+  "mode": "named",
+  "params": [
+   "n"
+  ]
+ },
+ "ai.payloadLabel": {
+  "to": "ai.payloadLabel",
+  "mode": "string"
+ },
+ "ai.send": {
+  "mode": "compose",
+  "compose": "aiSend",
+  "to": "stream.stepLabels.send"
+ },
+ "ai.loading": {
+  "to": "ai.loading",
+  "mode": "string"
+ },
+ "ai.readError": {
+  "to": "ai.readError",
+  "mode": "string"
+ },
+ "ai.saveError": {
+  "mode": "compose",
+  "compose": "saveError",
+  "to": "ai.saveError"
+ },
+ "ai.runOnly": {
+  "to": "ai.runOnly",
+  "mode": "string"
+ },
+ "ai.gen.emptyTitle": {
+  "to": "ai.gen.emptyTitle",
+  "mode": "string"
+ },
+ "ai.gen.emptyText": {
+  "to": "ai.gen.emptyText",
+  "mode": "string"
+ },
+ "ai.gen.worksWith": {
+  "to": "ai.gen.worksWith",
+  "mode": "string"
+ },
+ "ai.gen.worksWithText": {
+  "to": "ai.gen.worksWithText",
+  "mode": "string"
+ },
+ "ai.gen.goImport": {
+  "to": "ai.gen.goImport",
+  "mode": "string"
+ },
+ "ai.gen.homeTitle": {
+  "to": "ai.gen.homeTitle",
+  "mode": "string"
+ },
+ "ai.gen.endpoint": {
+  "to": "ai.gen.endpoint",
+  "mode": "string"
+ },
+ "ai.gen.from": {
+  "to": "ai.gen.from",
+  "mode": "named",
+  "params": [
+   "name"
+  ]
+ },
+ "ai.gen.kinds": {
+  "to": "ai.gen.kinds",
+  "mode": "string"
+ },
+ "ai.gen.kind.normal": {
+  "to": "ai.gen.kind.normal",
+  "mode": "string"
+ },
+ "ai.gen.kind.missing": {
+  "to": "ai.gen.kind.missing",
+  "mode": "string"
+ },
+ "ai.gen.kind.edge": {
+  "to": "ai.gen.kind.edge",
+  "mode": "string"
+ },
+ "ai.gen.kind.error": {
+  "to": "ai.gen.kind.error",
+  "mode": "string"
+ },
+ "ai.gen.kind.slow": {
+  "to": "ai.gen.kind.slow",
+  "mode": "string"
+ },
+ "ai.gen.kind.goodBadGood": {
+  "to": "ai.gen.kind.goodBadGood",
+  "mode": "string"
+ },
+ "ai.gen.kind.stream": {
+  "to": "ai.gen.kind.stream",
+  "mode": "string"
+ },
+ "ai.gen.streamOnly": {
+  "to": "ai.gen.streamOnly",
+  "mode": "string"
+ },
+ "ai.gen.noStatus": {
+  "to": "ai.gen.noStatus",
+  "mode": "string"
+ },
+ "ai.gen.plainNeedsJson": {
+  "to": "ai.gen.plainNeedsJson",
+  "mode": "string"
+ },
+ "ai.gen.noKindHere": {
+  "to": "ai.gen.noKindHere",
+  "mode": "string"
+ },
+ "ai.gen.howMany": {
+  "to": "ai.gen.howMany",
+  "mode": "string"
+ },
+ "ai.gen.checkSend": {
+  "to": "ai.previewTitle",
+  "mode": "string"
+ },
+ "ai.gen.noKind": {
+  "to": "ai.gen.noKind",
+  "mode": "string"
+ },
+ "ai.gen.badCount": {
+  "to": "ai.gen.badCount",
+  "mode": "string"
+ },
+ "ai.gen.notReady": {
+  "to": "ai.gen.notReady",
+  "mode": "string"
+ },
+ "ai.gen.removedBy": {
+  "mode": "compose",
+  "compose": "removedBy"
+ },
+ "ai.gen.tokensWith": {
+  "to": "ai.gen.tokensWith",
+  "mode": "named",
+  "params": [
+   "n"
+  ]
+ },
+ "ai.gen.writing": {
+  "to": "ai.gen.writing",
+  "mode": "named",
+  "params": [
+   "n"
+  ]
+ },
+ "ai.gen.checked": {
+  "to": "ai.gen.checked",
+  "mode": "named",
+  "params": [
+   "k",
+   "n",
+   "model"
+  ]
+ },
+ "ai.gen.chip.kept": {
+  "to": "ai.gen.chip.kept",
+  "mode": "string"
+ },
+ "ai.gen.chip.broken": {
+  "to": "ai.gen.chip.broken",
+  "mode": "string"
+ },
+ "ai.gen.chip.checking": {
+  "to": "ai.gen.chip.checking",
+  "mode": "string"
+ },
+ "ai.gen.chip.dropped": {
+  "to": "ai.gen.chip.dropped",
+  "mode": "string"
+ },
+ "ai.gen.chip.failed": {
+  "to": "ai.gen.chip.failed",
+  "mode": "string"
+ },
+ "ai.gen.failReason.output": {
+  "to": "ai.gen.failReason.output",
+  "mode": "string"
+ },
+ "ai.gen.failReason.provider": {
+  "to": "ai.gen.failReason.provider",
+  "mode": "named",
+  "params": [
+   "name"
+  ]
+ },
+ "ai.gen.failReason.stopped": {
+  "to": "ai.gen.failReason.stopped",
+  "mode": "string"
+ },
+ "ai.gen.tryOf": {
+  "to": "ai.gen.tryOf",
+  "mode": "named",
+  "params": [
+   "n",
+   "why"
+  ]
+ },
+ "ai.gen.more": {
+  "to": "ai.gen.more",
+  "mode": "named",
+  "params": [
+   "n"
+  ]
+ },
+ "ai.gen.review": {
+  "to": "ai.gen.review",
+  "mode": "string"
+ },
+ "ai.gen.stop": {
+  "to": "ai.gen.stop",
+  "mode": "string"
+ },
+ "ai.gen.announce": {
+  "to": "ai.gen.announce",
+  "mode": "named",
+  "params": [
+   "name",
+   "chip"
+  ]
+ },
+ "ai.gen.reviewScreen.title": {
+  "to": "ai.gen.reviewScreen.title",
+  "mode": "named",
+  "params": [
+   "n",
+   "endpoint"
+  ]
+ },
+ "ai.gen.reviewScreen.add": {
+  "to": "ai.gen.reviewScreen.add",
+  "mode": "named",
+  "params": [
+   "n"
+  ]
+ },
+ "ai.gen.reviewScreen.addLabel": {
+  "to": "ai.gen.reviewScreen.addLabel",
+  "mode": "named",
+  "params": [
+   "name"
+  ]
+ },
+ "ai.gen.reviewScreen.edit": {
+  "to": "ai.gen.reviewScreen.edit",
+  "mode": "string"
+ },
+ "ai.gen.reviewScreen.editLabel": {
+  "to": "ai.gen.reviewScreen.editLabel",
+  "mode": "named",
+  "params": [
+   "name"
+  ]
+ },
+ "ai.gen.reviewScreen.dropped": {
+  "to": "ai.gen.reviewScreen.dropped",
+  "mode": "named",
+  "params": [
+   "n"
+  ]
+ },
+ "ai.gen.reviewScreen.droppedChip": {
+  "to": "ai.gen.chip.dropped",
+  "mode": "string"
+ },
+ "ai.gen.reviewScreen.stillWrong": {
+  "to": "ai.gen.reviewScreen.stillWrong",
+  "mode": "string"
+ },
+ "ai.gen.reviewScreen.notWritten": {
+  "to": "ai.gen.reviewScreen.notWritten",
+  "mode": "named",
+  "params": [
+   "n"
+  ]
+ },
+ "ai.gen.reviewScreen.failedChip": {
+  "to": "ai.gen.chip.failed",
+  "mode": "string"
+ },
+ "ai.gen.reviewScreen.retry": {
+  "to": "ai.gen.reviewScreen.retry",
+  "mode": "named",
+  "params": [
+   "n"
+  ]
+ },
+ "ai.gen.reviewScreen.retryWhy.modelChanged": {
+  "to": "ai.gen.reviewScreen.retryWhy.modelChanged",
+  "mode": "string"
+ },
+ "ai.gen.reviewScreen.retryWhy.endpointGone": {
+  "to": "ai.gen.reviewScreen.retryWhy.endpointGone",
+  "mode": "string"
+ },
+ "ai.gen.reviewScreen.retryWhy.running": {
+  "to": "ai.gen.reviewScreen.retryWhy.running",
+  "mode": "string"
+ },
+ "ai.gen.reviewScreen.noteLabel": {
+  "to": "ai.gen.reviewScreen.noteLabel",
+  "mode": "string"
+ },
+ "ai.gen.reviewScreen.noteHint": {
+  "to": "ai.gen.reviewScreen.noteHint",
+  "mode": "string"
+ },
+ "ai.gen.reviewScreen.noteCount": {
+  "to": "ai.gen.reviewScreen.noteCount",
+  "mode": "named",
+  "params": [
+   "n",
+   "max"
+  ]
+ },
+ "ai.gen.reviewScreen.noteTooLong": {
+  "to": "ai.gen.reviewScreen.noteTooLong",
+  "mode": "named",
+  "params": [
+   "max"
+  ]
+ },
+ "ai.gen.reviewScreen.noteContinue": {
+  "to": "ai.gen.reviewScreen.noteContinue",
+  "mode": "string"
+ },
+ "ai.gen.reviewScreen.noteInPreview": {
+  "to": "ai.gen.reviewScreen.noteInPreview",
+  "mode": "string"
+ },
+ "ai.gen.reviewScreen.note": {
+  "to": "ai.gen.reviewScreen.note",
+  "mode": "string"
+ },
+ "ai.gen.reviewScreen.tryAgain": {
+  "to": "ai.tryAgain",
+  "mode": "string"
+ },
+ "ai.gen.reviewScreen.discardTitle": {
+  "to": "ai.gen.reviewScreen.discardTitle",
+  "mode": "named",
+  "params": [
+   "n"
+  ]
+ },
+ "ai.gen.reviewScreen.discardText": {
+  "to": "ai.gen.reviewScreen.discardText",
+  "mode": "string"
+ },
+ "ai.gen.reviewScreen.discardYes": {
+  "to": "ai.gen.reviewScreen.discardYes",
+  "mode": "string"
+ },
+ "ai.gen.reviewScreen.chipMatches": {
+  "to": "ai.gen.chip.kept",
+  "mode": "string"
+ },
+ "ai.gen.reviewScreen.chipBroken": {
+  "to": "ai.gen.chip.broken",
+  "mode": "string"
+ },
+ "ai.gen.reviewScreen.chipNotChecked": {
+  "to": "ai.gen.reviewScreen.chipNotChecked",
+  "mode": "string"
+ },
+ "ai.gen.reviewScreen.cues": {
+  "to": "ai.gen.reviewScreen.cues",
+  "mode": "named",
+  "params": [
+   "n"
+  ]
+ },
+ "ai.gen.reviewScreen.steps": {
+  "to": "common.steps",
+  "mode": "named",
+  "params": [
+   "n"
+  ]
+ },
+ "ai.gen.reviewScreen.added": {
+  "to": "ai.gen.reviewScreen.added",
+  "mode": "named",
+  "params": [
+   "n"
+  ]
+ },
+ "ai.gen.reviewScreen.addFailed": {
+  "to": "ai.gen.reviewScreen.addFailed",
+  "mode": "string"
+ },
+ "ai.gen.reviewScreen.editTitle": {
+  "to": "ai.gen.reviewScreen.editTitle",
+  "mode": "named",
+  "params": [
+   "name"
+  ]
+ },
+ "ai.gen.reviewScreen.backToList": {
+  "to": "ai.gen.reviewScreen.backToList",
+  "mode": "string"
+ },
+ "ai.gen.reviewScreen.save": {
+  "to": "ai.gen.reviewScreen.save",
+  "mode": "string"
+ },
+ "ai.gen.reviewScreen.nameNeeded": {
+  "to": "ai.gen.reviewScreen.nameNeeded",
+  "mode": "string"
+ },
+ "ai.gen.reviewScreen.gone": {
+  "to": "ai.gen.reviewScreen.gone",
+  "mode": "string"
+ },
+ "ai.gen.reviewScreen.required": {
+  "to": "ai.gen.reviewScreen.required",
+  "mode": "string"
+ },
+ "ai.gen.reviewScreen.requiredNote": {
+  "to": "ai.gen.reviewScreen.requiredNote",
+  "mode": "string"
+ },
+ "ai.gen.addedNotCleared": {
+  "to": "ai.gen.addedNotCleared",
+  "mode": "string"
+ },
+ "ai.gen.discardFailed": {
+  "to": "ai.gen.discardFailed",
+  "mode": "string"
+ },
+ "ai.gen.keepExists": {
+  "to": "ai.gen.keepExists",
+  "mode": "string"
+ },
+ "ai.gen.keepFailed": {
+  "to": "ai.gen.keepFailed",
+  "mode": "string"
+ },
+ "header.hidden": {
+  "to": "header.hidden",
+  "mode": "string"
+ },
+ "header.notOn": {
+  "to": "header.notOn",
+  "mode": "string"
+ },
+ "header.switchOn": {
+  "to": "header.switchOn",
+  "mode": "named",
+  "params": [
+   "host"
+  ]
+ },
+ "header.switchOff": {
+  "to": "header.switchOff",
+  "mode": "named",
+  "params": [
+   "host"
+  ]
+ },
+ "panel.label": {
+  "to": "panel.label",
+  "mode": "string"
+ },
+ "panel.loading": {
+  "to": "panel.loading",
+  "mode": "string"
+ },
+ "panel.tabs.Mocks": {
+  "to": "panel.tabs.Mocks",
+  "mode": "string"
+ },
+ "panel.tabs.Log": {
+  "to": "panel.tabs.Log",
+  "mode": "string"
+ },
+ "panel.tabs.Import": {
+  "to": "panel.tabs.Import",
+  "mode": "string"
+ },
+ "panel.tabs.AI": {
+  "to": "panel.tabs.AI",
+  "mode": "string"
+ },
+ "panel.restartedAll": {
+  "to": "panel.restartedAll",
+  "mode": "string"
+ },
+ "panel.restartFailed": {
+  "to": "panel.restartFailed",
+  "mode": "string"
+ },
+ "panel.startAll": {
+  "to": "panel.startAll",
+  "mode": "string"
+ },
+ "panel.newerData": {
+  "to": "panel.newerData",
+  "mode": "string"
+ },
+ "panel.broken": {
+  "to": "panel.broken",
+  "mode": "named",
+  "params": [
+   "message"
+  ]
+ },
+ "panel.draftNotKept": {
+  "to": "panel.draftNotKept",
+  "mode": "named",
+  "params": [
+   "message"
+  ]
+ },
+ "store.full": {
+  "to": "store.full",
+  "mode": "string"
+ },
+ "store.confirmUnreadable": {
+  "to": "store.confirmUnreadable",
+  "mode": "string"
+ },
+ "store.changedElsewhere": {
+  "to": "store.changedElsewhere",
+  "mode": "string"
+ },
+ "store.notValid": {
+  "to": "store.notValid",
+  "mode": "string"
+ },
+ "store.broken": {
+  "to": "store.broken",
+  "mode": "named",
+  "params": [
+   "first"
+  ]
+ },
+ "store.invalid": {
+  "mode": "compose",
+  "compose": "storeInvalid",
+  "to": "store.invalid"
+ },
+ "store.notFound": {
+  "to": "store.notFound",
+  "mode": "named",
+  "params": [
+   "what"
+  ]
+ },
+ "store.copyName": {
+  "to": "store.copyName",
+  "mode": "named",
+  "params": [
+   "name"
+  ]
+ },
+ "offsite.title": {
+  "to": "offsite.title",
+  "mode": "string"
+ },
+ "offsite.unknownSite": {
+  "to": "offsite.unknownSite",
+  "mode": "string"
+ },
+ "offsite.carry": {
+  "to": "offsite.carry",
+  "mode": "named",
+  "params": [
+   "to"
+  ]
+ },
+ "offsite.offSite": {
+  "to": "offsite.offSite",
+  "mode": "named",
+  "params": [
+   "to"
+  ]
+ },
+ "offsite.unknownSide": {
+  "to": "offsite.unknownSide",
+  "mode": "named",
+  "params": [
+   "to"
+  ]
+ },
+ "offsite.unknownTo": {
+  "to": "offsite.unknownTo",
+  "mode": "string"
+ },
+ "offsite.local": {
+  "to": "offsite.local",
+  "mode": "named",
+  "params": [
+   "to"
+  ]
+ },
+ "offsite.chip": {
+  "to": "offsite.chip",
+  "mode": "named",
+  "params": [
+   "to"
+  ]
+ },
+ "offsite.waiting": {
+  "to": "offsite.waiting",
+  "mode": "named",
+  "params": [
+   "to"
+  ]
+ },
+ "offsite.confirm": {
+  "to": "offsite.confirm",
+  "mode": "named",
+  "params": [
+   "to"
+  ]
+ },
+ "offsite.confirmLabel": {
+  "to": "offsite.confirmLabel",
+  "mode": "named",
+  "params": [
+   "to",
+   "name"
+  ]
+ },
+ "offsite.saveConfirm": {
+  "to": "offsite.saveConfirm",
+  "mode": "named",
+  "params": [
+   "to"
+  ]
+ },
+ "offsite.saveConfirmLabel": {
+  "to": "offsite.saveConfirmLabel",
+  "mode": "named",
+  "params": [
+   "to",
+   "name"
+  ]
+ },
+ "offsite.fixFirst": {
+  "to": "offsite.fixFirst",
+  "mode": "string"
+ },
+ "offsite.confirmed": {
+  "to": "offsite.confirmed",
+  "mode": "string"
+ },
+ "offsite.importButton": {
+  "to": "offsite.importButton",
+  "mode": "named",
+  "params": [
+   "n"
+  ]
+ },
+ "mocks.empty": {
+  "to": "mocks.empty",
+  "mode": "string"
+ },
+ "mocks.noMatch": {
+  "to": "mocks.noMatch",
+  "mode": "string"
+ },
+ "mocks.priorityNote": {
+  "to": "mocks.priorityNote",
+  "mode": "string"
+ },
+ "mocks.notSupported": {
+  "to": "mocks.notSupported",
+  "mode": "string"
+ },
+ "mocks.sceneOff": {
+  "to": "mocks.sceneOff",
+  "mode": "string"
+ },
+ "mocks.anyMethod": {
+  "to": "mocks.anyMethod",
+  "mode": "string"
+ },
+ "mocks.anyAddress": {
+  "to": "common.anyAddress",
+  "mode": "string"
+ },
+ "mocks.chipChanges": {
+  "to": "mocks.chipChanges",
+  "mode": "string"
+ },
+ "mocks.chipCues": {
+  "to": "ai.gen.reviewScreen.cues",
+  "mode": "named",
+  "params": [
+   "n"
+  ]
+ },
+ "mocks.chipFault": {
+  "to": "mocks.chipFault",
+  "mode": "string"
+ },
+ "mocks.faults.network-error": {
+  "to": "mocks.faults.network-error",
+  "mode": "string"
+ },
+ "mocks.faults.timeout": {
+  "to": "mocks.faults.timeout",
+  "mode": "string"
+ },
+ "mocks.faults.block": {
+  "to": "mocks.faults.block",
+  "mode": "string"
+ },
+ "mocks.faults.cut-body": {
+  "to": "mocks.faults.cut-body",
+  "mode": "string"
+ },
+ "mocks.priority": {
+  "to": "mocks.priority",
+  "mode": "string"
+ },
+ "mocks.use": {
+  "to": "mocks.use",
+  "mode": "named",
+  "params": [
+   "name"
+  ]
+ },
+ "mocks.openLabel": {
+  "to": "mocks.openLabel",
+  "mode": "named",
+  "params": [
+   "name"
+  ]
+ },
+ "mocks.copyLabel": {
+  "to": "mocks.copyLabel",
+  "mode": "named",
+  "params": [
+   "name"
+  ]
+ },
+ "mocks.deleteLabel": {
+  "to": "mocks.deleteLabel",
+  "mode": "named",
+  "params": [
+   "name"
+  ]
+ },
+ "mocks.moveUp": {
+  "to": "mocks.moveUp",
+  "mode": "named",
+  "params": [
+   "name"
+  ]
+ },
+ "mocks.moveDown": {
+  "to": "mocks.moveDown",
+  "mode": "named",
+  "params": [
+   "name"
+  ]
+ },
+ "mocks.sceneName": {
+  "to": "mocks.sceneName",
+  "mode": "string"
+ },
+ "mocks.sceneOn": {
+  "to": "mocks.sceneOn",
+  "mode": "named",
+  "params": [
+   "name"
+  ]
+ },
+ "mocks.renameScene": {
+  "to": "mocks.renameScene",
+  "mode": "named",
+  "params": [
+   "name"
+  ]
+ },
+ "mocks.rename": {
+  "to": "mocks.rename",
+  "mode": "string"
+ },
+ "mocks.moveSceneUp": {
+  "to": "mocks.moveSceneUp",
+  "mode": "named",
+  "params": [
+   "name"
+  ]
+ },
+ "mocks.moveSceneDown": {
+  "to": "mocks.moveSceneDown",
+  "mode": "named",
+  "params": [
+   "name"
+  ]
+ },
+ "mocks.deleteScene": {
+  "to": "mocks.deleteScene",
+  "mode": "named",
+  "params": [
+   "name"
+  ]
+ },
+ "mocks.heading": {
+  "to": "panel.tabs.Mocks",
+  "mode": "string"
+ },
+ "mocks.addScene": {
+  "to": "mocks.addScene",
+  "mode": "string"
+ },
+ "mocks.find": {
+  "to": "mocks.find",
+  "mode": "string"
+ },
+ "mocks.findPlaceholder": {
+  "to": "mocks.findPlaceholder",
+  "mode": "string"
+ },
+ "mocks.clearSearch": {
+  "to": "mocks.clearSearch",
+  "mode": "string"
+ },
+ "mocks.noMocksInScene": {
+  "to": "mocks.noMocksInScene",
+  "mode": "string"
+ },
+ "mocks.noMocksFit": {
+  "to": "mocks.noMocksFit",
+  "mode": "string"
+ },
+ "mocks.newSceneName": {
+  "to": "mocks.newSceneName",
+  "mode": "string"
+ },
+ "mocks.deleteTitle": {
+  "to": "mocks.deleteTitle",
+  "mode": "named",
+  "params": [
+   "name"
+  ]
+ },
+ "mocks.deleteSceneTitle": {
+  "to": "mocks.deleteSceneTitle",
+  "mode": "named",
+  "params": [
+   "name"
+  ]
+ },
+ "mocks.deleteMockText": {
+  "to": "mocks.deleteMockText",
+  "mode": "string"
+ },
+ "mocks.deleteSceneText": {
+  "to": "mocks.deleteSceneText",
+  "mode": "string"
+ },
+ "network.heading": {
+  "to": "network.heading",
+  "mode": "string"
+ },
+ "network.warning": {
+  "to": "network.warning",
+  "mode": "string"
+ },
+ "network.help": {
+  "to": "network.help",
+  "mode": "string"
+ },
+ "network.noSite": {
+  "to": "network.noSite",
+  "mode": "string"
+ },
+ "network.noRule": {
+  "to": "network.noRule",
+  "mode": "named",
+  "params": [
+   "reason"
+  ]
+ },
+ "network.skipped": {
+  "to": "network.skipped",
+  "mode": "named",
+  "params": [
+   "reason"
+  ]
+ },
+ "network.needs": {
+  "to": "network.needs",
+  "mode": "named",
+  "params": [
+   "host"
+  ]
+ },
+ "network.allow": {
+  "to": "network.allow",
+  "mode": "named",
+  "params": [
+   "host"
+  ]
+ },
+ "network.limitReason": {
+  "to": "network.limitReason",
+  "mode": "string"
+ },
+ "network.regexReason": {
+  "to": "network.regexReason",
+  "mode": "string"
+ },
+ "network.refusedReason": {
+  "to": "network.refusedReason",
+  "mode": "string"
+ },
+ "network.stale": {
+  "to": "network.stale",
+  "mode": "named",
+  "params": [
+   "message"
+  ]
+ },
+ "log.heading": {
+  "to": "log.heading",
+  "mode": "string"
+ },
+ "log.empty": {
+  "to": "log.empty",
+  "mode": "string"
+ },
+ "log.filtered": {
+  "to": "log.filtered",
+  "mode": "string"
+ },
+ "log.who.mock": {
+  "to": "common.mock",
+  "mode": "string"
+ },
+ "log.who.real": {
+  "to": "common.realServer",
+  "mode": "string"
+ },
+ "log.who.missed": {
+  "to": "log.who.missed",
+  "mode": "string"
+ },
+ "log.who.aborted": {
+  "to": "log.who.aborted",
+  "mode": "string"
+ },
+ "log.seen": {
+  "to": "log.seen",
+  "mode": "named",
+  "params": [
+   "seen",
+   "dropped"
+  ]
+ },
+ "log.missedCount": {
+  "to": "log.missedCount",
+  "mode": "named",
+  "params": [
+   "n"
+  ]
+ },
+ "log.filter": {
+  "to": "log.filter",
+  "mode": "string"
+ },
+ "log.showing": {
+  "to": "log.showing",
+  "mode": "named",
+  "params": [
+   "shown",
+   "fit"
+  ]
+ },
+ "log.requests": {
+  "to": "log.requests",
+  "mode": "string"
+ },
+ "log.stepsPlayed": {
+  "to": "log.stepsPlayed",
+  "mode": "string"
+ },
+ "log.details": {
+  "to": "log.details",
+  "mode": "string"
+ },
+ "log.createMock": {
+  "to": "log.createMock",
+  "mode": "string"
+ },
+ "log.help": {
+  "to": "log.help",
+  "mode": "string"
+ },
+ "log.summaryMock": {
+  "mode": "compose",
+  "compose": "summaryMock",
+  "to": "log.summaryMock"
+ },
+ "log.summaryReal": {
+  "to": "log.summaryReal",
+  "mode": "named",
+  "params": [
+   "name"
+  ]
+ },
+ "log.notMocked": {
+  "mode": "compose",
+  "compose": "notMocked",
+  "to": "log.notMocked"
+ },
+ "log.detail.time": {
+  "to": "log.detail.time",
+  "mode": "string"
+ },
+ "log.detail.frame": {
+  "to": "log.detail.frame",
+  "mode": "string"
+ },
+ "log.detail.kind": {
+  "to": "log.detail.kind",
+  "mode": "string"
+ },
+ "log.detail.mockedStatus": {
+  "to": "log.detail.mockedStatus",
+  "mode": "string"
+ },
+ "log.detail.reason": {
+  "to": "common.reason",
+  "mode": "string"
+ },
+ "log.detail.note": {
+  "to": "log.detail.note",
+  "mode": "string"
+ },
+ "log.detail.xhr": {
+  "to": "log.detail.xhr",
+  "mode": "string"
+ },
+ "log.detail.eventsource": {
+  "to": "common.eventSource",
+  "mode": "string"
+ },
+ "log.detail.websocket": {
+  "to": "common.webSocket",
+  "mode": "string"
+ },
+ "log.detail.fetch": {
+  "to": "log.detail.fetch",
+  "mode": "string"
+ },
+ "log.cannotUseAddress": {
+  "to": "log.cannotUseAddress",
+  "mode": "string"
+ },
+ "log.created": {
+  "to": "log.created",
+  "mode": "named",
+  "params": [
+   "name"
+  ]
+ },
+ "log.helpText": {
+  "mode": "compose",
+  "compose": "helpText"
+ },
+ "share.heading": {
+  "to": "share.heading",
+  "mode": "string"
+ },
+ "share.exportWarning": {
+  "to": "share.exportWarning",
+  "mode": "string"
+ },
+ "share.exportAll": {
+  "to": "share.exportAll",
+  "mode": "string"
+ },
+ "share.exportScene": {
+  "to": "share.exportScene",
+  "mode": "named",
+  "params": [
+   "name"
+  ]
+ },
+ "share.exportMock": {
+  "to": "share.exportMock",
+  "mode": "named",
+  "params": [
+   "name"
+  ]
+ },
+ "share.pathFile": {
+  "to": "share.pathFile",
+  "mode": "string"
+ },
+ "share.pathSaved": {
+  "to": "share.pathSaved",
+  "mode": "string"
+ },
+ "share.pathImport": {
+  "to": "share.pathImport",
+  "mode": "string"
+ },
+ "share.imported": {
+  "to": "share.imported",
+  "mode": "named",
+  "params": [
+   "added",
+   "replaced",
+   "copied",
+   "skipped"
+  ]
+ },
+ "share.rowOn": {
+  "to": "share.rowOn",
+  "mode": "string"
+ },
+ "share.rowOff": {
+  "to": "share.rowOff",
+  "mode": "string"
+ },
+ "share.choice": {
+  "to": "share.choice",
+  "mode": "named",
+  "params": [
+   "kind",
+   "name"
+  ]
+ },
+ "share.addAsCopy": {
+  "to": "share.addAsCopy",
+  "mode": "string"
+ },
+ "share.importFile": {
+  "to": "share.importFile",
+  "mode": "string"
+ },
+ "share.drop": {
+  "to": "share.drop",
+  "mode": "string"
+ },
+ "share.preview": {
+  "to": "share.preview",
+  "mode": "string"
+ },
+ "drop.choose": {
+  "to": "drop.choose",
+  "mode": "string"
+ },
+ "openapi.about": {
+  "mode": "compose",
+  "compose": "openapiAbout",
+  "to": "openapi.about"
+ },
+ "openapi.facts": {
+  "mode": "compose",
+  "compose": "openapiFacts"
+ },
+ "openapi.remove": {
+  "to": "openapi.remove",
+  "mode": "string"
+ },
+ "openapi.pickTitle": {
+  "to": "openapi.pickTitle",
+  "mode": "string"
+ },
+ "openapi.pickerHelp": {
+  "to": "openapi.pickerHelp",
+  "mode": "string"
+ },
+ "openapi.groupNone": {
+  "to": "openapi.groupNone",
+  "mode": "string"
+ },
+ "openapi.all": {
+  "to": "openapi.all",
+  "mode": "string"
+ },
+ "openapi.none": {
+  "to": "openapi.none",
+  "mode": "string"
+ },
+ "openapi.selectAll": {
+  "to": "openapi.selectAll",
+  "mode": "named",
+  "params": [
+   "g"
+  ]
+ },
+ "openapi.selectNone": {
+  "to": "openapi.selectNone",
+  "mode": "named",
+  "params": [
+   "g"
+  ]
+ },
+ "openapi.pick": {
+  "to": "openapi.pick",
+  "mode": "named",
+  "params": [
+   "method",
+   "path"
+  ]
+ },
+ "openapi.create": {
+  "to": "openapi.create",
+  "mode": "named",
+  "params": [
+   "n"
+  ]
+ },
+ "openapi.pickOne": {
+  "to": "openapi.pickOne",
+  "mode": "string"
+ },
+ "openapi.created": {
+  "to": "openapi.created",
+  "mode": "named",
+  "params": [
+   "n",
+   "scene"
+  ]
+ },
+ "openapi.remoteTitle": {
+  "to": "openapi.remoteTitle",
+  "mode": "named",
+  "params": [
+   "n"
+  ]
+ },
+ "openapi.remoteHelp": {
+  "to": "openapi.remoteHelp",
+  "mode": "string"
+ },
+ "openapi.ifSkip": {
+  "to": "openapi.ifSkip",
+  "mode": "string"
+ },
+ "openapi.ifSkipHelp": {
+  "to": "openapi.ifSkipHelp",
+  "mode": "named",
+  "params": [
+   "n"
+  ]
+ },
+ "openapi.uses": {
+  "to": "openapi.uses",
+  "mode": "named",
+  "params": [
+   "file"
+  ]
+ },
+ "openapi.skip": {
+  "to": "openapi.skip",
+  "mode": "string"
+ },
+ "openapi.load": {
+  "to": "openapi.load",
+  "mode": "string"
+ },
+ "openapi.loading": {
+  "to": "openapi.loading",
+  "mode": "string"
+ },
+ "openapi.failedTitle": {
+  "to": "openapi.failedTitle",
+  "mode": "string"
+ },
+ "openapi.skippedTitle": {
+  "to": "openapi.skippedTitle",
+  "mode": "string"
+ },
+ "openapi.notWeb": {
+  "to": "openapi.notWeb",
+  "mode": "string"
+ },
+ "openapi.httpFailed": {
+  "to": "openapi.httpFailed",
+  "mode": "named",
+  "params": [
+   "status"
+  ]
+ },
+ "openapi.tooBigRemote": {
+  "to": "openapi.tooBigRemote",
+  "mode": "string"
+ },
+ "openapi.noAnswer": {
+  "to": "openapi.noAnswer",
+  "mode": "string"
+ },
+ "openapi.unreachable": {
+  "to": "openapi.unreachable",
+  "mode": "string"
+ },
+ "openapi.saved": {
+  "to": "openapi.saved",
+  "mode": "string"
+ },
+ "openapi.notSavedTitle": {
+  "to": "openapi.notSavedTitle",
+  "mode": "string"
+ },
+ "openapi.notSavedFix": {
+  "to": "openapi.notSavedFix",
+  "mode": "string"
+ },
+ "openapi.unreadFile": {
+  "to": "openapi.unreadFile",
+  "mode": "string"
+ },
+ "openapi.unreadText": {
+  "to": "openapi.unreadText",
+  "mode": "string"
+ },
+ "openapi.problems": {
+  "to": "openapi.problems",
+  "mode": "named",
+  "params": [
+   "n",
+   "text"
+  ]
+ },
+ "openapi.syntaxAt": {
+  "mode": "compose",
+  "compose": "syntaxAt",
+  "to": "openapi.syntaxAt"
+ },
+ "openapi.where": {
+  "to": "openapi.where",
+  "mode": "string"
+ },
+ "openapi.fixFile": {
+  "to": "openapi.fixFile",
+  "mode": "string"
+ },
+ "openapi.fixText": {
+  "to": "openapi.fixText",
+  "mode": "string"
+ },
+ "openapi.partTitle": {
+  "to": "openapi.partTitle",
+  "mode": "string"
+ },
+ "openapi.partNoBoth": {
+  "to": "openapi.partNoBoth",
+  "mode": "string"
+ },
+ "openapi.partNoVersion": {
+  "to": "openapi.partNoVersion",
+  "mode": "string"
+ },
+ "openapi.partNoPaths": {
+  "to": "openapi.partNoPaths",
+  "mode": "string"
+ },
+ "openapi.partFixFile": {
+  "to": "openapi.partFixFile",
+  "mode": "string"
+ },
+ "openapi.partFix": {
+  "to": "openapi.partFix",
+  "mode": "string"
+ },
+ "openapi.stream": {
+  "to": "openapi.stream",
+  "mode": "named",
+  "params": [
+   "format"
+  ]
+ },
+ "asyncapi.facts": {
+  "mode": "compose",
+  "compose": "asyncapiFacts"
+ },
+ "asyncapi.pickTitle": {
+  "to": "asyncapi.pickTitle",
+  "mode": "string"
+ },
+ "asyncapi.serverSends": {
+  "to": "asyncapi.serverSends",
+  "mode": "string"
+ },
+ "asyncapi.pageSends": {
+  "to": "asyncapi.pageSends",
+  "mode": "string"
+ },
+ "asyncapi.notRead": {
+  "to": "asyncapi.notRead",
+  "mode": "string"
+ },
+ "asyncapi.notReadWhy": {
+  "to": "asyncapi.notReadWhy",
+  "mode": "named",
+  "params": [
+   "format"
+  ]
+ },
+ "asyncapi.help": {
+  "to": "asyncapi.help",
+  "mode": "string"
+ },
+ "asyncapi.create": {
+  "to": "asyncapi.create",
+  "mode": "named",
+  "params": [
+   "n"
+  ]
+ },
+ "asyncapi.pickOne": {
+  "to": "asyncapi.pickOne",
+  "mode": "string"
+ },
+ "importErr.emptyTitle": {
+  "to": "importErr.emptyTitle",
+  "mode": "string"
+ },
+ "importErr.emptyLine": {
+  "to": "importErr.emptyLine",
+  "mode": "named",
+  "params": [
+   "text"
+  ]
+ },
+ "importErr.emptyFix": {
+  "to": "importErr.emptyFix",
+  "mode": "named",
+  "params": [
+   "text"
+  ]
+ },
+ "importErr.noRequestsTitle": {
+  "to": "importErr.noRequestsTitle",
+  "mode": "string"
+ },
+ "importErr.noRequestsLine": {
+  "to": "importErr.noRequestsLine",
+  "mode": "string"
+ },
+ "importErr.noRequestsFix": {
+  "to": "importErr.noRequestsFix",
+  "mode": "string"
+ },
+ "importErr.noMocksTitle": {
+  "to": "importErr.noMocksTitle",
+  "mode": "string"
+ },
+ "importErr.noMocksLine": {
+  "to": "importErr.noMocksLine",
+  "mode": "string"
+ },
+ "importErr.noMocksFix": {
+  "to": "importErr.noMocksFix",
+  "mode": "string"
+ },
+ "importErr.bigTitle": {
+  "to": "importErr.bigTitle",
+  "mode": "named",
+  "params": [
+   "text"
+  ]
+ },
+ "importErr.bigLine": {
+  "to": "importErr.bigLine",
+  "mode": "object",
+  "params": [
+   "__0"
+  ]
+ },
+ "importErr.bigFix": {
+  "to": "importErr.bigFix",
+  "mode": "named",
+  "params": [
+   "text"
+  ]
+ },
+ "importErr.unknownTitle": {
+  "to": "importErr.unknownTitle",
+  "mode": "named",
+  "params": [
+   "text"
+  ]
+ },
+ "importErr.unknownLine": {
+  "to": "importErr.unknownLine",
+  "mode": "string"
+ },
+ "importErr.unknownFix": {
+  "to": "importErr.unknownFix",
+  "mode": "string"
+ },
+ "importErr.fragmentLine": {
+  "mode": "compose",
+  "compose": "fragmentLine"
+ },
+ "importErr.notHarTitle": {
+  "to": "importErr.notHarTitle",
+  "mode": "string"
+ },
+ "importErr.notHarLine": {
+  "to": "importErr.notHarLine",
+  "mode": "string"
+ },
+ "importErr.notHarFix": {
+  "to": "importErr.notHarFix",
+  "mode": "string"
+ },
+ "importErr.noEndpointsTitle": {
+  "to": "importErr.noEndpointsTitle",
+  "mode": "string"
+ },
+ "importErr.noEndpointsLine": {
+  "to": "importErr.noEndpointsLine",
+  "mode": "string"
+ },
+ "importErr.noEndpointsFix": {
+  "to": "importErr.noEndpointsFix",
+  "mode": "string"
+ },
+ "importErr.tooBigForApi": {
+  "to": "importErr.tooBigForApi",
+  "mode": "string"
+ },
+ "importer.heading": {
+  "to": "importer.heading",
+  "mode": "string"
+ },
+ "importer.file": {
+  "to": "importer.file",
+  "mode": "string"
+ },
+ "importer.drop": {
+  "to": "importer.drop",
+  "mode": "string"
+ },
+ "importer.kindsTitle": {
+  "to": "importer.kindsTitle",
+  "mode": "string"
+ },
+ "importer.kinds": {
+  "mode": "array"
+ },
+ "importer.local": {
+  "to": "importer.local",
+  "mode": "string"
+ },
+ "importer.pasteOpen": {
+  "to": "importer.pasteOpen",
+  "mode": "string"
+ },
+ "importer.pasteHint": {
+  "to": "importer.pasteHint",
+  "mode": "named",
+  "params": [
+   "mac"
+  ]
+ },
+ "importer.oneAtATime": {
+  "to": "importer.oneAtATime",
+  "mode": "named",
+  "params": [
+   "n",
+   "name"
+  ]
+ },
+ "importer.pasteLabel": {
+  "to": "importer.pasteLabel",
+  "mode": "string"
+ },
+ "importer.pasteHelp": {
+  "to": "importer.pasteHelp",
+  "mode": "string"
+ },
+ "importer.pasteSafe": {
+  "to": "importer.pasteSafe",
+  "mode": "string"
+ },
+ "importer.pasteNever": {
+  "to": "importer.pasteNever",
+  "mode": "string"
+ },
+ "importer.pasted": {
+  "to": "importer.pasted",
+  "mode": "string"
+ },
+ "importer.bigPaste": {
+  "to": "importer.bigPaste",
+  "mode": "string"
+ },
+ "importer.removePasted": {
+  "to": "importer.removePasted",
+  "mode": "string"
+ },
+ "importer.read": {
+  "to": "importer.read",
+  "mode": "string"
+ },
+ "importer.chooseInstead": {
+  "to": "importer.chooseInstead",
+  "mode": "string"
+ },
+ "importer.chooseAnother": {
+  "to": "importer.chooseAnother",
+  "mode": "string"
+ },
+ "importer.detected": {
+  "to": "importer.detected",
+  "mode": "string"
+ },
+ "importer.chipOpenApi": {
+  "to": "importer.chipOpenApi",
+  "mode": "named",
+  "params": [
+   "name",
+   "syntax"
+  ]
+ },
+ "importer.chipHar": {
+  "to": "importer.chipHar",
+  "mode": "named",
+  "params": [
+   "syntax"
+  ]
+ },
+ "importer.chipStubstage": {
+  "to": "importer.chipStubstage",
+  "mode": "named",
+  "params": [
+   "syntax"
+  ]
+ },
+ "importer.chipAsync": {
+  "to": "importer.chipOpenApi",
+  "mode": "named",
+  "params": [
+   "name",
+   "syntax"
+  ]
+ },
+ "importer.chipPart": {
+  "to": "importer.chipPart",
+  "mode": "string"
+ },
+ "importer.chipUnknown": {
+  "to": "importer.chipUnknown",
+  "mode": "string"
+ },
+ "importer.chipInvalid": {
+  "to": "importer.chipInvalid",
+  "mode": "named",
+  "params": [
+   "syntax"
+  ]
+ },
+ "importer.found": {
+  "to": "importer.found",
+  "mode": "named",
+  "params": [
+   "n"
+  ]
+ },
+ "importer.openApiName": {
+  "mode": "compose",
+  "compose": "openApiName",
+  "to": "importer.openApiName"
+ },
+ "importer.asyncName": {
+  "mode": "compose",
+  "compose": "asyncName",
+  "to": "importer.asyncName"
+ },
+ "importer.harName": {
+  "to": "importer.harName",
+  "mode": "string"
+ },
+ "importer.stubstageName": {
+  "to": "importer.stubstageName",
+  "mode": "string"
+ },
+ "importer.facts": {
+  "mode": "compose",
+  "compose": "importerFacts"
+ },
+ "importer.stubFacts": {
+  "to": "importer.stubFacts",
+  "mode": "named",
+  "params": [
+   "m",
+   "s"
+  ]
+ },
+ "importer.excerpt": {
+  "to": "importer.excerpt",
+  "mode": "string"
+ },
+ "importer.badLine": {
+  "to": "importer.badLine",
+  "mode": "string"
+ },
+ "importer.otherTitle": {
+  "to": "importer.otherTitle",
+  "mode": "string"
+ },
+ "importer.other": {
+  "mode": "array"
+ },
+ "importer.exportTitle": {
+  "to": "importer.exportTitle",
+  "mode": "string"
+ },
+ "importer.confirm": {
+  "to": "importer.confirm",
+  "mode": "string"
+ },
+ "importer.waitNote": {
+  "to": "importer.waitNote",
+  "mode": "named",
+  "params": [
+   "n"
+  ]
+ },
+ "har.stop": {
+  "to": "har.stop",
+  "mode": "string"
+ },
+ "har.facts": {
+  "mode": "compose",
+  "compose": "harFacts"
+ },
+ "har.reading": {
+  "to": "har.reading",
+  "mode": "string"
+ },
+ "har.progressLabel": {
+  "to": "har.progressLabel",
+  "mode": "string"
+ },
+ "har.opening": {
+  "to": "har.opening",
+  "mode": "string"
+ },
+ "har.progress": {
+  "to": "har.progress",
+  "mode": "named",
+  "params": [
+   "done",
+   "total"
+  ]
+ },
+ "har.percent": {
+  "to": "har.percent",
+  "mode": "named",
+  "params": [
+   "p"
+  ]
+ },
+ "har.keepUsing": {
+  "to": "har.keepUsing",
+  "mode": "string"
+ },
+ "har.secretsTitle": {
+  "to": "har.secretsTitle",
+  "mode": "string"
+ },
+ "har.secretsHelp": {
+  "to": "har.secretsHelp",
+  "mode": "string"
+ },
+ "har.left": {
+  "mode": "compose",
+  "compose": "harLeft"
+ },
+ "har.pickTitle": {
+  "to": "har.pickTitle",
+  "mode": "string"
+ },
+ "har.filter": {
+  "to": "har.filter",
+  "mode": "string"
+ },
+ "har.allShown": {
+  "to": "har.allShown",
+  "mode": "string"
+ },
+ "har.noneShown": {
+  "to": "har.noneShown",
+  "mode": "string"
+ },
+ "har.noMatch": {
+  "to": "har.noMatch",
+  "mode": "named",
+  "params": [
+   "q"
+  ]
+ },
+ "har.pick": {
+  "to": "openapi.pick",
+  "mode": "named",
+  "params": [
+   "method",
+   "path"
+  ]
+ },
+ "har.see": {
+  "to": "har.see",
+  "mode": "named",
+  "params": [
+   "method",
+   "path"
+  ]
+ },
+ "har.calls": {
+  "to": "common.calls",
+  "mode": "named",
+  "params": [
+   "n"
+  ]
+ },
+ "har.failedChip": {
+  "to": "ai.gen.chip.failed",
+  "mode": "string"
+ },
+ "har.pickerHelp": {
+  "to": "har.pickerHelp",
+  "mode": "string"
+ },
+ "har.create": {
+  "to": "har.create",
+  "mode": "named",
+  "params": [
+   "n"
+  ]
+ },
+ "har.pickOne": {
+  "to": "har.pickOne",
+  "mode": "string"
+ },
+ "har.created": {
+  "to": "openapi.created",
+  "mode": "named",
+  "params": [
+   "n",
+   "scene"
+  ]
+ },
+ "har.back": {
+  "to": "har.back",
+  "mode": "named",
+  "params": [
+   "name"
+  ]
+ },
+ "har.becomes": {
+  "to": "har.becomes",
+  "mode": "named",
+  "params": [
+   "n",
+   "m"
+  ]
+ },
+ "har.cuesLabel": {
+  "to": "har.cuesLabel",
+  "mode": "string"
+ },
+ "har.networkError": {
+  "to": "har.networkError",
+  "mode": "string"
+ },
+ "har.bodyMissing": {
+  "to": "har.bodyMissing",
+  "mode": "string"
+ },
+ "har.repeat": {
+  "to": "har.repeat",
+  "mode": "named",
+  "params": [
+   "n"
+  ]
+ },
+ "har.repeatLabel": {
+  "to": "har.repeatLabel",
+  "mode": "named",
+  "params": [
+   "n"
+  ]
+ },
+ "har.groupDropped": {
+  "to": "har.groupDropped",
+  "mode": "named",
+  "params": [
+   "n"
+  ]
+ },
+ "har.removedTitle": {
+  "to": "har.removedTitle",
+  "mode": "string"
+ },
+ "har.removedChip": {
+  "to": "har.removedChip",
+  "mode": "string"
+ },
+ "har.keep": {
+  "to": "har.keep",
+  "mode": "named",
+  "params": [
+   "name",
+   "where"
+  ]
+ },
+ "har.keepNote": {
+  "to": "har.keepNote",
+  "mode": "string"
+ },
+ "har.neverKept": {
+  "to": "har.neverKept",
+  "mode": "string"
+ },
+ "har.nothingRemoved": {
+  "to": "har.nothingRemoved",
+  "mode": "string"
+ },
+ "har.merge": {
+  "to": "har.merge",
+  "mode": "string"
+ },
+ "har.mergeNone": {
+  "to": "har.mergeNone",
+  "mode": "string"
+ },
+ "har.use": {
+  "to": "har.use",
+  "mode": "string"
+ },
+ "har.workerFailed": {
+  "to": "har.workerFailed",
+  "mode": "string"
+ },
+ "record.start": {
+  "to": "record.start",
+  "mode": "string"
+ },
+ "record.blockedOff": {
+  "to": "record.blockedOff",
+  "mode": "string"
+ },
+ "record.blockedNotOn": {
+  "to": "record.blockedNotOn",
+  "mode": "string"
+ },
+ "record.blockedCannot": {
+  "to": "record.blockedCannot",
+  "mode": "string"
+ },
+ "record.clock": {
+  "mode": "compose",
+  "compose": "clock"
+ },
+ "record.banner": {
+  "to": "record.banner",
+  "mode": "named",
+  "params": [
+   "host",
+   "time"
+  ]
+ },
+ "record.bannerLabel": {
+  "to": "record.bannerLabel",
+  "mode": "string"
+ },
+ "record.stop": {
+  "to": "ai.gen.stop",
+  "mode": "string"
+ },
+ "record.stopLabel": {
+  "to": "record.stopLabel",
+  "mode": "string"
+ },
+ "record.caught": {
+  "to": "record.caught",
+  "mode": "string"
+ },
+ "record.requests": {
+  "to": "common.requests",
+  "mode": "named",
+  "params": [
+   "n"
+  ]
+ },
+ "record.caughtLabel": {
+  "to": "record.caughtLabel",
+  "mode": "string"
+ },
+ "record.waiting": {
+  "to": "record.waiting",
+  "mode": "string"
+ },
+ "record.calls": {
+  "to": "common.calls",
+  "mode": "named",
+  "params": [
+   "n"
+  ]
+ },
+ "record.liveStream": {
+  "to": "record.liveStream",
+  "mode": "named",
+  "params": [
+   "n"
+  ]
+ },
+ "record.liveCut": {
+  "mode": "compose",
+  "compose": "liveCut",
+  "to": "record.liveCut"
+ },
+ "record.worksNormal": {
+  "to": "record.worksNormal",
+  "mode": "string"
+ },
+ "record.secrets": {
+  "to": "record.secrets",
+  "mode": "string"
+ },
+ "record.discard": {
+  "to": "ai.gen.reviewScreen.discardYes",
+  "mode": "string"
+ },
+ "record.stopPick": {
+  "to": "record.stopPick",
+  "mode": "string"
+ },
+ "record.nothing": {
+  "to": "record.nothing",
+  "mode": "string"
+ },
+ "record.again": {
+  "to": "record.again",
+  "mode": "string"
+ },
+ "record.back": {
+  "to": "ai.back",
+  "mode": "string"
+ },
+ "record.recorded": {
+  "to": "record.recorded",
+  "mode": "named",
+  "params": [
+   "host"
+  ]
+ },
+ "record.recording": {
+  "to": "record.recording",
+  "mode": "string"
+ },
+ "record.facts": {
+  "mode": "compose",
+  "compose": "recordFacts"
+ },
+ "record.sequence": {
+  "to": "record.sequence",
+  "mode": "named",
+  "params": [
+   "n"
+  ]
+ },
+ "record.cuesChip": {
+  "to": "common.cues",
+  "mode": "named",
+  "params": [
+   "n"
+  ]
+ },
+ "record.streamSteps": {
+  "to": "record.streamSteps",
+  "mode": "named",
+  "params": [
+   "n"
+  ]
+ },
+ "record.streamCut": {
+  "to": "record.streamCut",
+  "mode": "named",
+  "params": [
+   "n"
+  ]
+ },
+ "record.streamChip": {
+  "to": "common.stream",
+  "mode": "string"
+ },
+ "record.cutBody": {
+  "mode": "compose",
+  "compose": "cutBody",
+  "to": "record.cutBody"
+ },
+ "record.cutChip": {
+  "to": "record.cutChip",
+  "mode": "string"
+ },
+ "record.oneCall": {
+  "to": "record.oneCall",
+  "mode": "string"
+ },
+ "record.streamCue": {
+  "to": "record.streamCue",
+  "mode": "named",
+  "params": [
+   "n"
+  ]
+ },
+ "record.sceneLabel": {
+  "to": "record.sceneLabel",
+  "mode": "string"
+ },
+ "record.sceneName": {
+  "mode": "compose",
+  "compose": "sceneName",
+  "to": "record.sceneName"
+ },
+ "record.make": {
+  "to": "record.make",
+  "mode": "named",
+  "params": [
+   "n"
+  ]
+ },
+ "record.pickOne": {
+  "to": "record.pickOne",
+  "mode": "string"
+ },
+ "record.discardTitle": {
+  "to": "record.discardTitle",
+  "mode": "string"
+ },
+ "record.discardText": {
+  "to": "record.discardText",
+  "mode": "named",
+  "params": [
+   "n"
+  ]
+ },
+ "record.tabClosed": {
+  "to": "record.tabClosed",
+  "mode": "string"
+ },
+ "record.fullCalls": {
+  "to": "record.fullCalls",
+  "mode": "named",
+  "params": [
+   "n"
+  ]
+ },
+ "record.fullBytes": {
+  "to": "record.fullBytes",
+  "mode": "named",
+  "params": [
+   "mb"
+  ]
+ },
+ "record.reading": {
+  "to": "record.reading",
+  "mode": "string"
+ },
+ "record.unreadable": {
+  "to": "record.unreadable",
+  "mode": "string"
+ },
+ "record.neverKept": {
+  "to": "record.neverKept",
+  "mode": "string"
+ },
+ "editor.label": {
+  "to": "editor.label",
+  "mode": "string"
+ },
+ "editor.starts.answer": {
+  "to": "editor.starts.answer",
+  "mode": "string"
+ },
+ "editor.starts.order": {
+  "to": "editor.starts.order",
+  "mode": "string"
+ },
+ "editor.starts.stream": {
+  "to": "editor.starts.stream",
+  "mode": "string"
+ },
+ "editor.starts.slow": {
+  "to": "editor.starts.slow",
+  "mode": "string"
+ },
+ "editor.starts.fail": {
+  "to": "editor.starts.fail",
+  "mode": "string"
+ },
+ "editor.starts.change": {
+  "to": "common.changeSent",
+  "mode": "string"
+ },
+ "editor.fillAddress": {
+  "to": "editor.fillAddress",
+  "mode": "string"
+ },
+ "editor.mustBeObject": {
+  "to": "editor.mustBeObject",
+  "mode": "string"
+ },
+ "editor.cuePath": {
+  "mode": "compose",
+  "compose": "cuePath",
+  "to": "editor.cuePath"
+ },
+ "editor.stepPath": {
+  "mode": "compose",
+  "compose": "stepPath",
+  "to": "editor.stepPath"
+ },
+ "editor.saved": {
+  "to": "editor.saved",
+  "mode": "string"
+ },
+ "editor.savedNew": {
+  "to": "editor.savedNew",
+  "mode": "string"
+ },
+ "editor.restarted": {
+  "to": "editor.restarted",
+  "mode": "string"
+ },
+ "editor.playAgainDirty": {
+  "to": "editor.playAgainDirty",
+  "mode": "string"
+ },
+ "editor.playAgainNoTab": {
+  "to": "editor.playAgainNoTab",
+  "mode": "string"
+ },
+ "editor.playAgainHint": {
+  "to": "editor.playAgainHint",
+  "mode": "string"
+ },
+ "editor.playAgainDone": {
+  "to": "editor.playAgainDone",
+  "mode": "string"
+ },
+ "editor.playAgainFailed": {
+  "to": "editor.playAgainFailed",
+  "mode": "string"
+ },
+ "editor.unsaved": {
+  "to": "editor.unsaved",
+  "mode": "string"
+ },
+ "editor.conflict": {
+  "to": "editor.conflict",
+  "mode": "named",
+  "params": [
+   "deleted"
+  ]
+ },
+ "editor.loadSaved": {
+  "to": "editor.loadSaved",
+  "mode": "string"
+ },
+ "editor.saveAsNew": {
+  "to": "editor.saveAsNew",
+  "mode": "string"
+ },
+ "editor.stopsSave": {
+  "to": "editor.stopsSave",
+  "mode": "string"
+ },
+ "editor.editAsForm": {
+  "to": "editor.editAsForm",
+  "mode": "string"
+ },
+ "editor.editAsJson": {
+  "to": "editor.editAsJson",
+  "mode": "string"
+ },
+ "editor.startFromCue": {
+  "to": "editor.startFromCue",
+  "mode": "string"
+ },
+ "editor.cannotShow": {
+  "to": "editor.cannotShow",
+  "mode": "string"
+ },
+ "editor.asJson": {
+  "to": "editor.asJson",
+  "mode": "string"
+ },
+ "editor.playAgain": {
+  "to": "editor.playAgain",
+  "mode": "string"
+ },
+ "editor.back": {
+  "to": "editor.back",
+  "mode": "string"
+ },
+ "editor.leaveTitle": {
+  "to": "editor.leaveTitle",
+  "mode": "string"
+ },
+ "editor.leaveText": {
+  "to": "editor.leaveText",
+  "mode": "string"
+ },
+ "editor.stay": {
+  "to": "editor.stay",
+  "mode": "string"
+ },
+ "editor.discard": {
+  "to": "ai.gen.reviewScreen.discardYes",
+  "mode": "string"
+ },
+ "form.body": {
+  "to": "form.body",
+  "mode": "string"
+ },
+ "form.newBody": {
+  "to": "form.newBody",
+  "mode": "string"
+ },
+ "form.bodyKind": {
+  "to": "form.bodyKind",
+  "mode": "named",
+  "params": [
+   "label"
+  ]
+ },
+ "form.bodyJson": {
+  "to": "form.bodyJson",
+  "mode": "named",
+  "params": [
+   "label"
+  ]
+ },
+ "form.bodyText": {
+  "to": "form.bodyText",
+  "mode": "named",
+  "params": [
+   "label"
+  ]
+ },
+ "form.bodyBase64": {
+  "to": "form.bodyBase64",
+  "mode": "named",
+  "params": [
+   "label"
+  ]
+ },
+ "form.chooseKind": {
+  "to": "form.chooseKind",
+  "mode": "string"
+ },
+ "form.noBody": {
+  "to": "form.noBody",
+  "mode": "string"
+ },
+ "form.json": {
+  "to": "form.json",
+  "mode": "string"
+ },
+ "form.rangeFrom": {
+  "to": "form.rangeFrom",
+  "mode": "named",
+  "params": [
+   "label"
+  ]
+ },
+ "form.rangeTo": {
+  "to": "form.rangeTo",
+  "mode": "named",
+  "params": [
+   "label"
+  ]
+ },
+ "form.delay": {
+  "to": "form.delay",
+  "mode": "string"
+ },
+ "form.noDelay": {
+  "to": "form.noDelay",
+  "mode": "string"
+ },
+ "form.fixed": {
+  "to": "form.fixed",
+  "mode": "string"
+ },
+ "form.random": {
+  "to": "form.random",
+  "mode": "string"
+ },
+ "form.delayMs": {
+  "to": "form.delayMs",
+  "mode": "string"
+ },
+ "form.delayFrom": {
+  "to": "form.delayFrom",
+  "mode": "string"
+ },
+ "form.delayTo": {
+  "to": "form.delayTo",
+  "mode": "string"
+ },
+ "form.cueHeading": {
+  "to": "editor.cuePath",
+  "mode": "named",
+  "params": [
+   "n"
+  ]
+ },
+ "form.lastPlayed": {
+  "to": "form.lastPlayed",
+  "mode": "string"
+ },
+ "form.cueType": {
+  "to": "form.cueType",
+  "mode": "string"
+ },
+ "form.cueTypes.response": {
+  "to": "form.cueTypes.response",
+  "mode": "string"
+ },
+ "form.cueTypes.fault": {
+  "to": "common.fail",
+  "mode": "string"
+ },
+ "form.cueTypes.real": {
+  "to": "common.realServer",
+  "mode": "string"
+ },
+ "form.cueTypes.stream": {
+  "to": "common.stream",
+  "mode": "string"
+ },
+ "form.repeat": {
+  "to": "form.repeat",
+  "mode": "string"
+ },
+ "form.weight": {
+  "to": "form.weight",
+  "mode": "string"
+ },
+ "form.calls": {
+  "to": "form.calls",
+  "mode": "string"
+ },
+ "form.timeMs": {
+  "to": "form.timeMs",
+  "mode": "string"
+ },
+ "form.failure": {
+  "to": "form.failure",
+  "mode": "string"
+ },
+ "form.faultKinds.network-error": {
+  "to": "mocks.faults.network-error",
+  "mode": "string"
+ },
+ "form.faultKinds.timeout": {
+  "to": "form.faultKinds.timeout",
+  "mode": "string"
+ },
+ "form.faultKinds.block": {
+  "to": "mocks.faults.block",
+  "mode": "string"
+ },
+ "form.faultKinds.cut-body": {
+  "to": "form.faultKinds.cut-body",
+  "mode": "string"
+ },
+ "form.bytes": {
+  "to": "form.bytes",
+  "mode": "string"
+ },
+ "form.cueUp": {
+  "to": "form.cueUp",
+  "mode": "named",
+  "params": [
+   "n"
+  ]
+ },
+ "form.cueDown": {
+  "to": "form.cueDown",
+  "mode": "named",
+  "params": [
+   "n"
+  ]
+ },
+ "form.cueCopy": {
+  "to": "form.cueCopy",
+  "mode": "named",
+  "params": [
+   "n"
+  ]
+ },
+ "form.cueDelete": {
+  "to": "form.cueDelete",
+  "mode": "named",
+  "params": [
+   "n"
+  ]
+ },
+ "form.methods": {
+  "to": "form.methods",
+  "mode": "string"
+ },
+ "form.anyMethodHint": {
+  "to": "form.anyMethodHint",
+  "mode": "string"
+ },
+ "form.addressType": {
+  "to": "form.addressType",
+  "mode": "string"
+ },
+ "form.addressTypes.any": {
+  "to": "common.anyAddress",
+  "mode": "string"
+ },
+ "form.addressTypes.exact": {
+  "to": "form.addressTypes.exact",
+  "mode": "string"
+ },
+ "form.addressTypes.contains": {
+  "to": "common.contains",
+  "mode": "string"
+ },
+ "form.addressTypes.wildcard": {
+  "to": "form.addressTypes.wildcard",
+  "mode": "string"
+ },
+ "form.addressTypes.regex": {
+  "to": "form.addressTypes.regex",
+  "mode": "string"
+ },
+ "form.addressTypes.param": {
+  "to": "form.addressTypes.param",
+  "mode": "string"
+ },
+ "form.answers": {
+  "to": "form.answers",
+  "mode": "string"
+ },
+ "form.sendsOn": {
+  "to": "form.sendsOn",
+  "mode": "string"
+ },
+ "form.addCues": {
+  "to": "form.addCues",
+  "mode": "string"
+ },
+ "form.pickCue": {
+  "to": "form.pickCue",
+  "mode": "string"
+ },
+ "form.picks.order": {
+  "to": "form.picks.order",
+  "mode": "string"
+ },
+ "form.picks.random": {
+  "to": "form.picks.random",
+  "mode": "string"
+ },
+ "form.picks.call": {
+  "to": "form.picks.call",
+  "mode": "string"
+ },
+ "form.picks.time": {
+  "to": "form.picks.time",
+  "mode": "string"
+ },
+ "form.afterLast": {
+  "to": "form.afterLast",
+  "mode": "string"
+ },
+ "form.afters.default": {
+  "to": "form.afters.default",
+  "mode": "string"
+ },
+ "form.afters.last": {
+  "to": "form.afters.last",
+  "mode": "string"
+ },
+ "form.afters.loop": {
+  "to": "form.afters.loop",
+  "mode": "string"
+ },
+ "form.afters.real": {
+  "to": "form.afters.real",
+  "mode": "string"
+ },
+ "form.countCalls": {
+  "to": "form.countCalls",
+  "mode": "string"
+ },
+ "form.counts.default": {
+  "to": "form.counts.default",
+  "mode": "string"
+ },
+ "form.counts.page": {
+  "to": "form.counts.page",
+  "mode": "string"
+ },
+ "form.counts.tab": {
+  "to": "form.counts.tab",
+  "mode": "string"
+ },
+ "form.counterBy": {
+  "to": "form.counterBy",
+  "mode": "string"
+ },
+ "form.counterByHint": {
+  "to": "form.counterByHint",
+  "mode": "string"
+ },
+ "form.addCue": {
+  "to": "form.addCue",
+  "mode": "string"
+ },
+ "form.removeAllCues": {
+  "to": "form.removeAllCues",
+  "mode": "string"
+ },
+ "form.changeTypes.none": {
+  "to": "form.changeTypes.none",
+  "mode": "string"
+ },
+ "form.changeTypes.replace": {
+  "to": "form.changeTypes.replace",
+  "mode": "string"
+ },
+ "form.changeTypes.json-patch": {
+  "to": "form.changeTypes.json-patch",
+  "mode": "string"
+ },
+ "form.changeTypes.merge-patch": {
+  "to": "form.changeTypes.merge-patch",
+  "mode": "string"
+ },
+ "form.operations": {
+  "to": "form.operations",
+  "mode": "string"
+ },
+ "form.patch": {
+  "to": "form.patch",
+  "mode": "string"
+ },
+ "form.changeSent": {
+  "to": "common.changeSent",
+  "mode": "string"
+ },
+ "form.requestBody": {
+  "to": "form.requestBody",
+  "mode": "string"
+ },
+ "form.otherRequestChanges": {
+  "to": "form.otherRequestChanges",
+  "mode": "string"
+ },
+ "form.changeRequestBody": {
+  "to": "form.changeRequestBody",
+  "mode": "string"
+ },
+ "form.changeAnswer": {
+  "to": "form.changeAnswer",
+  "mode": "string"
+ },
+ "form.newStatus": {
+  "to": "form.newStatus",
+  "mode": "string"
+ },
+ "form.answerBody": {
+  "to": "form.answerBody",
+  "mode": "string"
+ },
+ "form.headerChanges": {
+  "to": "form.headerChanges",
+  "mode": "string"
+ },
+ "form.changeRealAnswer": {
+  "to": "form.changeRealAnswer",
+  "mode": "string"
+ },
+ "form.missing": {
+  "to": "form.missing",
+  "mode": "named",
+  "params": [
+   "id"
+  ]
+ },
+ "form.headerName": {
+  "to": "form.headerName",
+  "mode": "named",
+  "params": [
+   "n"
+  ]
+ },
+ "form.headerValue": {
+  "to": "form.headerValue",
+  "mode": "named",
+  "params": [
+   "n"
+  ]
+ },
+ "form.headerDelete": {
+  "to": "form.headerDelete",
+  "mode": "named",
+  "params": [
+   "n"
+  ]
+ },
+ "form.addHeader": {
+  "to": "form.addHeader",
+  "mode": "string"
+ },
+ "stream.kind": {
+  "to": "stream.kind",
+  "mode": "string"
+ },
+ "stream.kinds.fetch": {
+  "to": "stream.kinds.fetch",
+  "mode": "string"
+ },
+ "stream.kinds.eventsource": {
+  "to": "common.eventSource",
+  "mode": "string"
+ },
+ "stream.kinds.websocket": {
+  "to": "common.webSocket",
+  "mode": "string"
+ },
+ "stream.kindsHint": {
+  "to": "stream.kindsHint",
+  "mode": "string"
+ },
+ "stream.format": {
+  "to": "stream.format",
+  "mode": "string"
+ },
+ "stream.formats.sse": {
+  "to": "stream.formats.sse",
+  "mode": "string"
+ },
+ "stream.formats.ndjson": {
+  "to": "stream.formats.ndjson",
+  "mode": "string"
+ },
+ "stream.formats.plain": {
+  "to": "stream.formats.plain",
+  "mode": "string"
+ },
+ "stream.ends.close": {
+  "to": "common.close",
+  "mode": "string"
+ },
+ "stream.ends.error": {
+  "to": "common.fail",
+  "mode": "string"
+ },
+ "stream.ends.never": {
+  "to": "stream.ends.never",
+  "mode": "string"
+ },
+ "stream.stepLabels.send": {
+  "to": "stream.stepLabels.send",
+  "mode": "string"
+ },
+ "stream.stepLabels.wait": {
+  "to": "stream.stepLabels.wait",
+  "mode": "string"
+ },
+ "stream.stepLabels.receive": {
+  "to": "stream.stepLabels.receive",
+  "mode": "string"
+ },
+ "stream.stepLabels.reconnect": {
+  "to": "stream.stepLabels.reconnect",
+  "mode": "string"
+ },
+ "stream.stepLabels.close": {
+  "to": "common.close",
+  "mode": "string"
+ },
+ "stream.stepLabels.error": {
+  "to": "stream.stepLabels.error",
+  "mode": "string"
+ },
+ "stream.matchModes.equals": {
+  "to": "stream.matchModes.equals",
+  "mode": "string"
+ },
+ "stream.matchModes.contains": {
+  "to": "common.contains",
+  "mode": "string"
+ },
+ "stream.matchModes.regex": {
+  "to": "stream.matchModes.regex",
+  "mode": "string"
+ },
+ "stream.realToo": {
+  "to": "stream.realToo",
+  "mode": "string"
+ },
+ "stream.realTooHint": {
+  "to": "stream.realTooHint",
+  "mode": "string"
+ },
+ "stream.stepSuffix": {
+  "to": "stream.stepSuffix",
+  "mode": "named",
+  "params": [
+   "n"
+  ]
+ },
+ "stream.steps": {
+  "to": "common.steps",
+  "mode": "named",
+  "params": [
+   "n"
+  ]
+ },
+ "stream.ms": {
+  "to": "stream.ms",
+  "mode": "named",
+  "params": [
+   "n"
+  ]
+ },
+ "stream.replyAs": {
+  "to": "stream.replyAs",
+  "mode": "string"
+ },
+ "stream.reply": {
+  "to": "stream.reply",
+  "mode": "string"
+ },
+ "stream.matchWhen": {
+  "to": "stream.matchWhen",
+  "mode": "string"
+ },
+ "stream.pattern": {
+  "to": "stream.pattern",
+  "mode": "string"
+ },
+ "stream.alsoHas": {
+  "mode": "compose",
+  "compose": "alsoHas",
+  "to": "stream.alsoHas"
+ },
+ "stream.dataAs": {
+  "to": "stream.dataAs",
+  "mode": "string"
+ },
+ "stream.message": {
+  "to": "stream.message",
+  "mode": "string"
+ },
+ "stream.messageBase64": {
+  "to": "stream.messageBase64",
+  "mode": "string"
+ },
+ "stream.event": {
+  "to": "stream.event",
+  "mode": "string"
+ },
+ "stream.id": {
+  "to": "stream.id",
+  "mode": "string"
+ },
+ "stream.retry": {
+  "to": "stream.retry",
+  "mode": "string"
+ },
+ "stream.at": {
+  "to": "stream.at",
+  "mode": "string"
+ },
+ "stream.stepType": {
+  "to": "stream.stepType",
+  "mode": "named",
+  "params": [
+   "n"
+  ]
+ },
+ "stream.stepUp": {
+  "to": "stream.stepUp",
+  "mode": "named",
+  "params": [
+   "n"
+  ]
+ },
+ "stream.stepDown": {
+  "to": "stream.stepDown",
+  "mode": "named",
+  "params": [
+   "n"
+  ]
+ },
+ "stream.stepCopy": {
+  "to": "stream.stepCopy",
+  "mode": "named",
+  "params": [
+   "n"
+  ]
+ },
+ "stream.stepDelete": {
+  "to": "stream.stepDelete",
+  "mode": "named",
+  "params": [
+   "n"
+  ]
+ },
+ "stream.wait": {
+  "to": "stream.wait",
+  "mode": "string"
+ },
+ "stream.reconnectAfter": {
+  "to": "stream.reconnectAfter",
+  "mode": "string"
+ },
+ "stream.reconnectHint": {
+  "to": "stream.reconnectHint",
+  "mode": "string"
+ },
+ "stream.code": {
+  "to": "stream.code",
+  "mode": "string"
+ },
+ "stream.reason": {
+  "to": "common.reason",
+  "mode": "string"
+ },
+ "stream.closeHint": {
+  "to": "stream.closeHint",
+  "mode": "string"
+ },
+ "stream.errorHint": {
+  "to": "stream.errorHint",
+  "mode": "string"
+ },
+ "stream.timeline": {
+  "to": "stream.timeline",
+  "mode": "string"
+ },
+ "stream.noSteps": {
+  "to": "stream.noSteps",
+  "mode": "string"
+ },
+ "stream.addStep": {
+  "to": "stream.addStep",
+  "mode": "string"
+ },
+ "stream.paste": {
+  "to": "common.pasteStream",
+  "mode": "string"
+ },
+ "stream.afterLastStep": {
+  "to": "stream.afterLastStep",
+  "mode": "named",
+  "params": [
+   "total"
+  ]
+ },
+ "paste.title": {
+  "to": "common.pasteStream",
+  "mode": "string"
+ },
+ "paste.intro": {
+  "to": "paste.intro",
+  "mode": "string"
+ },
+ "paste.label": {
+  "to": "paste.label",
+  "mode": "string"
+ },
+ "paste.stepsFound": {
+  "to": "paste.stepsFound",
+  "mode": "named",
+  "params": [
+   "n"
+  ]
+ },
+ "paste.messages": {
+  "to": "paste.messages",
+  "mode": "named",
+  "params": [
+   "n",
+   "how"
+  ]
+ },
+ "paste.gaps": {
+  "to": "paste.gaps",
+  "mode": "string"
+ },
+ "paste.noTimes": {
+  "to": "paste.noTimes",
+  "mode": "string"
+ },
+ "paste.format": {
+  "to": "paste.format",
+  "mode": "named",
+  "params": [
+   "f"
+  ]
+ },
+ "paste.unreadable": {
+  "to": "paste.unreadable",
+  "mode": "string"
+ },
+ "paste.nothing": {
+  "to": "paste.nothing",
+  "mode": "string"
+ },
+ "paste.noHarMessages": {
+  "to": "paste.noHarMessages",
+  "mode": "string"
+ },
+ "paste.emptyTimeline": {
+  "to": "paste.emptyTimeline",
+  "mode": "string"
+ },
+ "paste.replaces": {
+  "to": "paste.replaces",
+  "mode": "named",
+  "params": [
+   "n"
+  ]
+ },
+ "paste.add": {
+  "to": "paste.add",
+  "mode": "named",
+  "params": [
+   "n"
+  ]
+ },
+ "paste.replace": {
+  "to": "paste.replace",
+  "mode": "named",
+  "params": [
+   "n"
+  ]
+ },
+ "paste.replaceIdle": {
+  "to": "paste.replaceIdle",
+  "mode": "string"
+ },
+ "scenarioCheck.statusKind": {
+  "to": "scenarioCheck.statusKind",
+  "mode": "named",
+  "params": [
+   "kind",
+   "status"
+  ]
+ },
+ "scenarioCheck.shape": {
+  "mode": "compose",
+  "compose": "scenarioShape"
+ },
+ "check.statusNotListed": {
+  "mode": "compose",
+  "compose": "statusNotListed",
+  "to": "check.statusNotListed"
+ },
+ "check.typeMessage": {
+  "mode": "compose",
+  "compose": "typeMessage",
+  "to": "check.typeMessage"
+ },
+ "check.typeDetail": {
+  "mode": "compose",
+  "compose": "typeDetail",
+  "to": "check.typeDetail"
+ },
+ "check.notNull": {
+  "to": "check.notNull",
+  "mode": "string"
+ },
+ "check.enumMessage": {
+  "mode": "compose",
+  "compose": "enumMessage",
+  "to": "check.enumMessage"
+ },
+ "check.enumDetail": {
+  "to": "check.enumDetail",
+  "mode": "named",
+  "params": [
+   "shown"
+  ]
+ },
+ "check.required": {
+  "to": "check.required",
+  "mode": "string"
+ },
+ "check.extra": {
+  "to": "check.extra",
+  "mode": "string"
+ },
+ "check.min": {
+  "to": "check.min",
+  "mode": "named",
+  "params": [
+   "limit",
+   "exclusive"
+  ]
+ },
+ "check.max": {
+  "to": "check.max",
+  "mode": "named",
+  "params": [
+   "limit",
+   "exclusive"
+  ]
+ },
+ "check.minLength": {
+  "to": "check.minLength",
+  "mode": "named",
+  "params": [
+   "n"
+  ]
+ },
+ "check.maxLength": {
+  "to": "check.maxLength",
+  "mode": "named",
+  "params": [
+   "n"
+  ]
+ },
+ "check.minItems": {
+  "to": "check.minItems",
+  "mode": "named",
+  "params": [
+   "n"
+  ]
+ },
+ "check.maxItems": {
+  "to": "check.maxItems",
+  "mode": "named",
+  "params": [
+   "n"
+  ]
+ },
+ "check.pattern": {
+  "to": "check.pattern",
+  "mode": "string"
+ },
+ "check.format": {
+  "to": "check.format",
+  "mode": "named",
+  "params": [
+   "name"
+  ]
+ },
+ "check.constant": {
+  "to": "check.constant",
+  "mode": "named",
+  "params": [
+   "shown"
+  ]
+ },
+ "check.oneOf": {
+  "to": "check.oneOf",
+  "mode": "string"
+ },
+ "check.other": {
+  "to": "check.other",
+  "mode": "named",
+  "params": [
+   "rule"
+  ]
+ },
+ "check.fixEnum": {
+  "to": "check.fixEnum",
+  "mode": "named",
+  "params": [
+   "shown"
+  ]
+ },
+ "check.fixNumber": {
+  "to": "check.fixNumber",
+  "mode": "named",
+  "params": [
+   "shown"
+  ]
+ },
+ "check.fixString": {
+  "to": "check.fixNumber",
+  "mode": "named",
+  "params": [
+   "shown"
+  ]
+ },
+ "check.notCheckedPattern": {
+  "to": "check.notCheckedPattern",
+  "mode": "string"
+ },
+ "check.chipBad": {
+  "to": "check.chipBad",
+  "mode": "string"
+ },
+ "check.chipPurpose": {
+  "to": "check.chipPurpose",
+  "mode": "string"
+ },
+ "check.chipMissing": {
+  "to": "check.chipMissing",
+  "mode": "string"
+ },
+ "check.purposeNote": {
+  "to": "check.purposeNote",
+  "mode": "string"
+ },
+ "check.cardTitle": {
+  "to": "check.cardTitle",
+  "mode": "named",
+  "params": [
+   "name"
+  ]
+ },
+ "check.updated": {
+  "mode": "compose",
+  "compose": "updated",
+  "to": "check.updated"
+ },
+ "check.failing": {
+  "to": "check.failing",
+  "mode": "named",
+  "params": [
+   "n"
+  ]
+ },
+ "check.changed": {
+  "to": "check.changed",
+  "mode": "string"
+ },
+ "check.replace": {
+  "to": "check.replace",
+  "mode": "string"
+ },
+ "check.replaceInput": {
+  "to": "check.replaceInput",
+  "mode": "string"
+ },
+ "check.remove": {
+  "to": "common.remove",
+  "mode": "string"
+ },
+ "check.removeTitle": {
+  "to": "check.removeTitle",
+  "mode": "named",
+  "params": [
+   "name"
+  ]
+ },
+ "check.removeText": {
+  "to": "check.removeText",
+  "mode": "string"
+ },
+ "check.notLoaded": {
+  "to": "check.notLoaded",
+  "mode": "named",
+  "params": [
+   "n"
+  ]
+ },
+ "check.checkedAgainst": {
+  "to": "check.checkedAgainst",
+  "mode": "named",
+  "params": [
+   "name"
+  ]
+ },
+ "check.problems": {
+  "to": "check.problems",
+  "mode": "named",
+  "params": [
+   "n"
+  ]
+ },
+ "check.inCue": {
+  "to": "check.inCue",
+  "mode": "named",
+  "params": [
+   "status"
+  ]
+ },
+ "check.keepOnPurpose": {
+  "to": "check.keepOnPurpose",
+  "mode": "string"
+ },
+ "check.keptOnPurpose": {
+  "to": "check.keptOnPurpose",
+  "mode": "string"
+ },
+ "check.undo": {
+  "to": "check.undo",
+  "mode": "string"
+ },
+ "check.saveAnyway": {
+  "to": "check.saveAnyway",
+  "mode": "string"
+ },
+ "check.notCheckedTitle": {
+  "to": "ai.gen.reviewScreen.chipNotChecked",
+  "mode": "string"
+ },
+ "check.checkMine": {
+  "to": "check.checkMine",
+  "mode": "string"
+ },
+ "check.keepForChecks": {
+  "to": "check.keepForChecks",
+  "mode": "string"
+ },
+ "check.keptFor": {
+  "to": "check.keptFor",
+  "mode": "named",
+  "params": [
+   "name"
+  ]
+ },
+ "check.tooBig": {
+  "to": "check.tooBig",
+  "mode": "string"
+ },
+ "sample.fill": {
+  "to": "sample.fill",
+  "mode": "string"
+ },
+ "sample.modes.valid.label": {
+  "to": "sample.modes.valid.label",
+  "mode": "string"
+ },
+ "sample.modes.valid.hint": {
+  "to": "sample.modes.valid.hint",
+  "mode": "string"
+ },
+ "sample.modes.empty.label": {
+  "to": "sample.modes.empty.label",
+  "mode": "string"
+ },
+ "sample.modes.empty.hint": {
+  "to": "sample.modes.empty.hint",
+  "mode": "string"
+ },
+ "sample.modes.enum.label": {
+  "to": "sample.modes.enum.label",
+  "mode": "string"
+ },
+ "sample.modes.enum.hint": {
+  "to": "sample.modes.enum.hint",
+  "mode": "string"
+ },
+ "sample.modes.minmax.label": {
+  "to": "sample.modes.minmax.label",
+  "mode": "string"
+ },
+ "sample.modes.minmax.hint": {
+  "to": "sample.modes.minmax.hint",
+  "mode": "string"
+ },
+ "sample.modes.required.label": {
+  "to": "sample.modes.required.label",
+  "mode": "string"
+ },
+ "sample.modes.required.hint": {
+  "to": "sample.modes.required.hint",
+  "mode": "string"
+ },
+ "sample.enumHint": {
+  "to": "sample.enumHint",
+  "mode": "named",
+  "params": [
+   "field",
+   "shown"
+  ]
+ },
+ "sample.andMore": {
+  "to": "sample.andMore",
+  "mode": "named",
+  "params": [
+   "n"
+  ]
+ },
+ "sample.noNull": {
+  "to": "sample.noNull",
+  "mode": "string"
+ },
+ "sample.noEnum": {
+  "to": "sample.noEnum",
+  "mode": "string"
+ },
+ "sample.noBounds": {
+  "to": "sample.noBounds",
+  "mode": "string"
+ },
+ "sample.none": {
+  "to": "sample.none",
+  "mode": "string"
+ },
+ "sample.needSeed": {
+  "to": "sample.needSeed",
+  "mode": "string"
+ },
+ "sample.badSeed": {
+  "to": "sample.badSeed",
+  "mode": "string"
+ },
+ "sample.seed": {
+  "to": "sample.seed",
+  "mode": "string"
+ },
+ "sample.newSeed": {
+  "to": "sample.newSeed",
+  "mode": "string"
+ },
+ "sample.note": {
+  "to": "sample.note",
+  "mode": "string"
+ },
+ "sample.couldNot": {
+  "to": "sample.couldNot",
+  "mode": "named",
+  "params": [
+   "fields"
+  ]
+ },
+ "sample.reasons.pattern": {
+  "to": "sample.reasons.pattern",
+  "mode": "string"
+ },
+ "sample.reasons.depth": {
+  "to": "sample.reasons.depth",
+  "mode": "string"
+ },
+ "sample.reasons.range": {
+  "to": "sample.reasons.range",
+  "mode": "string"
+ },
+ "sample.reasons.unique": {
+  "to": "sample.reasons.unique",
+  "mode": "string"
+ },
+ "sample.reasons.impossible": {
+  "to": "sample.reasons.impossible",
+  "mode": "string"
+ }
+}

@@ -15,7 +15,7 @@ import {
 } from '@stubstage/core/format';
 import { DropFile } from './DropFile';
 import { warnView } from './network-view';
-import { en } from './text/en';
+import { text as ui } from './text/text';
 import { problemOf } from './panel-view';
 import { panelText, wordsOf, type Problem } from './problem-text';
 import { heldAfterImport, store } from './store';
@@ -38,9 +38,9 @@ function useDownloads(file: MockFile | undefined): Download[] {
       const text = exportText(file, selection);
       if (text !== undefined) made.push({ label, name, href: URL.createObjectURL(new Blob([text], { type: 'application/json' })) });
     };
-    add(en.share.exportAll, 'stubstage-all.json', { kind: 'all' });
-    for (const s of file.scenes) add(en.share.exportScene(s.name), `stubstage-scene-${slug(s.name)}.json`, { kind: 'scene', id: s.id });
-    for (const m of file.mocks) add(en.share.exportMock(m.name), `stubstage-mock-${slug(m.name)}.json`, { kind: 'mock', id: m.id });
+    add(ui.share.exportAll, 'stubstage-all.json', { kind: 'all' });
+    for (const s of file.scenes) add(ui.share.exportScene({ name: s.name }), `stubstage-scene-${slug(s.name)}.json`, { kind: 'scene', id: s.id });
+    for (const m of file.mocks) add(ui.share.exportMock({ name: m.name }), `stubstage-mock-${slug(m.name)}.json`, { kind: 'mock', id: m.id });
     return made;
   }, [file]);
   useEffect(() => () => links.forEach((d) => URL.revokeObjectURL(d.href)), [links]);
@@ -103,7 +103,7 @@ export function useMockImport(confirmed: string[]): MockImport {
     const current = await store().read();
     if (my !== gen.current) return undefined;
     if (!current.ok) {
-      const p = [panelText(current.error.message, en.share.pathSaved)];
+      const p = [panelText(current.error.message, ui.share.pathSaved)];
       return (setProblems(p), p);
     }
     setProblems([]);
@@ -120,13 +120,13 @@ export function useMockImport(confirmed: string[]): MockImport {
     if (!opened) return undefined;
     const r = await store().importFile(opened.base, opened.incoming, choices);
     if (!r.ok) {
-      setProblems([panelText(r.error.message, en.share.pathImport)]);
+      setProblems([panelText(r.error.message, ui.share.pathImport)]);
       setFailure(r.error.message);
       return undefined;
     }
     const c = r.value.counts;
     reset();
-    const status = en.share.imported(c.added, c.replaced, c.copied, c.skipped);
+    const status = ui.share.imported({ added: c.added, replaced: c.replaced, copied: c.copied, skipped: c.skipped });
     setDone(status);
     return status;
   };
@@ -149,11 +149,11 @@ export function MockPreview({ m }: { m: MockImport }) {
     const warnId = `import-warn-${item.key.replace(/[^A-Za-z0-9_-]/g, '_')}`;
     return (
       <li key={item.key} className="mock">
-        <strong>{item.name}</strong> <span className="muted">({item.kind}, {item.enabled ? en.share.rowOn : en.share.rowOff}, {item.status})</span>
-        <select aria-label={en.share.choice(item.kind, item.name)} aria-describedby={warn ? warnId : undefined} value={chosen} disabled={options.length === 1} onChange={(e) => m.setChoice(item.key, e.target.value as Choice)}>
+        <strong>{item.name}</strong> <span className="muted">({item.kind}, {item.enabled ? ui.share.rowOn : ui.share.rowOff}, {item.status})</span>
+        <select aria-label={ui.share.choice({ kind: item.kind, name: item.name })} aria-describedby={warn ? warnId : undefined} value={chosen} disabled={options.length === 1} onChange={(e) => m.setChoice(item.key, e.target.value as Choice)}>
           {options.map((o) => (
             <option key={o} value={o}>
-              {o === 'copy' ? en.share.addAsCopy : o}
+              {o === 'copy' ? ui.share.addAsCopy : o}
             </option>
           ))}
         </select>
@@ -173,7 +173,7 @@ export function MockPreview({ m }: { m: MockImport }) {
   };
   return (
     <>
-      <h3>{en.share.preview}</h3>
+      <h3>{ui.share.preview}</h3>
       <ul className="plain">{[...preview.scenes, ...preview.mocks].map(row)}</ul>
     </>
   );
@@ -184,7 +184,7 @@ export function ExportLinks({ file }: { file: MockFile | undefined }) {
   const links = useDownloads(file);
   return (
     <>
-      <p className="notice">{en.share.exportWarning}</p>
+      <p className="notice">{ui.share.exportWarning}</p>
       <ul className="plain">
         {links.map((d) => (
           <li key={d.href}>
@@ -224,7 +224,7 @@ export function Share() {
     m.setDone(undefined);
     m.reset();
     if (!picked) return;
-    if (tooBig(picked.size)) return m.setProblems([problem(en.share.pathFile, 'TOO_BIG', { mb: MAX_IMPORT_BYTES / 1024 / 1024 })]);
+    if (tooBig(picked.size)) return m.setProblems([problem(ui.share.pathFile, 'TOO_BIG', { mb: MAX_IMPORT_BYTES / 1024 / 1024 })]);
     await m.openText(await picked.text());
   };
 
@@ -237,14 +237,14 @@ export function Share() {
 
   return (
     <section aria-labelledby="share-title" className="stack">
-      <h2 id="share-title">{en.share.heading}</h2>
+      <h2 id="share-title">{ui.share.heading}</h2>
       {blocked && (
         <p role="alert" className="notice bad">
           {blocked}
         </p>
       )}
       <ExportLinks file={file} />
-      <DropFile label={en.share.importFile} prompt={en.share.drop} accept=".json,application/json" disabled={blocked !== undefined} inputRef={input} onFile={(f) => void open(f)} />
+      <DropFile label={ui.share.importFile} prompt={ui.share.drop} accept=".json,application/json" disabled={blocked !== undefined} inputRef={input} onFile={(f) => void open(f)} />
       {m.problems.length > 0 && (
         <ul role="alert" className="notice bad">
           {m.problems.slice(0, 50).map((p, i) => (
@@ -258,9 +258,9 @@ export function Share() {
         <div className="stack">
           <MockPreview m={m} />
           <div className="row">
-            <button onClick={() => void confirm()}>{en.offsite.importButton(m.waiting)}</button>
+            <button onClick={() => void confirm()}>{ui.offsite.importButton({ n: m.waiting })}</button>
             <button className="secondary" onClick={reset}>
-              {en.common.cancel}
+              {ui.common.cancel}
             </button>
           </div>
         </div>

@@ -1,0 +1,6 @@
+{
+  "common": {
+    "requests": "{n} Anfragen",
+    "fileSize": "{unit} {value, number}"
+  }
+}

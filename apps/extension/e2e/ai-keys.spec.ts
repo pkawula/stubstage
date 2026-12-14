@@ -3,11 +3,11 @@ import { fileURLToPath } from 'node:url';
 import type { Page, Worker } from '@playwright/test';
 import { DATA_KEY, expect } from './fixtures';
 import { cue, mock, open, reply, test } from './rig';
-import { en } from '../shared/text/en';
+import { text as ui } from '../shared/text/text';
 
 // Issue 29: API keys stay on the user's computer.
 const ID = 'lcbebgocohhmkefplkbcjjfaghdekncp';
-const t = en.ai;
+const t = ui.ai;
 const SENTINEL = 'sk-or-v1-SENTINEL-7f3a9c1e2b4d6f80a1c3e5';
 const SENTINEL2 = 'sk-ant-SENTINEL2-0c9b8a7d6e5f4a3b2c1d';
 const SENTINEL3 = 'sk-or-v1-SENTINEL3-5d4c3b2a1f0e9d8c7b6a';
@@ -112,7 +112,7 @@ test('AC-14, AC-16, AC-19..AC-22, AC-27, AC-3, AC-8..AC-12: the AI screens follo
   await expect(keyRow(page).locator('.chip')).toHaveCount(0);
   await expect(page.getByRole('group', { name: t.keep }).getByRole('radio')).toHaveCount(2);
   await expect(page.getByRole('radio', { name: t.keepSession })).toBeChecked();
-  for (const name of [t.changeKey, t.anotherProvider, t.forget, t.done]) await expect(button(page, name)).toBeVisible();
+  for (const name of [ui.ai.changeKeyTitle, t.anotherProvider, t.forget, t.done]) await expect(button(page, name)).toBeVisible();
   await expect(button(page, t.lockNow)).toBeVisible();
   await expect(button(page, t.changePassphrase)).toHaveCount(0);
   // #31 AC-14: an OpenRouter key's helper also points to OpenRouter's key settings
@@ -273,7 +273,7 @@ test('AC-14, AC-16, AC-19..AC-22, AC-27, AC-3, AC-8..AC-12: the AI screens follo
   expect(changed.salt).not.toEqual(vault.salt);
 
   // AC-3: "Change key" replaces the key, in memory and in the vault
-  await button(page, t.changeKey).click();
+  await button(page, ui.ai.changeKeyTitle).click();
   await heading(page, t.changeKeyTitle);
   await enterKey(page, undefined, SENTINEL3);
   await heading(page, t.title);
@@ -314,7 +314,7 @@ test('AC-14, AC-16, AC-19..AC-22, AC-27, AC-3, AC-8..AC-12: the AI screens follo
   await button(page, t.anotherKey).click();
   await enterKey(page, 'openrouter', SENTINEL3);
   await expect(replace).toContainText(t.replaceSavedText);
-  await replace.getByRole('button', { name: en.common.cancel }).click();
+  await replace.getByRole('button', { name: ui.common.cancel }).click();
   await expect(replace).toHaveCount(0);
   await heading(page, t.entryTitle);
   expect(await vaultOf(page)).toBeDefined();
@@ -331,7 +331,7 @@ test('AC-14, AC-16, AC-19..AC-22, AC-27, AC-3, AC-8..AC-12: the AI screens follo
   await heading(page, t.unlockTitle);
   await button(page, t.forgetSaved).click();
   const dialog = page.getByRole('dialog', { name: t.forgetSavedTitle });
-  await dialog.getByRole('button', { name: en.common.cancel }).click();
+  await dialog.getByRole('button', { name: ui.common.cancel }).click();
   await expect(dialog).toHaveCount(0);
   expect(await vaultOf(page)).toBeDefined();
   await button(page, t.forgetSaved).click();

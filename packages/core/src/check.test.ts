@@ -1,12 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
-import { en } from '../../../apps/extension/shared/text/en';
+import { checkText } from '../../../apps/extension/shared/text/compose';
+import { text as words } from '../../../apps/extension/shared/text/text';
 import { apiChannels, apiEndpoints, applyFix, checkMock, checkMocks, linkChannel, linkMock, type ApiChannel, type ApiEndpoint } from './check';
 import { readOpenApi, toMockFile } from './openapi';
 import { asyncToMockFile, readAsyncApi } from './asyncapi';
 import type { MockDef } from './format';
 
-const text = en.check;
+const text = checkText;
 type Obj = Record<string, unknown>;
 
 const ep = (method: string, path: string, responses: Obj[] = [], extra: Obj = {}): ApiEndpoint =>
@@ -206,7 +207,7 @@ describe('AC-8 never throws', () => {
     const r = run(ok({ a: 'zzz', b: 'x' }), eps({ type: 'object', properties: { a: { type: 'string', pattern: long }, b: { type: 'number' } } }));
     expect(r.problems.map((p) => p.field)).toEqual(['b']);
     expect(r.notChecked).toEqual([{ cue: 0, field: 'a', rule: 'pattern' }]);
-    expect(text.notCheckedPattern).toBe('not checked: pattern');
+    expect(words.check.notCheckedPattern).toBe('not checked: pattern');
   });
   it('long value skips pattern, listed; other rules still run', () => {
     const big = 'x'.repeat(10_001);

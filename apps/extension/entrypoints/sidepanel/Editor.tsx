@@ -7,7 +7,7 @@ import { checkOne } from '../../shared/api-keep';
 import { conflictOf, cuesOf, describe, isDirty, loaderErrors, parseText, pretty, saveErrors, type Draft, type FieldError, type J } from '../../shared/editor';
 import { warnView } from '../../shared/network-view';
 import { deepEqual, store, type StoreResult } from '../../shared/store';
-import { en } from '../../shared/text/en';
+import { text as ui } from '../../shared/text/text';
 import { OffSiteWarning } from '../../shared/Warning';
 import { CheckBox, type CheckMode } from './CheckBox';
 import { Form } from './Form';
@@ -124,7 +124,7 @@ export function Editor({ draft, setDraft, file, locked, tabId, played, save, onL
     });
 
   // A scenario in the AI review needs a name: its scene is named after it (#35).
-  const noName: FieldError[] = ai && typeof draft.mock.name === 'string' && draft.mock.name.trim() === '' ? [{ path: 'name', message: en.ai.gen.reviewScreen.nameNeeded }] : [];
+  const noName: FieldError[] = ai && typeof draft.mock.name === 'string' && draft.mock.name.trim() === '' ? [{ path: 'name', message: ui.ai.gen.reviewScreen.nameNeeded }] : [];
   const errors: FieldError[] = submitted ? (jsonProblem ? [{ path: '', message: jsonProblem }] : [...saveErrors(draft.mock, scenes, draft.id), ...noName]) : [];
   const all = [...errors, ...Object.entries(bad).map(([path, message]) => ({ path, message }))];
 
@@ -176,7 +176,7 @@ export function Editor({ draft, setDraft, file, locked, tabId, played, save, onL
     }
     if (ok) {
       setSubmitted(false);
-      setNote(en.editor.saved);
+      setNote(ui.editor.saved);
       setDraft((old) => (old && old.id === draft.id ? { ...old, isNew: false, start: mock as unknown as J } : old));
       setPending(undefined);
       // Saved anyway: the problems stay in view, without Cancel / Save anyway.
@@ -222,7 +222,7 @@ export function Editor({ draft, setDraft, file, locked, tabId, played, save, onL
     const ok = await save(() => store().createMock(mock as unknown as MockDef));
     if (ok) {
       setSubmitted(false);
-      setNote(en.editor.savedNew);
+      setNote(ui.editor.savedNew);
       setDraft((old) => (old && old.id === draft.id ? { id, isNew: false, start: mock, mock, view: old.view, ...(old.view === 'json' ? { text: pretty(mock) } : {}) } : old));
     }
   };
@@ -237,23 +237,23 @@ export function Editor({ draft, setDraft, file, locked, tabId, played, save, onL
     if (tabId === undefined) return;
     try {
       await browser.runtime.sendMessage({ type: 'restart', tabId, mock: draft.id });
-      setNote(en.editor.restarted);
+      setNote(ui.editor.restarted);
     } catch {
-      setNote(en.panel.restartFailed);
+      setNote(ui.panel.restartFailed);
     }
   };
 
   const hasStream = !ai && cuesOf(draft.mock).some((c) => c.type === 'stream');
   // "Play again" runs the saved mock: the restart message, then a reload of the tab so the stream starts from step 1.
-  const playWhy = draft.isNew || dirty ? en.editor.playAgainDirty : tabId === undefined ? en.editor.playAgainNoTab : undefined;
+  const playWhy = draft.isNew || dirty ? ui.editor.playAgainDirty : tabId === undefined ? ui.editor.playAgainNoTab : undefined;
   const playAgain = async () => {
     if (tabId === undefined) return;
     try {
       await browser.runtime.sendMessage({ type: 'restart', tabId, mock: draft.id });
       await browser.tabs.reload(tabId);
-      setNote(en.editor.playAgainDone);
+      setNote(ui.editor.playAgainDone);
     } catch {
-      setNote(en.editor.playAgainFailed);
+      setNote(ui.editor.playAgainFailed);
     }
   };
 
@@ -293,7 +293,7 @@ export function Editor({ draft, setDraft, file, locked, tabId, played, save, onL
     const done = next as unknown as J | undefined;
     if (ok && done) {
       setSubmitted(false);
-      setNote(unsaved ? en.editor.saved : undefined);
+      setNote(unsaved ? ui.editor.saved : undefined);
       setDraft((old) => (old && old.id === draft.id ? { ...old, isNew: false, start: done, mock: done, ...(old.view === 'json' ? { text: pretty(done) } : {}) } : old));
       if (unsaved) {
         setPending(undefined);
@@ -303,41 +303,41 @@ export function Editor({ draft, setDraft, file, locked, tabId, played, save, onL
     }
   };
   const lastPlayed = !dirty && !draft.isNew && played?.id === draft.id ? played.cue : undefined;
-  const name = typeof draft.mock.name === 'string' && draft.mock.name !== '' ? draft.mock.name : draft.isNew ? en.common.newMock : en.common.mock;
+  const name = typeof draft.mock.name === 'string' && draft.mock.name !== '' ? draft.mock.name : draft.isNew ? ui.common.newMock : ui.common.mock;
 
   return (
-    <section className="stack editor" aria-label={en.editor.label}>
+    <section className="stack editor" aria-label={ui.editor.label}>
       {ai && (
         <div>
           <button className="link back" onClick={leave}>
-            {en.ai.gen.reviewScreen.backToList}
+            {ui.ai.gen.reviewScreen.backToList}
           </button>
         </div>
       )}
       <h2 ref={title} tabIndex={-1} className={ai ? 'sr-only' : undefined}>
-        {ai ? en.ai.gen.reviewScreen.editTitle(name) : draft.isNew ? en.common.newMock : name}
+        {ai ? ui.ai.gen.reviewScreen.editTitle({ name }) : draft.isNew ? ui.common.newMock : name}
       </h2>
       <p role="status" className="status">
-        {dirty ? <span className="chip cue">{en.editor.unsaved}</span> : (note ?? '')}
+        {dirty ? <span className="chip cue">{ui.editor.unsaved}</span> : (note ?? '')}
       </p>
       {conflict !== 'none' && (
         <div role="alert" className="notice bad">
-          <p>{en.editor.conflict(conflict === 'deleted')}</p>
+          <p>{ui.editor.conflict({ deleted: conflict === 'deleted' })}</p>
           <div className="row">
             {conflict === 'changed' && (
               <button className="secondary" onClick={loadSaved}>
-                {en.editor.loadSaved}
+                {ui.editor.loadSaved}
               </button>
             )}
             <button className="secondary" disabled={locked} onClick={() => void saveAsNew()}>
-              {en.editor.saveAsNew}
+              {ui.editor.saveAsNew}
             </button>
           </div>
         </div>
       )}
       {all.length > 0 && submitted && (
         <div ref={summary} tabIndex={-1} className="notice bad" role="group" aria-labelledby="summary-h">
-          <h3 id="summary-h">{en.editor.stopsSave}</h3>
+          <h3 id="summary-h">{ui.editor.stopsSave}</h3>
           <ul>
             {all.map((e, i) => (
               <li key={i}>
@@ -349,23 +349,23 @@ export function Editor({ draft, setDraft, file, locked, tabId, played, save, onL
       )}
       {ai && (
         <div className="row wrap">
-          {kept && <span className="chip">{en.check.checkedAgainst(kept.name)}</span>}
+          {kept && <span className="chip">{ui.check.checkedAgainst({ name: kept.name })}</span>}
           <span className={`chip ${ai.chip.tone === 'ok' ? 'ok' : ai.chip.tone === 'bad' ? 'bad' : ai.chip.tone === 'warn' ? 'cue' : ''}`.trim()}>{ai.chip.text}</span>
         </div>
       )}
       <div className="row">
         <button className="secondary" onClick={json ? toForm : toJson}>
-          {json ? en.editor.editAsForm : en.editor.editAsJson}
+          {json ? ui.editor.editAsForm : ui.editor.editAsJson}
         </button>
         {!draft.isNew && !ai && (
           <button className="secondary" disabled={tabId === undefined} onClick={() => void restart()}>
-            {en.editor.startFromCue}
+            {ui.editor.startFromCue}
           </button>
         )}
       </div>
       {blocked && (
         <div role="alert" className="notice bad">
-          <p>{en.editor.cannotShow}</p>
+          <p>{ui.editor.cannotShow}</p>
           <ul>
             {blocked.map((b, i) => (
               <li key={i}>{b}</li>
@@ -386,7 +386,7 @@ export function Editor({ draft, setDraft, file, locked, tabId, played, save, onL
       </div>
       {json ? (
         <div className="field">
-          <label htmlFor="json-box">{en.editor.asJson}</label>
+          <label htmlFor="json-box">{ui.editor.asJson}</label>
           <textarea id="json-box" className="box tall" spellCheck={false} value={text} aria-invalid={jsonProblem ? true : undefined} aria-describedby={[jsonProblem ? 'json-err' : '', warn ? 'editor-warn' : ''].join(' ').trim() || undefined} onChange={(e) => typeJson(e.target.value)} />
           {jsonProblem && (
             <p id="json-err" role="status" className="err">
@@ -399,7 +399,7 @@ export function Editor({ draft, setDraft, file, locked, tabId, played, save, onL
       )}
       {hasStream && (
         <p id="pa-why" className="muted hint">
-          {playWhy ?? en.editor.playAgainHint}
+          {playWhy ?? ui.editor.playAgainHint}
         </p>
       )}
       {check && kept && (
@@ -426,14 +426,14 @@ export function Editor({ draft, setDraft, file, locked, tabId, played, save, onL
       <div className="row bar">
         {hasStream && (
           <button className="secondary" disabled={playWhy !== undefined} aria-describedby="pa-why" onClick={() => void playAgain()}>
-            {en.editor.playAgain}
+            {ui.editor.playAgain}
           </button>
         )}
         <button ref={saveRef} disabled={locked || conflict !== 'none'} onClick={() => void submit()}>
-          {ai ? en.ai.gen.reviewScreen.save : en.common.save}
+          {ai ? ui.ai.gen.reviewScreen.save : ui.common.save}
         </button>
         <button className="secondary" onClick={leave}>
-          {draft.isNew || ai ? en.common.cancel : en.editor.back}
+          {draft.isNew || ai ? ui.common.cancel : ui.editor.back}
         </button>
       </div>
       )}

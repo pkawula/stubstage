@@ -1,7 +1,8 @@
 import { detectImport, type Detected } from '@stubstage/core/detect';
 import type { MockFile } from '@stubstage/core/format';
 import type { Problem } from './problem-text';
-import { en } from './text/en';
+import { text as ui } from './text/text';
+import { asyncName, openApiName } from './text/compose';
 
 // The import screen (#28): what a text looks like, the paste chip, and the lines around an error. Pure, no browser calls.
 
@@ -30,13 +31,13 @@ export const shortVersion = (v: string): string => v.split('.').slice(0, 2).join
 export function looksLike(d: Detected): string | undefined {
   switch (d.kind) {
     case 'openapi':
-      return en.importer.openApiName(d.swagger, shortVersion(d.version));
+      return openApiName(d.swagger, shortVersion(d.version));
     case 'asyncapi':
-      return en.importer.asyncName(shortVersion(d.version));
+      return asyncName(shortVersion(d.version));
     case 'har':
-      return en.importer.harName;
+      return ui.importer.harName;
     case 'stubstage':
-      return en.importer.stubstageName;
+      return ui.importer.stubstageName;
     default:
       return undefined;
   }
@@ -49,22 +50,22 @@ export interface Chip {
 
 /** The chip under the paste box. Nothing for empty text. */
 export function chipOf(d: Detected): Chip | undefined {
-  const t = en.importer;
+  const t = ui.importer;
   switch (d.kind) {
     case 'empty':
       return undefined;
     case 'openapi':
-      return { label: t.chipOpenApi(looksLike(d)!, d.syntax), tone: 'ok' };
+      return { label: t.chipOpenApi({ name: looksLike(d)!, syntax: d.syntax }), tone: 'ok' };
     case 'har':
-      return { label: t.chipHar(d.syntax), tone: 'ok' };
+      return { label: t.chipHar({ syntax: d.syntax }), tone: 'ok' };
     case 'stubstage':
-      return { label: t.chipStubstage(d.syntax), tone: 'ok' };
+      return { label: t.chipStubstage({ syntax: d.syntax }), tone: 'ok' };
     case 'asyncapi':
-      return { label: t.chipAsync(looksLike(d)!, d.syntax), tone: 'plain' };
+      return { label: ui.importer.chipOpenApi({ name: looksLike(d)!, syntax: d.syntax }), tone: 'plain' };
     case 'fragment':
       return { label: t.chipPart, tone: 'bad' };
     case 'invalid':
-      return { label: t.chipInvalid(d.syntax), tone: 'bad' };
+      return { label: t.chipInvalid({ syntax: d.syntax }), tone: 'bad' };
     case 'unknown':
       return { label: t.chipUnknown, tone: 'bad' };
   }

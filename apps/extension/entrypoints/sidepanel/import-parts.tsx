@@ -1,6 +1,6 @@
 import { explain, type Explained } from '../../shared/openapi-view';
 import type { Problem } from '../../shared/problem-text';
-import { en } from '../../shared/text/en';
+import { text } from '../../shared/text/text';
 
 // Pieces shared by the import sections (API file, network log): the error box, the file card icons, status chips.
 
@@ -59,7 +59,7 @@ export function ExplainedBox({ x }: { x: Explained }) {
       ))}
       {x.where && (
         <span className="where">
-          <span className="strong">{en.openapi.where}</span>
+          <span className="strong">{text.openapi.where}</span>
           <span className="mono">{x.where}</span>
         </span>
       )}

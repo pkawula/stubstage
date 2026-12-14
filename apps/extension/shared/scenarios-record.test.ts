@@ -4,7 +4,7 @@ import { describe, it } from 'vitest';
 import { runScenarios, standInPayload, type AskResult, type Kind } from '@stubstage/core/ai-scenarios';
 import { makeAdapters } from './ai';
 import { ENDPOINTS, SCENARIO_DIR, type ScenarioFixture } from './ai-scenario-fixtures';
-import { en } from './text/en';
+import { checkText, scenarioWords } from './text/compose';
 
 // Dev only (#34 AC-17): records real generation replies from the local Ollama as fixtures. Skipped unless AI_RECORD_SCENARIOS=1:
 //   pnpm record:scenarios        (Ollama on http://localhost:11434; model AI_RECORD_OLLAMA_MODEL, default qwen3:30b-a3b)
@@ -39,7 +39,7 @@ describe.skipIf(!RUN)('record scenario fixtures', () => {
         return { ok: false, error: 'no result' };
       };
       const res = await runScenarios(
-        { endpoint, kinds: c.kinds, count: c.count, model: MODEL, provider: 'ollama', site: 'localhost', apiName: 'fixture', payloadText: standInPayload(endpoint).text, text: en.check, words: en.scenarioCheck },
+        { endpoint, kinds: c.kinds, count: c.count, model: MODEL, provider: 'ollama', site: 'localhost', apiName: 'fixture', payloadText: standInPayload(endpoint).text, text: checkText, words: scenarioWords },
         { ask },
       );
       if (res.error) throw new Error(`call failed: ${JSON.stringify(res.error)}`);

@@ -7,7 +7,7 @@ import type { HarIn, HarOut, HarPreview, HarSummary } from '../../shared/har-ses
 import { uniqueScenes } from '../../shared/import-view';
 import { panelText, type Problem } from '../../shared/problem-text';
 import { store } from '../../shared/store';
-import { en } from '../../shared/text/en';
+import { text } from '../../shared/text/text';
 
 // The state of "Import a network log" (#23). It lives in the panel, not the Import tab, so a read goes on while another tab is shown.
 // The worker holds the read file; this side only ever gets summaries (see shared/har-session.ts).
@@ -146,7 +146,7 @@ export function useHarImport(events: HarEvents = {}): HarImport {
       e.preventDefault();
       if (worker.current !== w) return;
       stop();
-      const errors = [panelText(en.har.workerFailed)];
+      const errors = [panelText(text.har.workerFailed)];
       setPhase({ kind: 'failed', errors });
       on.current.onFailed?.(errors);
     };
@@ -206,13 +206,13 @@ export function useHarImport(events: HarEvents = {}): HarImport {
       });
       if (!built) return;
       const current = await store().read();
-      if (!current.ok) return setFailure(en.openapi.saved);
+      if (!current.ok) return setFailure(text.openapi.saved);
       // A new scene, never one with a name already taken (#92).
       const incoming = uniqueScenes(built, current.value.scenes);
       const r = await store().importFile(current.value, incoming, {});
       if (!r.ok) return setFailure(r.error.message);
       clear();
-      const status = en.har.created(incoming.mocks.length, incoming.scenes[0]?.name ?? scene);
+      const status = text.openapi.created({ n: incoming.mocks.length, scene: incoming.scenes[0]?.name ?? scene });
       on.current.onDone?.(status);
     } finally {
       setBusy(false);

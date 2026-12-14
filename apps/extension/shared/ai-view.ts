@@ -1,5 +1,5 @@
 import { MIN_PASSPHRASE, type KeyResult, type KeyStatus, type KeyStore, type Provider } from './key-store';
-import { en } from './text/en';
+import { text } from './text/text';
 
 /**
  * What the AI screens (issue 29, side panel AI tab) show and check, apart from React. The screens never read a key: they set
@@ -12,7 +12,7 @@ export type Nav = 'entry' | 'passphrase' | 'change' | 'unlock';
 export type Field = 'key' | 'pass' | 'repeat' | 'current' | 'next' | 'keep' | 'form';
 export type Errors = Partial<Record<Field, string>>;
 
-const t = en.ai;
+const t = text.ai;
 const lengthOf = (s: string) => [...s].length;
 
 /** The active provider: the current one while it has a key in memory, else the first in memory, else the first saved. */
@@ -37,7 +37,7 @@ export function replacesLocked(status: KeyStatus, provider: Provider): boolean {
 
 /** A new passphrase and its repeat, checked before any (slow) derivation. */
 export function checkNew(pass: string, repeat: string, fields: { pass: Field; repeat: Field } = { pass: 'pass', repeat: 'repeat' }): Errors | undefined {
-  if (lengthOf(pass) < MIN_PASSPHRASE) return { [fields.pass]: t.tooShort(lengthOf(pass)) };
+  if (lengthOf(pass) < MIN_PASSPHRASE) return { [fields.pass]: t.tooShort({ n: lengthOf(pass) }) };
   if (pass !== repeat) return { [fields.repeat]: t.mismatch };
   return undefined;
 }
@@ -67,7 +67,7 @@ export async function saveWithNewPassphrase(store: Pick<KeyStore, 'status' | 'cr
   const bad = checkNew(pass, repeat);
   if (bad) return bad;
   const made = await store.createPassphrase(pass);
-  if (!made.ok) return made.error === t.tooShort(lengthOf(pass)) ? { pass: made.error } : { form: made.error };
+  if (!made.ok) return made.error === t.tooShort({ n: lengthOf(pass) }) ? { pass: made.error } : { form: made.error };
   return errorsOf(await store.keep(provider, { save: true }), 'pass');
 }
 

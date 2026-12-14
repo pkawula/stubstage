@@ -1,6 +1,6 @@
 import type { J } from './editor';
 import type { StreamKind } from './stream-editor';
-import { en } from './text/en';
+import { text as ui } from './text/text';
 
 // "Paste a recorded stream": reads pasted text into steps. Pure; the text never leaves the panel.
 
@@ -77,7 +77,7 @@ function har(messages: unknown[]): Pasted | undefined {
 /** Reads pasted text: a HAR entry or its `_webSocketMessages`, SSE text, or lines (NDJSON or plain). */
 export function readRecording(text: string, kind: StreamKind): PasteResult {
   const trimmed = text.trim();
-  if (trimmed === '') return { ok: false, reason: en.paste.nothing };
+  if (trimmed === '') return { ok: false, reason: ui.paste.nothing };
   if (trimmed.startsWith('{') || trimmed.startsWith('[')) {
     let json: unknown;
     try {
@@ -88,15 +88,15 @@ export function readRecording(text: string, kind: StreamKind): PasteResult {
     const list = Array.isArray(json) && json.length > 0 && json.every((m) => rec(m) && (m.type === 'send' || m.type === 'receive')) ? json : rec(json) && Array.isArray(json._webSocketMessages) ? json._webSocketMessages : undefined;
     if (list) {
       const found = har(list);
-      return found ? { ok: true, ...found } : { ok: false, reason: en.paste.noHarMessages };
+      return found ? { ok: true, ...found } : { ok: false, reason: ui.paste.noHarMessages };
     }
-    if (rec(json) && (json.request !== undefined || json.response !== undefined) && json._webSocketMessages === undefined) return { ok: false, reason: en.paste.noHarMessages };
+    if (rec(json) && (json.request !== undefined || json.response !== undefined) && json._webSocketMessages === undefined) return { ok: false, reason: ui.paste.noHarMessages };
   }
   const lines = text.split(/\r\n|\r|\n/);
   const events = sse(lines, kind);
   if (events) return { ok: true, ...events };
   const each = lines.filter((l) => l.trim() !== '');
-  if (each.length === 0) return { ok: false, reason: en.paste.nothing };
+  if (each.length === 0) return { ok: false, reason: ui.paste.nothing };
   const json = each.every((l) => {
     try {
       JSON.parse(l);

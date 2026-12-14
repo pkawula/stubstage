@@ -6,12 +6,12 @@ import { nameOf, type Connection } from './ai-settings-view';
 import { isMarked, markOf, type KeptApi, type Mark } from './api-check';
 import { checkOne } from './api-keep';
 import { failReason, type RunForm } from './ai-run-view';
-import { en } from './text/en';
+import { text } from './text/text';
 
 // The review of a pending pack (issue 35) without the DOM: the rows and their chips, the dropped entries, an edit saved into
 // the pack, and the scenes (with their marks) that "Add" writes. `AiReview.tsx` shows it.
 
-const t = en.ai.gen.reviewScreen;
+const t = text.ai.gen.reviewScreen;
 
 export interface Found {
   field: string;
@@ -61,15 +61,15 @@ export function chipOf(s: PackScenario, api: KeptApi | undefined, check: MockChe
   const want = expectedOf(s);
   if (!api || !check) return { chip: { text: t.chipNotChecked, tone: 'plain' }, drift: false };
   const drift = !sameSet(foundOf(check), [...want.marked, ...want.open]);
-  if (drift || want.open.length > 0) return { chip: { text: en.check.chipBad, tone: 'bad' }, drift };
-  if (want.marked.length > 0) return { chip: { text: t.chipBroken, tone: 'warn' }, drift };
+  if (drift || want.open.length > 0) return { chip: { text: text.check.chipBad, tone: 'bad' }, drift };
+  if (want.marked.length > 0) return { chip: { text: text.ai.gen.chip.broken, tone: 'warn' }, drift };
   if (s.kind === 'error') {
     const status = firstStatus(s);
-    return { chip: { text: status === undefined ? t.chipMatches : String(status), tone: status === undefined ? 'ok' : 'bad' }, drift };
+    return { chip: { text: status === undefined ? text.ai.gen.chip.kept : String(status), tone: status === undefined ? 'ok' : 'bad' }, drift };
   }
-  if (s.kind === 'goodBadGood') return { chip: { text: t.cues(3), tone: 'ok' }, drift };
-  if (s.kind === 'stream') return { chip: { text: t.steps(stepCount(s)), tone: 'ok' }, drift };
-  return { chip: { text: t.chipMatches, tone: 'ok' }, drift };
+  if (s.kind === 'goodBadGood') return { chip: { text: t.cues({ n: 3 }), tone: 'ok' }, drift };
+  if (s.kind === 'stream') return { chip: { text: text.common.steps({ n: stepCount(s) }), tone: 'ok' }, drift };
+  return { chip: { text: text.ai.gen.chip.kept, tone: 'ok' }, drift };
 }
 
 export interface RowView {
@@ -108,13 +108,13 @@ export interface ReviewView {
 /** AC-1..4, AC-12. */
 export function reviewView(pack: PendingPack, api: KeptApi | undefined): ReviewView {
   return {
-    title: t.title(pack.scenarios.length, pack.endpoint),
+    title: t.title({ n: pack.scenarios.length, endpoint: pack.endpoint }),
     rows: pack.scenarios.map((s) => {
       const { chip, drift } = chipOf(s, api, checkScenario(s, api));
       return { id: s.id, name: s.name, chip, drift };
     }),
     dropped: pack.dropped.map((d, i) => ({ key: `${i}|${d.name}`, name: d.name, field: d.field, words: sentence(d.field, d.message) })),
-    failed: (pack.failed ?? []).map((f) => ({ key: `${f.slot}|${f.kind}`, name: en.ai.gen.kind[f.kind] ?? f.kind, chip: t.failedChip, reason: failReason(f.reason, nameOf(pack.provider)) })),
+    failed: (pack.failed ?? []).map((f) => ({ key: `${f.slot}|${f.kind}`, name: text.ai.gen.kind[f.kind] ?? f.kind, chip: text.ai.gen.chip.failed, reason: failReason(f.reason, nameOf(pack.provider)) })),
   };
 }
 
@@ -133,8 +133,8 @@ export interface RetryView {
 export function retryView(pack: PendingPack, api: KeptApi | undefined, conn: { provider: string; model: string; state: Connection } | undefined, running: boolean): RetryView {
   const open = openSlots(pack);
   const endpoint = api?.endpoints.find((e) => endpointLabel(e) === pack.endpoint);
-  const disabled = !conn || conn.state !== 'ready' ? en.ai.gen.notReady : conn.provider !== pack.provider || conn.model !== pack.model ? t.retryWhy.modelChanged : !endpoint ? t.retryWhy.endpointGone : running ? t.retryWhy.running : undefined;
-  return { open, label: t.retry(open.length), ...(disabled ? { disabled } : {}), ...(endpoint ? { endpoint } : {}) };
+  const disabled = !conn || conn.state !== 'ready' ? text.ai.gen.notReady : conn.provider !== pack.provider || conn.model !== pack.model ? t.retryWhy.modelChanged : !endpoint ? t.retryWhy.endpointGone : running ? t.retryWhy.running : undefined;
+  return { open, label: t.retry({ n: open.length }), ...(disabled ? { disabled } : {}), ...(endpoint ? { endpoint } : {}) };
 }
 
 /** The ids ticked when the review opens: all, except the ones that drifted (AC-12). */

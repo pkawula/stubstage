@@ -4,7 +4,8 @@ import { ImportTab } from './ImportTab';
 import { AiPanel } from './AiGenerate';
 import { useAiRun } from './ai-run-flow';
 import { useImport } from './import-flow';
-import { en } from '../../shared/text/en';
+import { text } from '../../shared/text/text';
+import { couldNotSave } from '../../shared/text/compose';
 import { useConfirmed } from '../../shared/Warning';
 import { isDirty, startMock, type J, type StartKind } from '../../shared/editor';
 import { problemOf } from '../../shared/panel-view';
@@ -86,7 +87,7 @@ function Panel() {
         await reload();
         return r.ok;
       } catch (e) {
-        setFailure(en.common.couldNotSave(e instanceof Error ? e.message : String(e)));
+        setFailure(couldNotSave(e instanceof Error ? e.message : String(e)));
         return false;
       }
     },
@@ -137,7 +138,7 @@ function Panel() {
       setTab('Mocks');
       setBack(firstMock);
       setQuery('');
-      setAnnounce(en.ai.gen.reviewScreen.added(scenes));
+      setAnnounce(text.ai.gen.reviewScreen.added({ n: scenes }));
     },
     [reload],
   );
@@ -146,9 +147,9 @@ function Panel() {
     if (target.tabId === undefined) return;
     try {
       await browser.runtime.sendMessage({ type: 'restart', tabId: target.tabId });
-      setNote({ tab: target.tabId, text: en.panel.restartedAll });
+      setNote({ tab: target.tabId, text: text.panel.restartedAll });
     } catch {
-      setNote({ tab: target.tabId, text: en.panel.restartFailed });
+      setNote({ tab: target.tabId, text: text.panel.restartFailed });
     }
   };
 
@@ -166,10 +167,10 @@ function Panel() {
   return (
     <div className="panel">
       <Header target={target} state={site.state} refresh={site.refresh} />
-      <div role="tablist" aria-label={en.panel.label} className="tabs" ref={tabs}>
+      <div role="tablist" aria-label={text.panel.label} className="tabs" ref={tabs}>
         {TABS.map((t, i) => (
           <button key={t} role="tab" id={`tab-${t}`} aria-selected={tab === t} aria-controls="tabpanel" tabIndex={tab === t ? 0 : -1} onClick={() => setTab(t)} onKeyDown={(e) => keys(e, i)}>
-            {en.panel.tabs[t]}
+            {text.panel.tabs[t]}
           </button>
         ))}
       </div>
@@ -191,7 +192,7 @@ function Panel() {
           <>
             {data.status === 'loading' && (
               <p role="status" className="muted">
-                {en.panel.loading}
+                {text.panel.loading}
               </p>
             )}
             {data.status === 'problem' && (
@@ -255,7 +256,7 @@ function Panel() {
       {footer && (
         <div className="p-foot">
           <button className="secondary" disabled={target.tabId === undefined} onClick={() => void restart()}>
-            {en.panel.startAll}
+            {text.panel.startAll}
           </button>
           <NewMenu up disabled={locked} onPick={onNew} record={record} />
         </div>

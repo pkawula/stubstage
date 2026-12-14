@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { HarGroupSummary } from './har-session';
 import { liveRows, pickRow, recordBlocked, recordSceneName } from './record-view';
-import { en } from './text/en';
+import { clock, recordFacts } from './text/compose';
 
 // Issue 22c: the words of the recording screens (AC-9, AC-10, AC-11).
 const JWT = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiI3In0.ZmFrZS1zaWduYXR1cmU';
@@ -69,8 +69,8 @@ describe('recordSceneName and the clock (AC-10, AC-11)', () => {
     expect(recordSceneName('x'.repeat(200), 'h', when)).toMatch(/^x{79}…, recorded 8 Dec$/);
   });
   it('m:ss', () => {
-    expect([0, 999, 42_000, 58_900, 61_000, 3_600_000].map(en.record.clock)).toEqual(['0:00', '0:00', '0:42', '0:58', '1:01', '60:00']);
-    expect(en.record.facts(58_000, 23, 6)).toBe('0:58 · 23 requests · 6 kinds');
-    expect(en.record.facts(1_000, 1, 1)).toBe('0:01 · 1 request · 1 kind');
+    expect([0, 999, 42_000, 58_900, 61_000, 3_600_000].map(clock)).toEqual(['0:00', '0:00', '0:42', '0:58', '1:01', '60:00']);
+    expect(recordFacts(58_000, 23, 6)).toBe('0:58 · 23 requests · 6 kinds');
+    expect(recordFacts(1_000, 1, 1)).toBe('0:01 · 1 request · 1 kind');
   });
 });

@@ -2,9 +2,9 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { keyStore, type KeyStatus, type SessionArea, type Vault, type VaultArea } from './key-store';
 import { activeOf, addKey, changePassphrase, replacesLocked, saveStepOf, saveWithNewPassphrase, screenOf, unlock, unlockAndSave } from './ai-view';
 import { UNLOCK_SESSION_KEY } from './keys';
-import { en } from './text/en';
+import { text } from './text/text';
 
-const t = en.ai;
+const t = text.ai;
 const PASS = 'correct horse battery';
 const KEY = 'sk-or-v1-0123456789abcdef';
 
@@ -34,7 +34,7 @@ describe('AI screens', { timeout: 60_000 }, () => {
     const derive = vi.spyOn(crypto.subtle, 'deriveBits');
     expect(await saveWithNewPassphrase(s.store, 'openrouter', PASS, PASS)).toEqual({ form: t.noKey });
     ok(await s.store.setKey('openrouter', KEY));
-    expect(await saveWithNewPassphrase(s.store, 'openrouter', 'short', 'short')).toEqual({ pass: t.tooShort(5) });
+    expect(await saveWithNewPassphrase(s.store, 'openrouter', 'short', 'short')).toEqual({ pass: t.tooShort({ n: 5 }) });
     expect(await saveWithNewPassphrase(s.store, 'openrouter', PASS, `${PASS}!`)).toEqual({ repeat: t.mismatch });
     expect(derive).not.toHaveBeenCalled();
     expect(s.session()[UNLOCK_SESSION_KEY]).toBeUndefined();
@@ -61,7 +61,7 @@ describe('AI screens', { timeout: 60_000 }, () => {
     expect(await unlock(s.store, 'not the passphrase')).toEqual({ pass: t.wrongPassphrase });
     expect(await unlock(s.store, PASS)).toBeUndefined();
     const derive = vi.spyOn(crypto.subtle, 'deriveBits');
-    expect(await changePassphrase(s.store, PASS, 'short', 'short')).toEqual({ next: t.tooShort(5) });
+    expect(await changePassphrase(s.store, PASS, 'short', 'short')).toEqual({ next: t.tooShort({ n: 5 }) });
     expect(await changePassphrase(s.store, PASS, 'a new long passphrase', 'another one!!')).toEqual({ repeat: t.mismatch });
     expect(derive).not.toHaveBeenCalled();
     expect(await changePassphrase(s.store, 'wrong passphrase!', 'a new long passphrase', 'a new long passphrase')).toEqual({ current: t.wrongPassphrase });

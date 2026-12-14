@@ -1,5 +1,5 @@
 import { KEYS_SESSION_KEY, UNLOCK_SESSION_KEY } from './keys';
-import { en } from './text/en';
+import { text as ui } from './text/text';
 import { withLock } from './lock';
 
 /**
@@ -113,10 +113,10 @@ const has = (o: object, k: string) => Object.hasOwn(o, k);
 /** The last 4 characters (code points) of a key: all the screens may show of it. */
 const endingOf = (key: string) => [...key].slice(-4).join('');
 const checkNew = (p: string) => {
-  if (lengthOf(p) < MIN_PASSPHRASE) refuse(en.ai.tooShort(lengthOf(p)));
+  if (lengthOf(p) < MIN_PASSPHRASE) refuse(ui.ai.tooShort({ n: lengthOf(p) }));
 };
 const checkProvider = (p: Provider) => {
-  if (typeof p !== 'string' || !PROVIDER.test(p) || p === '__proto__') refuse(en.ai.badProvider);
+  if (typeof p !== 'string' || !PROVIDER.test(p) || p === '__proto__') refuse(ui.ai.badProvider);
 };
 
 export function keyStore({ session, vault: area }: { session: SessionArea; vault: VaultArea }) {
@@ -140,7 +140,7 @@ export function keyStore({ session, vault: area }: { session: SessionArea; vault
   const commit = async (before: unknown, next: Vault | undefined | 'keep', sessionSet: Record<string, unknown>, sessionRemove: string[] = [], still?: () => boolean) => {
     const touched = [...Object.keys(sessionSet), ...sessionRemove];
     const was = await session.get(touched);
-    if (still && !still()) refuse(en.ai.storeFailed);
+    if (still && !still()) refuse(ui.ai.storeFailed);
     try {
       if (next !== 'keep') await (next ? area.write(next) : area.remove());
       if (Object.keys(sessionSet).length) await session.set(sessionSet);
@@ -160,9 +160,9 @@ export function keyStore({ session, vault: area }: { session: SessionArea; vault
     let next: Vault | undefined | 'keep' = 'keep';
     const remove: string[] = [];
     if (save) {
-      if (vault === 'broken') refuse(en.ai.broken);
+      if (vault === 'broken') refuse(ui.ai.broken);
       const k = await keyFor(unlocked, vault);
-      if (!k) refuse(vault ? en.ai.unlockFirst : en.ai.needPassphrase);
+      if (!k) refuse(vault ? ui.ai.unlockFirst : ui.ai.needPassphrase);
       next = { v: 1, salt: k!.salt, iterations: before?.iterations ?? ITERATIONS, items: { ...before?.items, [provider]: await seal(k!.key, provider, text) } };
     } else if (before && has(before.items, provider)) {
       const { [provider]: _gone, ...rest } = before.items;
@@ -178,7 +178,7 @@ export function keyStore({ session, vault: area }: { session: SessionArea; vault
       try {
         return { ok: true, value: await fn() };
       } catch (e) {
-        return { ok: false, error: e instanceof Refused ? e.message : en.ai.storeFailed };
+        return { ok: false, error: e instanceof Refused ? e.message : ui.ai.storeFailed };
       }
     });
 
@@ -204,7 +204,7 @@ export function keyStore({ session, vault: area }: { session: SessionArea; vault
       run(async () => {
         checkProvider(provider);
         const text = typeof key === 'string' ? key.trim() : '';
-        if (!text) refuse(en.ai.emptyKey);
+        if (!text) refuse(ui.ai.emptyKey);
         await put(provider, text, save, await readAll(), still);
       }),
 
@@ -216,7 +216,7 @@ export function keyStore({ session, vault: area }: { session: SessionArea; vault
       run(async () => {
         checkProvider(provider);
         const state = await readAll();
-        if (!has(state.keys, provider)) refuse(en.ai.noKey);
+        if (!has(state.keys, provider)) refuse(ui.ai.noKey);
         await put(provider, state.keys[provider]!, save, state);
       }),
 
@@ -231,7 +231,7 @@ export function keyStore({ session, vault: area }: { session: SessionArea; vault
     createPassphrase: (passphrase: string) =>
       run(async () => {
         checkNew(passphrase);
-        if ((await area.read()) !== undefined) refuse(en.ai.hasPassphrase);
+        if ((await area.read()) !== undefined) refuse(ui.ai.hasPassphrase);
         const salt = random(16);
         const bits = await deriveBits(passphrase, salt, ITERATIONS);
         await session.set({ [UNLOCK_SESSION_KEY]: { salt: b64(salt), key: b64(bits) } satisfies Unlocked });
@@ -241,12 +241,12 @@ export function keyStore({ session, vault: area }: { session: SessionArea; vault
     unlock: (passphrase: string) =>
       run(async () => {
         const { keys, vault } = await readAll();
-        if (vault === undefined) refuse(en.ai.noVault);
-        if (vault === 'broken') refuse(en.ai.broken);
+        if (vault === undefined) refuse(ui.ai.noVault);
+        if (vault === 'broken') refuse(ui.ai.broken);
         const v = vault as Vault;
         const bits = await deriveBits(String(passphrase), v.salt, v.iterations);
         const opened = await openAll(await aesKey(bits), v);
-        if (!opened) refuse(en.ai.wrongPassphrase);
+        if (!opened) refuse(ui.ai.wrongPassphrase);
         await session.set({ [KEYS_SESSION_KEY]: { ...keys, ...opened }, [UNLOCK_SESSION_KEY]: { salt: b64(v.salt), key: b64(bits) } satisfies Unlocked });
       }),
 
@@ -257,12 +257,12 @@ export function keyStore({ session, vault: area }: { session: SessionArea; vault
     changePassphrase: (old: string, next: string) =>
       run(async () => {
         const { keys, vault } = await readAll();
-        if (vault === undefined) refuse(en.ai.noVault);
-        if (vault === 'broken') refuse(en.ai.broken);
+        if (vault === undefined) refuse(ui.ai.noVault);
+        if (vault === 'broken') refuse(ui.ai.broken);
         const v = vault as Vault;
         checkNew(String(next));
         const opened = await openAll(await aesKey(await deriveBits(String(old), v.salt, v.iterations)), v);
-        if (!opened) refuse(en.ai.wrongPassphrase);
+        if (!opened) refuse(ui.ai.wrongPassphrase);
         const salt = random(16);
         const bits = await deriveBits(next, salt, ITERATIONS);
         const key = await aesKey(bits);

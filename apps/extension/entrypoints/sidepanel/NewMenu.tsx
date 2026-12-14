@@ -1,6 +1,6 @@
 import { useEffect, useId, useRef, useState, type KeyboardEvent } from 'react';
 import { STARTS, type StartKind } from '../../shared/editor';
-import { en } from '../../shared/text/en';
+import { text } from '../../shared/text/text';
 
 /** "Record this page" (#22): `blocked` says why it cannot start here. */
 export interface RecordItem {
@@ -52,10 +52,10 @@ export function NewMenu({ disabled, onPick, up, record }: { disabled?: boolean; 
   return (
     <div className="menu-wrap">
       <button ref={button} data-new aria-haspopup="menu" aria-expanded={open} disabled={disabled} onClick={() => setOpen(!open)}>
-        {en.common.newMock}
+        {text.common.newMock}
       </button>
       {open && (
-        <div ref={list} role="menu" aria-label={en.common.newMock} className={`menu${up ? ' up' : ''}`} onKeyDown={keys}>
+        <div ref={list} role="menu" aria-label={text.common.newMock} className={`menu${up ? ' up' : ''}`} onKeyDown={keys}>
           {STARTS.map((s) => (
             <button
               key={s.kind}
@@ -84,7 +84,7 @@ export function NewMenu({ disabled, onPick, up, record }: { disabled?: boolean; 
                   record.onStart();
                 }}
               >
-                {en.record.start}
+                {text.record.start}
               </button>
               {record.blocked && (
                 <p id={why} className="muted hint menu-why">

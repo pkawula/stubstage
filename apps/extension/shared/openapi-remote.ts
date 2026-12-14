@@ -1,6 +1,6 @@
 import { MAX_IMPORT_BYTES } from '@stubstage/core/format';
 import type { OpenApiEndpoint } from '@stubstage/core/openapi';
-import { en } from './text/en';
+import { text } from './text/text';
 
 export const REMOTE_TIMEOUT_MS = 10_000;
 
@@ -44,17 +44,17 @@ export async function fetchRemote(urls: readonly string[], fetchFn: typeof fetch
   const out: Fetched = { texts: {}, failed: [] };
   for (const url of urls) {
     if (!/^https?:\/\//i.test(url)) {
-      out.failed.push({ url, reason: en.openapi.notWeb });
+      out.failed.push({ url, reason: text.openapi.notWeb });
       continue;
     }
     const abort = new AbortController();
     const timer = setTimeout(() => abort.abort(), timeoutMs);
     try {
       const res = await fetchFn(url, { credentials: 'omit', signal: abort.signal });
-      if (!res.ok) out.failed.push({ url, reason: en.openapi.httpFailed(res.status) });
+      if (!res.ok) out.failed.push({ url, reason: text.openapi.httpFailed({ status: res.status }) });
       else out.texts[url] = await bodyOf(res);
     } catch (e) {
-      out.failed.push({ url, reason: e instanceof RangeError ? en.openapi.tooBigRemote : abort.signal.aborted ? en.openapi.noAnswer : en.openapi.unreachable });
+      out.failed.push({ url, reason: e instanceof RangeError ? text.openapi.tooBigRemote : abort.signal.aborted ? text.openapi.noAnswer : text.openapi.unreachable });
     } finally {
       clearTimeout(timer);
     }

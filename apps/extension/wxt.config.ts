@@ -1,5 +1,9 @@
+import { createRequire } from 'node:module';
 import { defineConfig } from 'wxt';
 import { manifestFor } from './shared/manifest';
+
+// Messages reach the runtime already compiled (scripts/i18n.mjs), so no ICU parser is bundled: `intl-messageformat` gets the parser without its parser.
+const noParser = createRequire(createRequire(import.meta.url).resolve('intl-messageformat')).resolve('@formatjs/icu-messageformat-parser/no-parser.js');
 
 export default defineConfig({
   modules: ['@wxt-dev/module-react'],
@@ -12,5 +16,6 @@ export default defineConfig({
       if (at !== -1) entrypoints.splice(at, 1);
     },
   },
+  vite: () => ({ resolve: { alias: [{ find: /^@formatjs\/icu-messageformat-parser$/, replacement: noParser }] } }),
   outDirTemplate: '{{browser}}-mv{{manifestVersion}}{{modeSuffix}}',
 });

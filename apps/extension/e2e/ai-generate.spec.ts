@@ -5,7 +5,8 @@ import { scenesFromPack, type PendingPack } from '@stubstage/core/ai-scenarios';
 import { loadMockFile } from '@stubstage/core/format';
 import { answersOf, ENDPOINTS, loadFixtures, stepsOf, type ScenarioFixture } from '../shared/ai-scenario-fixtures';
 import type { FakeStep } from '../shared/ai/fake';
-import { en } from '../shared/text/en';
+import { text as ui } from '../shared/text/text';
+import { removedBy } from '../shared/text/compose';
 import { expect, file, seed, stored, type Page, type Worker } from './fixtures';
 import { test } from './rig';
 
@@ -13,7 +14,7 @@ import { test } from './rig';
 // recorded fixtures (no network, no key), the pending pack. The fake is the test build's `scripted` Ollama adapter.
 const require = createRequire(import.meta.url);
 const AXE = readFileSync(require.resolve('axe-core/axe.min.js'), 'utf8');
-const t = en.ai.gen;
+const t = ui.ai.gen;
 const AI = 'stubstage:ai';
 const API_KEY = 'stubstage:api';
 const PENDING = 'stubstage:ai-pending';
@@ -53,16 +54,16 @@ const axe = async (page: Page, label: string) => {
   await page.emulateMedia({ colorScheme: 'light' });
 };
 const calls = async (worker: Worker) => ((await get(worker, 'testAiCalls')) ?? []) as { model: string; seed?: number; system: string; prompt: string }[];
-const check = (p: Page) => p.getByRole('button', { name: t.checkSend });
+const check = (p: Page) => p.getByRole('button', { name: ui.ai.previewTitle });
 const EP = 'GET /api/users/:id';
-const review = (p: Page, n: number) => p.getByRole('heading', { name: t.reviewScreen.title(n, EP) });
-const dialog = (p: Page) => p.getByRole('dialog', { name: t.checkSend });
+const review = (p: Page, n: number) => p.getByRole('heading', { name: t.reviewScreen.title({ n, endpoint: EP }) });
+const dialog = (p: Page) => p.getByRole('dialog', { name: ui.ai.previewTitle });
 
 test.describe('AC-1: the tab and its gate', () => {
   test('tabs are Mocks, Log, Import, AI; no connection shows the settings screens', async ({ context, worker, rig }) => {
     const p = await aiTab(context, worker, rig, { prefs: undefined, api: kept() });
     await expect(p.getByRole('tab')).toHaveText(['Mocks', 'Log', 'Import', 'AI']);
-    await expect(p.getByRole('heading', { name: en.ai.entryTitle })).toBeVisible();
+    await expect(p.getByRole('heading', { name: ui.ai.entryTitle })).toBeVisible();
     await expect(check(p)).toHaveCount(0);
   });
 
@@ -70,7 +71,7 @@ test.describe('AC-1: the tab and its gate', () => {
     const p = await aiTab(context, worker, rig);
     await expect(p.getByRole('heading', { name: t.emptyTitle })).toBeVisible();
     await expect(p.getByText(t.worksWithText)).toBeVisible();
-    await expect(p.getByLabel(en.ai.connectionLabel)).toContainText('Ollama');
+    await expect(p.getByLabel(ui.ai.connectionLabel)).toContainText('Ollama');
     await axe(p, 'AiEmpty');
     await p.getByRole('button', { name: t.goImport }).click();
     await expect(p.getByRole('tab', { name: 'Import' })).toHaveAttribute('aria-selected', 'true');
@@ -80,29 +81,29 @@ test.describe('AC-1: the tab and its gate', () => {
     const p = await aiTab(context, worker, rig, { prefs: { provider: 'openrouter', models: {} } });
     await worker.evaluate(() => chrome.storage.session.set({ 'stubstage:ai-keys': { openrouter: 'sk-or-test-key' } }));
     await expect(p.getByRole('heading', { name: t.emptyTitle })).toBeVisible();
-    const row = p.getByLabel(en.ai.connectionLabel);
+    const row = p.getByLabel(ui.ai.connectionLabel);
     await expect(row).toContainText('OpenRouter');
     await axe(p, 'AiEmpty with Settings');
     await p.getByRole('button', { name: t.goImport }).focus();
     await p.keyboard.press('Shift+Tab');
     await expect(row.getByRole('button', { name: 'Settings' })).toBeFocused();
     await p.keyboard.press('Enter');
-    await expect(p.getByRole('button', { name: en.ai.forget })).toBeVisible();
+    await expect(p.getByRole('button', { name: ui.ai.forget })).toBeVisible();
   });
 
   for (const [where, api] of [['AiEmpty', undefined], ['AiHome', kept()]] as const) {
     test(`${where}, chosen provider with no key: Settings shows its key entry with the provider selected; Back returns with focus on Settings`, async ({ context, worker, rig }) => {
       const p = await aiTab(context, worker, rig, { ...(api ? { api } : {}), prefs: { provider: 'openrouter', models: {} } });
-      const settings = p.getByLabel(en.ai.connectionLabel).getByRole('button', { name: 'Settings' });
-      await expect(p.getByLabel(en.ai.connectionLabel)).toContainText(en.ai.connection.needsKey);
+      const settings = p.getByLabel(ui.ai.connectionLabel).getByRole('button', { name: 'Settings' });
+      await expect(p.getByLabel(ui.ai.connectionLabel)).toContainText(ui.ai.connection.needsKey);
       await settings.click();
-      await expect(p.getByRole('heading', { name: en.ai.entryTitle })).toBeVisible();
-      await expect(p.getByLabel(en.ai.provider)).toHaveValue('openrouter');
+      await expect(p.getByRole('heading', { name: ui.ai.entryTitle })).toBeVisible();
+      await expect(p.getByLabel(ui.ai.provider)).toHaveValue('openrouter');
       await axe(p, `${where} key entry`);
-      await p.getByRole('button', { name: en.ai.back }).focus();
+      await p.getByRole('button', { name: ui.ai.back }).focus();
       await p.keyboard.press('Enter');
-      await expect(p.getByRole('heading', { name: en.ai.entryTitle })).toHaveCount(0);
-      await expect(p.getByLabel(en.ai.connectionLabel)).toBeVisible();
+      await expect(p.getByRole('heading', { name: ui.ai.entryTitle })).toHaveCount(0);
+      await expect(p.getByLabel(ui.ai.connectionLabel)).toBeVisible();
       await expect(settings).toBeFocused();
     });
   }
@@ -118,9 +119,9 @@ test.describe('AC-2, AC-3: AiHome', () => {
   test('connection row, endpoints in file order, kinds, count, disabled reasons', async ({ context, worker, rig }) => {
     const p = await aiTab(context, worker, rig, { api: kept() });
     await expect(p.getByRole('heading', { name: t.homeTitle })).toBeVisible();
-    await expect(p.getByLabel(en.ai.connectionLabel)).toContainText('Ollama');
-    await expect(p.getByLabel(en.ai.connectionLabel)).toContainText('qwen3:30b-a3b');
-    await expect(p.getByLabel(en.ai.connectionLabel).getByRole('button', { name: 'Settings' })).toBeVisible();
+    await expect(p.getByLabel(ui.ai.connectionLabel)).toContainText('Ollama');
+    await expect(p.getByLabel(ui.ai.connectionLabel)).toContainText('qwen3:30b-a3b');
+    await expect(p.getByLabel(ui.ai.connectionLabel).getByRole('button', { name: 'Settings' })).toBeVisible();
     const ep = p.getByLabel(t.endpoint, { exact: true });
     await expect(ep.locator('option')).toHaveText(['GET /api/users/:id', 'GET /api/feed', 'POST /api/events']);
     await expect(p.getByText('From orders-api.yaml')).toBeVisible();
@@ -166,7 +167,7 @@ test.describe('AC-2, AC-3: AiHome', () => {
 
   test('a connection that is not ready: the row says why and the button is off', async ({ context, worker, rig }) => {
     const p = await aiTab(context, worker, rig, { api: kept(), prefs: { provider: 'openai', models: {} } });
-    await expect(p.getByLabel(en.ai.connectionLabel)).toContainText(en.ai.connection.needsKey);
+    await expect(p.getByLabel(ui.ai.connectionLabel)).toContainText(ui.ai.connection.needsKey);
     await expect(check(p)).toBeDisabled();
     await expect(p.getByText(t.notReady)).toBeVisible();
   });
@@ -179,12 +180,12 @@ test.describe('AC-4: the preview of a run', () => {
     const d = dialog(p);
     await expect(d).toBeVisible();
     await expect(d.getByText('To Ollama for GET /api/users/:id')).toBeVisible();
-    await expect(d.getByRole('checkbox', { name: en.ai.examples })).toHaveCount(0);
-    await expect(d.getByRole('status')).toContainText(t.removedBy({ headers: 0, cookies: 0, tokens: 0, other: 0 }));
+    await expect(d.getByRole('checkbox', { name: ui.ai.examples })).toHaveCount(0);
+    await expect(d.getByRole('status')).toContainText(removedBy({ headers: 0, cookies: 0, tokens: 0, other: 0 }));
     const text = (await d.getByRole('status').textContent())!;
     const n = Number(/About ([\d,]+) tokens with instructions/.exec(text)![1]!.replace(/,/g, ''));
     expect(n).toBeGreaterThan(300);
-    const payload = JSON.parse((await d.getByLabel(en.ai.payloadLabel).textContent())!);
+    const payload = JSON.parse((await d.getByLabel(ui.ai.payloadLabel).textContent())!);
     expect(payload).toEqual({ method: 'GET', path: '/api/users/:id', cues: [{ type: 'response', status: 200, body: 'object', fields: expect.any(Object) }, { type: 'response', status: 404, body: 'object', fields: expect.any(Object) }] });
     expect(JSON.stringify(payload)).not.toMatch(/example|Ann|@/);
     await d.getByRole('button', { name: 'Cancel' }).click();
@@ -250,7 +251,7 @@ test.describe('AC-11, AC-13, AC-14, AC-16, AC-17: a run', () => {
     await dialog(p).getByRole('button', { name: 'Send to Ollama' }).click();
     await expect(review(p, 6)).toBeVisible();
     await expect(review(p, 6)).toBeFocused();
-    await p.getByRole('button', { name: t.reviewScreen.tryAgain }).click();
+    await p.getByRole('button', { name: ui.ai.tryAgain }).click();
     await p.getByRole('dialog').getByRole('button', { name: t.reviewScreen.discardYes }).click();
     await expect(check(p)).toBeVisible();
     expect(await get(worker, PENDING)).toBeUndefined();

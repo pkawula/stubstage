@@ -3,7 +3,8 @@ import { checkMock, type ApiEndpoint } from '@stubstage/core/check';
 import type { MockDef } from '@stubstage/core/format';
 import { applyFill, fillItems, fillSchema, newSeed, parseSeed, unfilledText } from './sample-fill';
 import type { J } from './editor';
-import { en } from './text/en';
+import { text } from './text/text';
+import { checkText } from './text/compose';
 
 // Issue 27 chunk b: what the "Fill body" menu offers and what a pick does to the draft (AC-11 to AC-14).
 
@@ -60,10 +61,10 @@ describe('fillItems: the five modes and their hints (AC-11)', () => {
   it('modes with nothing to do are disabled with a reason', () => {
     const items = fillItems(PLAIN, 1);
     expect(items.map((i) => i.disabled ?? false)).toEqual([false, true, true, true, false]);
-    expect(items[1]!.hint).toBe(en.sample.noNull);
-    expect(items[2]!.hint).toBe(en.sample.noEnum);
-    expect(items[3]!.hint).toBe(en.sample.noBounds);
-    expect(en.sample.noBounds).toBe('No field in this answer has a min or max');
+    expect(items[1]!.hint).toBe(text.sample.noNull);
+    expect(items[2]!.hint).toBe(text.sample.noEnum);
+    expect(items[3]!.hint).toBe(text.sample.noBounds);
+    expect(text.sample.noBounds).toBe('No field in this answer has a min or max');
   });
   it('#92 AC-15 N-1: when the generator fails, Smallest and largest says there is nothing to fill, not that there are no bounds', () => {
     const bad = {
@@ -73,7 +74,7 @@ describe('fillItems: the five modes and their hints (AC-11)', () => {
     };
     const items = fillItems(bad, 1);
     expect(items[3]!.disabled).toBe(true);
-    expect(items[3]!.hint).toBe(en.sample.none);
+    expect(items[3]!.hint).toBe(text.sample.none);
   });
   it('a long list of values is cut in the hint', () => {
     const many = { type: 'object', properties: { size: { enum: ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h', 1] } } };
@@ -130,7 +131,7 @@ describe('applyFill: the draft after a pick (AC-13)', () => {
   it('every mode fills bodies that pass the #26 check', () => {
     for (const [i, item] of fillItems(ORDER, 7).entries()) {
       const next = applyFill(mock([resp(200)]), 0, item.result.bodies) as unknown as MockDef;
-      expect(checkMock(next, ENDPOINTS, en.check).problems, `${i}`).toEqual([]);
+      expect(checkMock(next, ENDPOINTS, checkText).problems, `${i}`).toEqual([]);
     }
   });
   it('a cue that is not there leaves the mock as it is', () => {

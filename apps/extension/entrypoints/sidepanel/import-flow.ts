@@ -5,7 +5,7 @@ import { byteSize, detectText, errorLine, PASTE_BOX_MAX } from '../../shared/imp
 import { panelText, type Problem } from '../../shared/problem-text';
 import { explain, explainDetected, type Explained, type ReadBy } from '../../shared/openapi-view';
 import { useMockImport, type MockImport } from '../../shared/Share';
-import { en } from '../../shared/text/en';
+import { text as ui } from '../../shared/text/text';
 import { useHarImport, type HarImport } from './har-import';
 import { useOpenApiImport, type OpenApiImport } from './openapi-import';
 import { useAsyncApiImport, type AsyncApiImport } from './asyncapi-import';
@@ -100,11 +100,11 @@ export function useImport(confirmed: string[]): Importer {
             if (my !== gen.current) return;
             const d = detectImport(head);
             if (d.kind === 'har') return failWith(errors, 'har');
-            const t = en.importErr;
+            const t = ui.importErr;
             const next = { ...o, d };
             originRef.current = next;
             setOrigin(next);
-            show({ x: { title: t.bigTitle(false), lines: [t.tooBigForApi], list: [], fix: t.bigFix(false) } }, next);
+            show({ x: { title: t.bigTitle({ text: false }), lines: [t.tooBigForApi], list: [], fix: t.bigFix({ text: false }) } }, next);
           });
         return;
       }
@@ -171,7 +171,7 @@ export function useImport(confirmed: string[]): Importer {
   const openFile = (f: File | undefined, count: number) => {
     if (!f) return;
     drop();
-    setNote(count > 1 ? en.importer.oneAtATime(count, f.name) : undefined);
+    setNote(count > 1 ? ui.importer.oneAtATime({ n: count, name: f.name }) : undefined);
     setTextState('');
     setBig(undefined);
     const o: Origin = { name: f.name, size: f.size, source: 'file' };
@@ -184,7 +184,7 @@ export function useImport(confirmed: string[]): Importer {
     const my = gen.current;
     void f.text().then(
       (body) => my === gen.current && void route(body, o, f),
-      () => my === gen.current && show({ x: explain([panelText(en.har.workerFailed)], false) }, o),
+      () => my === gen.current && show({ x: explain([panelText(ui.har.workerFailed)], false) }, o),
     );
   };
 
@@ -202,7 +202,7 @@ export function useImport(confirmed: string[]): Importer {
         setTextState(body);
       }
     }
-    void route(body, { name: en.importer.pasted, size, source: 'text' });
+    void route(body, { name: ui.importer.pasted, size, source: 'text' });
   };
 
   const openPaste = () => {

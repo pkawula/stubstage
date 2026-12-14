@@ -1,0 +1,190 @@
+// Texts of the extension: build step for the language files (docs/I18N.md).
+//   node scripts/i18n.mjs            typed wrapper + compiled ASTs
+//   node scripts/i18n.mjs wrapper    only the typed wrapper (shared/text/messages.generated.ts)
+//   node scripts/i18n.mjs compile    only the compiled ASTs (shared/text/compiled/<lang>.json, one asset per language)
+// The source is `shared/text/locales/<lang>.json` (nested ICU MessageFormat). `en.json` is the source and the fallback.
+import { execFileSync } from 'node:child_process';
+import { createRequire } from 'node:module';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const require = createRequire(import.meta.url);
+const { IntlMessageFormat } = require('intl-messageformat');
+
+const here = fileURLToPath(new URL('.', import.meta.url));
+export const localesDir = join(here, '..', 'shared', 'text', 'locales');
+export const compiledDir = join(here, '..', 'shared', 'text', 'compiled');
+export const wrapperFile = join(here, '..', 'shared', 'text', 'messages.generated.ts');
+
+/** ICU element types of formatjs (`TYPE` of the parser). */
+const T = { literal: 0, argument: 1, number: 2, date: 3, time: 4, select: 5, plural: 6, pound: 7, tag: 8 };
+
+/** Parses one message to its AST. Throws on invalid ICU. Tags are plain text (`ignoreTag`). */
+export function parseMessage(message) {
+  return new IntlMessageFormat(message, 'en', undefined, { ignoreTag: true }).getAst();
+}
+
+/** A language file as `{ 'group.key': 'message' }`. Throws when a value is not a string or an object. */
+export function flatten(tree, prefix = '') {
+  const out = {};
+  for (const [k, v] of Object.entries(tree)) {
+    const path = prefix ? `${prefix}.${k}` : k;
+    if (typeof v === 'string') out[path] = v;
+    else if (v && typeof v === 'object' && !Array.isArray(v)) Object.assign(out, flatten(v, path));
+    else throw new Error(`${path}: a message must be a string`);
+  }
+  return out;
+}
+
+const tagPattern = /^[a-z]{2,3}(-[A-Za-z0-9]{2,8})*$/;
+
+/** The languages found in a folder: every valid `<tag>.json` (a JSON object of messages), `en` first. No code lists them. */
+export function languageTags(dir) {
+  const tags = [];
+  for (const name of readdirSync(dir)) {
+    if (!name.endsWith('.json')) continue;
+    const tag = name.slice(0, -'.json'.length);
+    if (!tagPattern.test(tag)) continue;
+    try {
+      const tree = JSON.parse(readFileSync(join(dir, name), 'utf8'));
+      if (!tree || typeof tree !== 'object' || Array.isArray(tree)) continue;
+      flatten(tree);
+    } catch {
+      continue;
+    }
+    tags.push(tag);
+  }
+  return tags.sort((a, b) => (a === 'en' ? -1 : b === 'en' ? 1 : a.localeCompare(b)));
+}
+
+const strength = { plain: 0, date: 1, number: 2, plural: 3, select: 4 };
+
+/**
+ * The arguments of an AST: name to kind (`plain`, `number`, `date`, `plural`, `select`). When a name is used in several ways
+ * the strongest kind wins. `options` lists the branches of a select.
+ */
+export function args(ast, out = {}) {
+  const add = (name, kind, options) => {
+    const old = out[name];
+    if (!old || strength[kind] > strength[old.kind]) out[name] = { kind, options: options ?? old?.options };
+    else if (options && old.kind === 'select') old.options = [...new Set([...(old.options ?? []), ...options])];
+  };
+  for (const el of ast) {
+    if (el.type === T.argument) add(el.value, 'plain');
+    else if (el.type === T.number) add(el.value, 'number');
+    else if (el.type === T.date || el.type === T.time) add(el.value, 'date');
+    else if (el.type === T.select || el.type === T.plural) {
+      add(el.value, el.type === T.select ? 'select' : 'plural', el.type === T.select ? Object.keys(el.options) : undefined);
+      for (const branch of Object.values(el.options)) args(branch.value, out);
+    } else if (el.type === T.tag) args(el.children, out);
+  }
+  return out;
+}
+
+const describeArgs = (a) => Object.keys(a).sort().map((n) => `${n}:${a[n].kind}`).join(', ');
+
+/**
+ * Checks a language against English. A problem is a key not in `en.json`, invalid ICU, or argument names or kinds that differ from English.
+ * A key the language lacks is not a problem (it shows in English); `missing` counts them. `en` and `lang` are flat `{ 'group.key': message }`.
+ */
+export function checkLanguage(en, lang) {
+  const problems = [];
+  for (const [key, message] of Object.entries(lang)) {
+    if (!(key in en)) {
+      problems.push({ key, reason: 'key is not in en.json' });
+      continue;
+    }
+    let ast;
+    try {
+      ast = parseMessage(message);
+    } catch (error) {
+      problems.push({ key, reason: `invalid ICU: ${error instanceof Error ? error.message : String(error)}` });
+      continue;
+    }
+    const want = describeArgs(args(parseMessage(en[key])));
+    const got = describeArgs(args(ast));
+    if (want !== got) problems.push({ key, reason: `arguments differ from English: en has [${want}], this has [${got}]` });
+  }
+  return { problems, missing: Object.keys(en).filter((key) => !(key in lang)).length };
+}
+
+const ident = /^[A-Za-z_$][\w$]*$/;
+const quote = (s) => JSON.stringify(s);
+const key = (k) => (ident.test(k) ? k : quote(k));
+
+function paramType(a) {
+  if (a.kind === 'select') {
+    const opts = a.options ?? [];
+    const named = opts.filter((o) => o !== 'other');
+    if (named.length > 0 && named.every((o) => o === 'true' || o === 'false')) return 'boolean';
+    return opts.map(quote).join(' | ');
+  }
+  if (a.kind === 'number' || a.kind === 'plural') return 'number';
+  if (a.kind === 'date') return 'Date';
+  return 'string | number';
+}
+
+/** The TypeScript type of one message: a string, or a function of named values. */
+export function messageType(ast) {
+  const a = args(ast);
+  const names = Object.keys(a);
+  if (names.length === 0) return 'string';
+  return `(params: { ${names.map((n) => `${key(n)}: ${paramType(a[n])}`).join('; ')} }) => string`;
+}
+
+function typeOf(tree, indent) {
+  const pad = '  '.repeat(indent);
+  const lines = Object.entries(tree).map(([k, v]) => (typeof v === 'string' ? `${pad}  ${key(k)}: ${messageType(parseMessage(v))};` : `${pad}  ${key(k)}: ${typeOf(v, indent + 1)};`));
+  return `{\n${lines.join('\n')}\n${pad}}`;
+}
+
+/** The source of the typed wrapper, made from `en.json`. Calling a key that is not there, or with the wrong values, fails `typecheck`. */
+export function wrapperSource(enTree) {
+  return `// Generated by scripts/i18n.mjs from shared/text/locales/en.json. Do not edit: run \`pnpm --filter @stubstage/extension i18n\`.
+// A message without values is a string; one with values is a function of one object (plural and number: number, select: its options, date: Date).
+
+export type Text = ${typeOf(enTree, 0)};
+`;
+}
+
+function formatjs() {
+  return require.resolve('@formatjs/cli/bin/formatjs');
+}
+
+/** Compiles one language file to its AST with `formatjs compile --ast`. Returns `{ 'group.key': ast }`. */
+export function compileFile(file) {
+  const flat = flatten(JSON.parse(readFileSync(file, 'utf8')));
+  const tmp = mkdtempSync(join(tmpdir(), 'stubstage-i18n-'));
+  try {
+    const input = join(tmp, 'in.json');
+    const output = join(tmp, 'out.json');
+    writeFileSync(input, JSON.stringify(flat));
+    execFileSync(process.execPath, [formatjs(), 'compile', '--format', 'simple', '--ast', '--ignore-tag', input, '--out-file', output], { stdio: ['ignore', 'ignore', 'pipe'] });
+    return JSON.parse(readFileSync(output, 'utf8'));
+  } finally {
+    rmSync(tmp, { recursive: true, force: true });
+  }
+}
+
+/** Writes one AST asset per language (`<out>/<tag>.json`) and `languages.json` (the tags found). Removes assets of languages that are gone. */
+export function compileAll(from = localesDir, out = compiledDir) {
+  const tags = languageTags(from);
+  mkdirSync(out, { recursive: true });
+  for (const name of readdirSync(out)) if (name.endsWith('.json') && !tags.includes(name.slice(0, -5))) rmSync(join(out, name));
+  for (const tag of tags) writeFileSync(join(out, `${tag}.json`), JSON.stringify(compileFile(join(from, `${tag}.json`))));
+  writeFileSync(join(out, 'languages.json'), JSON.stringify(tags));
+  return tags;
+}
+
+export function writeWrapper(from = localesDir, to = wrapperFile) {
+  writeFileSync(to, wrapperSource(JSON.parse(readFileSync(join(from, 'en.json'), 'utf8'))));
+}
+
+if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
+  const what = process.argv[2] ?? 'all';
+  if (!existsSync(join(localesDir, 'en.json'))) throw new Error('shared/text/locales/en.json is missing');
+  if (what === 'all' || what === 'wrapper') writeWrapper();
+  if (what === 'all' || what === 'compile') compileAll();
+}

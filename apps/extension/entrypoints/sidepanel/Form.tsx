@@ -4,16 +4,16 @@ import {
   type BodyKind, type CueKind, type FaultKind, type FieldError, type J, type Path,
 } from '../../shared/editor';
 import { canonStreams } from '../../shared/stream-editor';
-import { en } from '../../shared/text/en';
+import { text } from '../../shared/text/text';
 import { applyFill, fillSchema } from '../../shared/sample-fill';
 import { Area, Form_, Headers, idOf, JsonBox, Num, Pick, Text, useErr, useForm, type Fill } from './fields';
 import { FillMenu } from './FillMenu';
 import { StreamBody, StreamHead } from './Stream';
 
 const BODY_OPTIONS: readonly (readonly [string, string])[] = [
-  ['json', en.form.json],
-  ['text', en.common.text],
-  ['base64', en.common.base64],
+  ['json', text.form.json],
+  ['text', text.common.text],
+  ['base64', text.common.base64],
 ];
 
 /**
@@ -24,17 +24,17 @@ function Body({ holder, label, required, cue }: { holder: Path; label: string; r
   const { mock, reshape, update, fill } = useForm();
   const value = getIn(mock, holder);
   const kind = bodyKindOf(value);
-  const options: readonly (readonly [string, string])[] = [...(required && kind !== 'none' ? [] : [['none', required ? en.form.chooseKind : en.form.noBody] as const]), ...BODY_OPTIONS];
+  const options: readonly (readonly [string, string])[] = [...(required && kind !== 'none' ? [] : [['none', required ? text.form.chooseKind : text.form.noBody] as const]), ...BODY_OPTIONS];
   const schema = fill && cue !== undefined ? fillSchema(mock, fill.endpoints, cue) : undefined;
   return (
     <>
       {schema && fill && cue !== undefined && (
         <FillMenu title={label} schema={schema} seed={fill.seed} setSeed={fill.setSeed} onPick={(item) => update((m) => applyFill(m, cue, item.result.bodies))} body={isRecord(value) ? value.json : undefined} />
       )}
-      <Pick path={[...holder, 'body-kind']} label={en.form.bodyKind(label)} value={kind} options={options} onChange={(k) => reshape(holder, withBody(isRecord(value) ? value : {}, k as BodyKind))} />
-      {kind === 'json' && <JsonBox path={[...holder, 'json']} label={en.form.bodyJson(label)} />}
-      {kind === 'text' && <Area path={[...holder, 'text']} label={en.form.bodyText(label)} />}
-      {kind === 'base64' && <Area path={[...holder, 'base64']} label={en.form.bodyBase64(label)} />}
+      <Pick path={[...holder, 'body-kind']} label={text.form.bodyKind({ label })} value={kind} options={options} onChange={(k) => reshape(holder, withBody(isRecord(value) ? value : {}, k as BodyKind))} />
+      {kind === 'json' && <JsonBox path={[...holder, 'json']} label={text.form.bodyJson({ label })} />}
+      {kind === 'text' && <Area path={[...holder, 'text']} label={text.form.bodyText({ label })} />}
+      {kind === 'base64' && <Area path={[...holder, 'base64']} label={text.form.bodyBase64({ label })} />}
     </>
   );
 }
@@ -42,8 +42,8 @@ function Body({ holder, label, required, cue }: { holder: Path; label: string; r
 function Range({ path, label }: { path: Path; label: string }) {
   return (
     <div className="row pair">
-      <Num path={[...path, 'from']} label={en.form.rangeFrom(label)} optional />
-      <Num path={[...path, 'to']} label={en.form.rangeTo(label)} optional />
+      <Num path={[...path, 'from']} label={text.form.rangeFrom({ label })} optional />
+      <Num path={[...path, 'to']} label={text.form.rangeTo({ label })} optional />
     </div>
   );
 }
@@ -57,20 +57,20 @@ function Delay({ cue }: { cue: Path }) {
     <>
       <Pick
         path={[...path, 'kind']}
-        label={en.form.delay}
+        label={text.form.delay}
         value={kind}
         options={[
-          ['none', en.form.noDelay],
-          ['fixed', en.form.fixed],
-          ['range', en.form.random],
+          ['none', text.form.noDelay],
+          ['fixed', text.form.fixed],
+          ['range', text.form.random],
         ]}
         onChange={(k) => reshape(path, k === 'none' ? undefined : k === 'fixed' ? 0 : { min: 0, max: 0 })}
       />
-      {kind === 'fixed' && <Num path={path} label={en.form.delayMs} empty={0} optional />}
+      {kind === 'fixed' && <Num path={path} label={text.form.delayMs} empty={0} optional />}
       {kind === 'range' && (
         <div className="row pair">
-          <Num path={[...path, 'min']} label={en.form.delayFrom} empty={0} optional />
-          <Num path={[...path, 'max']} label={en.form.delayTo} empty={0} optional />
+          <Num path={[...path, 'min']} label={text.form.delayFrom} empty={0} optional />
+          <Num path={[...path, 'max']} label={text.form.delayTo} empty={0} optional />
         </div>
       )}
     </>
@@ -88,72 +88,72 @@ function Cue({ i, count }: { i: number; count: number }) {
   return (
     <section className={`cue-block${last ? ' played' : ''}`} aria-labelledby={`${idOf(path)}-h`} id={e.id}>
       <div className="cue-head">
-        <h4 id={`${idOf(path)}-h`}>{en.form.cueHeading(i + 1)}</h4>
-        {last && <span className="chip cue">{en.form.lastPlayed}</span>}
+        <h4 id={`${idOf(path)}-h`}>{text.editor.cuePath({ n: i + 1 })}</h4>
+        {last && <span className="chip cue">{text.form.lastPlayed}</span>}
       </div>
       <Pick
         path={[...path, 'type']}
-        label={en.form.cueType}
+        label={text.form.cueType}
         value={type}
         options={[
-          ['response', en.form.cueTypes.response],
-          ['fault', en.form.cueTypes.fault],
-          ['real', en.form.cueTypes.real],
-          ['stream', en.form.cueTypes.stream],
+          ['response', text.form.cueTypes.response],
+          ['fault', text.common.fail],
+          ['real', text.common.realServer],
+          ['stream', text.common.stream],
         ]}
         onChange={(t) => reshape(path, retypeCue(cue, t as CueKind))}
       />
       {type === 'stream' && <StreamHead path={path} cue={cue} i={i} />}
       <Delay cue={path} />
-      {usesRepeat(pick) && <Num path={[...path, 'repeat']} label={en.form.repeat} optional />}
-      {usesWeight(pick) && <Num path={[...path, 'weight']} label={en.form.weight} optional />}
-      {usesCalls(pick) && <Range path={[...path, 'calls']} label={en.form.calls} />}
-      {usesTime(pick) && <Range path={[...path, 'time']} label={en.form.timeMs} />}
+      {usesRepeat(pick) && <Num path={[...path, 'repeat']} label={text.form.repeat} optional />}
+      {usesWeight(pick) && <Num path={[...path, 'weight']} label={text.form.weight} optional />}
+      {usesCalls(pick) && <Range path={[...path, 'calls']} label={text.form.calls} />}
+      {usesTime(pick) && <Range path={[...path, 'time']} label={text.form.timeMs} />}
       {type === 'stream' && <StreamBody path={path} cue={cue} />}
       {type === 'response' && (
         <>
-          <Num path={[...path, 'status']} label={en.common.status} />
-          <Headers path={[...path, 'headers']} label={en.common.headers} />
-          <Body holder={path} label={en.form.body} cue={i} />
+          <Num path={[...path, 'status']} label={text.common.status} />
+          <Headers path={[...path, 'headers']} label={text.common.headers} />
+          <Body holder={path} label={text.form.body} cue={i} />
         </>
       )}
       {type === 'fault' && (
         <>
           <Pick
             path={[...path, 'kind']}
-            label={en.form.failure}
+            label={text.form.failure}
             value={typeof cue.kind === 'string' ? cue.kind : ''}
             options={[
-              ['network-error', en.form.faultKinds['network-error']],
-              ['timeout', en.form.faultKinds.timeout],
-              ['block', en.form.faultKinds.block],
-              ['cut-body', en.form.faultKinds['cut-body']],
+              ['network-error', text.mocks.faults['network-error']],
+              ['timeout', text.form.faultKinds.timeout],
+              ['block', text.mocks.faults.block],
+              ['cut-body', text.form.faultKinds['cut-body']],
             ]}
             onChange={(k) => reshape(path, refault(cue, k as FaultKind))}
           />
           {cue.kind === 'cut-body' && (
             <>
-              <Num path={[...path, 'bytes']} label={en.form.bytes} />
-              <Num path={[...path, 'status']} label={en.common.status} optional />
-              <Headers path={[...path, 'headers']} label={en.common.headers} />
-              <Body holder={path} label={en.form.body} />
+              <Num path={[...path, 'bytes']} label={text.form.bytes} />
+              <Num path={[...path, 'status']} label={text.common.status} optional />
+              <Headers path={[...path, 'headers']} label={text.common.headers} />
+              <Body holder={path} label={text.form.body} />
             </>
           )}
         </>
       )}
       {e.note}
       <div className="mock-actions">
-        <button type="button" className="secondary small" aria-label={en.form.cueUp(i + 1)} disabled={i === 0} onClick={() => update((m) => moveCue(m, i, -1))}>
-          {en.common.up}
+        <button type="button" className="secondary small" aria-label={text.form.cueUp({ n: i + 1 })} disabled={i === 0} onClick={() => update((m) => moveCue(m, i, -1))}>
+          {text.common.up}
         </button>
-        <button type="button" className="secondary small" aria-label={en.form.cueDown(i + 1)} disabled={i === count - 1} onClick={() => update((m) => moveCue(m, i, 1))}>
-          {en.common.down}
+        <button type="button" className="secondary small" aria-label={text.form.cueDown({ n: i + 1 })} disabled={i === count - 1} onClick={() => update((m) => moveCue(m, i, 1))}>
+          {text.common.down}
         </button>
-        <button type="button" className="secondary small" aria-label={en.form.cueCopy(i + 1)} onClick={() => update((m) => copyCue(m, i))}>
-          {en.common.copy}
+        <button type="button" className="secondary small" aria-label={text.form.cueCopy({ n: i + 1 })} onClick={() => update((m) => copyCue(m, i))}>
+          {text.common.copy}
         </button>
-        <button type="button" className="secondary small" aria-label={en.form.cueDelete(i + 1)} disabled={count <= 1} onClick={() => update((m) => deleteCue(m, i))}>
-          {en.common.delete}
+        <button type="button" className="secondary small" aria-label={text.form.cueDelete({ n: i + 1 })} disabled={count <= 1} onClick={() => update((m) => deleteCue(m, i))}>
+          {text.common.delete}
         </button>
       </div>
     </section>
@@ -174,8 +174,8 @@ function Methods() {
   };
   return (
     <fieldset className="sub" id={e.id}>
-      <legend>{en.form.methods}</legend>
-      <p className="muted hint">{en.form.anyMethodHint}</p>
+      <legend>{text.form.methods}</legend>
+      <p className="muted hint">{text.form.anyMethodHint}</p>
       <div className="row">
         {all.map((m) => (
           <label className="check" key={m}>
@@ -190,12 +190,12 @@ function Methods() {
 }
 
 const ADDRESS_TYPES: readonly (readonly [string, string])[] = [
-  ['any', en.form.addressTypes.any],
-  ['exact', en.form.addressTypes.exact],
-  ['contains', en.form.addressTypes.contains],
-  ['wildcard', en.form.addressTypes.wildcard],
-  ['regex', en.form.addressTypes.regex],
-  ['param', en.form.addressTypes.param],
+  ['any', text.common.anyAddress],
+  ['exact', text.form.addressTypes.exact],
+  ['contains', text.common.contains],
+  ['wildcard', text.form.addressTypes.wildcard],
+  ['regex', text.form.addressTypes.regex],
+  ['param', text.form.addressTypes.param],
 ];
 
 function Address() {
@@ -206,12 +206,12 @@ function Address() {
     <>
       <Pick
         path={['match', 'url', 'type']}
-        label={en.form.addressType}
+        label={text.form.addressType}
         value={type}
         options={ADDRESS_TYPES}
         onChange={(t) => reshape(['match', 'url'], t === 'any' ? undefined : { type: t, value: isRecord(url) && typeof url.value === 'string' ? url.value : '' })}
       />
-      {type !== 'any' && <Text path={['match', 'url', 'value']} label={en.common.address} />}
+      {type !== 'any' && <Text path={['match', 'url', 'value']} label={text.common.address} />}
     </>
   );
 }
@@ -222,10 +222,10 @@ function Sequence() {
   if (!isRecord(seq)) {
     return (
       <section className="sub" aria-labelledby="f-cues-h">
-        <h3 id="f-cues-h">{en.form.answers}</h3>
-        <p className="muted">{en.form.sendsOn}</p>
+        <h3 id="f-cues-h">{text.form.answers}</h3>
+        <p className="muted">{text.form.sendsOn}</p>
         <button type="button" className="secondary" onClick={() => reshape(['sequence'], { pick: 'order', cues: [{ type: 'response', status: 200, json: {} }] })}>
-          {en.form.addCues}
+          {text.form.addCues}
         </button>
       </section>
     );
@@ -234,54 +234,54 @@ function Sequence() {
   const pick = typeof seq.pick === 'string' ? seq.pick : '';
   return (
     <section className="sub" aria-labelledby="f-cues-h">
-      <h3 id="f-cues-h">{en.form.answers}</h3>
+      <h3 id="f-cues-h">{text.form.answers}</h3>
       <Pick
         path={['sequence', 'pick']}
-        label={en.form.pickCue}
+        label={text.form.pickCue}
         value={pick}
         options={[
-          ['order', en.form.picks.order],
-          ['random', en.form.picks.random],
-          ['call', en.form.picks.call],
-          ['time', en.form.picks.time],
+          ['order', text.form.picks.order],
+          ['random', text.form.picks.random],
+          ['call', text.form.picks.call],
+          ['time', text.form.picks.time],
         ]}
         onChange={(v) => set(['sequence', 'pick'], v)}
       />
       {usesRepeat(pick) && (
         <Pick
           path={['sequence', 'after']}
-          label={en.form.afterLast}
+          label={text.form.afterLast}
           value={typeof seq.after === 'string' ? seq.after : ''}
           options={[
-            ['', en.form.afters.default],
-            ['last', en.form.afters.last],
-            ['loop', en.form.afters.loop],
-            ['real', en.form.afters.real],
+            ['', text.form.afters.default],
+            ['last', text.form.afters.last],
+            ['loop', text.form.afters.loop],
+            ['real', text.form.afters.real],
           ]}
           onChange={(v) => set(['sequence', 'after'], v === '' ? undefined : v)}
         />
       )}
       <Pick
         path={['sequence', 'count']}
-        label={en.form.countCalls}
+        label={text.form.countCalls}
         value={typeof seq.count === 'string' ? seq.count : ''}
         options={[
-          ['', en.form.counts.default],
-          ['page', en.form.counts.page],
-          ['tab', en.form.counts.tab],
+          ['', text.form.counts.default],
+          ['page', text.form.counts.page],
+          ['tab', text.form.counts.tab],
         ]}
         onChange={(v) => set(['sequence', 'count'], v === '' ? undefined : v)}
       />
-      <Text path={['sequence', 'counterBy']} label={en.form.counterBy} hint={en.form.counterByHint} optional />
+      <Text path={['sequence', 'counterBy']} label={text.form.counterBy} hint={text.form.counterByHint} optional />
       {cues.map((_, i) => (
         <Cue key={i} i={i} count={cues.length} />
       ))}
       <div className="row">
         <button type="button" className="secondary" onClick={() => update(addCue)}>
-          {en.form.addCue}
+          {text.form.addCue}
         </button>
         <button type="button" className="quiet" onClick={() => reshape(['sequence'], undefined)}>
-          {en.form.removeAllCues}
+          {text.form.removeAllCues}
         </button>
       </div>
     </section>
@@ -289,10 +289,10 @@ function Sequence() {
 }
 
 const CHANGE_TYPES: readonly (readonly [string, string])[] = [
-  ['none', en.form.changeTypes.none],
-  ['replace', en.form.changeTypes.replace],
-  ['json-patch', en.form.changeTypes['json-patch']],
-  ['merge-patch', en.form.changeTypes['merge-patch']],
+  ['none', text.form.changeTypes.none],
+  ['replace', text.form.changeTypes.replace],
+  ['json-patch', text.form.changeTypes['json-patch']],
+  ['merge-patch', text.form.changeTypes['merge-patch']],
 ];
 
 function BodyChange({ path, label }: { path: Path; label: string }) {
@@ -308,9 +308,9 @@ function BodyChange({ path, label }: { path: Path; label: string }) {
         options={CHANGE_TYPES}
         onChange={(t) => reshape(path, t === 'none' ? undefined : t === 'replace' ? { type: t, text: '' } : t === 'json-patch' ? { type: t, ops: [] } : { type: t, patch: {} })}
       />
-      {type === 'replace' && <Body holder={path} label={en.form.newBody} required />}
-      {type === 'json-patch' && <JsonBox path={[...path, 'ops']} label={en.form.operations} />}
-      {type === 'merge-patch' && <JsonBox path={[...path, 'patch']} label={en.form.patch} />}
+      {type === 'replace' && <Body holder={path} label={text.form.newBody} required />}
+      {type === 'json-patch' && <JsonBox path={[...path, 'ops']} label={text.form.operations} />}
+      {type === 'merge-patch' && <JsonBox path={[...path, 'patch']} label={text.form.patch} />}
     </>
   );
 }
@@ -324,29 +324,29 @@ function Changes() {
   return (
     <>
       <section className="sub" aria-labelledby="f-req-h">
-        <h3 id="f-req-h">{en.form.changeSent}</h3>
+        <h3 id="f-req-h">{text.common.changeSent}</h3>
         {isRecord(request) ? (
           <>
-            <BodyChange path={['request', 'body']} label={en.form.requestBody} />
-            {ONLY_JSON.some((k) => request[k] !== undefined) && <p className="muted">{en.form.otherRequestChanges}</p>}
+            <BodyChange path={['request', 'body']} label={text.form.requestBody} />
+            {ONLY_JSON.some((k) => request[k] !== undefined) && <p className="muted">{text.form.otherRequestChanges}</p>}
           </>
         ) : (
           <button type="button" className="secondary" onClick={() => update((m) => setIn(m, ['request'], { body: { type: 'replace', text: '' } }) as J)}>
-            {en.form.changeRequestBody}
+            {text.form.changeRequestBody}
           </button>
         )}
       </section>
       <section className="sub" aria-labelledby="f-res-h">
-        <h3 id="f-res-h">{en.form.changeAnswer}</h3>
+        <h3 id="f-res-h">{text.form.changeAnswer}</h3>
         {isRecord(response) ? (
           <>
-            <Num path={['response', 'status']} label={en.form.newStatus} optional />
-            <BodyChange path={['response', 'body']} label={en.form.answerBody} />
-            {response.headers !== undefined && <p className="muted">{en.form.headerChanges}</p>}
+            <Num path={['response', 'status']} label={text.form.newStatus} optional />
+            <BodyChange path={['response', 'body']} label={text.form.answerBody} />
+            {response.headers !== undefined && <p className="muted">{text.form.headerChanges}</p>}
           </>
         ) : (
           <button type="button" className="secondary" onClick={() => update((m) => setIn(m, ['response'], { status: 200 }) as J)}>
-            {en.form.changeRealAnswer}
+            {text.form.changeRealAnswer}
           </button>
         )}
       </section>
@@ -385,13 +385,13 @@ export function Form({ mock, change, errors, bad, setBad, scenes, played, fill, 
   return (
     <Form_.Provider value={{ mock, set, update: (fn) => change(canonStreams(tidy(fn(mock))), true), reshape: (path, value) => change(canonStreams(tidy(setIn(mock, path, value) as J)), true), errors, bad, setBad, scenes, played, fill }}>
       <div className="stack form">
-        <Text path={['name']} label={en.common.name} />
+        <Text path={['name']} label={text.common.name} />
         {!hideScene && (
         <Pick
           path={['sceneId']}
-          label={en.common.scene}
+          label={text.common.scene}
           value={typeof sceneId === 'string' ? sceneId : ''}
-          options={[['', en.common.noScene], ...scenes.map((s): [string, string] => [s.id, s.name]), ...(typeof sceneId === 'string' && !known ? [[sceneId, en.form.missing(sceneId)] as [string, string]] : [])]}
+          options={[['', text.common.noScene], ...scenes.map((s): [string, string] => [s.id, s.name]), ...(typeof sceneId === 'string' && !known ? [[sceneId, text.form.missing({ id: sceneId })] as [string, string]] : [])]}
           onChange={(v) => set(['sceneId'], v === '' ? undefined : v)}
         />
         )}

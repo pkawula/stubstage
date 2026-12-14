@@ -1,5 +1,6 @@
 import { OFF_KEY } from './keys';
-import { en } from './text/en';
+import { text } from './text/text';
+import { couldNotSave } from './text/compose';
 import { withLock } from './lock';
 
 /** The part of `storage.local` used here, so tests can pass a fake. */
@@ -31,7 +32,7 @@ export type OffResult = { ok: true } | { ok: false; error: string };
  * If the list cannot be read or saved, the old state stays and the result says why.
  */
 export function setSiteOff(area: LocalArea, pattern: string, off: boolean): Promise<OffResult> {
-  if (!PATTERN.test(pattern)) return Promise.resolve({ ok: false, error: en.site.cannotSwitch });
+  if (!PATTERN.test(pattern)) return Promise.resolve({ ok: false, error: text.site.cannotSwitch });
   return withLock('stubstage-off', async (): Promise<OffResult> => {
     try {
       const have = parseOff((await area.get(OFF_KEY))[OFF_KEY]);
@@ -39,7 +40,7 @@ export function setSiteOff(area: LocalArea, pattern: string, off: boolean): Prom
       await area.set({ [OFF_KEY]: off ? [...have, pattern].sort() : have.filter((p) => p !== pattern) });
       return { ok: true };
     } catch (e) {
-      return { ok: false, error: en.common.couldNotSave(e instanceof Error && e.message ? e.message : undefined) };
+      return { ok: false, error: couldNotSave(e instanceof Error && e.message ? e.message : undefined) };
     }
   });
 }

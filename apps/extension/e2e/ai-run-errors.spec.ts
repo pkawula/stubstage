@@ -4,7 +4,8 @@ import type { BrowserContext } from '@playwright/test';
 import { runScenarios, standInPayload, type PendingPack } from '@stubstage/core/ai-scenarios';
 import { answersOf, askResultOf, ENDPOINTS, loadFixtures, stepsOf, type ScenarioFixture } from '../shared/ai-scenario-fixtures';
 import type { FakeStep } from '../shared/ai/fake';
-import { en } from '../shared/text/en';
+import { text } from '../shared/text/text';
+import { checkText, scenarioWords } from '../shared/text/compose';
 import { expect, file, seed, stored, type Page, type Worker } from './fixtures';
 import { test } from './rig';
 
@@ -12,7 +13,7 @@ import { test } from './rig';
 // The fake provider (test build) plays `made` fixtures with error steps; no network, no key.
 const require = createRequire(import.meta.url);
 const AXE = readFileSync(require.resolve('axe-core/axe.min.js'), 'utf8');
-const t = en.ai.gen;
+const t = text.ai.gen;
 const r = t.reviewScreen;
 const AI = 'stubstage:ai';
 const API_KEY = 'stubstage:api';
@@ -35,7 +36,7 @@ async function packOf(fx: ScenarioFixture): Promise<PendingPack> {
   const endpoint = ENDPOINTS[fx.endpoint]!;
   let n = 0;
   const run = await runScenarios(
-    { endpoint, kinds: fx.kinds, count: fx.count, model: 'qwen3:30b-a3b', provider: 'ollama', site: 'localhost', apiName: 'orders-api.yaml', payloadText: standInPayload(endpoint).text, text: en.check, words: en.scenarioCheck },
+    { endpoint, kinds: fx.kinds, count: fx.count, model: 'qwen3:30b-a3b', provider: 'ollama', site: 'localhost', apiName: 'orders-api.yaml', payloadText: standInPayload(endpoint).text, text: checkText, words: scenarioWords },
     { ask: async () => askResultOf(fx.replies[Math.min(n++, fx.replies.length - 1)]!), now: () => new Date('2026-12-10T12:00:00Z'), uuid: () => 'pack-109', seed: () => 7 },
   );
   return run.pack;
@@ -65,11 +66,11 @@ const axe = async (page: Page, label: string) => {
   }
   await page.emulateMedia({ colorScheme: 'light' });
 };
-const check = (p: Page) => p.getByRole('button', { name: t.checkSend });
-const preview = (p: Page) => p.getByRole('dialog', { name: t.checkSend });
-const heading = (p: Page, n: number) => p.getByRole('heading', { name: r.title(n, EP) });
+const check = (p: Page) => p.getByRole('button', { name: text.ai.previewTitle });
+const preview = (p: Page) => p.getByRole('dialog', { name: text.ai.previewTitle });
+const heading = (p: Page, n: number) => p.getByRole('heading', { name: r.title({ n, endpoint: EP }) });
 const notWritten = (p: Page) => p.locator('details').filter({ hasText: /Not written/ });
-const retryButton = (p: Page, n: number) => p.getByRole('button', { name: r.retry(n) });
+const retryButton = (p: Page, n: number) => p.getByRole('button', { name: r.retry({ n }) });
 const noteDialog = (p: Page) => p.getByRole('dialog', { name: r.noteLabel });
 /** Normal + Errors, 2 or 4 slots: what the `made` fixtures were written for. */
 async function formFor(p: Page, count: number) {
@@ -88,16 +89,16 @@ test.describe('AC-7, AC-8, AC-9, AC-16: failed slots', () => {
     await formFor(p, 2);
     await send(p);
     const row = p.locator('.ai-slot').filter({ hasText: 'Failed' });
-    await expect(row).toContainText(r.failedChip);
+    await expect(row).toContainText(text.ai.gen.chip.failed);
     await expect(row).toContainText(t.failReason.output);
     await expect(p.locator('.ai-live')).toHaveAttribute('aria-live', 'polite');
-    await expect(p.getByText(t.checked(1, 2, 'qwen3:30b-a3b'))).toBeVisible();
+    await expect(p.getByText(t.checked({ k: 1, n: 2, model: 'qwen3:30b-a3b' }))).toBeVisible();
     await p.getByRole('button', { name: t.stop }).click();
     await expect(heading(p, 0)).toBeVisible();
     const list = notWritten(p);
-    await expect(list.getByText(r.notWritten(2))).toBeVisible();
+    await expect(list.getByText(r.notWritten({ n: 2 }))).toBeVisible();
     const first = list.getByRole('listitem').filter({ hasText: 'Normal reply' });
-    await expect(first.getByText(r.failedChip)).toBeVisible();
+    await expect(first.getByText(text.ai.gen.chip.failed)).toBeVisible();
     await expect(first).toContainText(t.failReason.output);
     const second = list.getByRole('listitem').filter({ hasText: 'Errors' });
     await expect(second).toContainText(t.failReason.stopped);
@@ -106,7 +107,7 @@ test.describe('AC-7, AC-8, AC-9, AC-16: failed slots', () => {
       await expect(li.getByRole('button')).toHaveCount(0);
     }
     await expect(retryButton(p, 2)).toBeEnabled();
-    await expect(p.getByRole('button', { name: r.add(0) })).toBeDisabled();
+    await expect(p.getByRole('button', { name: r.add({ n: 0 }) })).toBeDisabled();
     await expect(p.getByRole('alert').filter({ hasText: 'is limiting requests' })).toHaveCount(0);
     const pack = await pendingPack(worker);
     expect(pack.failed).toEqual([{ slot: 0, kind: 'normal', reason: 'output' }, { slot: 1, kind: 'error', reason: 'stopped' }]);
@@ -118,7 +119,7 @@ test.describe('AC-7, AC-8, AC-9, AC-16: failed slots', () => {
     await formFor(p, 2);
     await send(p);
     await expect(heading(p, 1)).toBeVisible();
-    await expect(notWritten(p).getByText(r.notWritten(1))).toBeVisible();
+    await expect(notWritten(p).getByText(r.notWritten({ n: 1 }))).toBeVisible();
     await expect(notWritten(p)).toContainText('Ollama had a problem');
     await expect(p.locator('.ai-error')).toHaveCount(0);
     await expect(retryButton(p, 1)).toBeEnabled();
@@ -137,7 +138,7 @@ test.describe('AC-7, AC-8, AC-9, AC-16: failed slots', () => {
     const boxY = (await box.boundingBox())!.y;
     const listY = (await p.getByRole('checkbox', { name: /^Add / }).first().boundingBox())!.y;
     expect(boxY).toBeLessThan(listY);
-    await expect(notWritten(p).getByText(r.notWritten(2))).toBeVisible();
+    await expect(notWritten(p).getByText(r.notWritten({ n: 2 }))).toBeVisible();
     await expect(notWritten(p)).toContainText('Ollama is limiting requests.');
     await expect(retryButton(p, 2)).toBeEnabled();
     expect(await calls(worker)).toHaveLength(2);
@@ -181,7 +182,7 @@ test.describe('AC-9, AC-10: the Retry button', () => {
     const done = await packOf(named('made-batch-output-then-ok.json'));
     expect(done.failed).toBeUndefined();
     const p = await tab(context, worker, rig, { pack: done });
-    await expect(p.getByRole('heading', { name: r.title(2, EP) })).toBeVisible();
+    await expect(p.getByRole('heading', { name: r.title({ n: 2, endpoint: EP }) })).toBeVisible();
     await expect(p.getByRole('button', { name: /^Retry/ })).toHaveCount(0);
     await expect(p.getByText(/Not written/)).toHaveCount(0);
   });
@@ -211,15 +212,15 @@ test.describe('AC-11, AC-12, AC-13, AC-14, AC-15: a retry round', () => {
     await expect(field).toBeFocused();
     // live counter and the limit
     await field.fill('x'.repeat(500));
-    await expect(dialog.getByText(r.noteCount(500, 500))).toBeVisible();
+    await expect(dialog.getByText(r.noteCount({ n: 500, max: 500 }))).toBeVisible();
     await expect(dialog.getByRole('button', { name: r.noteContinue })).toBeEnabled();
     await field.fill('x'.repeat(501));
-    await expect(dialog.getByText(r.noteCount(501, 500))).toBeVisible();
-    await expect(dialog.getByRole('alert')).toHaveText(r.noteTooLong(500));
+    await expect(dialog.getByText(r.noteCount({ n: 501, max: 500 }))).toBeVisible();
+    await expect(dialog.getByRole('alert')).toHaveText(r.noteTooLong({ max: 500 }));
     await expect(dialog.getByRole('button', { name: r.noteContinue })).toBeDisabled();
     await axe(p, 'note step');
     // Cancel (and Escape) at the note step
-    await dialog.getByRole('button', { name: en.common.cancel }).click();
+    await dialog.getByRole('button', { name: text.common.cancel }).click();
     await expect(dialog).toHaveCount(0);
     await expect(retryButton(p, 2)).toBeFocused();
     expect(JSON.stringify(await pendingPack(worker))).toBe(before);
@@ -233,11 +234,11 @@ test.describe('AC-11, AC-12, AC-13, AC-14, AC-15: a retry round', () => {
     await noteDialog(p).getByRole('button', { name: r.noteContinue }).click();
     const pv = preview(p);
     await expect(pv).toBeVisible();
-    await expect(pv.getByLabel(en.ai.payloadLabel)).toContainText(`${r.noteInPreview}: ${note}`);
+    await expect(pv.getByLabel(text.ai.payloadLabel)).toContainText(`${r.noteInPreview}: ${note}`);
     const withNote = await pv.getByText(/tokens with instructions/).innerText();
     await axe(p, 'retry preview');
     // Cancel at the preview
-    await pv.getByRole('button', { name: en.common.cancel }).click();
+    await pv.getByRole('button', { name: text.common.cancel }).click();
     await expect(pv).toHaveCount(0);
     expect(JSON.stringify(await pendingPack(worker))).toBe(before);
     expect(await calls(worker)).toHaveLength(0);
@@ -247,14 +248,14 @@ test.describe('AC-11, AC-12, AC-13, AC-14, AC-15: a retry round', () => {
     const plain = await preview(p).getByText(/tokens with instructions/).innerText();
     const num = (s: string) => Number(s.replace(/\D/g, ''));
     expect(num(withNote)).toBeGreaterThan(num(plain));
-    await expect(preview(p).getByLabel(en.ai.payloadLabel)).not.toContainText(r.noteInPreview);
-    await preview(p).getByRole('button', { name: en.common.cancel }).click();
+    await expect(preview(p).getByLabel(text.ai.payloadLabel)).not.toContainText(r.noteInPreview);
+    await preview(p).getByRole('button', { name: text.common.cancel }).click();
     // send with the note
     await retryButton(p, 2).click();
     await noteDialog(p).getByLabel(r.noteHint).fill(`${note} </user_note>`);
     await noteDialog(p).getByRole('button', { name: r.noteContinue }).click();
     await preview(p).getByRole('button', { name: 'Send to Ollama' }).click();
-    await expect(p.getByRole('heading', { name: r.title(2, EP) })).toBeVisible();
+    await expect(p.getByRole('heading', { name: r.title({ n: 2, endpoint: EP }) })).toBeVisible();
     await expect(p.getByText(/Not written/)).toHaveCount(0);
     await expect(p.getByRole('button', { name: /^Retry/ })).toHaveCount(0);
     const merged = await pendingPack(worker);
@@ -287,21 +288,21 @@ test.describe('AC-11, AC-12, AC-13, AC-14, AC-15: a retry round', () => {
     const before = pack.scenarios;
     const mocksBefore = await everything(worker);
     const [a, b] = pack.scenarios;
-    await p.getByRole('checkbox', { name: r.addLabel(a!.name) }).uncheck();
+    await p.getByRole('checkbox', { name: r.addLabel({ name: a!.name }) }).uncheck();
     await retryButton(p, 2).click();
     await noteDialog(p).getByRole('button', { name: r.noteContinue }).click();
     await preview(p).getByRole('button', { name: 'Send to Ollama' }).click();
-    await expect(p.getByRole('heading', { name: r.title(4, EP) })).toBeVisible();
+    await expect(p.getByRole('heading', { name: r.title({ n: 4, endpoint: EP }) })).toBeVisible();
     const merged = await pendingPack(worker);
     expect(merged.scenarios.slice(0, 2)).toEqual(before);
     expect(merged.scenarios.map((s) => s.id)).toEqual(['s1', 's2', 's3', 's4']);
     expect(new Set(merged.scenarios.map((s) => s.name)).size).toBe(4);
     expect(merged.failed).toBeUndefined();
     expect(merged.packId).toBe(pack.packId);
-    await expect(p.getByRole('checkbox', { name: r.addLabel(a!.name) })).not.toBeChecked();
-    await expect(p.getByRole('checkbox', { name: r.addLabel(b!.name) })).toBeChecked();
-    await expect(p.getByRole('checkbox', { name: r.addLabel('Third user') })).toBeChecked();
-    await expect(p.getByRole('button', { name: r.add(3) })).toBeEnabled();
+    await expect(p.getByRole('checkbox', { name: r.addLabel({ name: a!.name }) })).not.toBeChecked();
+    await expect(p.getByRole('checkbox', { name: r.addLabel({ name: b!.name }) })).toBeChecked();
+    await expect(p.getByRole('checkbox', { name: r.addLabel({ name: 'Third user' }) })).toBeChecked();
+    await expect(p.getByRole('button', { name: r.add({ n: 3 }) })).toBeEnabled();
     expect(await everything(worker)).toBe(mocksBefore);
     // no call carried a note: none was given
     expect((await calls(worker))[0]!.prompt).not.toContain('<user_note>');

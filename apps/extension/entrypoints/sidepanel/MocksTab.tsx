@@ -5,7 +5,7 @@ import { API_KINDS, kindOfMock, type KeptFiles } from '../../shared/api-check';
 import { listView, type Group, type Row } from '../../shared/panel-view';
 import type { StartKind } from '../../shared/editor';
 import { store, type StoreResult } from '../../shared/store';
-import { en } from '../../shared/text/en';
+import { text } from '../../shared/text/text';
 import { OffSiteWarning } from '../../shared/Warning';
 import { ApiCard } from './ApiCard';
 import { Confirm } from './Confirm';
@@ -40,7 +40,7 @@ const RowView = memo(function RowView({ row, locked, save, flip, onOpen, ask }: 
   return (
     <li className="mock">
       <div className="mock-top">
-        <input type="checkbox" aria-label={en.mocks.use(row.name)} aria-describedby={warn ? warnId : undefined} checked={row.enabled} disabled={locked} onChange={() => flip(row.id)} />
+        <input type="checkbox" aria-label={text.mocks.use({ name: row.name })} aria-describedby={warn ? warnId : undefined} checked={row.enabled} disabled={locked} onChange={() => flip(row.id)} />
         <span className="grow">
           <strong>{row.name}</strong>
           <span className="mono">
@@ -48,7 +48,7 @@ const RowView = memo(function RowView({ row, locked, save, flip, onOpen, ask }: 
           </span>
         </span>
         <span className="muted pri">
-          <span className="sr-only">{en.mocks.priority}</span>#{row.priority}
+          <span className="sr-only">{text.mocks.priority}</span>#{row.priority}
         </span>
         <span className="chips">
           <span className={`chip ${row.chip.kind === 'n' ? '' : row.chip.kind}`}>{row.chip.text}</span>
@@ -57,26 +57,26 @@ const RowView = memo(function RowView({ row, locked, save, flip, onOpen, ask }: 
       </div>
       {(row.unsupported || row.sceneOff) && (
         <div className="flags">
-          {row.unsupported && <span className="chip bad">{en.mocks.notSupported}</span>}
-          {row.sceneOff && <span className="chip bad">{en.mocks.sceneOff}</span>}
+          {row.unsupported && <span className="chip bad">{text.mocks.notSupported}</span>}
+          {row.sceneOff && <span className="chip bad">{text.mocks.sceneOff}</span>}
         </div>
       )}
       {warn && <OffSiteWarning id={warnId} warn={warn} short onConfirm={locked ? undefined : () => void save(() => store().confirm(row.id, warn.key))} />}
       <div className="mock-actions">
-        <button className="secondary small" data-open={row.id} aria-label={en.mocks.openLabel(row.name)} onClick={() => onOpen(row.id)}>
-          {en.common.open}
+        <button className="secondary small" data-open={row.id} aria-label={text.mocks.openLabel({ name: row.name })} onClick={() => onOpen(row.id)}>
+          {text.common.open}
         </button>
-        <button className="secondary small" aria-label={en.mocks.copyLabel(row.name)} disabled={locked} onClick={() => void save(() => store().copyMock(row.id))}>
-          {en.common.copy}
+        <button className="secondary small" aria-label={text.mocks.copyLabel({ name: row.name })} disabled={locked} onClick={() => void save(() => store().copyMock(row.id))}>
+          {text.common.copy}
         </button>
-        <button className="secondary small" aria-label={en.mocks.deleteLabel(row.name)} disabled={locked} onClick={() => ask({ kind: 'mock', id: row.id, name: row.name })}>
-          {en.common.delete}
+        <button className="secondary small" aria-label={text.mocks.deleteLabel({ name: row.name })} disabled={locked} onClick={() => ask({ kind: 'mock', id: row.id, name: row.name })}>
+          {text.common.delete}
         </button>
-        <button className="secondary small" aria-label={en.mocks.moveUp(row.name)} disabled={locked || row.up === undefined} onClick={() => void save(() => store().moveMock(row.id, row.up!))}>
-          {en.common.up}
+        <button className="secondary small" aria-label={text.mocks.moveUp({ name: row.name })} disabled={locked || row.up === undefined} onClick={() => void save(() => store().moveMock(row.id, row.up!))}>
+          {text.common.up}
         </button>
-        <button className="secondary small" aria-label={en.mocks.moveDown(row.name)} disabled={locked || row.down === undefined} onClick={() => void save(() => store().moveMock(row.id, row.down!))}>
-          {en.common.down}
+        <button className="secondary small" aria-label={text.mocks.moveDown({ name: row.name })} disabled={locked || row.down === undefined} onClick={() => void save(() => store().moveMock(row.id, row.down!))}>
+          {text.common.down}
         </button>
       </div>
     </li>
@@ -107,12 +107,12 @@ function SceneHead({ group, locked, save, ask }: { group: Group; locked: boolean
           }}
         >
           <label>
-            {en.mocks.sceneName}
+            {text.mocks.sceneName}
             <input autoFocus value={name} onChange={(e) => setName(e.target.value)} />
           </label>
-          <button type="submit">{en.common.save}</button>
+          <button type="submit">{text.common.save}</button>
           <button type="button" className="secondary" onClick={() => setEditing(false)}>
-            {en.common.cancel}
+            {text.common.cancel}
           </button>
         </form>
       ) : (
@@ -120,20 +120,20 @@ function SceneHead({ group, locked, save, ask }: { group: Group; locked: boolean
           <h3 id={`g-${group.key}`}>{scene.name}</h3>
           <label className="check">
             <input type="checkbox" checked={scene.enabled} disabled={locked} onChange={() => void save(() => store().updateScene(scene, { ...scene, enabled: !scene.enabled }))} />
-            {en.mocks.sceneOn(scene.name)}
+            {text.mocks.sceneOn({ name: scene.name })}
           </label>
           <div className="mock-actions">
-            <button className="secondary small" aria-label={en.mocks.renameScene(scene.name)} disabled={locked} onClick={edit}>
-              {en.mocks.rename}
+            <button className="secondary small" aria-label={text.mocks.renameScene({ name: scene.name })} disabled={locked} onClick={edit}>
+              {text.mocks.rename}
             </button>
-            <button className="secondary small" aria-label={en.mocks.moveSceneUp(scene.name)} disabled={locked || group.sceneUp === undefined} onClick={() => void save(() => store().moveScene(scene.id, group.sceneUp!))}>
-              {en.common.up}
+            <button className="secondary small" aria-label={text.mocks.moveSceneUp({ name: scene.name })} disabled={locked || group.sceneUp === undefined} onClick={() => void save(() => store().moveScene(scene.id, group.sceneUp!))}>
+              {text.common.up}
             </button>
-            <button className="secondary small" aria-label={en.mocks.moveSceneDown(scene.name)} disabled={locked || group.sceneDown === undefined} onClick={() => void save(() => store().moveScene(scene.id, group.sceneDown!))}>
-              {en.common.down}
+            <button className="secondary small" aria-label={text.mocks.moveSceneDown({ name: scene.name })} disabled={locked || group.sceneDown === undefined} onClick={() => void save(() => store().moveScene(scene.id, group.sceneDown!))}>
+              {text.common.down}
             </button>
-            <button className="secondary small" aria-label={en.mocks.deleteScene(scene.name)} disabled={locked} onClick={() => ask({ kind: 'scene', id: scene.id, name: scene.name })}>
-              {en.common.delete}
+            <button className="secondary small" aria-label={text.mocks.deleteScene({ name: scene.name })} disabled={locked} onClick={() => ask({ kind: 'scene', id: scene.id, name: scene.name })}>
+              {text.common.delete}
             </button>
           </div>
         </>
@@ -169,7 +169,7 @@ export function MocksTab({ file, locked, query, setQuery, onOpen, onNew, restore
     (id: string) =>
       void save(async () => {
         const base = latest.current?.mocks.find((m) => m.id === id);
-        return base ? store().updateMock(base, { ...base, enabled: !base.enabled }) : ({ ok: false, error: { type: 'not-found', message: en.store.notFound(en.common.mock) } } as const);
+        return base ? store().updateMock(base, { ...base, enabled: !base.enabled }) : ({ ok: false, error: { type: 'not-found', message: text.store.notFound({ what: text.common.mock }) } } as const);
       }),
     [save],
   );
@@ -194,7 +194,7 @@ export function MocksTab({ file, locked, query, setQuery, onOpen, onNew, restore
   return (
     <div className="stack">
       <h2 ref={heading} tabIndex={-1}>
-        {en.mocks.heading}
+        {text.panel.tabs.Mocks}
       </h2>
       {api &&
         API_KINDS.map((kind) => {
@@ -205,33 +205,33 @@ export function MocksTab({ file, locked, query, setQuery, onOpen, onNew, restore
         <div className="row">
           <NewMenu disabled onPick={onNew} />
           <button className="secondary" disabled>
-            {en.mocks.addScene}
+            {text.mocks.addScene}
           </button>
         </div>
       ) : view.state === 'empty' ? (
         <div className="empty">
-          <p>{en.mocks.empty}</p>
+          <p>{text.mocks.empty}</p>
           <NewMenu disabled={locked} onPick={onNew} record={record} />
         </div>
       ) : (
         <>
           <label className="field">
-            {en.mocks.find}
-            <input id="find" ref={find} type="search" placeholder={en.mocks.findPlaceholder} value={query} onChange={(e) => setQuery(e.target.value)} />
+            {text.mocks.find}
+            <input id="find" ref={find} type="search" placeholder={text.mocks.findPlaceholder} value={query} onChange={(e) => setQuery(e.target.value)} />
           </label>
-          <p className="muted">{en.mocks.priorityNote}</p>
+          <p className="muted">{text.mocks.priorityNote}</p>
           {view.state === 'nomatch' && (
             <div className="empty">
-              <p>{en.mocks.noMatch}</p>
+              <p>{text.mocks.noMatch}</p>
               <button className="secondary" onClick={() => setQuery('')}>
-                {en.mocks.clearSearch}
+                {text.mocks.clearSearch}
               </button>
             </div>
           )}
           {view.groups.map((g) => (
             <section key={g.key} className="group" aria-labelledby={g.scene ? `g-${g.key}` : 'g-none'}>
               {g.scene ? <SceneHead group={g} locked={locked} save={save} ask={setAsking} /> : <h3 id="g-none">{g.name}</h3>}
-              {g.rows.length === 0 && <p className="muted">{g.size === 0 ? en.mocks.noMocksInScene : en.mocks.noMocksFit}</p>}
+              {g.rows.length === 0 && <p className="muted">{g.size === 0 ? text.mocks.noMocksInScene : text.mocks.noMocksFit}</p>}
               <ul className="plain">
                 {g.rows.map((r) => (
                   <RowView key={r.id} row={r} locked={locked} save={save} flip={flip} onOpen={onOpen} ask={setAsking} />
@@ -239,7 +239,7 @@ export function MocksTab({ file, locked, query, setQuery, onOpen, onNew, restore
               </ul>
             </section>
           ))}
-          {view.onPurpose && <p className="muted hint">{en.check.purposeNote}</p>}
+          {view.onPurpose && <p className="muted hint">{text.check.purposeNote}</p>}
         </>
       )}
       {view && (
@@ -253,19 +253,19 @@ export function MocksTab({ file, locked, query, setQuery, onOpen, onNew, restore
               }}
             >
               <label>
-                {en.mocks.newSceneName}
+                {text.mocks.newSceneName}
                 <input autoFocus value={sceneName} onChange={(e) => setSceneName(e.target.value)} />
               </label>
               <button type="submit" disabled={locked}>
-                {en.common.add}
+                {text.common.add}
               </button>
               <button type="button" className="secondary" onClick={() => setAdding(false)}>
-                {en.common.cancel}
+                {text.common.cancel}
               </button>
             </form>
           ) : (
             <button className="secondary" disabled={locked} onClick={() => setAdding(true)}>
-              {en.mocks.addScene}
+              {text.mocks.addScene}
             </button>
           )}
         </div>
@@ -273,9 +273,9 @@ export function MocksTab({ file, locked, query, setQuery, onOpen, onNew, restore
       {file && <Network save={save} locked={locked} />}
       {asking && (
         <Confirm
-          title={asking.kind === 'mock' ? en.mocks.deleteTitle(asking.name) : en.mocks.deleteSceneTitle(asking.name)}
-          text={asking.kind === 'mock' ? en.mocks.deleteMockText : en.mocks.deleteSceneText}
-          action={en.common.delete}
+          title={asking.kind === 'mock' ? text.mocks.deleteTitle({ name: asking.name }) : text.mocks.deleteSceneTitle({ name: asking.name })}
+          text={asking.kind === 'mock' ? text.mocks.deleteMockText : text.mocks.deleteSceneText}
+          action={text.common.delete}
           onYes={() => void confirm()}
           onNo={() => setAsking(undefined)}
         />

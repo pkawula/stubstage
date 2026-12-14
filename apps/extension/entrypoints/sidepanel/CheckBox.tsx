@@ -2,7 +2,7 @@ import { useId, type Ref } from 'react';
 import type { MockCheck, Problem } from '@stubstage/core/check';
 import type { MockDef } from '@stubstage/core/format';
 import { isMarked, type Mark } from '../../shared/api-check';
-import { en } from '../../shared/text/en';
+import { text } from '../../shared/text/text';
 
 /** `open`: a saved mock was opened (no Cancel / Save anyway). `save`: Save was pressed with problems left (AC-13). */
 export type CheckMode = 'open' | 'save';
@@ -33,7 +33,7 @@ function Title({ p, id, words: given }: { p: Problem; id: string; words?: string
     <strong id={id} className="check-title">
       {p.status !== undefined && (
         <>
-          <span className="sr-only">{en.check.inCue(p.status)} </span>
+          <span className="sr-only">{text.check.inCue({ status: p.status })} </span>
           <span className="chip" aria-hidden="true">
             {p.status}
           </span>{' '}
@@ -50,13 +50,13 @@ function Item({ p, marked, busy, ai, onFix, onMark, onUndo }: { p: Problem; mark
   const left = ai && marked && p.rule === 'required';
   return (
     <li className={marked ? 'check-item kept' : 'check-item'}>
-      <Title p={p} id={id} {...(left ? { words: en.ai.gen.reviewScreen.required } : {})} />
-      {left ? <span>{en.ai.gen.reviewScreen.requiredNote}</span> : p.detail && <span>{p.detail}</span>}
+      <Title p={p} id={id} {...(left ? { words: text.ai.gen.reviewScreen.required } : {})} />
+      {left ? <span>{text.ai.gen.reviewScreen.requiredNote}</span> : p.detail && <span>{p.detail}</span>}
       {marked ? (
         <span className="check-actions">
-          <span className="chip">{en.check.keptOnPurpose}</span>
+          <span className="chip">{text.check.keptOnPurpose}</span>
           <button className="secondary" aria-describedby={id} disabled={busy} onClick={onUndo}>
-            {en.check.undo}
+            {text.check.undo}
           </button>
         </span>
       ) : (
@@ -67,7 +67,7 @@ function Item({ p, marked, busy, ai, onFix, onMark, onUndo }: { p: Problem; mark
             </button>
           )}
           <button className="secondary" aria-describedby={id} disabled={busy} onClick={onMark}>
-            {en.check.keepOnPurpose}
+            {text.check.keepOnPurpose}
           </button>
         </span>
       )}
@@ -84,11 +84,11 @@ export function CheckBox({ mode, name, mock, result, marks, busy, onFix, onMark,
       <div className="check-head">
         {!ai && (
           <span id={head} className="chip">
-            {en.check.checkedAgainst(name)}
+            {text.check.checkedAgainst({ name })}
           </span>
         )}
         <span id={ai ? head : undefined} className={open > 0 ? 'chip bad' : 'chip ok'}>
-          {en.check.problems(open)}
+          {text.check.problems({ n: open })}
         </span>
       </div>
       <ul className="plain check-list">
@@ -98,11 +98,11 @@ export function CheckBox({ mode, name, mock, result, marks, busy, onFix, onMark,
       </ul>
       {result.notChecked.length > 0 && (
         <div className="check-skipped">
-          <strong>{en.check.notCheckedTitle}</strong>
+          <strong>{text.ai.gen.reviewScreen.chipNotChecked}</strong>
           <ul className="plain">
             {result.notChecked.map((n, i) => (
               <li key={i}>
-                <span className="mono">{n.field}</span> {en.check.notCheckedPattern}
+                <span className="mono">{n.field}</span> {text.check.notCheckedPattern}
               </li>
             ))}
           </ul>
@@ -111,10 +111,10 @@ export function CheckBox({ mode, name, mock, result, marks, busy, onFix, onMark,
       {mode === 'save' && (
         <div className="row bar check-foot">
           <button className="secondary" disabled={busy} onClick={onCancel}>
-            {en.common.cancel}
+            {text.common.cancel}
           </button>
           <button disabled={busy} onClick={onSave}>
-            {open > 0 ? en.check.saveAnyway : en.common.save}
+            {open > 0 ? text.check.saveAnyway : text.common.save}
           </button>
         </div>
       )}

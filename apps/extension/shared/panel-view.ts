@@ -5,20 +5,20 @@ import type { StoreError } from './store';
 import { warnView, type WarnView } from './network-view';
 import type { MockCheck } from '@stubstage/core/check';
 import { verdictOf, type Mark } from './api-check';
-import { en } from './text/en';
+import { text } from './text/text';
 
 /** The chip of a mock row: status, number of cues, or the type. `kind` only picks the color; the text always says it too. */
 export interface Chip { text: string; kind: 'ok' | 'bad' | 'cue' | 'n' }
 
 export function chipOf(mock: MockDef): Chip {
   const cues = mock.sequence?.cues;
-  if (!cues) return { text: en.mocks.chipChanges, kind: 'n' };
-  if (cues.length > 1) return { text: en.mocks.chipCues(cues.length), kind: 'cue' };
+  if (!cues) return { text: text.mocks.chipChanges, kind: 'n' };
+  if (cues.length > 1) return { text: text.ai.gen.reviewScreen.cues({ n: cues.length }), kind: 'cue' };
   const cue = cues[0]!;
   if (cue.type === 'response') return { text: String(cue.status), kind: cue.status >= 400 ? 'bad' : 'ok' };
-  if (cue.type === 'fault') return { text: en.mocks.faults[cue.kind] ?? en.mocks.chipFault, kind: 'bad' };
-  if (cue.type === 'stream') return { text: en.common.stream, kind: 'n' };
-  return { text: en.common.realServer, kind: 'n' };
+  if (cue.type === 'fault') return { text: text.mocks.faults[cue.kind] ?? text.mocks.chipFault, kind: 'bad' };
+  if (cue.type === 'stream') return { text: text.common.stream, kind: 'n' };
+  return { text: text.common.realServer, kind: 'n' };
 }
 
 export interface Row {
@@ -73,11 +73,11 @@ export interface ListChecks {
 export function checkChip(mock: MockDef, api: ListChecks): Chip | undefined {
   switch (verdictOf(mock, api.checks.get(mock.id), api.marks)) {
     case 'bad':
-      return { text: en.check.chipBad, kind: 'bad' };
+      return { text: text.check.chipBad, kind: 'bad' };
     case 'purpose':
-      return { text: en.check.chipPurpose, kind: 'n' };
+      return { text: text.check.chipPurpose, kind: 'n' };
     case 'missing':
-      return { text: en.check.chipMissing, kind: 'n' };
+      return { text: text.check.chipMissing, kind: 'n' };
     default:
       return undefined;
   }
@@ -111,8 +111,8 @@ export function listView(file: MockFile, query: string, confirmed: readonly stri
     return {
       id: m.id,
       name: m.name,
-      methods: m.match.methods?.join(', ') ?? en.mocks.anyMethod,
-      address: m.match.url?.value ?? en.mocks.anyAddress,
+      methods: m.match.methods?.join(', ') ?? text.mocks.anyMethod,
+      address: m.match.url?.value ?? text.common.anyAddress,
       enabled: m.enabled,
       priority: i + 1,
       chip: chipOf(m),
@@ -137,10 +137,10 @@ export function listView(file: MockFile, query: string, confirmed: readonly stri
       size: all.length,
     };
   };
-  const groups = [...file.scenes.map((s, i) => make(s.id, s.name, s, i)), ...(members.has(NO_SCENE) ? [make(NO_SCENE, en.common.noScene)] : [])];
+  const groups = [...file.scenes.map((s, i) => make(s.id, s.name, s, i)), ...(members.has(NO_SCENE) ? [make(NO_SCENE, text.common.noScene)] : [])];
   const visible = words === '' ? groups : groups.filter((g) => g.rows.length > 0);
   const shown = groups.reduce((n, g) => n + g.rows.length, 0);
-  const onPurpose = visible.some((g) => g.rows.some((r) => r.check?.text === en.check.chipPurpose));
+  const onPurpose = visible.some((g) => g.rows.some((r) => r.check?.text === text.check.chipPurpose));
   return { state: file.mocks.length === 0 && file.scenes.length === 0 ? 'empty' : words !== '' && shown === 0 ? 'nomatch' : 'list', groups: visible, shown, total: file.mocks.length, onPurpose };
 }
 
@@ -159,12 +159,12 @@ export interface HeaderView {
 }
 export function headerView(state: HeaderState, error?: string): HeaderView {
   const bad = error ? { error } : {};
-  if (state.kind === 'hidden') return { text: en.header.hidden };
-  if (state.kind === 'none' || state.kind === 'unsupported') return { text: en.site.cannotRun };
+  if (state.kind === 'hidden') return { text: text.header.hidden };
+  if (state.kind === 'none' || state.kind === 'unsupported') return { text: text.site.cannotRun };
   const { host } = state.site;
-  if (state.kind === 'allow') return { host, text: en.header.notOn, allow: { text: en.site.turnOnReload, label: en.site.turnOnReloadLabel(host) }, ...bad };
+  if (state.kind === 'allow') return { host, text: text.header.notOn, allow: { text: text.site.turnOnReload, label: text.site.turnOnReloadLabel({ host }) }, ...bad };
   const on = !state.off;
-  return { host, switch: { on, text: on ? en.common.on : en.common.off, label: on ? en.header.switchOn(host) : en.header.switchOff(host) }, ...bad };
+  return { host, switch: { on, text: on ? text.common.on : text.common.off, label: on ? text.header.switchOn({ host }) : text.header.switchOff({ host }) }, ...bad };
 }
 
 // --- storage problems ---
@@ -174,9 +174,9 @@ export interface Problem { text: string; /** Every save control is off, and noth
 export function problemOf(error: StoreError): Problem {
   switch (error.type) {
     case 'newer-version':
-      return { text: en.panel.newerData, locked: true };
+      return { text: text.panel.newerData, locked: true };
     case 'broken':
-      return { text: en.panel.broken(error.message), locked: true };
+      return { text: text.panel.broken({ message: error.message }), locked: true };
     case 'read-failed':
       return { text: error.message, locked: false };
     default:

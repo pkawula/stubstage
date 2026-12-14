@@ -1,5 +1,6 @@
 import type { AsyncApiMessage } from '@stubstage/core/asyncapi';
-import { en } from '../../shared/text/en';
+import { text } from '../../shared/text/text';
+import { asyncapiFacts, openapiAbout } from '../../shared/text/compose';
 import type { AsyncApiImport } from './asyncapi-import';
 import { CloseIcon, ExplainedBox, FileIcon } from './import-parts';
 
@@ -15,10 +16,10 @@ function Row({ m, picked, onToggle }: { m: AsyncApiMessage; picked: boolean; onT
           <strong className="ep-path">{m.name}</strong>
         </span>
         <span className="ep-chips">
-          <span className="chip">{m.direction === 'server-sends' ? en.asyncapi.serverSends : en.asyncapi.pageSends}</span>
+          <span className="chip">{m.direction === 'server-sends' ? text.asyncapi.serverSends : text.asyncapi.pageSends}</span>
           {m.shape === 'not-read' && (
-            <span className="chip" title={en.asyncapi.notReadWhy(m.schemaFormat ?? '')}>
-              {en.asyncapi.notRead}
+            <span className="chip" title={text.asyncapi.notReadWhy({ format: m.schemaFormat ?? '' })}>
+              {text.asyncapi.notRead}
             </span>
           )}
         </span>
@@ -46,15 +47,15 @@ export function ImportAsyncApi({ api, onClear, onDone }: { api: AsyncApiImport; 
           <h3 className="card-title" tabIndex={-1}>
             {loaded.name}
           </h3>
-          <span className="muted">{en.openapi.about(file.title, file.version)}</span>
-          <span className="muted">{en.asyncapi.facts(shortFormat(file.format), file.syntax, file.channels.length)}</span>
+          <span className="muted">{openapiAbout(file.title, file.version)}</span>
+          <span className="muted">{asyncapiFacts(shortFormat(file.format), file.syntax, file.channels.length)}</span>
         </div>
-        <button className="icon ghost" aria-label={en.openapi.remove} onClick={onClear}>
+        <button className="icon ghost" aria-label={text.openapi.remove} onClick={onClear}>
           <CloseIcon />
         </button>
       </div>
-      {notLoaded > 0 && <p className="notice">{en.check.notLoaded(notLoaded)}</p>}
-      <strong>{en.asyncapi.pickTitle}</strong>
+      {notLoaded > 0 && <p className="notice">{text.check.notLoaded({ n: notLoaded })}</p>}
+      <strong>{text.asyncapi.pickTitle}</strong>
       {file.channels.map((c, i) => {
         const head = `asyncapi-channel-${i}`;
         return (
@@ -71,17 +72,17 @@ export function ImportAsyncApi({ api, onClear, onDone }: { api: AsyncApiImport; 
           </div>
         );
       })}
-      <p className="notice">{en.asyncapi.help}</p>
+      <p className="notice">{text.asyncapi.help}</p>
       {/* Saving failed: the file itself is fine. */}
-      {api.failure && <ExplainedBox x={{ title: en.openapi.notSavedTitle, lines: [api.failure], list: [], fix: en.openapi.notSavedFix }} />}
+      {api.failure && <ExplainedBox x={{ title: text.openapi.notSavedTitle, lines: [api.failure], list: [], fix: text.openapi.notSavedFix }} />}
       <div className="p-foot sheet-foot">
         {none && (
           <p id="asyncapi-pick-one" className="muted hint">
-            {en.asyncapi.pickOne}
+            {text.asyncapi.pickOne}
           </p>
         )}
         <button disabled={none || busy} aria-describedby={none ? 'asyncapi-pick-one' : undefined} onClick={() => void create()}>
-          {en.asyncapi.create(picked.size)}
+          {text.asyncapi.create({ n: picked.size })}
         </button>
       </div>
     </div>

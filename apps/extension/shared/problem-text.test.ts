@@ -6,7 +6,7 @@ import { readHar, readRecording } from '@stubstage/core/har';
 import { detectImport } from '@stubstage/core/detect';
 import { explain, explainDetected } from './openapi-view';
 import { lineOf, panelText, wordsOf } from './problem-text';
-import { en } from './text/en';
+import { text } from './text/text';
 
 // AC-2: every problem code of core has words, and the words are filled in.
 const SAMPLES: { [C in ProblemCode]: ProblemParams[C] } = {
@@ -81,7 +81,8 @@ const codes = Object.keys(SAMPLES) as ProblemCode[];
 
 describe('every problem code has words (AC-2)', () => {
   it('the text table has exactly the codes of core', () => {
-    expect(Object.keys(en.problem).sort()).toEqual([...codes].sort());
+    // `NO_WS_CHANNELS` has a second message for the case that names the channels found.
+    expect(Object.keys(text.problem).filter((k) => k !== 'NO_WS_CHANNELS_FOUND').sort()).toEqual([...codes].sort());
   });
   it.each(codes)('%s renders to a filled sentence', (code) => {
     const words = wordsOf({ path: 'p', code, params: SAMPLES[code] } as LoadError);

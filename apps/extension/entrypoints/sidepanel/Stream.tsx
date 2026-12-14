@@ -5,7 +5,8 @@ import {
   atTimes, ENDS, FORMATS, KINDS, MATCH_MODES, matchModeOf, newStep, sendHasFraming, stepsOf, stepTypes, switchKind, totalMs, withMatchMode, withSendData,
   type MatchMode, type StepType, type StreamKind,
 } from '../../shared/stream-editor';
-import { en } from '../../shared/text/en';
+import { text as ui } from '../../shared/text/text';
+import { alsoHas } from '../../shared/text/compose';
 import { Area, Headers, idOf, key, Num, Pick, Text, useErr, useForm } from './fields';
 import { PasteDialog } from './Paste';
 
@@ -14,7 +15,7 @@ import { PasteDialog } from './Paste';
 const sr = (text: string, n: number): ReactNode => (
   <>
     {text}
-    <span className="sr">{en.stream.stepSuffix(n)}</span>
+    <span className="sr">{ui.stream.stepSuffix({ n })}</span>
   </>
 );
 
@@ -26,7 +27,7 @@ export function StreamHead({ path, cue, i }: { path: Path; cue: J; i: number }) 
   return (
     <>
       <fieldset className="kinds" aria-describedby={`${e.id}-hint`}>
-        <legend>{en.stream.kind}</legend>
+        <legend>{ui.stream.kind}</legend>
         <div className="row tight">
           {KINDS.map(([k, label]) => (
             <label key={k} className={`kind${kind === k ? ' on' : ''}`}>
@@ -36,23 +37,23 @@ export function StreamHead({ path, cue, i }: { path: Path; cue: J; i: number }) 
           ))}
         </div>
         <span id={`${e.id}-hint`} className="muted hint">
-          {en.stream.kindsHint}
+          {ui.stream.kindsHint}
         </span>
         {e.note}
       </fieldset>
       {kind === 'fetch' && (
         <>
-          <Pick path={[...path, 'format']} label={en.stream.format} value={typeof cue.format === 'string' ? cue.format : ''} options={FORMATS} onChange={(v) => set([...path, 'format'], v)} />
-          <Num path={[...path, 'status']} label={en.common.status} optional />
-          <Headers path={[...path, 'headers']} label={en.common.headers} />
+          <Pick path={[...path, 'format']} label={ui.stream.format} value={typeof cue.format === 'string' ? cue.format : ''} options={FORMATS} onChange={(v) => set([...path, 'format'], v)} />
+          <Num path={[...path, 'status']} label={ui.common.status} optional />
+          <Headers path={[...path, 'headers']} label={ui.common.headers} />
         </>
       )}
       {kind === 'websocket' && (
         <label className="check box">
           <input type="checkbox" checked={cue.real === true} onChange={(ev) => set([...path, 'real'], ev.target.checked ? true : undefined)} />
           <span className="stack tight">
-            <strong>{en.stream.realToo}</strong>
-            <span>{en.stream.realTooHint}</span>
+            <strong>{ui.stream.realToo}</strong>
+            <span>{ui.stream.realTooHint}</span>
           </span>
         </label>
       )}
@@ -80,7 +81,7 @@ function Reply({ path, n }: { path: Path; n: number }) {
   return (
     <div className="row pair">
       <div className="field narrow">
-        <label htmlFor={`${e.id}-as`}>{sr(en.stream.replyAs, n)}</label>
+        <label htmlFor={`${e.id}-as`}>{sr(ui.stream.replyAs, n)}</label>
         <select
           id={`${e.id}-as`}
           value={as}
@@ -90,12 +91,12 @@ function Reply({ path, n }: { path: Path; n: number }) {
             if (value !== '') reshape(path, { [next]: value });
           }}
         >
-          <option value="text">{en.common.text}</option>
-          <option value="base64">{en.common.base64}</option>
+          <option value="text">{ui.common.text}</option>
+          <option value="base64">{ui.common.base64}</option>
         </select>
       </div>
       <div className="field">
-        <label htmlFor={`${e.id}-v`}>{sr(en.stream.reply, n)}</label>
+        <label htmlFor={`${e.id}-v`}>{sr(ui.stream.reply, n)}</label>
         <input id={`${e.id}-v`} type="text" {...(e.messages.length ? { 'aria-invalid': true, 'aria-describedby': `${e.id}-err` } : {})} value={value} onChange={(ev) => reshape(path, ev.target.value === '' ? undefined : { [as]: ev.target.value })} />
         {e.note}
       </div>
@@ -118,13 +119,13 @@ function Receive({ path, n }: { path: Path; n: number }) {
   const fid = own.id;
   return (
     <>
-      <Pick path={[...path, 'match-mode']} label={sr(en.stream.matchWhen, n)} value={mode} options={MATCH_MODES} onChange={(m) => {
+      <Pick path={[...path, 'match-mode']} label={sr(ui.stream.matchWhen, n)} value={mode} options={MATCH_MODES} onChange={(m) => {
           setPicked(m as MatchMode);
           reshape([...path, 'match'], withMatchMode(match, m as MatchMode));
         }}
       />
       <div className="field">
-        <label htmlFor={fid}>{sr(en.stream.pattern, n)}</label>
+        <label htmlFor={fid}>{sr(ui.stream.pattern, n)}</label>
         <input
           id={fid}
           type="text"
@@ -140,7 +141,7 @@ function Receive({ path, n }: { path: Path; n: number }) {
             {messages.join('. ')}
           </span>
         )}
-        {others.length > 0 && <span className="muted hint">{en.stream.alsoHas(others)}</span>}
+        {others.length > 0 && <span className="muted hint">{alsoHas(others)}</span>}
       </div>
       <Reply path={[...path, 'reply']} n={n} />
     </>
@@ -153,14 +154,14 @@ function Send({ path, cue, step, n }: { path: Path; cue: J; step: J; n: number }
   return (
     <>
       <div className="row pair">
-        <Pick path={[...path, 'as']} label={sr(en.stream.dataAs, n)} value={as} options={[['text', en.common.text], ['base64', en.common.base64]]} onChange={(v) => reshape(path, withSendData(step, v as 'text' | 'base64'))} />
+        <Pick path={[...path, 'as']} label={sr(ui.stream.dataAs, n)} value={as} options={[['text', ui.common.text], ['base64', ui.common.base64]]} onChange={(v) => reshape(path, withSendData(step, v as 'text' | 'base64'))} />
       </div>
-      <Area path={[...path, as]} label={sr(as === 'text' ? en.stream.message : en.stream.messageBase64, n)} rows={2} />
+      <Area path={[...path, as]} label={sr(as === 'text' ? ui.stream.message : ui.stream.messageBase64, n)} rows={2} />
       {sendHasFraming(cue) && (
         <div className="row pair">
-          <Text path={[...path, 'event']} label={sr(en.stream.event, n)} optional />
-          <Text path={[...path, 'id']} label={sr(en.stream.id, n)} optional />
-          <Num path={[...path, 'retry']} label={sr(en.stream.retry, n)} optional />
+          <Text path={[...path, 'event']} label={sr(ui.stream.event, n)} optional />
+          <Text path={[...path, 'id']} label={sr(ui.stream.id, n)} optional />
+          <Num path={[...path, 'retry']} label={sr(ui.stream.retry, n)} optional />
         </div>
       )}
     </>
@@ -186,44 +187,44 @@ function Step({ cuePath, cue, i, count, at, focusAfter, rekey }: { cuePath: Path
       <span className="when">
         <span className="num">{n}</span>
         <span className="at">
-          {en.stream.at}{' '}
+          {ui.stream.at}{' '}
           <br />
-          {en.stream.ms(at)}
+          {ui.stream.ms({ n: at })}
         </span>
       </span>
       <div className="what">
         <div className="row tight head">
-          <select aria-label={en.stream.stepType(n)} value={type} onChange={(ev) => reshape(path, newStep(ev.target.value as StepType))} data-act="type">
+          <select aria-label={ui.stream.stepType({ n })} value={type} onChange={(ev) => reshape(path, newStep(ev.target.value as StepType))} data-act="type">
             {stepTypes((cue.kind as StreamKind) ?? 'fetch', type).map(([t, label]) => (
               <option key={t} value={t}>
                 {label}
               </option>
             ))}
           </select>
-          <IconButton act="up" label={en.stream.stepUp(n)} disabled={i === 0} onClick={() => edit((l) => swap(l, i, i - 1), 'up', i - 1, (k) => swap(k, i, i - 1))} />
-          <IconButton act="down" label={en.stream.stepDown(n)} disabled={i === count - 1} onClick={() => edit((l) => swap(l, i, i + 1), 'down', i + 1, (k) => swap(k, i, i + 1))} />
-          <IconButton act="copy" label={en.stream.stepCopy(n)} onClick={() => edit((l) => [...l.slice(0, i + 1), structuredClone(l[i]!), ...l.slice(i + 1)], 'type', i + 1, (k) => [...k.slice(0, i + 1), nextKey++, ...k.slice(i + 1)])} />
-          <IconButton act="del" label={en.stream.stepDelete(n)} onClick={() => edit((l) => l.filter((_, k) => k !== i), 'type', Math.min(i, count - 2), (k) => k.filter((_, j) => j !== i))} />
+          <IconButton act="up" label={ui.stream.stepUp({ n })} disabled={i === 0} onClick={() => edit((l) => swap(l, i, i - 1), 'up', i - 1, (k) => swap(k, i, i - 1))} />
+          <IconButton act="down" label={ui.stream.stepDown({ n })} disabled={i === count - 1} onClick={() => edit((l) => swap(l, i, i + 1), 'down', i + 1, (k) => swap(k, i, i + 1))} />
+          <IconButton act="copy" label={ui.stream.stepCopy({ n })} onClick={() => edit((l) => [...l.slice(0, i + 1), structuredClone(l[i]!), ...l.slice(i + 1)], 'type', i + 1, (k) => [...k.slice(0, i + 1), nextKey++, ...k.slice(i + 1)])} />
+          <IconButton act="del" label={ui.stream.stepDelete({ n })} onClick={() => edit((l) => l.filter((_, k) => k !== i), 'type', Math.min(i, count - 2), (k) => k.filter((_, j) => j !== i))} />
         </div>
         {type === 'send' && <Send path={path} cue={cue} step={step} n={n} />}
-        {type === 'wait' && <Num path={[...path, 'ms']} label={sr(en.stream.wait, n)} />}
+        {type === 'wait' && <Num path={[...path, 'ms']} label={sr(ui.stream.wait, n)} />}
         {type === 'receive' && <Receive path={path} n={n} />}
         {type === 'reconnect' && (
           <>
-            <Num path={[...path, 'ms']} label={sr(en.stream.reconnectAfter, n)} optional />
-            <span className="muted hint">{en.stream.reconnectHint}</span>
+            <Num path={[...path, 'ms']} label={sr(ui.stream.reconnectAfter, n)} optional />
+            <span className="muted hint">{ui.stream.reconnectHint}</span>
           </>
         )}
         {type === 'close' &&
           (cue.kind === 'websocket' ? (
             <div className="row pair">
-              <Num path={[...path, 'code']} label={sr(en.stream.code, n)} optional />
-              <Text path={[...path, 'reason']} label={sr(en.stream.reason, n)} optional />
+              <Num path={[...path, 'code']} label={sr(ui.stream.code, n)} optional />
+              <Text path={[...path, 'reason']} label={sr(ui.common.reason, n)} optional />
             </div>
           ) : (
-            <span className="muted hint">{en.stream.closeHint}</span>
+            <span className="muted hint">{ui.stream.closeHint}</span>
           ))}
-        {type === 'error' && <span className="muted hint">{en.stream.errorHint}</span>}
+        {type === 'error' && <span className="muted hint">{ui.stream.errorHint}</span>}
         {e.note}
       </div>
     </li>
@@ -269,13 +270,13 @@ export function StreamBody({ path, cue }: { path: Path; cue: J }) {
   return (
     <>
       <div className="row head">
-        <h4 id={`${eid}-h`}>{en.stream.timeline}</h4>
+        <h4 id={`${eid}-h`}>{ui.stream.timeline}</h4>
         <span className="muted">
-          {en.stream.steps(list.length)}, {en.stream.ms(total)}
+          {ui.common.steps({ n: list.length })}, {ui.stream.ms({ n: total })}
         </span>
       </div>
       {list.length === 0 ? (
-        <p className="muted">{en.stream.noSteps}</p>
+        <p className="muted">{ui.stream.noSteps}</p>
       ) : (
         <ol ref={ol} aria-labelledby={`${eid}-h`} className="plain timeline">
           {list.map((_, i) => (
@@ -293,13 +294,13 @@ export function StreamBody({ path, cue }: { path: Path; cue: J }) {
             focus.current = { i: list.length, act: 'type' };
           }}
         >
-          {en.stream.addStep}
+          {ui.stream.addStep}
         </button>
         <button type="button" className="secondary" onClick={() => setPasting(true)}>
-          {en.stream.paste}
+          {ui.common.pasteStream}
         </button>
       </div>
-      <Pick path={[...path, 'end']} label={en.stream.afterLastStep(total)} value={typeof cue.end === 'string' ? cue.end : ''} options={ENDS} onChange={(v) => set([...path, 'end'], v)} />
+      <Pick path={[...path, 'end']} label={ui.stream.afterLastStep({ total })} value={typeof cue.end === 'string' ? cue.end : ''} options={ENDS} onChange={(v) => set([...path, 'end'], v)} />
       {pasting && (
         <PasteDialog
           kind={(cue.kind as StreamKind) ?? 'fetch'}

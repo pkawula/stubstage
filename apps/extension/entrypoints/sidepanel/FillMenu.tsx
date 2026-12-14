@@ -1,7 +1,7 @@
 import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import { MAX_SEED } from '@stubstage/core/sample';
 import { fillItems, MODES, newSeed, parseSeed, unfilledText, type FillItem } from '../../shared/sample-fill';
-import { en } from '../../shared/text/en';
+import { text as ui } from '../../shared/text/text';
 
 interface Props {
   /** The heading of the body ("Body"). */
@@ -32,7 +32,7 @@ export function FillMenu({ title, schema, seed, setSeed, onPick, body }: Props) 
   const items = useMemo((): FillItem[] => {
     if (!open) return [];
     if (n !== undefined) return fillItems(schema, n);
-    return MODES.map((mode) => ({ mode, label: en.sample.modes[mode].label, hint: en.sample.needSeed, disabled: true, result: { available: false, bodies: [], unfilled: [] } }));
+    return MODES.map((mode) => ({ mode, label: ui.sample.modes[mode].label, hint: ui.sample.needSeed, disabled: true, result: { available: false, bodies: [], unfilled: [] } }));
   }, [open, schema, n]);
   const all = () => [...(list.current?.querySelectorAll<HTMLElement>('[role=menuitem]') ?? [])];
 
@@ -101,7 +101,7 @@ export function FillMenu({ title, schema, seed, setSeed, onPick, body }: Props) 
             setActive(0);
             setOpen(!open);
           }}>
-          {en.sample.fill}
+          {ui.sample.fill}
           <span aria-hidden="true" className="fill-caret">
             ▾
           </span>
@@ -109,7 +109,7 @@ export function FillMenu({ title, schema, seed, setSeed, onPick, body }: Props) 
       </div>
       {open && (
         <>
-          <div ref={list} id={`${id}-m`} role="menu" aria-label={en.sample.fill} className="fill-menu" onKeyDown={keys}>
+          <div ref={list} id={`${id}-m`} role="menu" aria-label={ui.sample.fill} className="fill-menu" onKeyDown={keys}>
             {items.map((item, i) => (
               <button
                 key={item.mode}
@@ -130,7 +130,7 @@ export function FillMenu({ title, schema, seed, setSeed, onPick, body }: Props) 
           </div>
           <div className="fill-seed">
             <div className="field">
-              <label htmlFor={`${id}-seed`}>{en.sample.seed}</label>
+              <label htmlFor={`${id}-seed`}>{ui.sample.seed}</label>
               <input
                 id={`${id}-seed`}
                 type="number"
@@ -145,16 +145,16 @@ export function FillMenu({ title, schema, seed, setSeed, onPick, body }: Props) 
               />
             </div>
             <button type="button" className="secondary" onClick={() => setSeed(String(newSeed()))}>
-              {en.sample.newSeed}
+              {ui.sample.newSeed}
             </button>
           </div>
           {n === undefined && (
             <span id={`${id}-bad`} className="err">
-              {en.sample.badSeed}
+              {ui.sample.badSeed}
             </span>
           )}
           <p id={`${id}-note`} className="muted fill-note">
-            {en.sample.note}
+            {ui.sample.note}
           </p>
         </>
       )}

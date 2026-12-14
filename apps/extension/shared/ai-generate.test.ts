@@ -15,7 +15,8 @@ import type { LocalArea } from './off';
 import { AI_PENDING_KEY } from './keys';
 import { answersOf, ENDPOINTS, loadFixtures, stepsOf, type ScenarioFixture } from './ai-scenario-fixtures';
 import { previewView } from './ai-preview-view';
-import { en } from './text/en';
+import { text as ui } from './text/text';
+import { checkText, removedBy, scenarioWords } from './text/compose';
 
 // #34b: the AI tab's form, progress, port run and pending pack, with a fake provider behind the real worker port (AC-17).
 
@@ -85,7 +86,7 @@ function provider(steps: FakeStep[] | ScenarioFixture) {
 
 function input(fx: ScenarioFixture, over: Partial<RunInput> = {}): RunInput {
   const endpoint = ENDPOINTS[fx.endpoint]!;
-  return { endpoint, kinds: fx.kinds, count: fx.count, model: fx.model, provider: 'ollama', site: 'localhost', apiName: 'fixture', payloadText: standInPayload(endpoint).text, text: en.check, words: en.scenarioCheck, ...over };
+  return { endpoint, kinds: fx.kinds, count: fx.count, model: fx.model, provider: 'ollama', site: 'localhost', apiName: 'fixture', payloadText: standInPayload(endpoint).text, text: checkText, words: scenarioWords, ...over };
 }
 
 describe('AC-2, AC-3: the form', () => {
@@ -128,7 +129,7 @@ describe('AC-2, AC-3: the form', () => {
       expect(v, count).toMatchObject({ canCheck: false, countError: 'Use a whole number from 1 to 12.', count: undefined });
     }
     for (const count of ['1', '12', ' 7 ']) expect(formView(all, form({ count }), 'ready', 'f').canCheck, count).toBe(true);
-    for (const c of ['needsKey', 'locked', 'needsAccess'] as const) expect(formView(all, form(), c, 'f')).toMatchObject({ canCheck: false, reason: en.ai.gen.notReady });
+    for (const c of ['needsKey', 'locked', 'needsAccess'] as const) expect(formView(all, form(), c, 'f')).toMatchObject({ canCheck: false, reason: ui.ai.gen.notReady });
   });
   it('a replaced API file that no longer lists the pick falls back to the first endpoint', () => {
     expect(endpointOf(all, form({ endpoint: 'DELETE /gone' }))).toBe(all[0]);
@@ -143,11 +144,11 @@ describe('AC-4: what the preview shows', () => {
     expect(b.payload).toMatchObject({ method: 'GET', path: '/api/users/:id' });
     expect(b.payload.cues.map((c) => c.status)).toEqual([200, 404]);
     expect(b.removed).toBe(0);
-    expect(en.ai.gen.removedBy(b.removedBy)).toBe('Nothing removed');
+    expect(removedBy(b.removedBy)).toBe('Nothing removed');
   });
   it('removed counts by kind: "3 headers, 1 cookie, 1 value that looks like a token"', () => {
-    expect(en.ai.gen.removedBy({ headers: 3, cookies: 1, tokens: 1, other: 0 })).toBe('3 headers, 1 cookie, 1 value that looks like a token');
-    expect(en.ai.gen.removedBy({ headers: 1, cookies: 2, tokens: 2, other: 3 })).toBe('1 header, 2 cookies, 2 values that look like a token, 3 other details');
+    expect(removedBy({ headers: 3, cookies: 1, tokens: 1, other: 0 })).toBe('3 headers, 1 cookie, 1 value that looks like a token');
+    expect(removedBy({ headers: 1, cookies: 2, tokens: 2, other: 3 })).toBe('1 header, 2 cookies, 2 values that look like a token, 3 other details');
   });
   it('"About N tokens with instructions": N = ceil(UTF-8 bytes of system + prompt + schema / 4) of the first call', async () => {
     const fx = named('users-default.json');
@@ -158,7 +159,7 @@ describe('AC-4: what the preview shows', () => {
     await startRun(input(fx), { connect: link(p.adapters).connect, area: storage().area, provider: 'ollama' }).done;
     const first = p.seen[0]!;
     expect(n).toBe(Math.ceil(Buffer.byteLength(`${first.system}\n${first.prompt}\n${JSON.stringify(first.schema, null, 2)}`) / 4));
-    expect(en.ai.gen.tokensWith(n)).toBe(`About ${n.toLocaleString('en-US')} tokens with instructions`);
+    expect(ui.ai.gen.tokensWith({ n })).toBe(`About ${n.toLocaleString('en-US')} tokens with instructions`);
   });
 });
 
@@ -560,13 +561,13 @@ describe('#109 AC-7, AC-9, AC-10: progress rows, review rows, the retry button',
     const api = { name: 'f', format: 'OpenAPI 3.1', updated: 0, endpoints: [users], notLoaded: 0, marks: [], newly: [] };
     const ready = { provider: pack.provider, model: pack.model, state: 'ready' as const };
     expect(retryView(pack, api, ready, false).disabled).toBeUndefined();
-    expect(retryView(pack, api, { ...ready, state: 'needsKey' }, false).disabled).toBe(en.ai.gen.notReady);
-    expect(retryView(pack, api, undefined, false).disabled).toBe(en.ai.gen.notReady);
+    expect(retryView(pack, api, { ...ready, state: 'needsKey' }, false).disabled).toBe(ui.ai.gen.notReady);
+    expect(retryView(pack, api, undefined, false).disabled).toBe(ui.ai.gen.notReady);
     expect(retryView(pack, api, { ...ready, model: 'other' }, false).disabled).toBe('Model changed. Use Try again.');
     expect(retryView(pack, api, { ...ready, provider: 'openai' }, false).disabled).toBe('Model changed. Use Try again.');
-    expect(retryView(pack, { ...api, endpoints: [feed] }, ready, false).disabled).toBe(en.ai.gen.reviewScreen.retryWhy.endpointGone);
-    expect(retryView(pack, undefined, ready, false).disabled).toBe(en.ai.gen.reviewScreen.retryWhy.endpointGone);
-    expect(retryView(pack, api, ready, true).disabled).toBe(en.ai.gen.reviewScreen.retryWhy.running);
+    expect(retryView(pack, { ...api, endpoints: [feed] }, ready, false).disabled).toBe(ui.ai.gen.reviewScreen.retryWhy.endpointGone);
+    expect(retryView(pack, undefined, ready, false).disabled).toBe(ui.ai.gen.reviewScreen.retryWhy.endpointGone);
+    expect(retryView(pack, api, ready, true).disabled).toBe(ui.ai.gen.reviewScreen.retryWhy.running);
   });
 });
 
@@ -579,7 +580,7 @@ describe('#109 AC-11: the preview of a round shows the note', () => {
     expect(tokens(note)).toBeGreaterThan(tokens());
     const v = previewView(b, { kind: 'ready' }, { host: 'h' }, 'Ollama', { instructionsTokens: tokens(note), note });
     expect(v.text).toBe(`${b.text}\n\nNote for the AI: ${note}`);
-    expect(v.tokens).toBe(en.ai.gen.tokensWith(tokens(note)));
+    expect(v.tokens).toBe(ui.ai.gen.tokensWith({ n: tokens(note) }));
     expect(previewView(b, { kind: 'ready' }, { host: 'h' }, 'Ollama', { instructionsTokens: 1 }).text).toBe(b.text);
   });
 });

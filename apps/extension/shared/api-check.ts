@@ -1,6 +1,7 @@
 import type { ApiChannel, ApiEndpoint, MockCheck, Problem } from '@stubstage/core/check';
 import type { MockDef } from '@stubstage/core/format';
-import { en } from './text/en';
+import { text } from './text/text';
+import { updated } from './text/compose';
 
 // The kept API file (issue 26, `API_KEY`) as plain data: what is stored, the labels of the mock list and the card.
 // Types only from `@stubstage/core/check`: the store (also in the worker) uses this file, and the validator must stay in the panel
@@ -123,9 +124,9 @@ export function cardView(kept: KeptApi, mocks: readonly MockDef[], checks: Reado
   const bad = new Set(mocks.filter((m) => verdictOf(m, checks.get(m.id), kept.marks) === 'bad').map((m) => m.id));
   const minutes = Math.max(0, Math.floor((now - kept.updated) / 60_000));
   return {
-    title: en.check.cardTitle(kept.name),
-    line: `${en.check.updated(minutes)} ${en.check.failing(bad.size)}`,
+    title: text.check.cardTitle({ name: kept.name }),
+    line: `${updated(minutes)} ${text.check.failing({ n: bad.size })}`,
     changed: kept.newly.filter((id) => bad.has(id)).length,
-    ...(kept.notLoaded > 0 ? { notLoaded: en.check.notLoaded(kept.notLoaded) } : {}),
+    ...(kept.notLoaded > 0 ? { notLoaded: text.check.notLoaded({ n: kept.notLoaded }) } : {}),
   };
 }

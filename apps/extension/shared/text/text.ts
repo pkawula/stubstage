@@ -1,0 +1,97 @@
+// The words of the extension. `locales/en.json` is the source and the fallback; `scripts/i18n.mjs` compiles every language to an AST
+// (no ICU parser ships) and writes the typed wrapper `messages.generated.ts`. Code reads `text.group.key`, or `text.group.key({ name: value })`.
+import { IntlMessageFormat } from 'intl-messageformat';
+import enAst from './compiled/en.json' with { type: 'json' };
+import type { Text } from './messages.generated';
+
+export type { Text };
+type Ast = Exclude<ConstructorParameters<typeof IntlMessageFormat>[0], string>;
+/** A compiled language: message id (`group.key`) to its AST. */
+export type Catalog = Record<string, Ast>;
+type Values = Record<string, unknown>;
+
+export interface I18n {
+  /** Every message of the active language. A key the language lacks shows in English. Read it when you render. */
+  readonly text: Text;
+  /** The active language tag. */
+  readonly language: string;
+  /** Switches to a catalog that is already loaded. */
+  switchTo(tag: string, catalog: Catalog): void;
+  /** Loads a language through `loader`. If it fails or is not a catalog, English stays, with one `console.warn`. Never throws. */
+  load(tag: string, loader: (tag: string) => Promise<unknown>): Promise<void>;
+}
+
+const isCatalog = (value: unknown): value is Catalog =>
+  typeof value === 'object' && value !== null && !Array.isArray(value) && Object.values(value).every((ast) => Array.isArray(ast));
+
+export function createI18n(fallback: Catalog): I18n {
+  let tag = 'en';
+  let catalog = fallback;
+  const formatters = new Map<string, IntlMessageFormat>();
+
+  const formatter = (lang: string, id: string, ast: Ast) => {
+    const at = `${lang}\u0000${id}`;
+    let f = formatters.get(at);
+    if (!f) formatters.set(at, (f = new IntlMessageFormat(ast, lang)));
+    return f;
+  };
+  const run = (lang: string, id: string, ast: Ast, values?: Values): string => {
+    const out = formatter(lang, id, ast).format(values);
+    return Array.isArray(out) ? out.join('') : String(out);
+  };
+  function render(id: string, values?: Values): string {
+    const own = catalog[id];
+    if (catalog !== fallback && own) {
+      try {
+        return run(tag, id, own, values);
+      } catch {
+        // A broken message of this language: the English one below.
+      }
+    }
+    const english = fallback[id];
+    if (!english) return id;
+    try {
+      return run('en', id, english, values);
+    } catch {
+      return id;
+    }
+  }
+
+  const root: Record<string, unknown> = {};
+  for (const [id, ast] of Object.entries(fallback)) {
+    const path = id.split('.');
+    const leaf = path.pop() as string;
+    let group = root;
+    for (const part of path) group = (group[part] ??= {}) as Record<string, unknown>;
+    if (ast.some((el) => el.type !== 0)) group[leaf] = (values?: Values) => render(id, values);
+    else Object.defineProperty(group, leaf, { enumerable: true, get: () => render(id) });
+  }
+
+  const switchTo = (next: string, nextCatalog: Catalog) => {
+    formatters.clear();
+    tag = next;
+    catalog = next === 'en' ? fallback : nextCatalog;
+  };
+  return {
+    text: root as unknown as Text,
+    get language() {
+      return tag;
+    },
+    switchTo,
+    async load(next, loader) {
+      if (next === 'en') return switchTo('en', fallback);
+      try {
+        const loaded = await loader(next);
+        if (!isCatalog(loaded)) throw new TypeError(next);
+        switchTo(next, loaded);
+      } catch (error) {
+        switchTo('en', fallback);
+        console.warn('i18n:load-failed', next, error);
+      }
+    },
+  };
+}
+
+/** The extension's own words. English until a language is loaded (see `i18n.load`). */
+export const i18n = createI18n(enAst as unknown as Catalog);
+export const text = i18n.text;

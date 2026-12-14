@@ -2,10 +2,10 @@ import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { join, relative } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import ts from 'typescript';
 import { findUiText } from './ui-text';
+import { flatten } from '../scripts/i18n.mjs';
 
-/** Strings in static HTML that cannot move into shared/text/en.ts. Key: path relative to apps/extension. */
+/** Strings in static HTML that cannot move into shared/text/locales/en.json. Key: path relative to apps/extension. */
 const ALLOWLIST: Record<string, string> = {
   'entrypoints/popup/index.html': '<title> in static HTML cannot import TS (issue 58 handles it with the manifest)',
   'entrypoints/options/index.html': '<title> in static HTML cannot import TS (issue 58 handles it with the manifest)',
@@ -110,11 +110,14 @@ describe('findUiText in plain .ts (AC-7 self-test)', () => {
 });
 
 const root = fileURLToPath(new URL('..', import.meta.url));
+/** The only code the guard does not read: the language files (they are the text) and the wrapper made from them. The runtime, the Intl helpers and the composing code are read. */
+const localesDir = join(root, 'shared', 'text', 'locales');
+const wrapperFile = join(root, 'shared', 'text', 'messages.generated.ts');
 function files(dir: string, ext: RegExp, skip: RegExp): string[] {
   return readdirSync(dir).flatMap((name) => {
     const p = join(dir, name);
-    if (statSync(p).isDirectory()) return name === 'testbed' || name === 'fixtures' || p === join(root, 'shared', 'text') ? [] : files(p, ext, skip);
-    return ext.test(p) && !skip.test(p) ? [p] : [];
+    if (statSync(p).isDirectory()) return name === 'testbed' || name === 'fixtures' || p === localesDir ? [] : files(p, ext, skip);
+    return ext.test(p) && !skip.test(p) && p !== wrapperFile ? [p] : [];
   });
 }
 const tsxFiles = (dir: string) => files(dir, /\.tsx$/, /\.test\.tsx$/);
@@ -122,7 +125,7 @@ const tsxFiles = (dir: string) => files(dir, /\.tsx$/, /\.test\.tsx$/);
 const tsFiles = (dir: string) => files(dir, /\.ts$/, /(\.(test|spec)\.ts|\.d\.ts|fixtures?\.ts|-fixtures\.ts)$/);
 
 describe('no inline UI text (AC-5 guard)', () => {
-  it('scope files use shared/text/en.ts', () => {
+  it('scope files use shared/text', () => {
     const found = ['entrypoints', 'shared'].flatMap((d) => tsxFiles(join(root, d))).flatMap((f) => {
       const rel = relative(root, f);
       if (rel in ALLOWLIST) return [];
@@ -160,22 +163,18 @@ describe('no inline UI text (AC-5 guard)', () => {
   });
 });
 
-describe('en.ts has no duplicate text (AC-4)', () => {
-  it('each string literal is written once; others reference it', () => {
-    const file = fileURLToPath(new URL('./text/en.ts', import.meta.url));
-    const sf = ts.createSourceFile(file, readFileSync(file, 'utf8'), ts.ScriptTarget.Latest, true);
-    const seen = new Map<string, number>();
-    const dupes: string[] = [];
-    const visit = (n: ts.Node) => {
-      // Property names, literal types and comparisons are code, not text.
-      if ((ts.isStringLiteral(n) || ts.isNoSubstitutionTemplateLiteral(n)) && !(ts.isPropertyAssignment(n.parent) && n.parent.name === n) && !ts.isLiteralTypeNode(n.parent) && !(ts.isBinaryExpression(n.parent) && n.parent.operatorToken.kind === ts.SyntaxKind.EqualsEqualsEqualsToken) && /\p{L}/u.test(n.text)) {
-        const line = sf.getLineAndCharacterOfPosition(n.getStart(sf)).line + 1;
-        if (seen.has(n.text)) dupes.push(`${JSON.stringify(n.text)}: lines ${seen.get(n.text)} and ${line}`);
-        else seen.set(n.text, line);
-      }
-      ts.forEachChild(n, visit);
-    };
-    visit(sf);
+describe('en.json has no duplicate text (AC-4, AC-9)', () => {
+  it('no two messages have the same value: shared words are one key used by several call sites', () => {
+    const flat = flatten(JSON.parse(readFileSync(join(localesDir, 'en.json'), 'utf8')));
+    const byValue = new Map<string, string[]>();
+    for (const [key, value] of Object.entries(flat)) byValue.set(value, [...(byValue.get(value) ?? []), key]);
+    const dupes = [...byValue].filter(([, keys]) => keys.length > 1).map(([value, keys]) => `${JSON.stringify(value)}: ${keys.join(', ')}`);
     expect(dupes).toEqual([]);
+  });
+  it('the guard reads the runtime and the Intl helpers, and the allowlist has no entry for them', () => {
+    const scanned = tsFiles(join(root, 'shared')).map((f) => relative(root, f));
+    for (const f of ['shared/text/text.ts', 'shared/text/intl.ts', 'shared/text/compose.ts', 'shared/text/commands.ts']) expect(scanned, f).toContain(f);
+    expect(scanned).not.toContain('shared/text/messages.generated.ts');
+    expect(Object.keys(TS_ALLOWLIST).filter((k) => k.startsWith('shared/text/'))).toEqual([]);
   });
 });

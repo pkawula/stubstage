@@ -1,0 +1,6 @@
+{
+  "common": {
+    "save": "Speichern {",
+    "requests": "{n, plural, one {# Anfrage} other {# Anfragen"
+  }
+}
