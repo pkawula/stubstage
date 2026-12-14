@@ -1,0 +1,69 @@
+{
+  "apps": {
+    "vue": {
+      "repo": "https://github.com/realworld-apps/vue-realworld-example-app.git",
+      "commit": "d461064469586211b0d9c87457e47093e8e6116e",
+      "submodules": true,
+      "install": ["npx", "--yes", "bun@1.3.5", "install", "--frozen-lockfile", "--ignore-scripts"],
+      "build": ["npm", "run", "build"],
+      "env": { "VITE_API_URL": "/api" },
+      "outputDir": "dist",
+      "apiPatch": "build env VITE_API_URL=/api (supported by src/common/config.js)",
+      "patches": [
+        {
+          "file": "index.html",
+          "find": "<link[^>]*(?:code\\.ionicframework\\.com|fonts\\.googleapis\\.com)[^>]*>",
+          "replace": "",
+          "reason": "strip CDN css/font links (no external requests)"
+        }
+      ]
+    },
+    "angular": {
+      "repo": "https://github.com/realworld-apps/angular-realworld-example-app.git",
+      "commit": "a7a19c511b0b25aab1d929a4c0fe6ba55aaeff5c",
+      "submodules": true,
+      "install": ["npx", "--yes", "bun@1.3.5", "install", "--frozen-lockfile", "--ignore-scripts"],
+      "build": ["npm", "run", "build"],
+      "outputDir": "dist/angular-conduit/browser",
+      "apiPatch": "source patch: src/app/core/interceptors/api.interceptor.ts base https://api.realworld.show/api -> /api",
+      "patches": [
+        {
+          "file": "src/app/core/interceptors/api.interceptor.ts",
+          "find": "https://api\\.realworld\\.show/api",
+          "replace": "/api",
+          "reason": "same-origin API base (hardcoded in the app)"
+        },
+        {
+          "file": "src/index.html",
+          "find": "<link[^>]*(?:code\\.ionicframework\\.com|fonts\\.googleapis\\.com)[^>]*>",
+          "replace": "",
+          "reason": "strip CDN css/font links (no external requests)"
+        }
+      ]
+    },
+    "react": {
+      "repo": "https://github.com/angelguzmaning/ts-redux-react-realworld-example-app.git",
+      "commit": "cb397562724ea7f53758d5511c220690b99fe2f5",
+      "submodules": false,
+      "install": ["npm", "ci", "--ignore-scripts"],
+      "build": ["npm", "run", "build"],
+      "env": { "NODE_OPTIONS": "--openssl-legacy-provider", "DISABLE_ESLINT_PLUGIN": "true", "CI": "false", "SKIP_PREFLIGHT_CHECK": "true", "TSC_COMPILE_ON_ERROR": "true" },
+      "outputDir": "build",
+      "apiPatch": "source patch: src/config/settings.ts baseApiUrl https://api.realworld.io/api/ -> /api/",
+      "patches": [
+        {
+          "file": "src/config/settings.ts",
+          "find": "https://api\\.realworld\\.io/api/",
+          "replace": "/api/",
+          "reason": "same-origin API base (hardcoded in the app)"
+        },
+        {
+          "file": "public/index.html",
+          "find": "<link[^>]*(?:code\\.ionicframework\\.com|fonts\\.googleapis\\.com|demo\\.productionready\\.io)[^>]*>",
+          "replace": "",
+          "reason": "strip CDN css/font links (no external requests)"
+        }
+      ]
+    }
+  }
+}
