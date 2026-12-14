@@ -145,7 +145,7 @@ function shapeErrors(root: unknown, max: number): LoadError[] {
 // --- Secrets ---
 
 /** JSON keys and header names that hold secrets. `auth` but not `author`. */
-const SECRET_KEY = /token|secret|passw(?:or)?d|pwd|api[-_ ]?key|private[-_ ]?key|credential|session|auth(?!or)|cookie|csrf|xsrf|signature/i;
+export const SECRET_KEY = /token|secret|passw(?:or)?d|pwd|api[-_ ]?key|private[-_ ]?key|credential|session|auth(?!or)|cookie|csrf|xsrf|signature/i;
 /**
  * Query or fragment parameters in header values (`location`, `link`, …) that hold secrets: OAuth codes and tokens.
  * The value runs to the next `&`, `#`, `>` (end of a `<url>` in `link`) or the end, so `token=a,b` or `token=a;b` is removed whole.

@@ -4,7 +4,8 @@
 /** "1 mock", "2 mocks". */
 const plural = (n: number, one: string, many: string): string => `${n} ${n === 1 ? one : many}`;
 const requests = (n: number): string => plural(n, 'request', 'requests');
-const mocks = (n: number): string => plural(n, 'mock', 'mocks');
+const mockWord = 'mock';
+const mocks = (n: number): string => plural(n, mockWord, 'mocks');
 const steps = (n: number): string => plural(n, 'step', 'steps');
 const scenarios = (n: number): string => plural(n, 'scenario', 'scenarios');
 const scenes = (n: number): string => plural(n, 'scene', 'scenes');
@@ -38,6 +39,14 @@ const clock = (ms: number): string => {
   return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
 };
 const harWord = 'HAR';
+const importWord = 'Import';
+const aiWord = 'AI';
+const requestLogWord = 'Request log';
+const messageWord = 'Message';
+const feedbackWord = 'Feedback';
+const typeLabel = 'Type';
+const featureBrokeWord = 'Feature that broke';
+const entries = (n: number): string => plural(n, 'entry', 'entries');
 const backWord = 'Back';
 const readyWord = 'Ready';
 type StepName = 'macSet' | 'macHost' | 'macRestart' | 'macLasts' | 'winQuit' | 'winOpen' | 'winName' | 'winValue' | 'winHostName' | 'winHostValue' | 'winStart' | 'linEdit' | 'linAdd' | 'linRestart' | 'manQuit' | 'manRun' | 'manRunPs' | 'manRunCmd';
@@ -511,7 +520,7 @@ const en = {
   panel: {
     label: 'Panel',
     loading: 'Loading mocks…',
-    tabs: { Mocks: mocksWord, Log: 'Log', Import: 'Import', AI: 'AI' },
+    tabs: { Mocks: mocksWord, Log: 'Log', Import: importWord, AI: aiWord },
     restartedAll: 'Every mock starts from cue 1 again in this tab',
     restartFailed: 'Could not restart the cues',
     startAll: 'Start all from cue 1',
@@ -584,7 +593,7 @@ const en = {
     stale: (message: string) => `The network rules are not up to date: ${message}`,
   },
   log: {
-    heading: 'Request log',
+    heading: requestLogWord,
     empty: 'No requests yet',
     filtered: 'No requests fit the filter',
     who: { mock: common.mock, real: common.realServer, missed: 'Missed', aborted: 'Aborted' },
@@ -628,6 +637,72 @@ const en = {
     importFile: 'Import a mock file',
     drop: 'Drop a Stubstage mock file',
     preview: 'Preview',
+  },
+  feedback: {
+    reportBug: 'Report a bug',
+    open: feedbackWord,
+    title: 'Send feedback',
+    back: backWord,
+    cancel: common.cancel,
+    privacy: 'Nothing is sent by Stubstage. You review and send it yourself on GitHub or by email.',
+    type: typeLabel,
+    types: { feature: 'Feature request', bug: 'Bug report', feedback: feedbackWord },
+    topic: 'Topic (optional)',
+    message: messageWord,
+    needMessage: 'Write a message to send it',
+    feature: featureBrokeWord,
+    chooseFeature: 'Choose a feature',
+    features: {
+      matching: 'Matching',
+      sequences: 'Sequences',
+      redirects: 'Redirects and request changes',
+      streams: 'Streams (SSE/WebSocket)',
+      import: importWord,
+      record: 'Record',
+      ai: aiWord,
+      log: requestLogWord,
+      popup: 'Popup',
+      settings: settingsWord,
+      other: 'Other',
+    },
+    steps: 'Steps (optional)',
+    attach: 'Attach',
+    attachNote: 'Nothing is attached unless you pick it. Check each part before sending.',
+    mock: 'One mock',
+    pickMock: 'Pick a mock',
+    noMock: 'No mock picked',
+    noMocks: 'No saved mocks',
+    mockPreview: 'Mock to attach',
+    mockHiddenNote: 'Header values and secret-looking values are shown as [hidden].',
+    showHidden: 'Show hidden values',
+    log: (n: number) => `Recent request log of this tab (${entries(n)})`,
+    logPreview: 'Request log to attach',
+    noLog: 'No log entries for this tab',
+    environment: 'Environment: extension version, browser and OS',
+    environmentPreview: 'Environment to attach',
+    remove: common.remove,
+    removePart: (part: string) => `Remove ${part}`,
+    partMock: mockWord,
+    partLog: 'request log',
+    partEnvironment: 'environment',
+    github: 'Open GitHub issue',
+    email: 'Send by email',
+    download: 'Download attachment',
+    attachFile: 'Attach this file to the issue or email.',
+    unknown: 'unknown',
+    issue: {
+      type: typeLabel,
+      topic: 'Topic',
+      feature: featureBrokeWord,
+      message: messageWord,
+      steps: 'Steps',
+      environment: 'Environment',
+      extension: 'Extension',
+      browser: 'Browser',
+      os: 'OS',
+      cut: '(cut: see attached file)',
+      subject: (type: string, title: string) => `Stubstage ${type}: ${title}`,
+    },
   },
   drop: {
     choose: 'Choose file',
@@ -776,7 +851,7 @@ const en = {
     secretsTitle: 'Secrets are removed as it reads',
     secretsHelp: 'Cookies, sign-in tokens and Authorization headers never reach your mocks.',
     left: (skipped: number, dropped: number) =>
-      [skipped > 0 ? `${plural(skipped, 'entry', 'entries')} without a web address left out.` : '', dropped > 0 ? `${calls(dropped)} with status 1xx or 304 left out.` : ''].filter(Boolean).join(' '),
+      [skipped > 0 ? `${entries(skipped)} without a web address left out.` : '', dropped > 0 ? `${calls(dropped)} with status 1xx or 304 left out.` : ''].filter(Boolean).join(' '),
     pickTitle: 'Pick requests to mock',
     filter: 'Filter by path',
     allShown: 'Select all shown requests',
@@ -981,7 +1056,7 @@ const en = {
     pattern: 'Pattern',
     alsoHas: (others: readonly string[]) => `This step also has ${others.join(' and ')}. Edit as JSON to change ${others.length === 1 ? 'it' : 'them'}.`,
     dataAs: 'Data as',
-    message: 'Message',
+    message: messageWord,
     messageBase64: 'Message (base64)',
     event: 'Event',
     id: 'Id',

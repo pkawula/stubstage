@@ -71,7 +71,7 @@ body:has(.popup) { width: fit-content; }
 .panel h2 { font-size: 18px; }
 .panel h3 { margin: 0; font-family: var(--display); font-weight: 700; font-size: 16px; }
 .p-head { display: flex; flex-direction: column; gap: 10px; padding: 12px 16px 6px; }
-.p-site { display: flex; align-items: center; gap: 10px; }
+.p-site { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
 .p-site .grow { min-width: 0; }
 .host { font-family: var(--display); font-weight: 700; font-size: 16px; }
 .grow { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
@@ -406,3 +406,12 @@ pre.ai-payload { margin: 0 0 12px; padding: 8px; max-height: 240px; overflow: au
 .ai-rows { display: flex; flex-direction: column; }
 .ai-slot { padding-top: 11px; }
 .ai-live { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
+/* Feedback (#59): the form shows over the tabs, which stay mounted but hidden. */
+.panel [hidden] { display: none !important; }
+.p-more { display: flex; justify-content: center; padding: 0 16px 8px; }
+.feedback fieldset.sub { gap: 10px; }
+.fb-part { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; }
+.fb-part-label { font-weight: 600; }
+.fb-part p { margin: 0; }
+textarea.fb-preview { min-height: 120px; }

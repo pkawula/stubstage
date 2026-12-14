@@ -186,6 +186,16 @@ describe('privacy page: counting visits (gh-41 AC-8)', () => {
   });
 });
 
+describe('privacy page: feedback from the extension (#59 AC-16)', () => {
+  const page = () => textOf(/<div class="policy">([\s\S]*?)\n<\/div>\n<\/Layout>/.exec(read('./pages/privacy.astro'))?.[1] ?? '');
+  it('section 4 says feedback is a GitHub issue or email you review and send yourself, and the date changed', () => {
+    const t = page();
+    const s4 = t.slice(t.indexOf('4. When you contact us'), t.indexOf('5. Chrome Web Store'));
+    expect(s4).toContain('Feedback from the extension is a GitHub issue or an email that you review and send yourself. Stubstage sends nothing.');
+    expect(t).toContain('Last updated: 14 December 2026');
+  });
+});
+
 describe('README (gh-41 AC-11)', () => {
   const readme = () => read('../README.md');
   it('names the one Worker route, the binding, the var and the Web Analytics step, in the right order', () => {
