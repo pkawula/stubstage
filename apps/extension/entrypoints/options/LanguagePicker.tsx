@@ -38,9 +38,9 @@ export function LanguagePicker() {
   if (options.length < 2 || !auto) return null;
   const value = typeof stored === 'string' && options.includes(stored) ? stored : AUTO;
   return (
-    <p>
-      <label htmlFor="language">{text.options.language} </label>
-      <select id="language" value={value} onChange={(e) => void browser.storage.local.set({ [LANG_KEY]: e.target.value })}>
+    <section className="stack">
+      <h2 id="language-title">{text.options.language}</h2>
+      <select aria-labelledby="language-title" value={value} onChange={(e) => void browser.storage.local.set({ [LANG_KEY]: e.target.value })}>
         <option value={AUTO}>{text.options.languageAuto({ name: languageName(auto) })}</option>
         {options.map((tag) => (
           <option key={tag} value={tag} lang={tag}>
@@ -48,6 +48,6 @@ export function LanguagePicker() {
           </option>
         ))}
       </select>
-    </p>
+    </section>
   );
 }

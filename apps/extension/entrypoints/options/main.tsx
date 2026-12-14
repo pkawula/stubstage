@@ -29,7 +29,6 @@ function Settings() {
   return (
     <main>
       <h1>{text.options.title}</h1>
-      <LanguagePicker />
       {grants?.length === 0 && <p>{text.options.none}</p>}
       <ul>
         {grants?.map((g) => (
@@ -44,6 +43,7 @@ function Settings() {
       {error && <p role="alert">{error}</p>}
       {removed && <p role="status">{text.site.reloadNote}</p>}
       <Share />
+      <LanguagePicker />
     </main>
   );
 }
