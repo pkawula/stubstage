@@ -35,9 +35,9 @@ export const STORE_IGNORE_ARGS = ['--disable-extensions', '--disable-component-e
  * is started by hand on a fresh temp profile, with no startup window, and driven over CDP. The returned context's `close()` ends
  * the browser and deletes the profile, like a Playwright launch would.
  */
-async function launchByHand(executablePath: string, extension: string): Promise<BrowserContext> {
+async function launchByHand(executablePath: string, extension: string | undefined): Promise<BrowserContext> {
   const profile = mkdtempSync(join(tmpdir(), 'stubstage-real-apps-'));
-  const child = spawn(executablePath, [`--user-data-dir=${profile}`, '--remote-debugging-port=0', '--headless', '--no-startup-window', '--no-first-run', '--no-default-browser-check', `--disable-extensions-except=${extension}`, `--load-extension=${extension}`], { stdio: 'ignore' });
+  const child = spawn(executablePath, [`--user-data-dir=${profile}`, '--remote-debugging-port=0', '--headless', '--no-startup-window', '--no-first-run', '--no-default-browser-check', ...(extension ? [`--disable-extensions-except=${extension}`, `--load-extension=${extension}`] : [])], { stdio: 'ignore' });
   const stop = () => {
     try {
       child.kill('SIGKILL');
@@ -80,14 +80,19 @@ async function launchByHand(executablePath: string, extension: string): Promise<
   }
 }
 
-/** Launches the target. Unpacked targets get a fresh temp profile (profile ''), the store target its dedicated profile. */
-export function launchTarget(target: string, profile: string, extension: string): Promise<BrowserContext> {
-  if (target === 'chrome-store') return chromium.launchPersistentContext(storeProfile(), { channel: 'chrome', ignoreDefaultArgs: STORE_IGNORE_ARGS });
-  if (target === 'brave') return launchByHand(PATHS.brave(), extension);
+/**
+ * Launches the target. Unpacked targets get a fresh temp profile (profile ''), the store target its dedicated profile.
+ * `withExtension: false` (speed check only) launches the same browser with the same flags, minus the extension.
+ */
+export function launchTarget(target: string, profile: string, extension: string, withExtension = true): Promise<BrowserContext> {
+  if (target === 'chrome-store') {
+    return chromium.launchPersistentContext(storeProfile(), { channel: 'chrome', ignoreDefaultArgs: STORE_IGNORE_ARGS, ...(withExtension ? {} : { args: ['--disable-extensions'] }) });
+  }
+  if (target === 'brave') return launchByHand(PATHS.brave(), withExtension ? extension : undefined);
   if (target !== 'edge') throw new Error(`TARGET "${target}" is not one of ${TARGETS.join(', ')}`);
   return chromium.launchPersistentContext(profile, {
     executablePath: PATHS[target](),
     ignoreDefaultArgs: ['--disable-extensions'],
-    args: [`--disable-extensions-except=${extension}`, `--load-extension=${extension}`],
+    ...(withExtension ? { args: [`--disable-extensions-except=${extension}`, `--load-extension=${extension}`] } : {}),
   });
 }

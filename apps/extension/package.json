@@ -9,7 +9,8 @@
     "zip": "wxt zip",
     "typecheck": "wxt prepare && tsc --noEmit",
     "test:e2e": "wxt build && wxt build --mode e2e && node e2e/lab-prepare.mjs && playwright test",
-    "test:real-apps": "wxt build && wxt build --mode e2e && node e2e/real-apps/prepare.mjs && node e2e/lab-prepare.mjs && playwright test -c playwright.real-apps.config.ts"
+    "test:real-apps": "wxt build && wxt build --mode e2e && node e2e/real-apps/prepare.mjs && node e2e/lab-prepare.mjs && playwright test -c playwright.real-apps.config.ts",
+    "speed:real-apps": "wxt build && wxt build --mode e2e && node e2e/real-apps/prepare.mjs && node e2e/real-apps/speed.mjs"
   },
   "dependencies": {
     "@fontsource/figtree": "5.3.0",
