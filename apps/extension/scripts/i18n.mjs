@@ -231,6 +231,82 @@ export function pseudoMessages(en) {
   return Object.fromEntries(Object.entries(en).map(([key, message]) => [key, printPseudo(parseMessage(message))]));
 }
 
+/** Chrome's own `_locales` folders (https://developer.chrome.com/docs/extensions/reference/api/i18n#locales). A tag not here gets no `_locales` folder. */
+export const CHROME_LOCALES = [
+  'ar', 'am', 'bg', 'bn', 'ca', 'cs', 'da', 'de', 'el', 'en', 'en_AU', 'en_GB', 'en_US', 'es', 'es_419', 'et', 'fa', 'fi', 'fil', 'fr', 'gu', 'he', 'hi', 'hr', 'hu', 'id', 'it', 'ja', 'kn', 'ko', 'lt', 'lv', 'ml', 'mr', 'ms', 'nl', 'no', 'pl', 'pt_BR', 'pt_PT', 'ro', 'ru', 'sk', 'sl', 'sr', 'sv', 'sw', 'ta', 'te', 'th', 'tr', 'uk', 'vi', 'zh_CN', 'zh_TW',
+];
+
+/** Limits of the Chrome Web Store for the manifest texts (characters). */
+export const MANIFEST_LIMITS = { 'manifest.name': 75, 'manifest.description': 132 };
+
+/** The `_locales` folder of a language tag (`pt-BR` is `pt_BR`), or `undefined` when Chrome does not support it (or it is a pseudo-locale). */
+export function chromeLocale(tag) {
+  if (tag === PSEUDO) return undefined;
+  const folder = tag.replace(/-/g, '_').toLowerCase();
+  return CHROME_LOCALES.find((l) => l.toLowerCase() === folder);
+}
+
+/** The text of a message that has no ICU arguments (quotes resolved), or `undefined` when it has some. */
+function plainText(message) {
+  const ast = parseMessage(message);
+  return ast.every((el) => el.type === T.literal) ? ast.map((el) => el.value).join('') : undefined;
+}
+
+/** Problems of the manifest texts of one language (flat messages): ICU arguments, or a text longer than the store allows. */
+export function checkManifestTexts(flat) {
+  const problems = [];
+  for (const [key, message] of Object.entries(flat)) {
+    if (!key.startsWith('manifest.')) continue;
+    let text;
+    try {
+      text = plainText(message);
+    } catch {
+      continue; // invalid ICU is reported by checkLanguage
+    }
+    if (text === undefined) {
+      problems.push({ key, reason: 'a manifest text cannot have ICU arguments' });
+      continue;
+    }
+    if (key === 'manifest.name' && text !== 'Stubstage') problems.push({ key, reason: 'the product name is not translated: it must be "Stubstage"' });
+    const max = MANIFEST_LIMITS[key];
+    if (max !== undefined && [...text].length > max) problems.push({ key, reason: `longer than ${max} characters (${[...text].length})` });
+  }
+  return problems;
+}
+
+/** The Chrome messages of one language: `manifest.name` becomes `manifest_name` (Chrome keys allow letters, digits and `_`). A language without manifest keys gives `{}`. */
+export function manifestMessages(flat) {
+  const out = {};
+  for (const [key, message] of Object.entries(flat)) {
+    if (!key.startsWith('manifest.')) continue;
+    const text = plainText(message);
+    if (text !== undefined) out[key.replace(/\./g, '_')] = { message: text };
+  }
+  return out;
+}
+
+/**
+ * Writes `<out>/_locales/<folder>/messages.json` for every language with manifest texts and a Chrome-supported tag, from the language files.
+ * Returns the folders written and the tags skipped for lack of Chrome support (the caller warns). Never writes a pseudo-locale.
+ */
+export function writeChromeLocales(from = localesDir, out) {
+  const written = [];
+  const skipped = [];
+  for (const tag of languageTags(from).filter((t) => t !== PSEUDO)) {
+    const messages = manifestMessages(flatten(JSON.parse(readFileSync(join(from, `${tag}.json`), 'utf8'))));
+    if (Object.keys(messages).length === 0) continue;
+    const folder = chromeLocale(tag);
+    if (!folder) {
+      skipped.push(tag);
+      continue;
+    }
+    mkdirSync(join(out, '_locales', folder), { recursive: true });
+    writeFileSync(join(out, '_locales', folder, 'messages.json'), JSON.stringify(messages, null, 2));
+    written.push(folder);
+  }
+  return { written, skipped };
+}
+
 /** The tags a build ships: the pseudo-locale only in dev and test builds, never in production. */
 export function shippedTags(tags, mode) {
   return mode === 'production' ? tags.filter((tag) => tag !== PSEUDO) : tags;

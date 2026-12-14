@@ -165,8 +165,14 @@
     "panelNotOpened": "The panel did not open",
     "settings": "Settings"
   },
+  "manifest": {
+    "name": "Stubstage",
+    "description": "Decide what your API says next.",
+    "actionTitle": "Stubstage"
+  },
   "options": {
     "title": "Allowed sites",
+    "pageTitle": "Stubstage settings",
     "none": "No sites allowed yet",
     "removeFailed": "{label}: {error}",
     "language": "Language",

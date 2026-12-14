@@ -25,3 +25,17 @@ describe('the pseudo-locale is never shipped (AC-9)', () => {
     for (const tag of listed.filter((t) => t !== 'en')) expect(existsSync(join(test, 'i18n', `${tag}.json`)), tag).toBe(true);
   });
 });
+
+describe('58d: manifest texts and _locales in the built output (AC-1, AC-2, AC-5)', () => {
+  const dirs = [out('chrome-mv3'), out('chrome-mv3-e2e')];
+  for (const dir of dirs)
+    it.skipIf(!existsSync(dir))(`${dir.split('/').pop()}: manifest.json uses _locales, which holds English and no pseudo-locale`, () => {
+      const raw = readFileSync(join(dir, 'manifest.json'), 'utf8');
+      const manifest = JSON.parse(raw) as { name: string; description: string; default_locale: string; action: { default_title: string } };
+      expect([manifest.name, manifest.description, manifest.action.default_title, manifest.default_locale]).toEqual(['__MSG_manifest_name__', '__MSG_manifest_description__', '__MSG_manifest_actionTitle__', 'en']);
+      expect(raw).not.toContain('Decide what your API says next');
+      expect(readdirSync(join(dir, '_locales'))).toEqual(['en']);
+      expect(JSON.parse(readFileSync(join(dir, '_locales', 'en', 'messages.json'), 'utf8'))).toMatchObject({ manifest_name: { message: 'Stubstage' }, manifest_description: { message: 'Decide what your API says next.' } });
+      expect(all(join(dir, '_locales')).filter((f) => /xa/i.test(f))).toEqual([]);
+    });
+});

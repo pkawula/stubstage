@@ -296,3 +296,60 @@ test.describe('nothing is stored by pages that only read (AC-1)', () => {
     await expect.poll(() => htmlLang(page), WITHIN).toBe('en');
   });
 });
+
+// 58d AC-6, AC-7: the page titles follow the language.
+test.describe('page titles (58d AC-6, AC-7)', () => {
+  const BRAND_XA = /^Šťúƀšťáĝé~+$/;
+  const SETTINGS_XA = /^Šťúƀšťáĝé šéťťíñĝš~+$/;
+  const title = (page: Page) => page.evaluate(() => document.title);
+
+  test('English: the product title in popup and side panel, "Stubstage settings" in settings', async ({ context, worker, rig }) => {
+    await open(context, worker, rig, [m('a')]);
+    const popup = await popupFor(context, worker, rig.url + '/');
+    const panel = await panelFor(context, worker, rig.url + '/');
+    const options = await settings(context, worker);
+    await expect.poll(() => title(popup), WITHIN).toBe('Stubstage');
+    await expect.poll(() => title(panel), WITHIN).toBe('Stubstage');
+    await expect.poll(() => title(options), WITHIN).toBe('Stubstage settings');
+  });
+
+  test('a stored language is in the title before the first paint: no __MSG_ token, no English settings title, no stale language', async ({ context, worker, rig }) => {
+    await open(context, worker, rig, [m('a')]);
+    await setLang(worker, PSEUDO);
+    // record every title the document has from its start, and what it is when the first content is drawn
+    await context.addInitScript(() => {
+      const seen: string[] = [];
+      (window as unknown as { titles: string[] }).titles = seen;
+      new MutationObserver(() => seen.push(document.title)).observe(document, { subtree: true, childList: true, characterData: true });
+    });
+    const options = await settings(context, worker);
+    await expect(options.getByRole('heading', { level: 1 })).toBeVisible();
+    expect(await title(options)).toMatch(SETTINGS_XA);
+    const seen = await options.evaluate(() => (window as unknown as { titles: string[] }).titles);
+    for (const t of seen) expect(t === 'Stubstage' || SETTINGS_XA.test(t), t).toBe(true);
+    const popup = await popupFor(context, worker, rig.url + '/');
+    await expect(popup.getByRole('heading', { level: 1 })).toBeVisible();
+    expect(await title(popup)).toMatch(BRAND_XA);
+    const panel = await panelFor(context, worker, rig.url + '/');
+    await expect(panel.getByRole('tab').first()).toBeVisible();
+    expect(await title(panel)).toMatch(BRAND_XA);
+  });
+
+  test('the picker and a direct storage write change every open title within 1 s, without a reload', async ({ context, worker, rig }) => {
+    await open(context, worker, rig, [m('a')]);
+    const popup = await popupFor(context, worker, rig.url + '/');
+    const panel = await panelFor(context, worker, rig.url + '/');
+    const options = await settings(context, worker);
+    await expect.poll(() => title(options), WITHIN).toBe('Stubstage settings');
+    await options.getByLabel('Language', { exact: true }).selectOption(PSEUDO);
+    await expect.poll(() => title(options), WITHIN).toMatch(SETTINGS_XA);
+    await expect.poll(() => title(popup), WITHIN).toMatch(BRAND_XA);
+    await expect.poll(() => title(panel), WITHIN).toMatch(BRAND_XA);
+    await setLang(worker, 'auto');
+    await expect.poll(() => title(options), WITHIN).toBe('Stubstage settings');
+    await expect.poll(() => title(popup), WITHIN).toBe('Stubstage');
+    await expect.poll(() => title(panel), WITHIN).toBe('Stubstage');
+    await setLang(worker, PSEUDO);
+    await expect.poll(() => title(options), WITHIN).toMatch(SETTINGS_XA);
+  });
+});

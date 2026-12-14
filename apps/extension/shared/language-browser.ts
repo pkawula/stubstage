@@ -1,5 +1,6 @@
 // The language service bound to the browser: storage, the packed language files, `navigator.languages`, `<html lang>` (gh-58c2).
 import { LANG_KEY } from './keys';
+import { pageTitle } from './page-title';
 import { languageService, type LanguageService } from './text/language';
 import { i18n, type Catalog } from './text/text';
 
@@ -26,7 +27,9 @@ export function getLanguage(): LanguageService {
       return () => browser.storage.onChanged.removeListener(on);
     },
     applied: (tag) => {
-      if (typeof document !== 'undefined') document.documentElement.lang = tag;
+      if (typeof document === 'undefined') return;
+      document.documentElement.lang = tag;
+      document.title = pageTitle(location.pathname) ?? document.title;
     },
   }));
 }

@@ -168,8 +168,14 @@ export type Text = {
     panelNotOpened: string;
     settings: string;
   };
+  manifest: {
+    name: string;
+    description: string;
+    actionTitle: string;
+  };
   options: {
     title: string;
+    pageTitle: string;
     none: string;
     removeFailed: (params: { label: string | number; error: string | number }) => string;
     language: string;

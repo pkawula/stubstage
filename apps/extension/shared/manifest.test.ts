@@ -50,3 +50,20 @@ describe('#30 AC-7: AI provider hosts are optional; nothing else changes', () =>
     expect(src.match(/content_security_policy/g)).toHaveLength(1);
   });
 });
+
+describe('58d AC-1: manifest texts come from _locales', () => {
+  for (const browser of ['chrome', 'firefox'])
+    for (const mode of ['production', 'development', 'e2e'])
+      it(`${browser} ${mode}: name, description and toolbar title are __MSG_ references, default locale en`, () => {
+        const m = manifestFor({ mode, browser }) as unknown as { name: string; description: string; default_locale: string; action: { default_title: string } };
+        expect(m.name).toBe('__MSG_manifest_name__');
+        expect(m.description).toBe('__MSG_manifest_description__');
+        expect(m.action.default_title).toBe('__MSG_manifest_actionTitle__');
+        expect(m.default_locale).toBe('en');
+      });
+  it('no English literal for them is left in manifest.ts', () => {
+    const src = readFileSync(new URL('./manifest.ts', import.meta.url), 'utf8');
+    expect(src).not.toContain('Decide what your API says next');
+    expect(src).not.toMatch(/(name|description|default_title): '(?!__MSG_)/);
+  });
+});

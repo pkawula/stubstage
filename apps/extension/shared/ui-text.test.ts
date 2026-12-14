@@ -5,12 +5,8 @@ import { describe, expect, it } from 'vitest';
 import { findTopLevelTextReads, findUiText } from './ui-text';
 import { flatten } from '../scripts/i18n.mjs';
 
-/** Strings in static HTML that cannot move into shared/text/locales/en.json. Key: path relative to apps/extension. */
-const ALLOWLIST: Record<string, string> = {
-  'entrypoints/popup/index.html': '<title> in static HTML cannot import TS (issue 58 handles it with the manifest)',
-  'entrypoints/options/index.html': '<title> in static HTML cannot import TS (issue 58 handles it with the manifest)',
-  'entrypoints/sidepanel/index.html': '<title> in static HTML cannot import TS (issue 58 handles it with the manifest)',
-};
+/** Strings in static HTML that cannot move into shared/text/locales/en.json. Key: path relative to apps/extension. The `<title>` of a page is `Stubstage` and is set from the language file at start (shared/page-title.ts), so none is needed. */
+const ALLOWLIST: Record<string, string> = {};
 
 /** Prose in plain `.ts` files that is not UI text. Key: path relative to apps/extension, then the exact text. At most 10 entries. */
 const TS_ALLOWLIST: Record<string, Record<string, string>> = {
@@ -23,13 +19,14 @@ const TS_ALLOWLIST: Record<string, Record<string, string>> = {
   'shared/ai/chat.ts': {
     'Bearer ${}': 'HTTP Authorization header value: protocol syntax, not UI text',
   },
-  'shared/manifest.ts': {
-    'Decide what your API says next.': 'Manifest description: item 4 of issue 58 moves it to _locales',
-  },
   'shared/no-eval.ts': {
     'new Function': 'Name of a code pattern the scanner reports: source syntax, not UI text',
   },
 };
+
+/** The letter-bearing `<title>` literals of static pages other than `Stubstage`. */
+const findHtmlTitles = (pages: readonly (readonly [string, string])[]) =>
+  pages.flatMap(([p, html]) => [...html.matchAll(/<title>([^<]*)<\/title>/g)].filter((m) => /\p{L}/u.test(m[1] ?? '') && m[1]?.trim() !== 'Stubstage').map((m) => `${p}: ${JSON.stringify(m[1])}`));
 
 describe('findUiText (AC-5 self-test)', () => {
   it('catches JSX text nodes', () => {
@@ -148,11 +145,16 @@ describe('no inline UI text (AC-5 guard)', () => {
       for (const t of Object.keys(texts)) expect(found, `${rel}: ${t}`).toContain(t);
     }
   });
-  it('static HTML titles are allowlisted', () => {
+  it('static HTML titles are only "Stubstage" (58d AC-8)', () => {
     const pages = readdirSync(join(root, 'entrypoints'), { withFileTypes: true }).filter((d) => d.isDirectory() && d.name !== 'testbed').map((d) => `entrypoints/${d.name}/index.html`);
-    const found = pages.filter((p) => /<title>[^<]*\p{L}/u.test(readFileSync(join(root, p), 'utf8')) && !(p in ALLOWLIST));
-    expect(found).toEqual([]);
-    for (const p of Object.keys(ALLOWLIST)) expect(pages, p).toContain(p);
+    expect(pages.length).toBeGreaterThan(2);
+    expect(findHtmlTitles(pages.map((p) => [p, readFileSync(join(root, p), 'utf8')] as const))).toEqual([]);
+    expect(Object.keys(ALLOWLIST)).toEqual([]);
+  });
+  it('the title guard fails on a letter-bearing literal other than Stubstage (58d AC-8 self-test)', () => {
+    expect(findHtmlTitles([['a.html', '<title>Stubstage settings</title>']])).toEqual(['a.html: "Stubstage settings"']);
+    expect(findHtmlTitles([['a.html', '<title>Settings</title>']])).toHaveLength(1);
+    expect(findHtmlTitles([['a.html', '<title>Stubstage</title>'], ['b.html', '<title>12</title>'], ['c.html', '<title></title>']])).toEqual([]);
   });
   it('allowlists are small and have reasons', () => {
     expect(Object.keys(ALLOWLIST).length).toBeLessThanOrEqual(5);
@@ -167,7 +169,8 @@ describe('en.json has no duplicate text (AC-4, AC-9)', () => {
   it('no two messages have the same value: shared words are one key used by several call sites', () => {
     const flat = flatten(JSON.parse(readFileSync(join(localesDir, 'en.json'), 'utf8')));
     const byValue = new Map<string, string[]>();
-    for (const [key, value] of Object.entries(flat)) byValue.set(value, [...(byValue.get(value) ?? []), key]);
+    // The manifest group is Chrome's own namespace (`_locales`): its texts may repeat a word used in the UI.
+    for (const [key, value] of Object.entries(flat).filter(([k]) => !k.startsWith('manifest.'))) byValue.set(value, [...(byValue.get(value) ?? []), key]);
     const dupes = [...byValue].filter(([, keys]) => keys.length > 1).map(([value, keys]) => `${JSON.stringify(value)}: ${keys.join(', ')}`);
     expect(dupes).toEqual([]);
   });

@@ -1,9 +1,9 @@
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { join } from 'node:path';
 import { defineConfig } from 'wxt';
 import { manifestFor } from './shared/manifest';
-import { compiledDir, shippedTags } from './scripts/i18n.mjs';
+import { compiledDir, shippedTags, writeChromeLocales, localesDir } from './scripts/i18n.mjs';
 
 // Messages reach the runtime already compiled (scripts/i18n.mjs), so no ICU parser is bundled: `intl-messageformat` gets the parser without its parser.
 const noParser = createRequire(createRequire(import.meta.url).resolve('intl-messageformat')).resolve('@formatjs/icu-messageformat-parser/no-parser.js');
@@ -20,7 +20,19 @@ export default defineConfig({
       mkdirSync(join(list, '..'), { recursive: true });
       writeFileSync(list, JSON.stringify(tags));
       files.push({ absoluteSrc: list, relativeDest: 'i18n/languages.json' });
+      // The manifest texts: `_locales/<folder>/messages.json` per language, made from the language files (never hand-edited, never a pseudo-locale).
+      const chrome = join(wxt.config.wxtDir, 'i18n', wxt.config.mode, 'chrome');
+      rmSync(chrome, { recursive: true, force: true });
+      const { written, skipped } = writeChromeLocales(localesDir, chrome);
+      for (const folder of written) files.push({ absoluteSrc: join(chrome, '_locales', folder, 'messages.json'), relativeDest: `_locales/${folder}/messages.json` });
+      for (const tag of skipped) console.warn(`i18n: "${tag}" is not a language Chrome supports in _locales: no manifest texts for it (its pages still get the language)`);
       for (const tag of tags) if (tag !== 'en') files.push({ absoluteSrc: join(compiledDir, `${tag}.json`), relativeDest: `i18n/${tag}.json` });
+    },
+    // WXT copies the popup `<title>` over `action.default_title`; the manifest's own `__MSG_` value (manifestFor) wins.
+    'build:manifestGenerated': (wxt, manifest) => {
+      const own = manifestFor({ mode: wxt.config.mode, browser: wxt.config.browser }).action.default_title;
+      const action = wxt.config.manifestVersion === 2 ? 'browser_action' : 'action';
+      manifest[action] = { ...manifest[action], default_title: own };
     },
     // The test bed page exists only in the test build.
     'entrypoints:resolved': (wxt, entrypoints) => {
