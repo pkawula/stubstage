@@ -168,7 +168,9 @@
   "options": {
     "title": "Allowed sites",
     "none": "No sites allowed yet",
-    "removeFailed": "{label}: {error}"
+    "removeFailed": "{label}: {error}",
+    "language": "Language",
+    "languageAuto": "Browser language ({name})"
   },
   "ai": {
     "providers": {

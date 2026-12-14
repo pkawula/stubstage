@@ -189,8 +189,20 @@ export async function listGrants(api: Pick<SiteApi, 'permissions'>): Promise<Gra
       const m = /^(\*|https?):\/\/([^/]*)\//.exec(origin);
       const host = all ? '*' : (m?.[2] ?? origin);
       const wide = all || host.includes('*') || !m || m[1] === '*' || !origin.endsWith('/*');
-      const label = all ? text.site.allSites : wide ? origin : text.site.grant({ host, scheme: m![1]! });
-      return { origin, host, label, wide, removeLabel: text.site.removeGrant({ label }) };
+      const scheme = m?.[1] ?? '';
+      // The words are read when they are drawn, so they follow the language.
+      const label = () => (all ? text.site.allSites : wide ? origin : text.site.grant({ host, scheme }));
+      return {
+        origin,
+        host,
+        wide,
+        get label() {
+          return label();
+        },
+        get removeLabel() {
+          return text.site.removeGrant({ label: label() });
+        },
+      };
     })
     .sort((a, b) => a.host.localeCompare(b.host) || a.origin.localeCompare(b.origin));
 }

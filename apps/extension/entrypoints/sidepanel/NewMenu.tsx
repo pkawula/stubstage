@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, useState, type KeyboardEvent } from 'react';
-import { STARTS, type StartKind } from '../../shared/editor';
+import { starts, type StartKind } from '../../shared/editor';
 import { text } from '../../shared/text/text';
 
 /** "Record this page" (#22): `blocked` says why it cannot start here. */
@@ -56,7 +56,7 @@ export function NewMenu({ disabled, onPick, up, record }: { disabled?: boolean; 
       </button>
       {open && (
         <div ref={list} role="menu" aria-label={text.common.newMock} className={`menu${up ? ' up' : ''}`} onKeyDown={keys}>
-          {STARTS.map((s) => (
+          {starts().map((s) => (
             <button
               key={s.kind}
               role="menuitem"

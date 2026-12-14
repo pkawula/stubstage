@@ -10,7 +10,7 @@ import { Area, Form_, Headers, idOf, JsonBox, Num, Pick, Text, useErr, useForm, 
 import { FillMenu } from './FillMenu';
 import { StreamBody, StreamHead } from './Stream';
 
-const BODY_OPTIONS: readonly (readonly [string, string])[] = [
+const bodyOptions = (): readonly (readonly [string, string])[] => [
   ['json', text.form.json],
   ['text', text.common.text],
   ['base64', text.common.base64],
@@ -24,7 +24,7 @@ function Body({ holder, label, required, cue }: { holder: Path; label: string; r
   const { mock, reshape, update, fill } = useForm();
   const value = getIn(mock, holder);
   const kind = bodyKindOf(value);
-  const options: readonly (readonly [string, string])[] = [...(required && kind !== 'none' ? [] : [['none', required ? text.form.chooseKind : text.form.noBody] as const]), ...BODY_OPTIONS];
+  const options: readonly (readonly [string, string])[] = [...(required && kind !== 'none' ? [] : [['none', required ? text.form.chooseKind : text.form.noBody] as const]), ...bodyOptions()];
   const schema = fill && cue !== undefined ? fillSchema(mock, fill.endpoints, cue) : undefined;
   return (
     <>
@@ -189,7 +189,7 @@ function Methods() {
   );
 }
 
-const ADDRESS_TYPES: readonly (readonly [string, string])[] = [
+const addressTypes = (): readonly (readonly [string, string])[] => [
   ['any', text.common.anyAddress],
   ['exact', text.form.addressTypes.exact],
   ['contains', text.common.contains],
@@ -208,7 +208,7 @@ function Address() {
         path={['match', 'url', 'type']}
         label={text.form.addressType}
         value={type}
-        options={ADDRESS_TYPES}
+        options={addressTypes()}
         onChange={(t) => reshape(['match', 'url'], t === 'any' ? undefined : { type: t, value: isRecord(url) && typeof url.value === 'string' ? url.value : '' })}
       />
       {type !== 'any' && <Text path={['match', 'url', 'value']} label={text.common.address} />}
@@ -288,7 +288,7 @@ function Sequence() {
   );
 }
 
-const CHANGE_TYPES: readonly (readonly [string, string])[] = [
+const changeTypes = (): readonly (readonly [string, string])[] => [
   ['none', text.form.changeTypes.none],
   ['replace', text.form.changeTypes.replace],
   ['json-patch', text.form.changeTypes['json-patch']],
@@ -305,7 +305,7 @@ function BodyChange({ path, label }: { path: Path; label: string }) {
         path={[...path, 'type']}
         label={label}
         value={type}
-        options={CHANGE_TYPES}
+        options={changeTypes()}
         onChange={(t) => reshape(path, t === 'none' ? undefined : t === 'replace' ? { type: t, text: '' } : t === 'json-patch' ? { type: t, ops: [] } : { type: t, patch: {} })}
       />
       {type === 'replace' && <Body holder={path} label={text.form.newBody} required />}

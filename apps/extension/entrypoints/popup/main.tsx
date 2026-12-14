@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
-import { createRoot } from 'react-dom/client';
 import '../../shared/theme.css';
+import { mount } from '../../shared/language-react';
 import { Logo } from '../../shared/Logo';
 import { LIVE_KEY, OFF_KEY } from '../../shared/keys';
 import { readOff, setSiteOff } from '../../shared/off';
@@ -137,4 +137,4 @@ function Popup() {
   );
 }
 
-createRoot(document.getElementById('root')!).render(<Popup />);
+mount(Popup);

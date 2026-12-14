@@ -2,6 +2,7 @@ import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent } from 
 import { MAX_SEED } from '@stubstage/core/sample';
 import { fillItems, MODES, newSeed, parseSeed, unfilledText, type FillItem } from '../../shared/sample-fill';
 import { text as ui } from '../../shared/text/text';
+import { useLanguage } from '../../shared/language-react';
 
 interface Props {
   /** The heading of the body ("Body"). */
@@ -29,11 +30,13 @@ export function FillMenu({ title, schema, seed, setSeed, onPick, body }: Props) 
   const [active, setActive] = useState(0);
   const id = useId();
   const n = parseSeed(seed);
+  const language = useLanguage(); // the labels follow the language
   const items = useMemo((): FillItem[] => {
+    void language;
     if (!open) return [];
     if (n !== undefined) return fillItems(schema, n);
     return MODES.map((mode) => ({ mode, label: ui.sample.modes[mode].label, hint: ui.sample.needSeed, disabled: true, result: { available: false, bodies: [], unfilled: [] } }));
-  }, [open, schema, n]);
+  }, [open, schema, n, language]);
   const all = () => [...(list.current?.querySelectorAll<HTMLElement>('[role=menuitem]') ?? [])];
 
   useEffect(() => {

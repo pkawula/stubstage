@@ -14,6 +14,7 @@ import {
   type Selection,
 } from '@stubstage/core/format';
 import { DropFile } from './DropFile';
+import { useLanguage } from './language-react';
 import { warnView } from './network-view';
 import { text as ui } from './text/text';
 import { problemOf } from './panel-view';
@@ -31,7 +32,10 @@ interface Download {
 
 /** Plain links to blob addresses: no `downloads` permission. Revoked when the data changes. */
 function useDownloads(file: MockFile | undefined): Download[] {
+  // The labels are words: made again when the language changes.
+  const language = useLanguage();
   const links = useMemo(() => {
+    void language;
     const made: Download[] = [];
     if (!file) return made;
     const add = (label: string, name: string, selection: Selection) => {
@@ -42,7 +46,7 @@ function useDownloads(file: MockFile | undefined): Download[] {
     for (const s of file.scenes) add(ui.share.exportScene({ name: s.name }), `stubstage-scene-${slug(s.name)}.json`, { kind: 'scene', id: s.id });
     for (const m of file.mocks) add(ui.share.exportMock({ name: m.name }), `stubstage-mock-${slug(m.name)}.json`, { kind: 'mock', id: m.id });
     return made;
-  }, [file]);
+  }, [file, language]);
   useEffect(() => () => links.forEach((d) => URL.revokeObjectURL(d.href)), [links]);
   return links;
 }

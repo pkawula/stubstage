@@ -3,7 +3,10 @@ import { i18n as active, type I18n } from './text';
 
 export type ListKind = 'conjunction' | 'disjunction' | 'unit';
 
-export function createIntl(i18n: I18n) {
+/** The browser's languages, best first (the first is the browser's own locale). */
+const browserLanguages = (): readonly string[] => (typeof navigator === 'undefined' ? [] : navigator.languages?.length ? navigator.languages : [navigator.language]);
+
+export function createIntl(i18n: I18n, preferred: () => readonly string[] = browserLanguages) {
   /** English lists read "a, b and c" (en-GB); the other languages use their own tag. */
   const listLocale = () => (i18n.language === 'en' ? 'en-GB' : i18n.language);
   return {
@@ -21,8 +24,16 @@ export function createIntl(i18n: I18n) {
       const s = Math.max(0, Math.floor(ms / 1000));
       return i18n.text.common.clock({ minutes: Math.floor(s / 60), seconds: s % 60 });
     },
-    /** "8 Dec": a fixed en-GB pattern in every language for now. */
-    dayMonth: (when: Date): string => new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short' }).format(when),
+    /**
+     * "Dec 8" or "8 Dec": the browser's own locale (`en-US`, `en-GB`) when its base language is the UI language, else the UI language.
+     * Only dates follow the browser's region; numbers and lists stay on the UI language.
+     */
+    dayMonth: (when: Date): string => {
+      const base = (tag: string) => tag.split('-')[0]!.toLowerCase();
+      const own = preferred()[0];
+      const locale = own && base(own) === base(i18n.language) ? own : i18n.language;
+      return new Intl.DateTimeFormat(locale, { day: 'numeric', month: 'short' }).format(when);
+    },
   };
 }
 

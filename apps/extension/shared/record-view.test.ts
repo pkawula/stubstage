@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { HarGroupSummary } from './har-session';
 import { liveRows, pickRow, recordBlocked, recordSceneName } from './record-view';
 import { clock, recordFacts } from './text/compose';
@@ -61,8 +61,12 @@ describe('pickRow (AC-11)', () => {
 });
 
 describe('recordSceneName and the clock (AC-10, AC-11)', () => {
-  it('"<page title or host>, recorded <d Mon>"', () => {
+  afterEach(() => vi.unstubAllGlobals());
+  it('"<page title or host>, recorded <d Mon>"; the date order follows the browser region (AC-10 of gh-58c2)', () => {
     const when = new Date(2026, 11, 8, 12);
+    vi.stubGlobal('navigator', { languages: ['en-US'], language: 'en-US' });
+    expect(recordSceneName('Checkout', 'shop.test', when)).toBe('Checkout, recorded Dec 8');
+    vi.stubGlobal('navigator', { languages: ['en-GB'], language: 'en-GB' });
     expect(recordSceneName('  Checkout\n – Shop ', 'shop.test', when)).toBe('Checkout – Shop, recorded 8 Dec');
     expect(recordSceneName('', 'shop.test', when)).toBe('shop.test, recorded 8 Dec');
     expect(recordSceneName(undefined, 'shop.test', when)).toBe('shop.test, recorded 8 Dec');

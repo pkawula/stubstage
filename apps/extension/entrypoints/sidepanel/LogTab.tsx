@@ -7,6 +7,7 @@ import { text } from '../../shared/text/text';
 import { helpText, whoText } from '../../shared/text/compose';
 import { createFromEntry, details, logWarning, MAX_ROWS, NO_FILTER, summary, viewOf, warning, type LogFilter } from '../../shared/log-view';
 import { OffSiteWarning } from '../../shared/Warning';
+import { useLanguage } from '../../shared/language-react';
 
 const EMPTY = emptyLog();
 /** A stable id for the warning of an entry (its key, made safe for an id). */
@@ -35,7 +36,8 @@ export function LogTab({ tabId, file, onCreated }: { tabId: number | undefined; 
     return () => browser.storage.onChanged.removeListener(onChange);
   }, [load, tabId]);
 
-  const view = useMemo(() => viewOf(record, filter), [record, filter]);
+  const language = useLanguage(); // the words of the rows follow the language
+  const view = useMemo(() => (void language, viewOf(record, filter)), [record, filter, language]);
   const chosen = view.rows.find((e) => e.k === open);
 
   const clear = () => {

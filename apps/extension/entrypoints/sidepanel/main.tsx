@@ -1,5 +1,4 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
-import { createRoot } from 'react-dom/client';
 import { ImportTab } from './ImportTab';
 import { AiPanel } from './AiGenerate';
 import { useAiRun } from './ai-run-flow';
@@ -22,6 +21,7 @@ import { RecordBanner, RecordScreen } from './RecordView';
 import { useRecording } from './record-flow';
 import { recordBlocked } from '../../shared/record-view';
 import '../../shared/theme.css';
+import { mount } from '../../shared/language-react';
 
 type TabName = 'Mocks' | 'Log' | 'Import' | 'AI';
 const TABS: readonly TabName[] = ['Mocks', 'Log', 'Import', 'AI'];
@@ -265,4 +265,4 @@ function Panel() {
   );
 }
 
-createRoot(document.getElementById('root')!).render(<Panel />);
+mount(Panel);

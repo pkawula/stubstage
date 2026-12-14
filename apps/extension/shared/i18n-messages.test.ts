@@ -15,7 +15,13 @@ const json = <T>(file: string): T => JSON.parse(readFileSync(file, 'utf8')) as T
 const english = (): Catalog => compileFile(join(localesDir, 'en.json')) as unknown as Catalog;
 const language = (name: string): Catalog => compileFile(fixture(name)) as unknown as Catalog;
 
-afterEach(() => vi.restoreAllMocks());
+afterEach(() => {
+  vi.restoreAllMocks();
+  vi.unstubAllGlobals();
+});
+
+/** The browser's languages, as the page reads them (`navigator.languages`). */
+const browserIs = (...languages: string[]) => vi.stubGlobal('navigator', { languages, language: languages[0] });
 
 // --- AC-1: English is byte-identical to the English of before the migration ---
 
@@ -60,6 +66,8 @@ describe('English output is byte-identical to before the migration (AC-1)', () =
     for (const f of ['popup.counts', 'offsite.importButton', 'check.failing', 'record.fullCalls', 'check.min', 'openapi.problems', 'ai.errors.limit', 'common.couldNotSave']) expect(fns.has(f), f).toBe(true);
   });
   it('every message of the snapshot renders to the same text', () => {
+    // The snapshot is British English; the one change of this release is the date order, which follows the browser's region (AC-10 of gh-58c2).
+    browserIs('en-GB');
     const wrong: string[] = [];
     for (const row of rows) {
       let got: unknown;
@@ -124,18 +132,32 @@ describe('Intl in the active language (AC-6)', () => {
     expect(compose.updated(61)).toBe('Updated 1 hour ago.');
     expect(compose.updated(3000)).toBe('Updated 2 days ago.');
   });
-  it('English keeps its sizes, durations, lists and the fixed date pattern', () => {
-    const intl = createIntl(i18n);
+  it('English keeps its sizes, durations and lists; the date follows the browser region (en-GB "8 Dec", en-US "Dec 8")', () => {
+    const intl = createIntl(i18n, () => ['en-GB']);
     expect([840, 12 * 1024, 48.2 * 1024 * 1024].map(intl.fileSize)).toEqual(['840 B', '12 KB', '48.2 MB']);
     expect(intl.list(['a', 'b', 'c'])).toBe('a, b and c');
     expect(intl.list(['a', 'b', 'c'], 'disjunction')).toBe('a, b or c');
     expect(intl.list(['a', 'b', 'c'], 'unit')).toBe('a, b, c');
     expect(intl.clock(3_600_000)).toBe('60:00');
     expect(intl.dayMonth(new Date(2026, 11, 8, 12))).toBe('8 Dec');
+    expect(createIntl(i18n, () => ['en-US']).dayMonth(new Date(2026, 11, 8, 12))).toBe('Dec 8');
   });
-  it('the German date pattern stays en-GB in this release', async () => {
-    const intl = createIntl(await german());
-    expect(intl.dayMonth(new Date(2026, 11, 8, 12))).toBe('8 Dec');
+  it('the date uses the browser locale only when its base language is the UI language (AC-10)', async () => {
+    const day = new Date(2026, 11, 8, 12);
+    const en = (...p: string[]) => createIntl(i18n, () => p).dayMonth(day);
+    expect(en('en-US', 'pl')).toBe('Dec 8');
+    expect(en('en-GB')).toBe('8 Dec');
+    expect(en('en')).toBe('Dec 8');
+    // a browser in another language: the UI language decides
+    expect(en('pl-PL')).toBe('Dec 8');
+    expect(createIntl(await german(), () => ['en-US']).dayMonth(day)).toBe('8. Dez.');
+    expect(createIntl(await german(), () => ['de-AT']).dayMonth(day)).toBe('8. Dez.');
+    expect(createIntl(await german(), () => []).dayMonth(day)).toBe('8. Dez.');
+  });
+  it('numbers and lists stay on the UI language, not the browser region', () => {
+    const intl = createIntl(i18n, () => ['en-US']);
+    expect(intl.list(['a', 'b', 'c'])).toBe('a, b and c');
+    expect(intl.fileSize(48.2 * 1024 * 1024)).toBe('48.2 MB');
   });
   it('the English-only helpers are gone', () => {
     expect(() => readFileSync(fileURLToPath(new URL('./text/en.ts', import.meta.url)))).toThrow();

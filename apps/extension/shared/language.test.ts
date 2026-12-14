@@ -1,0 +1,238 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { checkLanguage, compileFile, compileFlat, flatten, languageTags, localesDir, PSEUDO as SCRIPT_PSEUDO, pseudoMessages, shippedTags } from '../scripts/i18n.mjs';
+import { badgeFor } from './tab-stats';
+import { AUTO, languageName, languageService, PSEUDO, resolveLanguage, selectable, type LanguageDeps } from './text/language';
+import { createI18n, i18n, type Catalog } from './text/text';
+
+const fixtures = fileURLToPath(new URL('./text/fixtures/', import.meta.url));
+const enFlat = flatten(JSON.parse(readFileSync(join(localesDir, 'en.json'), 'utf8')));
+const english = (): Catalog => compileFile(join(localesDir, 'en.json')) as unknown as Catalog;
+const pseudo = (): Catalog => compileFlat(pseudoMessages(enFlat)) as unknown as Catalog;
+
+afterEach(() => {
+  vi.restoreAllMocks();
+  i18n.switchTo('en', english());
+});
+
+describe('resolveLanguage (AC-1)', () => {
+  const files = ['en', 'pl', 'pt', 'pt-BR', 'de'];
+  it('a stored tag with a file wins over the browser', () => {
+    expect(resolveLanguage('de', ['pl'], files)).toBe('de');
+    expect(resolveLanguage('pt-BR', ['en'], files)).toBe('pt-BR');
+    expect(resolveLanguage('PL', ['de'], files)).toBe('pl');
+  });
+  it('nothing stored, auto, broken, or a tag with no file: the first browser language that has a file', () => {
+    for (const stored of [undefined, null, AUTO, 42, {}, '', 'xx', 'fr']) expect(resolveLanguage(stored, ['de-AT', 'pl'], files), String(stored)).toBe('de');
+    expect(resolveLanguage('xx', ['fr', 'pl-PL', 'de'], files)).toBe('pl');
+  });
+  it('exact tag first, then base', () => {
+    expect(resolveLanguage(undefined, ['pt-BR'], files)).toBe('pt-BR');
+    expect(resolveLanguage(undefined, ['pt-PT'], files)).toBe('pt');
+    expect(resolveLanguage(undefined, ['pt-BR'], ['en', 'pt'])).toBe('pt');
+    expect(resolveLanguage(undefined, ['pl-PL'], files)).toBe('pl');
+    expect(resolveLanguage(undefined, ['zh-Hant-TW'], ['en', 'zh-Hant'])).toBe('zh-Hant');
+    expect(resolveLanguage(undefined, ['pt-br'], files)).toBe('pt-BR');
+  });
+  it('the first entry that has a file wins, even a base match of an earlier entry', () => {
+    expect(resolveLanguage(undefined, ['pl-PL', 'de'], files)).toBe('pl');
+    expect(resolveLanguage(undefined, ['fr', 'de'], files)).toBe('de');
+  });
+  it('no match: English', () => {
+    expect(resolveLanguage(undefined, ['fr', 'ja'], files)).toBe('en');
+    expect(resolveLanguage(undefined, [], files)).toBe('en');
+    expect(resolveLanguage('pl', ['pl'], ['en'])).toBe('en');
+  });
+});
+
+describe('the language list (AC-2, AC-3)', () => {
+  it('the pseudo-locale counts as selectable only in dev and test builds', () => {
+    expect(selectable(['en', PSEUDO, 'pl'], true)).toEqual(['en', PSEUDO, 'pl']);
+    expect(selectable(['en', PSEUDO, 'pl'], false)).toEqual(['en', 'pl']);
+  });
+  it('only English is selectable in production today: no picker; a second file makes it appear', () => {
+    expect(selectable(languageTags(localesDir), false)).toEqual(['en']);
+    expect(selectable(['en', 'pl'], false).length).toBeGreaterThan(1);
+    expect(selectable(['en', PSEUDO], false).length).toBe(1);
+  });
+  it('names a language in its own name; the tag when the browser has none', () => {
+    expect(languageName('en')).toBe('English');
+    expect(languageName('pl')).toBe('polski');
+    expect(languageName('de')).toBe('Deutsch');
+    expect(languageName('not a tag')).toBe('not a tag');
+    expect(languageName(PSEUDO).length).toBeGreaterThan(0);
+  });
+  it('the runtime and the build script name the pseudo-locale the same', () => {
+    expect(PSEUDO).toBe(SCRIPT_PSEUDO);
+  });
+});
+
+/** A language service over fakes: the stored choice, the files that exist, and the browser's languages. */
+function rig({ stored, files: given, preferred, ...over }: Partial<Omit<LanguageDeps, 'preferred'>> & { stored?: unknown; files?: Record<string, unknown>; preferred?: string[] } = {}) {
+  let watcher = () => {};
+  const state = { stored, loads: [] as string[] };
+  const files: Record<string, unknown> = given ?? { pl: compileFile(join(fixtures, 'pl.json')), de: compileFile(join(fixtures, 'de.json')), [PSEUDO]: pseudo() };
+  const target = createI18n(english());
+  const deps: LanguageDeps = {
+    i18n: target,
+    read: async () => state.stored,
+    languages: async () => ['en', ...Object.keys(files)],
+    load: async (tag) => {
+      state.loads.push(tag);
+      if (!(tag in files)) throw new Error('404');
+      return files[tag];
+    },
+    preferred: () => preferred ?? ['en-US'],
+    watch: (changed) => {
+      watcher = changed;
+      return () => {};
+    },
+    ...over,
+  };
+  const service = languageService(deps);
+  return { service, target, state, change: async (stored: unknown) => { state.stored = stored; watcher(); await service.refresh(); } };
+}
+
+describe('the language service (AC-1, AC-4, AC-12)', () => {
+  it('loads the stored language before it says it is ready', async () => {
+    const r = rig({ stored: 'de' });
+    expect(await r.service.start()).toBe('de');
+    expect(r.target.language).toBe('de');
+    expect(r.target.text.common.requests({ n: 2 })).toBe('2 Anfragen');
+  });
+  it('follows the browser when nothing is stored', async () => {
+    const r = rig({ preferred: ['pl-PL'] });
+    await r.service.start();
+    expect(r.target.language).toBe('pl');
+  });
+  it('a stored change switches the language live and tells the listeners', async () => {
+    const r = rig({ stored: 'de' });
+    await r.service.start();
+    const seen: string[] = [];
+    r.service.subscribe(() => seen.push(r.target.language));
+    await r.change('pl');
+    expect(r.target.language).toBe('pl');
+    await r.change(AUTO);
+    expect(r.target.language).toBe('en');
+    expect(seen.at(-1)).toBe('en');
+    expect(seen).toContain('pl');
+  });
+  it('the last stored choice wins when changes come fast', async () => {
+    const r = rig({ stored: 'de' });
+    await r.service.start();
+    r.state.stored = 'pl';
+    const a = r.service.refresh();
+    r.state.stored = 'de';
+    const b = r.service.refresh();
+    await Promise.all([a, b]);
+    expect(r.target.language).toBe('de');
+  });
+  it('the list of languages is read once', async () => {
+    const calls = vi.fn(async () => ['en', 'pl']);
+    const r = rig({ languages: calls, stored: 'pl' });
+    await r.service.start();
+    await r.change('en');
+    expect(calls).toHaveBeenCalledTimes(1);
+  });
+  it('a language whose asset fails to load: English, one warning, nothing throws, the picker choice still works (AC-12)', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const r = rig({ stored: 'pl', files: {} , languages: async () => ['en', 'pl'] });
+    await expect(r.service.start()).resolves.toBe('en');
+    expect(r.target.text.common.save).toBe('Save');
+    expect(warn).toHaveBeenCalledTimes(1);
+    await expect(r.change('en')).resolves.toBeUndefined();
+  });
+  it('an asset that is not a catalog: English, one warning (AC-12)', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const r = rig({ stored: 'pl', files: { pl: { 'common.save': 'Zapisz' } } });
+    await r.service.start();
+    expect(r.target.language).toBe('en');
+    expect(warn).toHaveBeenCalledTimes(1);
+  });
+  it('a list of languages that cannot be read, or is not a list: English only', async () => {
+    for (const languages of [async () => { throw new Error('x'); }, async () => 'pl' as unknown as string[], async () => []]) {
+      const r = rig({ languages, stored: 'pl' });
+      expect(await r.service.start()).toBe('en');
+    }
+  });
+  it('a broken stored value is read as auto', async () => {
+    const r = rig({ stored: { a: 1 }, preferred: ['de'] });
+    await r.service.start();
+    expect(r.target.language).toBe('de');
+    const failing = rig({ read: async () => { throw new Error('storage'); }, preferred: ['de'] });
+    await failing.service.start();
+    expect(failing.target.language).toBe('de');
+  });
+  it('what auto would give, for the picker label', async () => {
+    const r = rig({ stored: 'pl', preferred: ['de-AT'] });
+    expect(await r.service.auto()).toBe('de');
+  });
+  it('tells the page which language it has (html lang)', async () => {
+    const applied = vi.fn();
+    const r = rig({ stored: 'de', applied });
+    await r.service.start();
+    expect(applied).toHaveBeenLastCalledWith('de');
+  });
+});
+
+describe('the toolbar title follows the language (AC-7)', () => {
+  const stats = { answered: 3, missed: 0, flag: false, docs: {}, retired: [] } as unknown as Parameters<typeof badgeFor>[0];
+  it('badgeFor reads the language when it is called; the badge text stays', () => {
+    const english_ = badgeFor(stats, false, '127.0.0.1');
+    i18n.switchTo(PSEUDO, pseudo());
+    const accented = badgeFor(stats, false, '127.0.0.1');
+    expect(accented.text).toBe(english_.text);
+    expect(accented.title).not.toBe(english_.title);
+    expect(accented.title).toMatch(/[áéíóú]/);
+    expect(badgeFor({ ...stats, missed: 2 }, false).text).toBe('!');
+    i18n.switchTo('en', english());
+    expect(badgeFor(stats, false, '127.0.0.1').title).toBe(english_.title);
+  });
+});
+
+describe('the pseudo-locale (AC-8)', () => {
+  const ps = pseudoMessages(enFlat);
+  it('is valid ICU with the same placeholders as English, and nothing missing', () => {
+    expect(checkLanguage(enFlat, ps)).toEqual({ problems: [], missing: 0 });
+    expect(Object.keys(ps)).toEqual(Object.keys(enFlat));
+  });
+  it('accents the text and makes it about 30% longer', () => {
+    expect(ps['popup.settings']).toMatch(/^Šéťťíñĝš~+$/);
+    expect(ps['popup.openPanel']!.length).toBeGreaterThanOrEqual(Math.ceil('Open panel'.length * 1.3) - 1);
+    expect(ps['popup.openPanel']).not.toBe(enFlat['popup.openPanel']);
+    const letters = (s: string) => (s.match(/\p{L}/gu) ?? []).length;
+    const total = (o: Record<string, string>) => Object.values(o).reduce((n, s) => n + s.length, 0);
+    expect(total(ps) / total(enFlat)).toBeGreaterThan(1.2);
+    expect(letters(ps['popup.settings']!)).toBeGreaterThan(0);
+  });
+  it('keeps placeholders, plural keywords and # untouched', () => {
+    expect(ps['offsite.carry']).toContain('{to}');
+    expect(ps['common.requests']).toMatch(/^\{n, plural, one \{.*\} other \{.*\}\}$/);
+    const withPound = Object.entries(enFlat).find(([, m]) => m.includes('#'));
+    if (withPound) expect(ps[withPound[0]]).toContain('#');
+  });
+  it('escapes braces, quotes and # that are text, so the message still means the same', () => {
+    const odd = pseudoMessages({ a: "It''s '{'quoted'}' {n, plural, other {'#' of #}} done", b: '{n, number, ::group-off} items {d, date, short}' });
+    expect(checkLanguage({ a: "It''s '{'quoted'}' {n, plural, other {'#' of #}} done", b: '{n, number, ::group-off} items {d, date, short}' }, odd).problems).toEqual([]);
+    expect(odd.a).toContain("'#'");
+    expect(odd.b).toContain('::group-off');
+  });
+  it('shows the right plural form with its number, and a real value for a placeholder', () => {
+    const target = createI18n(english());
+    target.switchTo(PSEUDO, pseudo());
+    const one = target.text.common.requests({ n: 1 });
+    const many = target.text.common.requests({ n: 5 });
+    expect(one).toMatch(/^1 ŕéɋúéšť~+$/);
+    expect(many).toMatch(/^5 ŕéɋúéšťš~+$/);
+    expect(target.text.offsite.carry({ to: 'api.example.com' })).toContain('api.example.com');
+  });
+  it('is made at build and never ships in production', () => {
+    expect(shippedTags(['en', PSEUDO, 'pl'], 'production')).toEqual(['en', 'pl']);
+    expect(shippedTags(['en', PSEUDO, 'pl'], 'e2e')).toEqual(['en', PSEUDO, 'pl']);
+    expect(shippedTags(['en', PSEUDO], 'development')).toEqual(['en', PSEUDO]);
+    // the source folder has no pseudo file: it is not a language people translate
+    expect(languageTags(localesDir)).not.toContain(PSEUDO);
+  });
+});

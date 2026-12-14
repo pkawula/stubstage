@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { getIn, isRecord, setIn, type J, type Path } from '../../shared/editor';
 import { applyPaste } from '../../shared/paste';
 import {
-  atTimes, ENDS, FORMATS, KINDS, MATCH_MODES, matchModeOf, newStep, sendHasFraming, stepsOf, stepTypes, switchKind, totalMs, withMatchMode, withSendData,
+  atTimes, ends, formats, kinds, matchModes, matchModeOf, newStep, sendHasFraming, stepsOf, stepTypes, switchKind, totalMs, withMatchMode, withSendData,
   type MatchMode, type StepType, type StreamKind,
 } from '../../shared/stream-editor';
 import { text as ui } from '../../shared/text/text';
@@ -29,7 +29,7 @@ export function StreamHead({ path, cue, i }: { path: Path; cue: J; i: number }) 
       <fieldset className="kinds" aria-describedby={`${e.id}-hint`}>
         <legend>{ui.stream.kind}</legend>
         <div className="row tight">
-          {KINDS.map(([k, label]) => (
+          {kinds().map(([k, label]) => (
             <label key={k} className={`kind${kind === k ? ' on' : ''}`}>
               <input type="radio" name={`kind-${i}`} checked={kind === k} onChange={() => reshape(path, switchKind(cue, k))} />
               {label}
@@ -43,7 +43,7 @@ export function StreamHead({ path, cue, i }: { path: Path; cue: J; i: number }) 
       </fieldset>
       {kind === 'fetch' && (
         <>
-          <Pick path={[...path, 'format']} label={ui.stream.format} value={typeof cue.format === 'string' ? cue.format : ''} options={FORMATS} onChange={(v) => set([...path, 'format'], v)} />
+          <Pick path={[...path, 'format']} label={ui.stream.format} value={typeof cue.format === 'string' ? cue.format : ''} options={formats()} onChange={(v) => set([...path, 'format'], v)} />
           <Num path={[...path, 'status']} label={ui.common.status} optional />
           <Headers path={[...path, 'headers']} label={ui.common.headers} />
         </>
@@ -110,7 +110,7 @@ function Receive({ path, n }: { path: Path; n: number }) {
   const record = isRecord(match) ? match : {};
   // With no pattern yet, the mode picked is only remembered here.
   const [picked, setPicked] = useState<MatchMode>('equals');
-  const mode = MATCH_MODES.some(([m]) => record[m] !== undefined) ? matchModeOf(match) : picked;
+  const mode = matchModes().some(([m]) => record[m] !== undefined) ? matchModeOf(match) : picked;
   const value = typeof record[mode] === 'string' ? (record[mode] as string) : '';
   const others = Object.keys(record).filter((k) => k !== mode);
   const own = useErr([...path, 'match', mode]);
@@ -119,7 +119,7 @@ function Receive({ path, n }: { path: Path; n: number }) {
   const fid = own.id;
   return (
     <>
-      <Pick path={[...path, 'match-mode']} label={sr(ui.stream.matchWhen, n)} value={mode} options={MATCH_MODES} onChange={(m) => {
+      <Pick path={[...path, 'match-mode']} label={sr(ui.stream.matchWhen, n)} value={mode} options={matchModes()} onChange={(m) => {
           setPicked(m as MatchMode);
           reshape([...path, 'match'], withMatchMode(match, m as MatchMode));
         }}
@@ -300,7 +300,7 @@ export function StreamBody({ path, cue }: { path: Path; cue: J }) {
           {ui.common.pasteStream}
         </button>
       </div>
-      <Pick path={[...path, 'end']} label={ui.stream.afterLastStep({ total })} value={typeof cue.end === 'string' ? cue.end : ''} options={ENDS} onChange={(v) => set([...path, 'end'], v)} />
+      <Pick path={[...path, 'end']} label={ui.stream.afterLastStep({ total })} value={typeof cue.end === 'string' ? cue.end : ''} options={ends()} onChange={(v) => set([...path, 'end'], v)} />
       {pasting && (
         <PasteDialog
           kind={(cue.kind as StreamKind) ?? 'fetch'}

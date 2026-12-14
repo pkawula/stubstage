@@ -20,6 +20,7 @@ import { AiNote } from './AiNote';
 import { AiPreview } from './AiPreview';
 import type { AiRunFlow } from './ai-run-flow';
 import { Editor } from './Editor';
+import { useLanguage } from '../../shared/language-react';
 
 const t = text.ai.gen.reviewScreen;
 const local = () => browser.storage.local as unknown as LocalArea;
@@ -46,7 +47,8 @@ function Row({ row, ticked, onTick, onEdit }: { row: RowView; ticked: boolean; o
  * the ones the user ticks becoming scenes. Nothing is written to the mocks until Add; an edit changes the pending pack only.
  */
 export function AiReview({ pack, api, focus, flow, conn, site, onAdded, onRetry }: { pack: PendingPack; api: KeptApi | undefined; focus: boolean; flow: AiRunFlow; conn: ReturnType<typeof useConnection>; site?: Site; onAdded: (firstMock: string, scenes: number) => void; onRetry: (form: RunForm) => void }) {
-  const view = useMemo(() => reviewView(pack, api), [pack, api]);
+  const language = useLanguage(); // the words of the view follow the language
+  const view = useMemo(() => (void language, reviewView(pack, api)), [pack, api, language]);
   // A retry round replaces this screen with the progress screen: what was ticked comes back, and the new scenarios start ticked.
   const [memo] = useState(() => flow.ticks.read(pack.packId));
   const [ticks, setTicks] = useState<ReadonlySet<string>>(() => {
@@ -68,7 +70,7 @@ export function AiReview({ pack, api, focus, flow, conn, site, onAdded, onRetry 
   // The retry round (#109): the note, then the preview of what is sent.
   const [step, setStep] = useState<'none' | 'note' | 'preview'>('none');
   const [note, setNote] = useState('');
-  const retry = useMemo(() => retryView(pack, api, conn, flow.phase.kind === 'running'), [pack, api, conn, flow.phase.kind]);
+  const retry = useMemo(() => (void language, retryView(pack, api, conn, flow.phase.kind === 'running')), [pack, api, conn, flow.phase.kind, language]);
   const source = useMemo(() => (retry.endpoint ? { mock: standInMock(retry.endpoint), endpoints: [retry.endpoint] } : undefined), [retry.endpoint]);
   const forRun = useMemo(() => ({ slots: retry.open, note }), [retry.open, note]);
   const why = useId();

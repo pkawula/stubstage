@@ -172,6 +172,8 @@ export type Text = {
     title: string;
     none: string;
     removeFailed: (params: { label: string | number; error: string | number }) => string;
+    language: string;
+    languageAuto: (params: { name: string | number }) => string;
   };
   ai: {
     providers: {

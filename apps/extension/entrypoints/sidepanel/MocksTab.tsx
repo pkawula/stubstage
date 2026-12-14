@@ -5,6 +5,7 @@ import { API_KINDS, kindOfMock, type KeptFiles } from '../../shared/api-check';
 import { listView, type Group, type Row } from '../../shared/panel-view';
 import type { StartKind } from '../../shared/editor';
 import { store, type StoreResult } from '../../shared/store';
+import { useLanguage } from '../../shared/language-react';
 import { text } from '../../shared/text/text';
 import { OffSiteWarning } from '../../shared/Warning';
 import { ApiCard } from './ApiCard';
@@ -36,6 +37,7 @@ interface Props {
 
 const RowView = memo(function RowView({ row, locked, save, flip, onOpen, ask }: { row: Row; locked: boolean; save: Props['save']; flip(id: string): void; onOpen(id: string): void; ask(a: Ask): void }) {
   const warnId = useId();
+  useLanguage(); // `memo` skips a row whose props did not change; the words in it still follow the language
   const warn = row.warn;
   return (
     <li className="mock">
@@ -147,7 +149,8 @@ export function MocksTab({ file, locked, query, setQuery, onOpen, onNew, restore
   const files = api?.files;
   const marks = useMemo(() => (files ? [...(files.openapi?.marks ?? []), ...(files.asyncapi?.marks ?? [])] : undefined), [files]);
   const checks = api?.checks;
-  const view = useMemo(() => (file ? listView(file, query, confirmed, checks && marks ? { checks, marks } : undefined) : undefined), [file, query, confirmed, checks, marks]);
+  const language = useLanguage(); // the words in the rows are made with the view
+  const view = useMemo(() => (void language, file ? listView(file, query, confirmed, checks && marks ? { checks, marks } : undefined) : undefined), [file, query, confirmed, checks, marks, language]);
   const heading = useRef<HTMLHeadingElement>(null);
   const [asking, setAsking] = useState<Ask>();
   const [adding, setAdding] = useState(false);

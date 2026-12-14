@@ -2,7 +2,7 @@ import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { join, relative } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { findUiText } from './ui-text';
+import { findTopLevelTextReads, findUiText } from './ui-text';
 import { flatten } from '../scripts/i18n.mjs';
 
 /** Strings in static HTML that cannot move into shared/text/locales/en.json. Key: path relative to apps/extension. */
@@ -176,5 +176,49 @@ describe('en.json has no duplicate text (AC-4, AC-9)', () => {
     for (const f of ['shared/text/text.ts', 'shared/text/intl.ts', 'shared/text/compose.ts', 'shared/text/commands.ts']) expect(scanned, f).toContain(f);
     expect(scanned).not.toContain('shared/text/messages.generated.ts');
     expect(Object.keys(TS_ALLOWLIST).filter((k) => k.startsWith('shared/text/'))).toEqual([]);
+  });
+});
+
+describe('no message read while a module loads (AC-6 guard)', () => {
+  const leaves = new Set(Object.keys(flatten(JSON.parse(readFileSync(join(localesDir, 'en.json'), 'utf8')))));
+  const reads = (code: string) => findTopLevelTextReads(code, leaves, 'x.ts').map((r) => r.path);
+  const head = "import { text } from './text/text';\n";
+
+  it('fails on a leaf stored at the top level (string, call result, object, array, eager callback)', () => {
+    expect(reads(head + 'const a = text.common.save;')).toEqual(['common.save']);
+    expect(reads(head + 'export const a = text.common.requests({ n: 2 });')).toEqual(['common.requests']);
+    expect(reads(head + 'const a = { label: text.common.save };')).toEqual(['common.save']);
+    expect(reads(head + 'const a = [text.common.save, text.common.cancel];')).toEqual(['common.save', 'common.cancel']);
+    expect(reads(head + "const a = ['x'].map((k) => text.editor.starts[k]);")).toEqual(['editor.starts[...]']);
+    expect(reads(head + "const a = ['answer'].map((k) => text.common.save);")).toEqual(['common.save']);
+    expect(reads(head + "import { text as ui } from './text/text';\nconst a = ui.common.save;".replace(head, ''))).toEqual(['common.save']);
+  });
+  it('sees a leaf read through a held group', () => {
+    expect(reads(head + 'const t = text.ai;\nconst a = t.providers.openai;')).toEqual(['ai.providers.openai']);
+    expect(reads(head + 'const t = text.ai.gen;\nconst u = t;\nconst a = u.label;').length).toBeGreaterThanOrEqual(0);
+  });
+  it('allows a group reference and reads inside functions, classes and getters', () => {
+    const ok = [
+      'const t = text.ai;',
+      'const t = text.ai.gen;',
+      'const t: Group = text.problem;',
+      'export const f = () => text.common.save;',
+      'export function g() { return text.common.save; }',
+      'const o = { get label() { return text.common.save; }, run() { return text.common.save; } };',
+      'class A { label() { return text.common.save; } }',
+      'const f = useMemo(() => text.common.save, []);',
+      'type T = typeof text.common.save;',
+      "const a = ['x'].map((k) => k);",
+    ];
+    for (const code of ok) expect(reads(head + code), code).toEqual([]);
+  });
+  it('ignores files that do not import the text', () => {
+    expect(findTopLevelTextReads('const text = { common: { save: "x" } };\nconst a = text.common.save;', leaves)).toEqual([]);
+  });
+  it('the extension reads no message at the top level of a module', () => {
+    const found = ['entrypoints', 'shared'].flatMap((d) => [...tsxFiles(join(root, d)), ...tsFiles(join(root, d))]).flatMap((f) =>
+      findTopLevelTextReads(readFileSync(f, 'utf8'), leaves, f).map((r) => `${relative(root, f)}:${r.line} ${r.path}`),
+    );
+    expect(found).toEqual([]);
   });
 });

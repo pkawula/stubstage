@@ -27,6 +27,8 @@ export interface Site { url: string; otherUrl: string; apiHits: number }
 export const launch = (profile: string) =>
   chromium.launchPersistentContext(profile, {
     channel: 'chromium',
+    // The browser's language is fixed, so the language and the dates do not depend on the machine that runs the tests.
+    locale: 'en-US',
     args: [`--disable-extensions-except=${EXTENSION}`, `--load-extension=${EXTENSION}`],
   });
 export const registered = (worker: Worker) =>

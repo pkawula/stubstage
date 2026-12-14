@@ -9,17 +9,18 @@ export type StreamKind = 'fetch' | 'eventsource' | 'websocket';
 export type StepType = 'send' | 'wait' | 'receive' | 'reconnect' | 'close' | 'error';
 export type EndKind = 'close' | 'error' | 'never';
 
-export const KINDS: readonly (readonly [StreamKind, string])[] = [
+// The option lists are read when drawn: their words follow the language.
+export const kinds = (): readonly (readonly [StreamKind, string])[] => [
   ['fetch', text.stream.kinds.fetch],
   ['eventsource', text.common.eventSource],
   ['websocket', text.common.webSocket],
 ];
-export const FORMATS: readonly (readonly [string, string])[] = [
+export const formats = (): readonly (readonly [string, string])[] => [
   ['sse', text.stream.formats.sse],
   ['ndjson', text.stream.formats.ndjson],
   ['plain', text.stream.formats.plain],
 ];
-export const ENDS: readonly (readonly [EndKind, string])[] = [
+export const ends = (): readonly (readonly [EndKind, string])[] => [
   ['close', text.common.close],
   ['error', text.common.fail],
   ['never', text.stream.ends.never],
@@ -121,7 +122,7 @@ export function withSendData(step: J, as: 'text' | 'base64'): J {
 
 const MODES = ['equals', 'contains', 'regex'] as const;
 export type MatchMode = (typeof MODES)[number];
-export const MATCH_MODES: readonly (readonly [MatchMode, string])[] = [
+export const matchModes = (): readonly (readonly [MatchMode, string])[] => [
   ['equals', text.stream.matchModes.equals],
   ['contains', text.common.contains],
   ['regex', text.stream.matchModes.regex],

@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useState } from 'react';
-import { createRoot } from 'react-dom/client';
 import '../../shared/theme.css';
+import { mount } from '../../shared/language-react';
 import { Share } from '../../shared/Share';
+import { LanguagePicker } from './LanguagePicker';
 import { text } from '../../shared/text/text';
 import { listGrants, removeSite, watchGrants, type Grant, type SiteApi } from '../../shared/site';
 
@@ -27,6 +28,7 @@ function Settings() {
   };
   return (
     <main>
+      <LanguagePicker />
       <h1>{text.options.title}</h1>
       {grants?.length === 0 && <p>{text.options.none}</p>}
       <ul>
@@ -46,4 +48,4 @@ function Settings() {
   );
 }
 
-createRoot(document.getElementById('root')!).render(<Settings />);
+mount(Settings);

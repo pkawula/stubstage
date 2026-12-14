@@ -1,7 +1,7 @@
 // Texts of the extension: build step for the language files (docs/I18N.md).
 //   node scripts/i18n.mjs            typed wrapper + compiled ASTs
 //   node scripts/i18n.mjs wrapper    only the typed wrapper (shared/text/messages.generated.ts)
-//   node scripts/i18n.mjs compile    only the compiled ASTs (shared/text/compiled/<lang>.json, one asset per language)
+//   node scripts/i18n.mjs compile    only the compiled ASTs (shared/text/compiled/<lang>.json, one asset per language, plus the pseudo-locale en-XA made from en.json)
 // The source is `shared/text/locales/<lang>.json` (nested ICU MessageFormat). `en.json` is the source and the fallback.
 import { execFileSync } from 'node:child_process';
 import { createRequire } from 'node:module';
@@ -153,9 +153,8 @@ function formatjs() {
   return require.resolve('@formatjs/cli/bin/formatjs');
 }
 
-/** Compiles one language file to its AST with `formatjs compile --ast`. Returns `{ 'group.key': ast }`. */
-export function compileFile(file) {
-  const flat = flatten(JSON.parse(readFileSync(file, 'utf8')));
+/** Compiles flat messages to their ASTs with `formatjs compile --ast`. Returns `{ 'group.key': ast }`. */
+export function compileFlat(flat) {
   const tmp = mkdtempSync(join(tmpdir(), 'stubstage-i18n-'));
   try {
     const input = join(tmp, 'in.json');
@@ -168,12 +167,89 @@ export function compileFile(file) {
   }
 }
 
-/** Writes one AST asset per language (`<out>/<tag>.json`) and `languages.json` (the tags found). Removes assets of languages that are gone. */
-export function compileAll(from = localesDir, out = compiledDir) {
-  const tags = languageTags(from);
+/** Compiles one language file to its AST. Returns `{ 'group.key': ast }`. */
+export function compileFile(file) {
+  return compileFlat(flatten(JSON.parse(readFileSync(file, 'utf8'))));
+}
+
+/** The pseudo-locale (Chrome's convention): English made of accented letters and ~30% longer, to show text that is not translated or does not fit. Never shipped. */
+export const PSEUDO = 'en-XA';
+
+const ACCENTS = {
+  a: 'á', b: 'ƀ', c: 'ç', d: 'ď', e: 'é', f: 'ƒ', g: 'ĝ', h: 'ĥ', i: 'í', j: 'ĵ', k: 'ķ', l: 'ĺ', m: 'ṁ',
+  n: 'ñ', o: 'ó', p: 'ƥ', q: 'ɋ', r: 'ŕ', s: 'š', t: 'ť', u: 'ú', v: 'ṽ', w: 'ŵ', x: 'ẋ', y: 'ý', z: 'ž',
+  A: 'Á', B: 'Ɓ', C: 'Ç', D: 'Ď', E: 'É', F: 'Ƒ', G: 'Ĝ', H: 'Ĥ', I: 'Í', J: 'Ĵ', K: 'Ķ', L: 'Ĺ', M: 'Ṁ',
+  N: 'Ñ', O: 'Ó', P: 'Ƥ', Q: 'Ɋ', R: 'Ŕ', S: 'Š', T: 'Ť', U: 'Ú', V: 'Ṽ', W: 'Ŵ', X: 'Ẋ', Y: 'Ý', Z: 'Ž',
+};
+
+/** Accents the letters of a piece of literal text and pads it by ~30% (`~`). Text without letters stays as it is. */
+function pseudoText(literal) {
+  const letters = (literal.match(/[A-Za-z]/g) ?? []).length;
+  if (letters === 0) return literal;
+  return literal.replace(/[A-Za-z]/g, (c) => ACCENTS[c]) + '~'.repeat(Math.ceil(letters * 0.3));
+}
+
+const escapeLiteral = (s, inPlural) => {
+  const out = s.replace(/'/g, "''").replace(/[{}]/g, (c) => `'${c}'`);
+  return inPlural ? out.replace(/#/g, "'#'") : out;
+};
+
+/** Prints an AST back to ICU, changing only the literal text. Arguments, keywords, offsets and `#` are kept. */
+function printPseudo(ast, inPlural = false) {
+  return ast
+    .map((el) => {
+      switch (el.type) {
+        case T.literal:
+          return escapeLiteral(pseudoText(el.value), inPlural);
+        case T.argument:
+          return `{${el.value}}`;
+        case T.number:
+        case T.date:
+        case T.time: {
+          const kind = el.type === T.number ? 'number' : el.type === T.date ? 'date' : 'time';
+          const style = el.style == null ? '' : typeof el.style === 'string' ? `, ${el.style}` : `, ::${el.style.tokens ? el.style.tokens.map((t) => [t.stem, ...t.options].join('/')).join(' ') : el.style.pattern}`;
+          return `{${el.value}, ${kind}${style}}`;
+        }
+        case T.select:
+        case T.plural: {
+          const kind = el.type === T.select ? 'select' : el.pluralType === 'ordinal' ? 'selectordinal' : 'plural';
+          const offset = el.type === T.plural && el.offset ? ` offset:${el.offset}` : '';
+          const branches = Object.entries(el.options).map(([k, v]) => ` ${k} {${printPseudo(v.value, el.type === T.plural)}}`);
+          return `{${el.value}, ${kind},${offset}${branches.join('')}}`;
+        }
+        case T.pound:
+          return '#';
+        default:
+          return '';
+      }
+    })
+    .join('');
+}
+
+/** The pseudo-locale messages of flat English messages, as flat ICU text (so `checkLanguage` can judge them). */
+export function pseudoMessages(en) {
+  return Object.fromEntries(Object.entries(en).map(([key, message]) => [key, printPseudo(parseMessage(message))]));
+}
+
+/** The tags a build ships: the pseudo-locale only in dev and test builds, never in production. */
+export function shippedTags(tags, mode) {
+  return mode === 'production' ? tags.filter((tag) => tag !== PSEUDO) : tags;
+}
+
+/**
+ * Writes one AST asset per language (`<out>/<tag>.json`) and `languages.json` (the tags found). Removes assets of languages that are gone.
+ * With `pseudo`, the pseudo-locale `en-XA` is made from `en.json` too (the build decides where it ships: `shippedTags`).
+ */
+export function compileAll(from = localesDir, out = compiledDir, { pseudo = false } = {}) {
+  const tags = languageTags(from).filter((tag) => tag !== PSEUDO);
+  if (pseudo && tags.includes('en')) tags.push(PSEUDO);
+  tags.sort((a, b) => (a === 'en' ? -1 : b === 'en' ? 1 : a.localeCompare(b)));
   mkdirSync(out, { recursive: true });
   for (const name of readdirSync(out)) if (name.endsWith('.json') && !tags.includes(name.slice(0, -5))) rmSync(join(out, name));
-  for (const tag of tags) writeFileSync(join(out, `${tag}.json`), JSON.stringify(compileFile(join(from, `${tag}.json`))));
+  for (const tag of tags) {
+    const ast = tag === PSEUDO ? compileFlat(pseudoMessages(flatten(JSON.parse(readFileSync(join(from, 'en.json'), 'utf8'))))) : compileFile(join(from, `${tag}.json`));
+    writeFileSync(join(out, `${tag}.json`), JSON.stringify(ast));
+  }
   writeFileSync(join(out, 'languages.json'), JSON.stringify(tags));
   return tags;
 }
@@ -186,5 +262,5 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
   const what = process.argv[2] ?? 'all';
   if (!existsSync(join(localesDir, 'en.json'))) throw new Error('shared/text/locales/en.json is missing');
   if (what === 'all' || what === 'wrapper') writeWrapper();
-  if (what === 'all' || what === 'compile') compileAll();
+  if (what === 'all' || what === 'compile') compileAll(localesDir, compiledDir, { pseudo: true });
 }

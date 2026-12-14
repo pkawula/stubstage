@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { MockDef } from '@stubstage/core/format';
 import {
   addCue, bodyKindOf, conflictOf, copyCue, cuesOf, deleteCue, describe as words, getIn, isDirty, keepDraft, loaderErrors, moveCue, parseDraft, parseText, pretty, readDraft, refault, retypeCue, saveErrors, setIn,
-  startMock, STARTS, tidy, withBody, type Draft, type DraftArea, type J,
+  startMock, starts, tidy, withBody, type Draft, type DraftArea, type J,
 } from './editor';
 import { DRAFT_KEY } from './keys';
 
@@ -11,9 +11,9 @@ const scenes = [{ id: 's1', name: 'Scene', enabled: true }];
 
 describe('gh-13-14 AC-16 and gh-21 AC-1: the starts', () => {
   it('offers exactly the six, in order', () => {
-    expect(STARTS.map((s) => s.label)).toEqual(['Answer it', 'Answer in order', 'Stream an answer', 'Slow it down', 'Make it fail', 'Change what is sent']);
+    expect(starts().map((s) => s.label)).toEqual(['Answer it', 'Answer in order', 'Stream an answer', 'Slow it down', 'Make it fail', 'Change what is sent']);
   });
-  it.each(STARTS.map((s) => s.kind))('%s is valid for the loader and for a save once the address is filled', (kind) => {
+  it.each(starts().map((s) => s.kind))('%s is valid for the loader and for a save once the address is filled', (kind) => {
     expect(loaderErrors(startMock(kind, 'n1'), [])).toEqual([]);
     expect(saveErrors(startMock(kind, 'n1'), [], 'n1')).toEqual([{ path: 'match.url.value', message: 'Fill in the address' }]);
     expect(saveErrors(filled(kind), [], 'n1')).toEqual([]);
