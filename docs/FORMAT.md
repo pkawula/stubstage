@@ -34,7 +34,7 @@ Regex (any `regex` field) runs on a linear-time engine: max 1,000 characters, no
 3. The cue's `delay` runs first (any length; a random delay is evenly spread between `min` and `max`), then the cue plays.
 4. `request` changes apply only when the request goes to the real server, `response` changes only to a real response. A body change that cannot be made (not JSON, bad path, failed `test`; JSON Patch is all or nothing) leaves that body as it is and reports a note (mock id and reason). GET and HEAD requests are sent unchanged with a note. A JSON `replace` sets `content-type: application/json` unless the page set one; patches keep the page's. Outdated `content-length` and `content-encoding` are dropped from a changed response body. Opaque responses and real failures are unchanged.
 
-Every `stream` cue kind plays (`fetch`, `eventsource`, `websocket`). Everything in the format plays. The side panel edits stream cues in a form (a timeline with one row per step, "Paste a recorded stream" and "Play again"), and the log gets content-free step notes for every stream that plays ("Step 1: send", "Ended: close"; see ARCHITECTURE).
+Every `stream` cue kind plays (`fetch`, `eventsource`, `websocket`). Everything in the format plays. The side panel edits stream cues in a form (see "Mocks made from the request log"), and the log gets content-free step notes for every stream that plays ("Step 1: send", "Ended: close"; see ARCHITECTURE).
 
 ### Stream cues (`kind: fetch`)
 
@@ -108,7 +108,17 @@ Import accepts a file of at most 10 MB with no `__proto__` key anywhere, then lo
 
 ## Mocks made from the request log
 
-The side panel's "Create mock" turns a logged request into a normal version 1 mock, so the file format does not change: `enabled: false`, `match.methods` with that method, `match.url` of type `exact` with the origin and path of the request (no query, so any query matches), and a sequence of one `response` cue with `status: 200` and `text: ''`. It is saved like any other mock and opens in the side panel's editor, or shows the store's errors if it is refused. The side panel's mock list, scenes, editor and Import tab only read and write this format through the store; they add no field. The editor's form shows name, scene, methods, address, `pick`, `after`, `count`, `counterBy`, cues (response, fault, real) and request body and response status and body changes; everything else (query, header, body and page conditions, redirect, replaceUrl, query and header changes, stream cues) is kept as it is and edited in the JSON view. An unsaved draft is kept only in session storage, never in the file. The log itself (and the off list of sites, which only says which sites are paused) is not part of the format and is never saved to a file (see `docs/ARCHITECTURE.md`, "Request log").
+The side panel's "Create mock" turns a logged request into a normal version 1 mock, so the file format does not change: `enabled: false`, `match.methods` with that method, `match.url` of type `exact` with the origin and path of the request (no query, so any query matches), and a sequence of one `response` cue with `status: 200` and `text: ''`. It is saved like any other mock and opens in the side panel's editor, or shows the store's errors if it is refused. The side panel's mock list, scenes, editor and Import tab only read and write this format through the store; they add no field. The editor's form shows name, scene, methods, address, `pick`, `after`, `count`, `counterBy`, cues (response, fault, real, stream) and request body and response status and body changes; everything else (query, header, body and page conditions, redirect, replaceUrl, query and header changes) is kept as it is and edited in the JSON view. An unsaved draft is kept only in session storage, never in the file. The log itself (and the off list of sites, which only says which sites are paused) is not part of the format and is never saved to a file (see `docs/ARCHITECTURE.md`, "Request log").
+
+The stream form (cue type "Stream"):
+
+- **Head**: `Stream kind` (Fetch / EventSource / WebSocket). Fetch also has `Format` (Event stream (SSE) / One JSON per line (NDJSON) / Plain text) and optional status and headers. WebSocket has `Real server too` (`real: true`). Changing the kind drops the fields the new kind does not use, never a step.
+- **Timeline**: one row per step, `Add step` adds one. Steps offered per kind: fetch `send`, `wait`, `error`; eventsource `send`, `wait`, `reconnect`, `close`, `error`; websocket `send`, `wait`, `receive`, `close`, `error`. A step or field the form cannot show stays in the cue ("This step also has ... Edit as JSON to change it").
+- **End**: the picker "After the last step" has `Close`, `Fail`, `Stay open` for `end: close | error | never`.
+- **Paste a recorded stream**: reads SSE text, one message per line, or WebSocket messages from a HAR entry. Gaps between messages become `wait` steps. The text stays in the panel. Steps are added or replace the timeline only when you confirm.
+- **Play again**: restarts the mock in this tab and reloads the page, so the stream plays from step 1. Off with unsaved changes or when the window has no page.
+
+The form also shows the per-cue `delay`, `repeat`, `weight`, `calls` and `time` that fit the `pick`.
 
 ## Versions
 
