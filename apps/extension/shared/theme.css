@@ -119,7 +119,8 @@ dt { font-weight: 700; }
 dd { margin: 0 0 6px; }
 pre.code { margin: 0; padding: 12px; overflow-x: auto; border-radius: 10px; background: var(--code); font-family: var(--mono); font-size: 12px; }
 details > summary { min-height: 44px; display: flex; align-items: center; cursor: pointer; font-weight: 600; }
-dialog.confirm { max-width: calc(100vw - 32px); padding: 18px; border: 1px solid var(--muted); border-radius: 12px; background: var(--bg); color: var(--ink); }
+/* Centered by the browser's auto margins: `.stack > *` must not zero them, and a fit-content size (not auto) lets them center. */
+dialog.confirm { margin: auto; width: fit-content; height: fit-content; max-width: calc(100vw - 32px); padding: 18px; border: 1px solid var(--muted); border-radius: 12px; background: var(--bg); color: var(--ink); }
 dialog.confirm::backdrop { background: rgb(33 10 27 / 0.6); }
 dialog.confirm h2 { font-size: 18px; }
 .plain a { display: flex; align-items: center; min-height: 44px; }
