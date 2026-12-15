@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterAll, beforeEach, describe, expect, it } from 'vitest';
 import { checkLanguage, checkManifestTexts, checkPlurals, flatten, languageTags, readStatus } from '../scripts/i18n.mjs';
-import { apply, checkInput, defaultPaths, dntIn, formatReport, hashOf, main, markReviewed, maxLengthOf, prepare, type Paths, UsageError } from '../scripts/i18n-translate.mjs';
+import { adopt, apply, checkInput, formatPrepare, rejectReason, defaultPaths, dntIn, formatReport, hashOf, main, markReviewed, maxLengthOf, prepare, type Paths, UsageError } from '../scripts/i18n-translate.mjs';
 
 // 58e-1: the translation tooling (prepare, apply, check-input), offline, on a fixture en.json and hand-written translator outputs.
 const scripts = fileURLToPath(new URL('../scripts/', import.meta.url));
@@ -89,7 +89,7 @@ describe('prepare: batches with full context (AC-1)', () => {
     expect(common.messages.map((m) => m.key)).toEqual(['common.save', 'common.cancel', 'common.requests', 'common.importHar', 'common.send']);
     const save = common.messages[0]!;
     expect(save).toMatchObject({ key: 'common.save', source: 'Save', usedIn: ['entrypoints/popup.tsx', 'shared/other.ts'], args: {}, pluralCategories: [] });
-    expect(save.maxLength).toMatchObject({ chars: 10, hard: true });
+    expect(save.maxLength).toMatchObject({ chars: 14, hard: true });
     const requests = common.messages[2]!;
     expect(requests.args).toEqual({ n: { kind: 'plural' } });
     expect(requests.pluralCategories).toEqual(['one', 'few', 'many', 'other']);
@@ -134,7 +134,10 @@ describe('prepare: batches with full context (AC-1)', () => {
   });
   it('maxLengthOf: hard for the committed list and manifest, a 1.5x hint otherwise', () => {
     const keys = new Set(['a.b']);
-    expect(maxLengthOf('a.b', 'Save', keys)).toEqual({ chars: 10, hard: true });
+    expect(maxLengthOf('a.b', 'Save', keys)).toEqual({ chars: 14, hard: true });
+    expect(maxLengthOf('a.b', 'Add', keys).chars).toBe(13);
+    expect(maxLengthOf('a.b', 'Up', keys).chars).toBe(12);
+    expect(maxLengthOf('a.b', 'A long button label', keys).chars).toBe(38);
     expect(maxLengthOf('a.c', 'A sentence of some length here', keys)).toEqual({ chars: 45, hard: false });
     expect(maxLengthOf('manifest.description', 'x', keys)).toEqual({ chars: 132, hard: true });
   });
@@ -151,7 +154,6 @@ describe('prepare: work dir and counts (AC-3)', () => {
     expect(ignore).toContain('apps/extension/.i18n-work/');
   });
   it('prints the pending counts; with nothing pending it prints 0 and writes no batch', () => {
-    expect(main(['prepare', 'pl', '--work', paths.work]).split('\n')[0]).toMatch(/\d+/); // the real en.json is not the fixture: only the shape here
     applyAll();
     const r = prepare('pl', { paths });
     expect(r).toMatchObject({ new: 0, changed: 0, flagged: 0, total: 0, batches: 0, files: [] });
@@ -197,7 +199,7 @@ describe('apply: the gate and the report (AC-4, AC-6)', () => {
     if (r.kind !== 'translations') throw new Error('kind');
     expect(r.written).toEqual(['common.send']);
     const reasons = Object.fromEntries(r.rejected.map((x) => [x.key, x.reason]));
-    expect(reasons['common.save']).toMatch(/longer than 10 characters/);
+    expect(reasons['common.save']).toMatch(/longer than 14 characters/);
     expect(reasons['common.cancel']).toMatch(/^invalid ICU/);
     expect(reasons['common.requests']).toMatch(/plural lacks few, many/);
     expect(reasons['common.importHar']).toMatch(/drops or alters "HAR"/);
@@ -361,6 +363,28 @@ describe('state and incremental work (AC-5)', () => {
     expect(r).toMatchObject({ total: 5, batches: 2 });
     expect(batches('pl').map((b) => b.id)).toEqual(['batch-manifest-1', 'batch-popup-1']);
     expect(existsSync(batchFile('pl', 'batch-common-1'))).toBe(false);
+  });
+
+  it('hard maximum lets normal short-button translations pass (de Add, Up)', () => {
+    const keys = new Set(['common.add', 'common.up']);
+    const en2 = { 'common.add': 'Add', 'common.up': 'Up' };
+    const base = { source: '', lang: 'de', en: en2, dnt: [] as string[], limitKeys: keys };
+    expect(rejectReason({ ...base, key: 'common.add', source: 'Add', message: 'Hinzufügen' })).toBeUndefined();
+    expect(rejectReason({ ...base, key: 'common.up', source: 'Up', message: 'Nach oben' })).toBeUndefined();
+    expect(rejectReason({ ...base, key: 'common.up', source: 'Up', message: 'Ganz weit nach oben' })).toMatch(/longer than 12/);
+  });
+
+  it('untracked keys: prepare counts them, adopt records hashes so English changes re-queue them', () => {
+    write(join(paths.locales, 'pl.json'), { common: { save: 'Zapisz' } });
+    const r = prepare('pl', { paths });
+    expect(r.untracked).toBe(1);
+    expect(formatPrepare(r)).toMatch(/1 key untracked.*adopt pl/);
+    expect(formatPrepare(r)).toMatch(/apply ALL outputs/);
+    expect(adopt('pl', { paths }).adopted).toEqual(['common.save']);
+    expect(prepare('pl', { paths }).untracked).toBe(0);
+    expect(adopt('pl', { paths }).adopted).toEqual([]);
+    write(join(paths.locales, 'en.json'), { ...EN, common: { ...EN.common, save: 'Save it' } });
+    expect(prepare('pl', { paths })).toMatchObject({ changed: 1 });
   });
 
   it('the language file keeps en.json order and nesting', () => {

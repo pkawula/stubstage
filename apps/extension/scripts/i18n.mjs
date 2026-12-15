@@ -121,16 +121,20 @@ export function pluralCategories(tag, type = 'cardinal') {
 }
 
 /** Every plural of an AST as `{ type: 'cardinal' | 'ordinal', branches: string[] }`, nested ones included. */
+function hasPound(ast) {
+  return ast.some((el) => el.type === T.pound || (el.type === T.tag && hasPound(el.children)) || ((el.type === T.select || el.type === T.plural) && Object.values(el.options).some((b) => hasPound(b.value))));
+}
+
 function pluralsOf(ast, out = []) {
   for (const el of ast) {
-    if (el.type === T.plural) out.push({ type: el.pluralType === 'ordinal' ? 'ordinal' : 'cardinal', branches: Object.keys(el.options) });
+    if (el.type === T.plural) out.push({ type: el.pluralType === 'ordinal' ? 'ordinal' : 'cardinal', branches: Object.keys(el.options), counted: Object.values(el.options).some((b) => hasPound(b.value)) });
     if (el.type === T.select || el.type === T.plural) for (const branch of Object.values(el.options)) pluralsOf(branch.value, out);
     else if (el.type === T.tag) pluralsOf(el.children, out);
   }
   return out;
 }
 
-/** The plural categories one message lacks for a language (`['few', 'many']`); an exact `=N` branch does not stand in for a category, and a plural of `=N` branches plus `other` only is exempt. */
+/** The plural categories one message lacks for a language (`['few', 'many']`); an exact `=N` branch does not stand in for a category, and a plural of `=N` branches plus `other` only, with no `#` (no counted output), is exempt. */
 export function missingPluralCategories(tag, message) {
   let ast;
   try {
@@ -140,7 +144,7 @@ export function missingPluralCategories(tag, message) {
   }
   const missing = new Set();
   // A plural of exact values only (`=0 {..} other {..}`) is a choice between cases, not grammar: it needs no category.
-  const grammatical = (p) => !(p.branches.some((b) => b.startsWith('=')) && p.branches.every((b) => b.startsWith('=') || b === 'other'));
+  const grammatical = (p) => !(p.branches.some((b) => b.startsWith('=')) && p.branches.every((b) => b.startsWith('=') || b === 'other') && !p.counted);
   for (const p of pluralsOf(ast).filter(grammatical)) for (const category of pluralCategories(tag, p.type)) if (!p.branches.includes(category)) missing.add(category);
   return [...missing];
 }

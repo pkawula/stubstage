@@ -2,6 +2,7 @@
 //   node scripts/i18n-translate.mjs prepare <lang> [--work <dir>] [--batch-size <n>]   batch files of what still needs a translation
 //   node scripts/i18n-translate.mjs apply <lang> [<file>]                             a translator output file, or a checker verdict file; no file: only drop what left en.json
 //   node scripts/i18n-translate.mjs check-input <lang> [--work <dir>] [--batch-size <n>]   review packets for the checker
+//   node scripts/i18n-translate.mjs adopt <lang>                                      record hashes for translated keys that have none
 //   node scripts/i18n-translate.mjs mark-reviewed <lang>                              a person reviewed the language: status `reviewed`
 // The translating and the checking are done by subagents of a Claude Code session (`i18n-prompts/`); this file only prepares what they need
 // and is the gate that decides what may be written: `apply` never writes a file that fails the validity test.
@@ -136,8 +137,10 @@ export function usageIndex(src, enKeys) {
 export function maxLengthOf(key, source, limitKeys) {
   if (key === 'manifest.description') return { chars: MANIFEST_LIMITS['manifest.description'], hard: true };
   if (key.startsWith('manifest.')) return { chars: MANIFEST_LIMITS['manifest.name'], hard: true };
-  const max = Math.max(Math.ceil(chars(source) * 1.5), chars(source) + 6);
-  return { chars: max, hard: limitKeys.has(key) };
+  const hard = limitKeys.has(key);
+  // A hard limit leaves room for ordinary translations of short buttons ("Add" -> "Hinzufügen"); the soft hint stays 1.5x.
+  const max = hard ? Math.max(Math.ceil(chars(source) * 2), chars(source) + 10) : Math.max(Math.ceil(chars(source) * 1.5), chars(source) + 6);
+  return { chars: max, hard };
 }
 
 const escapeRe = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -250,11 +253,12 @@ export function prepare(lang, { paths = defaultPaths, batchSize = DEFAULT_BATCH_
     files.push(file);
   }
   const count = (kind) => items.filter((i) => i.kind === kind).length;
-  return { lang, new: count('new'), changed: count('changed'), flagged: count('flagged'), removed: removed.length, total: items.length, batches: files.length, files };
+  const untracked = Object.keys(en).filter((key) => key in current && state.hashes[key] === undefined);
+  return { lang, new: count('new'), changed: count('changed'), flagged: count('flagged'), removed: removed.length, untracked: untracked.length, total: items.length, batches: files.length, files };
 }
 
 export const formatPrepare = (r) =>
-  `${r.lang}: pending ${r.total} (new ${r.new}, changed ${r.changed}, flagged for retranslation ${r.flagged}), ${r.batches} batch${r.batches === 1 ? '' : 'es'}${r.removed ? `, ${r.removed} removed from en.json (apply drops them)` : ''}\n${r.files.map((f) => `  ${f}`).join('\n')}`.trimEnd();
+  `${r.lang}: pending ${r.total} (new ${r.new}, changed ${r.changed}, flagged for retranslation ${r.flagged}), ${r.batches} batch${r.batches === 1 ? '' : 'es'}${r.removed ? `, ${r.removed} removed from en.json (apply drops them)` : ''}${r.untracked ? `\n${r.untracked} key${r.untracked === 1 ? '' : 's'} untracked (translated, no hash: later English changes are not detected): run \`adopt ${r.lang}\`` : ''}${r.files.length ? '\napply ALL outputs of this prepare before running prepare again (it re-splits the batches)' : ''}\n${r.files.map((f) => `  ${f}`).join('\n')}`.trimEnd();
 
 /** Review packets for the checker: every message applied and not yet checked, with source, translation and context. */
 export function checkInput(lang, { paths = defaultPaths, batchSize = DEFAULT_BATCH_SIZE } = {}) {
@@ -483,6 +487,19 @@ function applyVerdict(lang, raw, { paths, en }) {
   return { kind: 'verdict', lang, queued, stillFlagged: still, skipped, checked: [...checked].length };
 }
 
+/** Records the current English hash for translated keys that have none, so later English changes re-queue them. Returns the adopted keys. */
+export function adopt(lang, { paths = defaultPaths } = {}) {
+  assertLang(lang);
+  if (!languageTags(paths.locales).includes(lang)) fail(`${lang}: there is no ${lang}.json`);
+  const en = flatten(enTree(paths));
+  const current = readLang(paths, lang);
+  const state = loadState(paths, lang);
+  const keys = Object.keys(en).filter((key) => key in current && state.hashes[key] === undefined);
+  for (const key of keys) state.hashes[key] = hashOf(en[key]);
+  if (keys.length > 0) saveState(paths, state, Object.keys(en));
+  return { lang, adopted: keys };
+}
+
 /** A person reviewed the language: its status becomes `reviewed` and the "machine-translated since review" list is cleared. */
 export function markReviewed(lang, { paths = defaultPaths } = {}) {
   assertLang(lang);
@@ -538,10 +555,14 @@ export function main(argv) {
       return formatCheckInput(checkInput(rest[0], run));
     case 'apply':
       return formatReport(apply(rest[0], rest[1], { paths }));
+    case 'adopt': {
+      const r = adopt(rest[0], { paths });
+      return `${r.lang}: adopted ${r.adopted.length} key${r.adopted.length === 1 ? '' : 's'} (hash recorded)`;
+    }
     case 'mark-reviewed':
       return `${markReviewed(rest[0], { paths }).lang}: status reviewed`;
     default:
-      return fail('usage: pnpm i18n:translate <prepare|apply|check-input|mark-reviewed> <lang> [file] [--work <dir>] [--batch-size <n>]');
+      return fail('usage: pnpm i18n:translate <prepare|apply|check-input|adopt|mark-reviewed> <lang> [file] [--work <dir>] [--batch-size <n>]');
   }
 }
 

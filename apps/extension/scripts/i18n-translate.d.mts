@@ -7,7 +7,7 @@ export function loadData(paths?: Paths): { glossary: { terms: { term: string; me
 export function maxLengthOf(key: string, source: string, limitKeys: Set<string>): { chars: number; hard: boolean };
 export function dntIn(source: string, dnt: string[]): string[];
 export function rejectReason(input: { key: string; source: string; message: unknown; lang: string; en: Record<string, string>; dnt: string[]; limitKeys: Set<string> }): string | undefined;
-export interface PrepareResult { lang: string; new: number; changed: number; flagged: number; removed: number; total: number; batches: number; files: string[] }
+export interface PrepareResult { lang: string; new: number; changed: number; flagged: number; removed: number; untracked: number; total: number; batches: number; files: string[] }
 export function prepare(lang: string, options?: { paths?: Paths; batchSize?: number }): PrepareResult;
 export function checkInput(lang: string, options?: { paths?: Paths; batchSize?: number }): { lang: string; total: number; packets: number; files: string[] };
 export type Report =
@@ -20,3 +20,4 @@ export function formatPrepare(result: PrepareResult): string;
 export function formatCheckInput(result: { lang: string; total: number; packets: number; files: string[] }): string;
 export function main(argv: string[]): string;
 export function usageIndex(src: string, enKeys: string[]): Record<string, string[]>;
+export function adopt(lang: string, options?: { paths?: Paths }): { lang: string; adopted: string[] };

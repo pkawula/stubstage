@@ -105,6 +105,7 @@ describe('language files are valid (AC-4)', () => {
     // a nested plural and `other` alone for a language that needs more
     expect(checkPlurals('pl', { 'common.x': '{n, plural, other {a}}' }).map((p) => p.key)).toEqual(['common.x']);
     expect(checkPlurals('pl', { 'common.x': '{n, plural, =0 {none} other {some}}' })).toEqual([]); // exact values only: a choice of cases
+    expect(checkPlurals('pl', { 'common.x': '{n, plural, =1 {x} other {# items}}' }).map((p) => p.key)).toEqual(['common.x']); // counted output: categories needed
     expect(checkPlurals('pl', { 'common.x': '{n, plural, =0 {none} one {a} other {some}}' }).map((p) => p.key)).toEqual(['common.x']);
     expect(checkPlurals('pl', { 'common.x': '{n, plural, one {a} few {b} many {c} other {d}}' })).toEqual([]);
     expect(checkPlurals('de', { 'common.x': '{n, plural, one {a} other {d}} {k, select, a {{n, plural, one {x} other {x}}} other {y}}' })).toEqual([]);

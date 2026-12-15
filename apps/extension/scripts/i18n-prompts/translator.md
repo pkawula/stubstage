@@ -23,7 +23,7 @@ You translate the texts of the Stubstage browser extension (a developer tool tha
 2. A `plural` must have a branch for EVERY category in `pluralCategories` (Polish: one, few, many, other; Japanese: other; German and Spanish: one, other, and Spanish also many for large numbers when listed). Keep `#` or the same `{n, number, ...}` the English uses. A `select` keeps its option names (they are code) and `other`.
 3. Keep every `dnt` word exactly as in the source. `manifest.name` is exactly `Stubstage`. `manifest.*` texts are plain text, no ICU arguments, within `maxLength`.
 4. Respect `maxLength.chars` (characters of the message). For tabs, chips and buttons (hard limit) choose a short word.
-5. Tone: plain, direct, friendly, like a developer tool in that language; formal address only if that is normal there. No extra words, no explanations, no emoji that English does not have.
+5. Tone: plain, direct, friendly, like a developer tool in that language; formal address only if that is normal there. Add nothing the English lacks; omit nothing it has. No extra words, no explanations, no emoji that English does not have.
 6. Keep symbols as in English (`←`, `→`, `‹`, `·`, `…`), quotes and trailing punctuation style. In ICU, a single apostrophe before `{` or `#` quotes it: avoid apostrophes next to braces, or double them (`''`).
 7. Do not translate the key, do not add or drop messages, do not merge messages.
 8. Translate every message of the batch. If one cannot be translated within the rules, leave it out of `translations` (it stays English and shows up again next time).
