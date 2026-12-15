@@ -169,8 +169,10 @@ const en = {
     settings: settingsWord,
   },
   options: {
-    title: 'Allowed sites',
+    title: 'Stubstage settings',
+    sites: 'Allowed sites',
     none: 'No sites allowed yet',
+    noneHint: 'Open a site and turn Stubstage on from the toolbar button.',
     removeFailed: (label: string, error: string) => `${label}: ${error}`,
   },
   ai: {
