@@ -110,11 +110,15 @@ export function checkLanguage(en, lang) {
   return { problems, missing: Object.keys(en).filter((key) => !(key in lang)).length };
 }
 
-/** The plural categories a language needs, per `Intl.PluralRules` (`other` always). `type` is `cardinal` or `ordinal`. An unknown tag gives `['other']`. */
+/** CLDR order. `Intl.PluralRules` gives categories in an order that differs between Node versions (22 vs 24), so they are sorted into this one. */
+const PLURAL_ORDER = ['zero', 'one', 'two', 'few', 'many', 'other'];
+
+/** The plural categories a language needs, per `Intl.PluralRules` (`other` always), in CLDR order. `type` is `cardinal` or `ordinal`. An unknown tag gives `['other']`. */
 export function pluralCategories(tag, type = 'cardinal') {
   try {
-    const found = new Intl.PluralRules(tag, { type }).resolvedOptions().pluralCategories;
-    return found.includes('other') ? [...found] : [...found, 'other'];
+    const found = new Set(new Intl.PluralRules(tag, { type }).resolvedOptions().pluralCategories);
+    found.add('other');
+    return PLURAL_ORDER.filter((c) => found.has(c));
   } catch {
     return ['other'];
   }
