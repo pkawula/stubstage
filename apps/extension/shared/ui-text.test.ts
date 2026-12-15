@@ -170,7 +170,8 @@ describe('en.json has no duplicate text (AC-4, AC-9)', () => {
     const flat = flatten(JSON.parse(readFileSync(join(localesDir, 'en.json'), 'utf8')));
     const byValue = new Map<string, string[]>();
     // The manifest group is Chrome's own namespace (`_locales`): its texts may repeat a word used in the UI.
-    for (const [key, value] of Object.entries(flat).filter(([k]) => !k.startsWith('manifest.'))) byValue.set(value, [...(byValue.get(value) ?? []), key]);
+    // check.typeWordsAs.* repeats check.typeWords.* on purpose: languages with cases (Polish) put the words in another case there.
+    for (const [key, value] of Object.entries(flat).filter(([k]) => !k.startsWith('manifest.') && !k.startsWith('check.typeWordsAs.'))) byValue.set(value, [...(byValue.get(value) ?? []), key]);
     const dupes = [...byValue].filter(([, keys]) => keys.length > 1).map(([value, keys]) => `${JSON.stringify(value)}: ${keys.join(', ')}`);
     expect(dupes).toEqual([]);
   });

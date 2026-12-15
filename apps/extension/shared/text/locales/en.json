@@ -1333,6 +1333,14 @@
       "boolean": "true or false",
       "array": "a list",
       "object": "an object"
+    },
+    "typeWordsAs": {
+      "string": "text",
+      "number": "a number",
+      "integer": "a whole number",
+      "boolean": "true or false",
+      "array": "a list",
+      "object": "an object"
     }
   },
   "sample": {

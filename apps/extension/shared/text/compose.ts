@@ -15,6 +15,7 @@ export const saveError = (message?: string): string => (message ? text.ai.saveEr
 
 /** The words for a type name in the API file checks. A name that has no words shows as it is. */
 export const typeWord = (t: string): string => (Object.hasOwn(text.check.typeWords, t) ? text.check.typeWords[t as keyof typeof text.check.typeWords] : t);
+export const typeWordAs = (t: string): string => (Object.hasOwn(text.check.typeWordsAs, t) ? text.check.typeWordsAs[t as keyof typeof text.check.typeWordsAs] : t);
 /** The type of a field in plain words ("text or list"). */
 export const aiTypeWord = (t: string): string =>
   list(
@@ -101,7 +102,7 @@ export const scenarioShape = (reason: string): string =>
 export const statusNotListed = (status: number, listed: readonly number[]): string =>
   listed.length > 0 ? text.check.statusListsOthers({ status, listed: list(listed.map(String), 'unit') }) : text.check.statusNotListed({ status });
 export const typeMessage = (expected: readonly string[], path: string): string => {
-  const named = expected.map(typeWord);
+  const named = expected.map(typeWordAs);
   return text.check.rule.typeMessage({ path, types: named.length > 0 ? list(named, 'disjunction') : text.check.anotherType });
 };
 export const typeDetail = (kind: 'text' | 'number' | 'whole' | 'boolean' | 'list' | 'object' | 'null', shown: string): string => {

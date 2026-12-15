@@ -1333,6 +1333,14 @@
       "boolean": "真偽値",
       "array": "リスト",
       "object": "オブジェクト"
+    },
+    "typeWordsAs": {
+      "string": "テキスト",
+      "number": "数値",
+      "integer": "整数",
+      "boolean": "真偽値",
+      "array": "リスト",
+      "object": "オブジェクト"
     }
   },
   "sample": {

@@ -1333,6 +1333,14 @@
       "boolean": "wahr oder falsch",
       "array": "eine Liste",
       "object": "ein Objekt"
+    },
+    "typeWordsAs": {
+      "string": "Text",
+      "number": "eine Zahl",
+      "integer": "eine ganze Zahl",
+      "boolean": "wahr oder falsch",
+      "array": "eine Liste",
+      "object": "ein Objekt"
     }
   },
   "sample": {

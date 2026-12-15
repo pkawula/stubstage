@@ -1337,6 +1337,14 @@ export type Text = {
       array: string;
       object: string;
     };
+    typeWordsAs: {
+      string: string;
+      number: string;
+      integer: string;
+      boolean: string;
+      array: string;
+      object: string;
+    };
   };
   sample: {
     fill: string;
