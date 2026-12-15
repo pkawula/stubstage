@@ -31,7 +31,7 @@ export function AiNote({ initial, onContinue, onCancel }: { initial: string; onC
         <label htmlFor={field} className="muted hint">
           {t.noteHint}
         </label>
-        <textarea id={field} className="box" rows={4} autoFocus value={note} aria-invalid={over ? true : undefined} aria-describedby={over ? errId : undefined} onChange={(e) => setNote(e.target.value)} />
+        <textarea id={field} dir="auto" className="box" rows={4} autoFocus value={note} aria-invalid={over ? true : undefined} aria-describedby={over ? errId : undefined} onChange={(e) => setNote(e.target.value)} />
         <span className={over ? 'err' : 'muted hint'} role="status" aria-live="polite">
           {t.noteCount({ n: note.length, max: MAX_NOTE })}
         </span>

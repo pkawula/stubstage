@@ -24,7 +24,7 @@ export function PasteDialog({ kind, count, onApply, onCancel }: { kind: StreamKi
       <p>{ui.paste.intro}</p>
       <div className="field">
         <label htmlFor="paste-text">{ui.paste.label}</label>
-        <textarea id="paste-text" className="box" rows={9} spellCheck={false} autoFocus value={text} onChange={(e) => setText(e.target.value)} />
+        <textarea id="paste-text" dir="ltr" className="box" rows={9} spellCheck={false} autoFocus value={text} onChange={(e) => setText(e.target.value)} />
       </div>
       {found && (
         <div role="status" className="notice ok">

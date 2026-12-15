@@ -48,11 +48,11 @@ describe('58d AC-3: a language file with manifest keys gets its _locales folder,
     expect(chromeLocale('de')).toBe('de');
   });
   it('a tag Chrome does not support is skipped and reported; the pseudo-locale never gets a folder', () => {
-    const dir = folder({ en: manifestGroup, xx: manifestGroup, 'en-XA': manifestGroup });
+    const dir = folder({ en: manifestGroup, xx: manifestGroup, 'en-XA': manifestGroup, 'en-XL': manifestGroup, 'ar-XB': manifestGroup });
     const out = tempDir();
     expect(writeChromeLocales(dir, out)).toEqual({ written: ['en'], skipped: ['xx'] });
     expect(existsSync(join(out, '_locales', 'xx'))).toBe(false);
-    expect(existsSync(join(out, '_locales', 'en_XA'))).toBe(false);
+    for (const f of ['en_XA', 'en_XL', 'ar_XB', 'ar']) expect(existsSync(join(out, '_locales', f))).toBe(false);
   });
   it('a language lacking a manifest key gets no entry for it; one without any manifest key gets no folder', () => {
     const dir = folder({ en: manifestGroup, de: { manifest: { description: 'Entscheide, was deine API als Nächstes sagt.' } }, fr: { common: { save: 'Enregistrer' } } });

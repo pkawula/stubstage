@@ -68,7 +68,7 @@ export function LogTab({ tabId, file, onCreated }: { tabId: number | undefined; 
       <div className="filters">
         <label>
           {text.log.filter}
-          <input type="search" value={filter.text} onChange={(e) => setFilter({ ...filter, text: e.target.value })} />
+          <input type="search" dir="auto" value={filter.text} onChange={(e) => setFilter({ ...filter, text: e.target.value })} />
         </label>
         <label>
           {text.common.method}

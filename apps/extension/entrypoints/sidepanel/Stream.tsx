@@ -97,7 +97,7 @@ function Reply({ path, n }: { path: Path; n: number }) {
       </div>
       <div className="field">
         <label htmlFor={`${e.id}-v`}>{sr(ui.stream.reply, n)}</label>
-        <input id={`${e.id}-v`} type="text" {...(e.messages.length ? { 'aria-invalid': true, 'aria-describedby': `${e.id}-err` } : {})} value={value} onChange={(ev) => reshape(path, ev.target.value === '' ? undefined : { [as]: ev.target.value })} />
+        <input id={`${e.id}-v`} type="text" dir="ltr" {...(e.messages.length ? { 'aria-invalid': true, 'aria-describedby': `${e.id}-err` } : {})} value={value} onChange={(ev) => reshape(path, ev.target.value === '' ? undefined : { [as]: ev.target.value })} />
         {e.note}
       </div>
     </div>
@@ -129,6 +129,7 @@ function Receive({ path, n }: { path: Path; n: number }) {
         <input
           id={fid}
           type="text"
+          dir="ltr"
           {...(messages.length ? { 'aria-invalid': true, 'aria-describedby': `${fid}-err` } : {})}
           value={value}
           onChange={(ev) => {
@@ -219,7 +220,7 @@ function Step({ cuePath, cue, i, count, at, focusAfter, rekey }: { cuePath: Path
           (cue.kind === 'websocket' ? (
             <div className="row pair">
               <Num path={[...path, 'code']} label={sr(ui.stream.code, n)} optional />
-              <Text path={[...path, 'reason']} label={sr(ui.common.reason, n)} optional />
+              <Text path={[...path, 'reason']} label={sr(ui.common.reason, n)} optional dir="auto" />
             </div>
           ) : (
             <span className="muted hint">{ui.stream.closeHint}</span>

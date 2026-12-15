@@ -177,7 +177,7 @@ function Pick({ rec, phase, head, onBack }: { rec: Recorder; phase: Extract<Reco
             <>
               <div className="field">
                 <label htmlFor="rec-filter">{text.har.filter}</label>
-                <input id="rec-filter" type="search" value={har.filter} onChange={(e) => har.setFilter(e.target.value)} />
+                <input id="rec-filter" type="search" dir="auto" value={har.filter} onChange={(e) => har.setFilter(e.target.value)} />
               </div>
               <div className="pick-head">
                 <strong>{text.har.pickTitle}</strong>
@@ -199,7 +199,7 @@ function Pick({ rec, phase, head, onBack }: { rec: Recorder; phase: Extract<Reco
               )}
               <div className="field">
                 <label htmlFor="rec-scene">{text.record.sceneLabel}</label>
-                <input id="rec-scene" value={scene} onChange={(e) => setScene(e.target.value)} />
+                <input id="rec-scene" dir="auto" value={scene} onChange={(e) => setScene(e.target.value)} />
               </div>
             </>
           )}

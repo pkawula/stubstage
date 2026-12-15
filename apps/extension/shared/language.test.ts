@@ -2,9 +2,9 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { checkLanguage, compileFile, compileFlat, flatten, languageTags, localesDir, PSEUDO as SCRIPT_PSEUDO, pseudoMessages, shippedTags } from '../scripts/i18n.mjs';
+import { checkLanguage, compileFile, compileFlat, flatten, languageTags, localesDir, PSEUDO as SCRIPT_PSEUDO, PSEUDO_TAGS as SCRIPT_PSEUDO_TAGS, pseudoMessages, shippedTags } from '../scripts/i18n.mjs';
 import { badgeFor } from './tab-stats';
-import { AUTO, languageName, languageService, PSEUDO, resolveLanguage, selectable, type LanguageDeps } from './text/language';
+import { AUTO, directionOf, languageName, languageService, PSEUDO, PSEUDO_LONG, PSEUDO_RTL, PSEUDO_TAGS, resolveLanguage, selectable, type LanguageDeps } from './text/language';
 import { createI18n, i18n, type Catalog } from './text/text';
 
 const fixtures = fileURLToPath(new URL('./text/fixtures/', import.meta.url));
@@ -64,8 +64,16 @@ describe('the language list (AC-2, AC-3)', () => {
     expect(languageName('not a tag')).toBe('not a tag');
     expect(languageName(PSEUDO).length).toBeGreaterThan(0);
   });
-  it('the runtime and the build script name the pseudo-locale the same', () => {
+  it('the runtime and the build script name the pseudo-locales the same', () => {
     expect(PSEUDO).toBe(SCRIPT_PSEUDO);
+    expect([...PSEUDO_TAGS]).toEqual([...SCRIPT_PSEUDO_TAGS]);
+    expect(PSEUDO_TAGS).toEqual(['en-XA', 'en-XL', 'ar-XB']);
+  });
+  it('(gh-58d2 AC-2, AC-3) every pseudo-locale is selectable in dev and test builds, none in production', () => {
+    const all = ['en', ...PSEUDO_TAGS, 'pl'];
+    expect(selectable(all, true)).toEqual(all);
+    expect(selectable(all, false)).toEqual(['en', 'pl']);
+    expect(selectable(['en', ...PSEUDO_TAGS], false).length).toBe(1);
   });
 });
 
@@ -230,9 +238,122 @@ describe('the pseudo-locale (AC-8)', () => {
   });
   it('is made at build and never ships in production', () => {
     expect(shippedTags(['en', PSEUDO, 'pl'], 'production')).toEqual(['en', 'pl']);
+    expect(shippedTags(['en', ...SCRIPT_PSEUDO_TAGS, 'pl'], 'production')).toEqual(['en', 'pl']);
+    expect(shippedTags(['en', ...SCRIPT_PSEUDO_TAGS], 'e2e')).toEqual(['en', ...SCRIPT_PSEUDO_TAGS]);
     expect(shippedTags(['en', PSEUDO, 'pl'], 'e2e')).toEqual(['en', PSEUDO, 'pl']);
     expect(shippedTags(['en', PSEUDO], 'development')).toEqual(['en', PSEUDO]);
     // the source folder has no pseudo file: it is not a language people translate
     expect(languageTags(localesDir)).not.toContain(PSEUDO);
+  });
+});
+
+describe('the long-word pseudo-locale en-XL (gh-58d2 AC-1)', () => {
+  const xl = pseudoMessages(enFlat, PSEUDO_LONG);
+  it('is valid ICU with the same placeholders as English, and nothing missing', () => {
+    expect(checkLanguage(enFlat, xl)).toEqual({ problems: [], missing: 0 });
+    expect(Object.keys(xl)).toEqual(Object.keys(enFlat));
+  });
+  it('accents like en-XA and writes each word of 4+ letters twice, with no break', () => {
+    expect(xl['popup.settings']).toBe('ŠéťťíñĝšŠéťťíñĝš');
+    expect(xl['popup.openPanel']).toBe('Óƥéñ' + 'Óƥéñ' + ' ' + 'ƥáñéĺƥáñéĺ');
+    expect(pseudoMessages({ a: 'Go to the ends of it' }, PSEUDO_LONG).a).toBe('Ĝó ťó ťĥé éñďšéñďš óƒ íť');
+    expect(xl['popup.settings']).not.toMatch(/[\s~]/);
+  });
+  it('leaves arguments, plurals, # and quoting alone', () => {
+    const src = { a: "It''s '{'quoted'}' {n, plural, one {# request} other {# requests}} for {host} {d, date, short}" };
+    const out = pseudoMessages(src, PSEUDO_LONG).a!;
+    expect(checkLanguage(src, { a: out }).problems).toEqual([]);
+    expect(out).toContain('{host}');
+    expect(out).toContain('{n, plural, one {# ŕéɋúéšťŕéɋúéšť} other {# ŕéɋúéšťšŕéɋúéšťš}}');
+    expect(out).toContain("'{'");
+  });
+  it('does not change the en-XA transform', () => {
+    expect(pseudoMessages(enFlat)).toEqual(pseudoMessages(enFlat, PSEUDO));
+    expect(pseudoMessages(enFlat)['popup.settings']).toMatch(/^Šéťťíñĝš~+$/);
+    expect(pseudoMessages({ a: 'Add {x}' }, 'en-XA').a).toBe('Áďď ~{x}');
+  });
+  it('rejects a tag that is not a pseudo-locale', () => {
+    expect(() => pseudoMessages(enFlat, 'pl')).toThrow();
+  });
+});
+
+describe('the right-to-left pseudo-locale ar-XB (gh-58d2 AC-2)', () => {
+  const RLO = '\u202E';
+  const PDF = '\u202C';
+  const xb = pseudoMessages(enFlat, PSEUDO_RTL);
+  it('is valid ICU with the same placeholders as English, and nothing missing', () => {
+    expect(checkLanguage(enFlat, xb)).toEqual({ problems: [], missing: 0 });
+    expect(Object.keys(xb)).toEqual(Object.keys(enFlat));
+  });
+  it('wraps each word of literal text in RLO...PDF', () => {
+    expect(xb['popup.settings']).toBe(`${RLO}Settings${PDF}`);
+    expect(xb['popup.openPanel']).toBe(`${RLO}Open${PDF} ${RLO}panel${PDF}`);
+  });
+  it('swaps the arrows and leaves arguments, plurals and # untouched', () => {
+    const src = { a: '← Back to {name}', b: 'Next →', c: '{n, plural, one {# request} other {# requests}}' };
+    const out = pseudoMessages(src, PSEUDO_RTL);
+    expect(out.a).toBe(`→ ${RLO}Back${PDF} ${RLO}to${PDF} {name}`);
+    expect(out.b).toBe(`${RLO}Next${PDF} ←`);
+    expect(out.c).toBe(`{n, plural, one {# ${RLO}request${PDF}} other {# ${RLO}requests${PDF}}}`);
+    expect(checkLanguage(src, out).problems).toEqual([]);
+  });
+});
+
+describe('the direction of a language (gh-58d2 AC-6)', () => {
+  it('right to left: the RTL base subtags and ar-XB', () => {
+    for (const tag of ['ar-EG', 'ar', 'he', 'iw', 'fa-IR', 'ur', 'ps', 'yi', 'ckb', 'dv', 'sd', 'ug', 'arc', 'ar-XB', 'AR-xb', 'he_IL']) expect(directionOf(tag), tag).toBe('rtl');
+  });
+  it('left to right: everything else, including the other pseudo-locales and a broken tag', () => {
+    for (const tag of ['en', 'pl', 'en-XA', 'en-XL', 'de', 'ja', 'xx', '', 'not a tag', 'en-US']) expect(directionOf(tag), tag).toBe('ltr');
+    expect(directionOf(undefined as unknown as string)).toBe('ltr');
+  });
+  it('works without Intl.Locale#getTextInfo (Chrome 116)', () => {
+    const proto = Intl.Locale.prototype as unknown as Record<string, unknown>;
+    const saved = Object.getOwnPropertyDescriptor(proto, 'getTextInfo');
+    const savedInfo = Object.getOwnPropertyDescriptor(proto, 'textInfo');
+    delete proto.getTextInfo;
+    delete proto.textInfo;
+    try {
+      expect(directionOf('ar-EG')).toBe('rtl');
+      expect(directionOf('ar-XB')).toBe('rtl');
+      expect(directionOf('pl')).toBe('ltr');
+      expect(directionOf('en-XL')).toBe('ltr');
+    } finally {
+      if (saved) Object.defineProperty(proto, 'getTextInfo', saved);
+      if (savedInfo) Object.defineProperty(proto, 'textInfo', savedInfo);
+    }
+  });
+  it('asks Intl.Locale when it can: a right-to-left script outside the list', () => {
+    const proto = Intl.Locale.prototype as unknown as Record<string, unknown>;
+    const saved = Object.getOwnPropertyDescriptor(proto, 'getTextInfo');
+    Object.defineProperty(proto, 'getTextInfo', { configurable: true, value: () => ({ direction: 'rtl' }) });
+    try {
+      expect(directionOf('zz')).toBe('rtl');
+    } finally {
+      if (saved) Object.defineProperty(proto, 'getTextInfo', saved);
+      else delete proto.getTextInfo;
+    }
+  });
+});
+
+describe('string arguments in a right-to-left language (gh-58d2 AC-9)', () => {
+  const FSI = '\u2068';
+  const PDI = '\u2069';
+  it('are isolated in a right-to-left language only; English and left-to-right pseudo-locales are untouched', () => {
+    const target = createI18n(english());
+    const back = () => target.text.har.back({ name: 'checkout.har' });
+    expect(back()).toBe('‹ Back to checkout.har');
+    target.switchTo(PSEUDO_RTL, compileFlat(pseudoMessages(enFlat, PSEUDO_RTL)) as unknown as Catalog);
+    expect(back()).toContain(`${FSI}checkout.har${PDI}`);
+    target.switchTo(PSEUDO_LONG, compileFlat(pseudoMessages(enFlat, PSEUDO_LONG)) as unknown as Catalog);
+    expect(back()).not.toMatch(/[\u2066-\u2069]/);
+  });
+  it('select keys and numbers are not wrapped, so the message still resolves', () => {
+    const target = createI18n(english());
+    target.switchTo(PSEUDO_RTL, compileFlat(pseudoMessages(enFlat, PSEUDO_RTL)) as unknown as Catalog);
+    expect(target.text.common.requests({ n: 2 })).toContain('2');
+    expect(target.text.common.requests({ n: 2 })).not.toMatch(/[\u2066-\u2069]/);
+    expect(target.text.common.fileSize({ unit: 'KB', value: 12 })).toContain('12');
+    expect(target.text.common.fileSize({ unit: 'KB', value: 12 })).not.toMatch(/[\u2066-\u2069]/);
   });
 });

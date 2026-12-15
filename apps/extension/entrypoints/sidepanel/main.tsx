@@ -154,12 +154,15 @@ function Panel() {
   };
 
   const keys = (e: KeyboardEvent, i: number) => {
-    const to = e.key === 'ArrowRight' ? i + 1 : e.key === 'ArrowLeft' ? i - 1 : e.key === 'Home' ? 0 : e.key === 'End' ? TABS.length - 1 : undefined;
+    // The arrow that points to the next tab follows the reading direction (right to left: ArrowLeft is next).
+    const next = document.documentElement.dir === 'rtl' ? 'ArrowLeft' : 'ArrowRight';
+    const back = document.documentElement.dir === 'rtl' ? 'ArrowRight' : 'ArrowLeft';
+    const to = e.key === next ? i + 1 : e.key === back ? i - 1 : e.key === 'Home' ? 0 : e.key === 'End' ? TABS.length - 1 : undefined;
     if (to === undefined) return;
     e.preventDefault();
-    const next = (to + TABS.length) % TABS.length;
-    setTab(TABS[next]!);
-    tabs.current?.querySelectorAll<HTMLElement>('[role=tab]')[next]?.focus();
+    const at = (to + TABS.length) % TABS.length;
+    setTab(TABS[at]!);
+    tabs.current?.querySelectorAll<HTMLElement>('[role=tab]')[at]?.focus();
   };
 
   const footer = tab === 'Mocks' && !draft && !recording && file && (file.mocks.length > 0 || file.scenes.length > 0);

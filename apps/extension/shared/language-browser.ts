@@ -1,7 +1,7 @@
 // The language service bound to the browser: storage, the packed language files, `navigator.languages`, `<html lang>` (gh-58c2).
 import { LANG_KEY } from './keys';
 import { pageTitle } from './page-title';
-import { languageService, type LanguageService } from './text/language';
+import { directionOf, languageService, type LanguageService } from './text/language';
 import { i18n, type Catalog } from './text/text';
 
 /** A language asset of this extension (`i18n/<tag>.json`, packed by `wxt.config.ts`). Works in pages and in the worker (no dynamic `import()` there). */
@@ -29,10 +29,11 @@ export function getLanguage(): LanguageService {
     applied: (tag) => {
       if (typeof document === 'undefined') return;
       document.documentElement.lang = tag;
+      document.documentElement.dir = directionOf(tag);
       document.title = pageTitle(location.pathname) ?? document.title;
     },
   }));
 }
 
-/** Test and dev builds offer the pseudo-locale; the production build has no file for it. */
+/** Test and dev builds offer the pseudo-locales; the production build has no file for them. */
 export const isDevBuild = import.meta.env.MODE !== 'production';

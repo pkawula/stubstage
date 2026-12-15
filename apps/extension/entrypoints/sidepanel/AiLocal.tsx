@@ -111,7 +111,7 @@ function Address({ prefs }: { prefs: AiPrefs }) {
     <form className="stack" onSubmit={submit} noValidate>
       <label className="field">
         {l.addressLabel}
-        <input className="mono" value={text} onChange={(e) => setText(e.target.value)} spellCheck={false} autoComplete="off" aria-invalid={shownError ? true : undefined} aria-describedby={shownError ? 'ai-addr-err' : 'ai-addr-hint'} />
+        <input className="mono" dir="ltr" value={text} onChange={(e) => setText(e.target.value)} spellCheck={false} autoComplete="off" aria-invalid={shownError ? true : undefined} aria-describedby={shownError ? 'ai-addr-err' : 'ai-addr-hint'} />
       </label>
       <span id="ai-addr-hint" className="muted hint">
         {l.addressHint}

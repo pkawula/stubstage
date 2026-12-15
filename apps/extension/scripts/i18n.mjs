@@ -1,7 +1,7 @@
 // Texts of the extension: build step for the language files (docs/I18N.md).
 //   node scripts/i18n.mjs            typed wrapper + compiled ASTs
 //   node scripts/i18n.mjs wrapper    only the typed wrapper (shared/text/messages.generated.ts)
-//   node scripts/i18n.mjs compile    only the compiled ASTs (shared/text/compiled/<lang>.json, one asset per language, plus the pseudo-locale en-XA made from en.json)
+//   node scripts/i18n.mjs compile    only the compiled ASTs (shared/text/compiled/<lang>.json, one asset per language, plus the pseudo-locales en-XA, en-XL and ar-XB made from en.json)
 // The source is `shared/text/locales/<lang>.json` (nested ICU MessageFormat). `en.json` is the source and the fallback.
 import { execFileSync } from 'node:child_process';
 import { createRequire } from 'node:module';
@@ -174,6 +174,12 @@ export function compileFile(file) {
 
 /** The pseudo-locale (Chrome's convention): English made of accented letters and ~30% longer, to show text that is not translated or does not fit. Never shipped. */
 export const PSEUDO = 'en-XA';
+/** Long words: en-XA accents, every word of 4+ letters written twice with no break (German-like). Never shipped. */
+export const PSEUDO_LONG = 'en-XL';
+/** Right to left (Chrome's ar-XB): every word wrapped in RLO...PDF, arrows swapped. Never shipped. */
+export const PSEUDO_RTL = 'ar-XB';
+/** Every pseudo-locale: made at build from `en.json`, never a source file, never shipped by a production build. */
+export const PSEUDO_TAGS = [PSEUDO, PSEUDO_LONG, PSEUDO_RTL];
 
 const ACCENTS = {
   a: 'á', b: 'ƀ', c: 'ç', d: 'ď', e: 'é', f: 'ƒ', g: 'ĝ', h: 'ĥ', i: 'í', j: 'ĵ', k: 'ķ', l: 'ĺ', m: 'ṁ',
@@ -189,18 +195,36 @@ function pseudoText(literal) {
   return literal.replace(/[A-Za-z]/g, (c) => ACCENTS[c]) + '~'.repeat(Math.ceil(letters * 0.3));
 }
 
+const accent = (s) => s.replace(/[A-Za-z]/g, (c) => ACCENTS[c]);
+
+/** en-XL: accented, and each word of 4+ letters twice in a row with no break. Padding is not needed: the doubling is the length. */
+function longText(literal) {
+  return accent(literal).replace(/[A-Za-zÀ-ÿĀ-ſƀ-ɏḀ-ỿ]{4,}/g, (w) => w + w);
+}
+
+const RLO = '\u202E';
+const PDF = '\u202C';
+/** ar-XB: each word between RLO and PDF (it reads from the right), `←` and `→` swapped. */
+function rtlText(literal) {
+  return literal
+    .replace(/[←→]/g, (c) => (c === '←' ? '→' : '←'))
+    .replace(/[A-Za-z0-9]+(?:['’][A-Za-z]+)*/g, (w) => `${RLO}${w}${PDF}`);
+}
+
+const TRANSFORMS = { [PSEUDO]: pseudoText, [PSEUDO_LONG]: longText, [PSEUDO_RTL]: rtlText };
+
 const escapeLiteral = (s, inPlural) => {
   const out = s.replace(/'/g, "''").replace(/[{}]/g, (c) => `'${c}'`);
   return inPlural ? out.replace(/#/g, "'#'") : out;
 };
 
 /** Prints an AST back to ICU, changing only the literal text. Arguments, keywords, offsets and `#` are kept. */
-function printPseudo(ast, inPlural = false) {
+function printPseudo(ast, transform, inPlural = false) {
   return ast
     .map((el) => {
       switch (el.type) {
         case T.literal:
-          return escapeLiteral(pseudoText(el.value), inPlural);
+          return escapeLiteral(transform(el.value), inPlural);
         case T.argument:
           return `{${el.value}}`;
         case T.number:
@@ -214,7 +238,7 @@ function printPseudo(ast, inPlural = false) {
         case T.plural: {
           const kind = el.type === T.select ? 'select' : el.pluralType === 'ordinal' ? 'selectordinal' : 'plural';
           const offset = el.type === T.plural && el.offset ? ` offset:${el.offset}` : '';
-          const branches = Object.entries(el.options).map(([k, v]) => ` ${k} {${printPseudo(v.value, el.type === T.plural)}}`);
+          const branches = Object.entries(el.options).map(([k, v]) => ` ${k} {${printPseudo(v.value, transform, el.type === T.plural)}}`);
           return `{${el.value}, ${kind},${offset}${branches.join('')}}`;
         }
         case T.pound:
@@ -226,9 +250,11 @@ function printPseudo(ast, inPlural = false) {
     .join('');
 }
 
-/** The pseudo-locale messages of flat English messages, as flat ICU text (so `checkLanguage` can judge them). */
-export function pseudoMessages(en) {
-  return Object.fromEntries(Object.entries(en).map(([key, message]) => [key, printPseudo(parseMessage(message))]));
+/** The messages of a pseudo-locale (`en-XA` by default) made from flat English messages, as flat ICU text (so `checkLanguage` can judge them). */
+export function pseudoMessages(en, tag = PSEUDO) {
+  const transform = TRANSFORMS[tag];
+  if (!transform) throw new Error(`${tag} is not a pseudo-locale`);
+  return Object.fromEntries(Object.entries(en).map(([key, message]) => [key, printPseudo(parseMessage(message), transform)]));
 }
 
 /** Chrome's own `_locales` folders (https://developer.chrome.com/docs/extensions/reference/api/i18n#locales). A tag not here gets no `_locales` folder. */
@@ -241,7 +267,7 @@ export const MANIFEST_LIMITS = { 'manifest.name': 75, 'manifest.description': 13
 
 /** The `_locales` folder of a language tag (`pt-BR` is `pt_BR`), or `undefined` when Chrome does not support it (or it is a pseudo-locale). */
 export function chromeLocale(tag) {
-  if (tag === PSEUDO) return undefined;
+  if (PSEUDO_TAGS.includes(tag)) return undefined;
   const folder = tag.replace(/-/g, '_').toLowerCase();
   return CHROME_LOCALES.find((l) => l.toLowerCase() === folder);
 }
@@ -292,7 +318,7 @@ export function manifestMessages(flat) {
 export function writeChromeLocales(from = localesDir, out) {
   const written = [];
   const skipped = [];
-  for (const tag of languageTags(from).filter((t) => t !== PSEUDO)) {
+  for (const tag of languageTags(from).filter((t) => !PSEUDO_TAGS.includes(t))) {
     const messages = manifestMessages(flatten(JSON.parse(readFileSync(join(from, `${tag}.json`), 'utf8'))));
     if (Object.keys(messages).length === 0) continue;
     const folder = chromeLocale(tag);
@@ -307,23 +333,23 @@ export function writeChromeLocales(from = localesDir, out) {
   return { written, skipped };
 }
 
-/** The tags a build ships: the pseudo-locale only in dev and test builds, never in production. */
+/** The tags a build ships: the pseudo-locales only in dev and test builds, never in production. */
 export function shippedTags(tags, mode) {
-  return mode === 'production' ? tags.filter((tag) => tag !== PSEUDO) : tags;
+  return mode === 'production' ? tags.filter((tag) => !PSEUDO_TAGS.includes(tag)) : tags;
 }
 
 /**
  * Writes one AST asset per language (`<out>/<tag>.json`) and `languages.json` (the tags found). Removes assets of languages that are gone.
- * With `pseudo`, the pseudo-locale `en-XA` is made from `en.json` too (the build decides where it ships: `shippedTags`).
+ * With `pseudo`, the pseudo-locales (`en-XA`, `en-XL`, `ar-XB`) are made from `en.json` too (the build decides where it ships: `shippedTags`).
  */
 export function compileAll(from = localesDir, out = compiledDir, { pseudo = false } = {}) {
-  const tags = languageTags(from).filter((tag) => tag !== PSEUDO);
-  if (pseudo && tags.includes('en')) tags.push(PSEUDO);
+  const tags = languageTags(from).filter((tag) => !PSEUDO_TAGS.includes(tag));
+  if (pseudo && tags.includes('en')) tags.push(...PSEUDO_TAGS);
   tags.sort((a, b) => (a === 'en' ? -1 : b === 'en' ? 1 : a.localeCompare(b)));
   mkdirSync(out, { recursive: true });
   for (const name of readdirSync(out)) if (name.endsWith('.json') && !tags.includes(name.slice(0, -5))) rmSync(join(out, name));
   for (const tag of tags) {
-    const ast = tag === PSEUDO ? compileFlat(pseudoMessages(flatten(JSON.parse(readFileSync(join(from, 'en.json'), 'utf8'))))) : compileFile(join(from, `${tag}.json`));
+    const ast = PSEUDO_TAGS.includes(tag) ? compileFlat(pseudoMessages(flatten(JSON.parse(readFileSync(join(from, 'en.json'), 'utf8'))), tag)) : compileFile(join(from, `${tag}.json`));
     writeFileSync(join(out, `${tag}.json`), JSON.stringify(ast));
   }
   writeFileSync(join(out, 'languages.json'), JSON.stringify(tags));

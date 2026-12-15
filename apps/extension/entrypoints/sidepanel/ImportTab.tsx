@@ -155,6 +155,7 @@ function Paste({ imp, box, top, blocked, onChoose }: { imp: Importer; box: RefOb
           <label htmlFor="import-text">{ui.importer.pasteLabel}</label>
           <textarea
             id="import-text"
+            dir="ltr"
             ref={box}
             className={shown ? 'paste-box short' : 'paste-box'}
             spellCheck={false}

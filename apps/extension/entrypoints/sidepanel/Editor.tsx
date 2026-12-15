@@ -387,7 +387,7 @@ export function Editor({ draft, setDraft, file, locked, tabId, played, save, onL
       {json ? (
         <div className="field">
           <label htmlFor="json-box">{ui.editor.asJson}</label>
-          <textarea id="json-box" className="box tall" spellCheck={false} value={text} aria-invalid={jsonProblem ? true : undefined} aria-describedby={[jsonProblem ? 'json-err' : '', warn ? 'editor-warn' : ''].join(' ').trim() || undefined} onChange={(e) => typeJson(e.target.value)} />
+          <textarea id="json-box" dir="ltr" className="box tall" spellCheck={false} value={text} aria-invalid={jsonProblem ? true : undefined} aria-describedby={[jsonProblem ? 'json-err' : '', warn ? 'editor-warn' : ''].join(' ').trim() || undefined} onChange={(e) => typeJson(e.target.value)} />
           {jsonProblem && (
             <p id="json-err" role="status" className="err">
               {jsonProblem}

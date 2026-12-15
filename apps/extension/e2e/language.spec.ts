@@ -84,10 +84,11 @@ test.describe('the picker (AC-2)', () => {
     await expect(select).toBeVisible();
     const options = await select.locator('option').allTextContents();
     expect(options[0]).toBe('Browser language (English)');
-    expect(options.slice(1)).toHaveLength(2);
+    // English, then the three pseudo-locales of the dev and test builds (ar-XB, en-XA, en-XL)
+    expect(options.slice(1)).toHaveLength(4);
     expect(options[1]).toBe('English');
-    expect(options[2]).toMatch(/\S/);
-    await expect(select.locator('option').nth(2)).toHaveAttribute('value', PSEUDO);
+    for (const o of options.slice(2)) expect(o).toMatch(/\S/);
+    expect(await select.locator('option').evaluateAll((os) => os.map((o) => (o as HTMLOptionElement).value))).toEqual(['auto', 'en', 'ar-XB', PSEUDO, 'en-XL']);
     await expect(select).toHaveValue('auto');
 
     await select.selectOption(PSEUDO);

@@ -2,6 +2,7 @@
 // (no ICU parser ships) and writes the typed wrapper `messages.generated.ts`. Code reads `text.group.key`, or `text.group.key({ name: value })`.
 import { IntlMessageFormat } from 'intl-messageformat';
 import enAst from './compiled/en.json' with { type: 'json' };
+import { directionOf } from './language';
 import type { Text } from './messages.generated';
 
 export type { Text };
@@ -24,6 +25,31 @@ export interface I18n {
 const isCatalog = (value: unknown): value is Catalog =>
   typeof value === 'object' && value !== null && !Array.isArray(value) && Object.values(value).every((ast) => Array.isArray(ast));
 
+const FSI = '\u2068';
+const PDI = '\u2069';
+const isolated = new WeakMap<object, Set<string>>();
+
+/** The names a message uses as a plain `{name}` (not in a select, plural, number, date or time): the ones a string value goes into as text. */
+function plainNames(ast: Ast): Set<string> {
+  let names = isolated.get(ast);
+  if (names) return names;
+  const plain = new Set<string>();
+  const other = new Set<string>();
+  const walk = (els: readonly { type: number; value?: unknown; options?: Record<string, { value: unknown }> }[]) => {
+    for (const el of els) {
+      if (el.type === 1) plain.add(el.value as string);
+      else if (el.type >= 2 && el.type <= 6) {
+        other.add(el.value as string);
+        if (el.options) for (const o of Object.values(el.options)) walk(o.value as never);
+      }
+    }
+  };
+  walk(ast as never);
+  names = new Set([...plain].filter((n) => !other.has(n)));
+  isolated.set(ast, names);
+  return names;
+}
+
 export function createI18n(fallback: Catalog): I18n {
   let tag = 'en';
   let catalog = fallback;
@@ -36,6 +62,11 @@ export function createI18n(fallback: Catalog): I18n {
     return f;
   };
   const run = (lang: string, id: string, ast: Ast, values?: Values): string => {
+    // In a right-to-left language a string argument (a file name, a URL) is isolated, so it keeps its own order inside the sentence.
+    if (values && lang !== 'en' && directionOf(lang) === 'rtl') {
+      const names = plainNames(ast);
+      values = Object.fromEntries(Object.entries(values).map(([k, v]) => [k, typeof v === 'string' && names.has(k) ? `${FSI}${v}${PDI}` : v]));
+    }
     const out = formatter(lang, id, ast).format(values);
     return Array.isArray(out) ? out.join('') : String(out);
   };

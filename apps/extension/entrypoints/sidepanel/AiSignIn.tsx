@@ -114,6 +114,7 @@ function LimitField({ s, disabled, onStart }: { s: SignIn; disabled: boolean; on
       <input
         id="ai-limit"
         type="text"
+        dir="ltr"
         inputMode="decimal"
         autoComplete="off"
         spellCheck={false}

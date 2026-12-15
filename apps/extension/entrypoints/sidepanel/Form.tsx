@@ -385,7 +385,7 @@ export function Form({ mock, change, errors, bad, setBad, scenes, played, fill, 
   return (
     <Form_.Provider value={{ mock, set, update: (fn) => change(canonStreams(tidy(fn(mock))), true), reshape: (path, value) => change(canonStreams(tidy(setIn(mock, path, value) as J)), true), errors, bad, setBad, scenes, played, fill }}>
       <div className="stack form">
-        <Text path={['name']} label={text.common.name} />
+        <Text path={['name']} label={text.common.name} dir="auto" />
         {!hideScene && (
         <Pick
           path={['sceneId']}

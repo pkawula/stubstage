@@ -5,6 +5,30 @@ import type { I18n } from './text';
 export const AUTO = 'auto';
 /** The pseudo-locale (accented, longer English). It must equal `PSEUDO` of `scripts/i18n.mjs`; a test checks. */
 export const PSEUDO = 'en-XA';
+/** Long words (every word of 4+ letters twice). */
+export const PSEUDO_LONG = 'en-XL';
+/** Right to left (RLO/PDF per word, arrows swapped). */
+export const PSEUDO_RTL = 'ar-XB';
+/** Every pseudo-locale. It must equal `PSEUDO_TAGS` of `scripts/i18n.mjs`; a test checks. Dev and test builds only. */
+export const PSEUDO_TAGS: readonly string[] = [PSEUDO, PSEUDO_LONG, PSEUDO_RTL];
+
+/** Base subtags of the languages written right to left. */
+export const RTL_LANGUAGES: readonly string[] = ['ar', 'arc', 'ckb', 'dv', 'fa', 'he', 'iw', 'ps', 'sd', 'ug', 'ur', 'yi'];
+
+/** `rtl` when the language is written right to left: its base subtag is in the list, it is the RTL pseudo-locale, or `Intl.Locale` says so (when the browser can). Else `ltr`. */
+export function directionOf(tag: string): 'rtl' | 'ltr' {
+  if (typeof tag !== 'string') return 'ltr';
+  if (tag.toLowerCase() === PSEUDO_RTL.toLowerCase()) return 'rtl';
+  if (RTL_LANGUAGES.includes(tag.split(/[-_]/)[0]!.toLowerCase())) return 'rtl';
+  try {
+    const locale = new Intl.Locale(tag) as Intl.Locale & { getTextInfo?: () => { direction?: string }; textInfo?: { direction?: string } };
+    const info = typeof locale.getTextInfo === 'function' ? locale.getTextInfo() : locale.textInfo;
+    if (info?.direction === 'rtl') return 'rtl';
+  } catch {
+    // an unknown or broken tag is left to right
+  }
+  return 'ltr';
+}
 
 /** The file tag that matches `tag` ignoring case, else `undefined`. */
 const fileFor = (tag: string, available: readonly string[]): string | undefined => available.find((a) => a.toLowerCase() === tag.toLowerCase());
@@ -36,8 +60,8 @@ export function resolveLanguage(stored: unknown, preferred: readonly string[], a
   return 'en';
 }
 
-/** The languages a person can pick: every file, except the pseudo-locale outside dev and test builds. */
-export const selectable = (available: readonly string[], dev: boolean): string[] => available.filter((tag) => dev || tag !== PSEUDO);
+/** The languages a person can pick: every file, except the pseudo-locales outside dev and test builds. */
+export const selectable = (available: readonly string[], dev: boolean): string[] => available.filter((tag) => dev || !PSEUDO_TAGS.includes(tag));
 
 /** A language in its own name (`polski`); the tag when the browser has no name for it. */
 export function languageName(tag: string): string {

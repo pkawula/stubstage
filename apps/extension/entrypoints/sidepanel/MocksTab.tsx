@@ -110,7 +110,7 @@ function SceneHead({ group, locked, save, ask }: { group: Group; locked: boolean
         >
           <label>
             {text.mocks.sceneName}
-            <input autoFocus value={name} onChange={(e) => setName(e.target.value)} />
+            <input autoFocus dir="auto" value={name} onChange={(e) => setName(e.target.value)} />
           </label>
           <button type="submit">{text.common.save}</button>
           <button type="button" className="secondary" onClick={() => setEditing(false)}>
@@ -220,7 +220,7 @@ export function MocksTab({ file, locked, query, setQuery, onOpen, onNew, restore
         <>
           <label className="field">
             {text.mocks.find}
-            <input id="find" ref={find} type="search" placeholder={text.mocks.findPlaceholder} value={query} onChange={(e) => setQuery(e.target.value)} />
+            <input id="find" ref={find} type="search" dir="auto" placeholder={text.mocks.findPlaceholder} value={query} onChange={(e) => setQuery(e.target.value)} />
           </label>
           <p className="muted">{text.mocks.priorityNote}</p>
           {view.state === 'nomatch' && (
@@ -257,7 +257,7 @@ export function MocksTab({ file, locked, query, setQuery, onOpen, onNew, restore
             >
               <label>
                 {text.mocks.newSceneName}
-                <input autoFocus value={sceneName} onChange={(e) => setSceneName(e.target.value)} />
+                <input autoFocus dir="auto" value={sceneName} onChange={(e) => setSceneName(e.target.value)} />
               </label>
               <button type="submit" disabled={locked}>
                 {text.common.add}
