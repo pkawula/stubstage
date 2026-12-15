@@ -62,8 +62,8 @@ describe('AC-3, AC-4: dropped', () => {
     expect(v.rows).toEqual([]);
     expect(v.dropped).toHaveLength(1);
     expect(v.dropped[0]!.field).toBe(pack.dropped[0]!.field);
-    expect(`${v.dropped[0]!.field} ${v.dropped[0]!.words}`).toBe(`${pack.dropped[0]!.message.startsWith(pack.dropped[0]!.field + ' ') ? pack.dropped[0]!.message : pack.dropped[0]!.field + ' ' + pack.dropped[0]!.message}.`);
-    expect(v.dropped[0]!.words.endsWith('.')).toBe(true);
+    expect(`${v.dropped[0]!.before}${v.dropped[0]!.field}${v.dropped[0]!.after}`).toBe(`${pack.dropped[0]!.message.startsWith(pack.dropped[0]!.field + ' ') ? pack.dropped[0]!.message : pack.dropped[0]!.field + ' ' + pack.dropped[0]!.message}.`);
+    expect(v.dropped[0]!.after.endsWith('.')).toBe(true);
   });
   it('the recorded users-missing run keeps two and drops two', async () => {
     const pack = await packOf(named('users-missing.json'));

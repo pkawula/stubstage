@@ -211,7 +211,7 @@ test('AC-14, AC-16, AC-19..AC-22, AC-27, AC-3, AC-8..AC-12: the AI screens follo
   await button(page, t.lockNow).click();
   // AC-20: "Unlock your key"
   await heading(page, t.unlockTitle);
-  await expect(section(page).getByText(/^Your/)).toHaveText(`${t.unlockYour} OpenRouter ${t.unlockLocked}`);
+  await expect(section(page).getByText(/^Your/)).toHaveText(t.unlockNote({ provider: 'OpenRouter' }));
   expect(Object.keys(await session(worker)).filter((k) => k.startsWith('stubstage:ai-'))).toEqual([]);
   expect(await vaultOf(page)).toEqual(vault);
   // AC-16: nothing of a key when locked

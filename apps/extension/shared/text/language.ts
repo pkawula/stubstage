@@ -60,8 +60,17 @@ export function resolveLanguage(stored: unknown, preferred: readonly string[], a
   return 'en';
 }
 
-/** The languages a person can pick: every file, except the pseudo-locales outside dev and test builds. */
-export const selectable = (available: readonly string[], dev: boolean): string[] => available.filter((tag) => dev || !PSEUDO_TAGS.includes(tag));
+/** The order of the picker: English, then the translations in the order they were added. A language not listed comes after them, in the order of the files. */
+export const LANGUAGE_ORDER: readonly string[] = ['en', 'pl', 'de', 'es', 'ja'];
+
+/** The languages a person can pick, in the order of `LANGUAGE_ORDER`: every file, except the pseudo-locales outside dev and test builds. */
+export function selectable(available: readonly string[], dev: boolean): string[] {
+  const rank = (tag: string) => {
+    const at = LANGUAGE_ORDER.indexOf(tag);
+    return at === -1 ? LANGUAGE_ORDER.length : at;
+  };
+  return available.filter((tag) => dev || !PSEUDO_TAGS.includes(tag)).sort((a, b) => rank(a) - rank(b));
+}
 
 /** What a build says about a translation: written by a machine, or checked by a person. English and the pseudo-locales have none. */
 export type LanguageStatus = 'machine' | 'reviewed';
@@ -74,6 +83,11 @@ export function readStatuses(raw: unknown): Record<string, LanguageStatus> {
 
 /** True when the language is machine-translated: its picker option says so, and a note shows while it is active. `reviewed`, English and unknown tags: false. */
 export const isMachine = (tag: string, statuses: Record<string, LanguageStatus>): boolean => statuses[tag] === 'machine';
+
+/** The options of the picker, after "browser language": each language in its own name, `machine` ones with their label (`machineLabel` makes it from the name). */
+export function languageOptions(available: readonly string[], statuses: Record<string, LanguageStatus>, dev: boolean, machineLabel: (name: string) => string): { tag: string; label: string }[] {
+  return selectable(available, dev).map((tag) => ({ tag, label: isMachine(tag, statuses) ? machineLabel(languageName(tag)) : languageName(tag) }));
+}
 
 /** A language in its own name (`polski`); the tag when the browser has no name for it. */
 export function languageName(tag: string): string {

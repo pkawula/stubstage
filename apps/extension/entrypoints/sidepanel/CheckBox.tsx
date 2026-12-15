@@ -2,6 +2,7 @@ import { useId, type Ref } from 'react';
 import type { MockCheck, Problem } from '@stubstage/core/check';
 import type { MockDef } from '@stubstage/core/format';
 import { isMarked, type Mark } from '../../shared/api-check';
+import { fieldParts } from '../../shared/field-words';
 import { text } from '../../shared/text/text';
 
 /** `open`: a saved mock was opened (no Cancel / Save anyway). `save`: Save was pressed with problems left (AC-13). */
@@ -26,9 +27,9 @@ interface Props {
   ai?: boolean;
 }
 
-/** "status must be …": the field in mono, then the words. The status message names the field itself. */
+/** "status must be …": the sentence with its field in mono type, wherever the language puts it. `words` (a fixed text) goes after the field. */
 function Title({ p, id, words: given }: { p: Problem; id: string; words?: string }) {
-  const words = given ?? (p.message.startsWith(`${p.field} `) ? p.message.slice(p.field.length + 1) : p.message);
+  const { before, after } = fieldParts(p.field, given ?? p.message, given === undefined);
   return (
     <strong id={id} className="check-title">
       {p.status !== undefined && (
@@ -39,7 +40,7 @@ function Title({ p, id, words: given }: { p: Problem; id: string; words?: string
           </span>{' '}
         </>
       )}
-      <span className="mono check-field">{p.field}</span> {words}
+      {before}<span className="mono check-field">{p.field}</span>{after}
     </strong>
   );
 }

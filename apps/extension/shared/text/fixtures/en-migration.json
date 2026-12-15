@@ -792,12 +792,18 @@
   "mode": "string"
  },
  "ai.unlockYour": {
-  "to": "ai.unlockYour",
-  "mode": "string"
+  "to": "ai.unlockNote",
+  "mode": "named",
+  "params": [],
+  "mark": "provider",
+  "part": "before"
  },
  "ai.unlockLocked": {
-  "to": "ai.unlockLocked",
-  "mode": "string"
+  "to": "ai.unlockNote",
+  "mode": "named",
+  "params": [],
+  "mark": "provider",
+  "part": "after"
  },
  "ai.forgotIt": {
   "to": "ai.forgotIt",
@@ -4737,7 +4743,9 @@
  "check.typeMessage": {
   "mode": "compose",
   "compose": "typeMessage",
-  "to": "check.typeMessage"
+  "to": "check.rule.typeMessage",
+  "mark": "path",
+  "part": "after"
  },
  "check.typeDetail": {
   "mode": "compose",
@@ -4745,13 +4753,18 @@
   "to": "check.typeDetail"
  },
  "check.notNull": {
-  "to": "check.notNull",
-  "mode": "string"
+  "to": "check.rule.notNull",
+  "mode": "named",
+  "mark": "path",
+  "part": "after",
+  "params": []
  },
  "check.enumMessage": {
   "mode": "compose",
   "compose": "enumMessage",
-  "to": "check.enumMessage"
+  "to": "check.rule.enumMessage",
+  "mark": "path",
+  "part": "after"
  },
  "check.enumDetail": {
   "to": "check.enumDetail",
@@ -4761,85 +4774,115 @@
   ]
  },
  "check.required": {
-  "to": "check.required",
-  "mode": "string"
+  "to": "check.rule.required",
+  "mode": "named",
+  "mark": "path",
+  "part": "after",
+  "params": []
  },
  "check.extra": {
-  "to": "check.extra",
-  "mode": "string"
+  "to": "check.rule.extra",
+  "mode": "named",
+  "mark": "path",
+  "part": "after",
+  "params": []
  },
  "check.min": {
-  "to": "check.min",
+  "to": "check.rule.min",
   "mode": "named",
   "params": [
    "limit",
    "exclusive"
-  ]
+  ],
+  "mark": "path",
+  "part": "after"
  },
  "check.max": {
-  "to": "check.max",
+  "to": "check.rule.max",
   "mode": "named",
   "params": [
    "limit",
    "exclusive"
-  ]
+  ],
+  "mark": "path",
+  "part": "after"
  },
  "check.minLength": {
-  "to": "check.minLength",
+  "to": "check.rule.minLength",
   "mode": "named",
   "params": [
    "n"
-  ]
+  ],
+  "mark": "path",
+  "part": "after"
  },
  "check.maxLength": {
-  "to": "check.maxLength",
+  "to": "check.rule.maxLength",
   "mode": "named",
   "params": [
    "n"
-  ]
+  ],
+  "mark": "path",
+  "part": "after"
  },
  "check.minItems": {
-  "to": "check.minItems",
+  "to": "check.rule.minItems",
   "mode": "named",
   "params": [
    "n"
-  ]
+  ],
+  "mark": "path",
+  "part": "after"
  },
  "check.maxItems": {
-  "to": "check.maxItems",
+  "to": "check.rule.maxItems",
   "mode": "named",
   "params": [
    "n"
-  ]
+  ],
+  "mark": "path",
+  "part": "after"
  },
  "check.pattern": {
-  "to": "check.pattern",
-  "mode": "string"
+  "to": "check.rule.pattern",
+  "mode": "named",
+  "mark": "path",
+  "part": "after",
+  "params": []
  },
  "check.format": {
-  "to": "check.format",
+  "to": "check.rule.format",
   "mode": "named",
   "params": [
    "name"
-  ]
+  ],
+  "mark": "path",
+  "part": "after"
  },
  "check.constant": {
-  "to": "check.constant",
+  "to": "check.rule.constant",
   "mode": "named",
   "params": [
    "shown"
-  ]
+  ],
+  "mark": "path",
+  "part": "after"
  },
  "check.oneOf": {
-  "to": "check.oneOf",
-  "mode": "string"
+  "to": "check.rule.oneOf",
+  "mode": "named",
+  "mark": "path",
+  "part": "after",
+  "params": []
  },
  "check.other": {
-  "to": "check.other",
+  "to": "check.rule.other",
   "mode": "named",
   "params": [
    "rule"
-  ]
+  ],
+  "mark": "path",
+  "part": "after"
  },
  "check.fixEnum": {
   "to": "check.fixEnum",

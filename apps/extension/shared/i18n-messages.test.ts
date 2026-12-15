@@ -6,6 +6,7 @@ import { compileFile, localesDir, parseMessage } from '../scripts/i18n.mjs';
 import * as compose from './text/compose';
 import { createIntl } from './text/intl';
 import { wordsOf, type Problem } from './problem-text';
+import { languageService } from './text/language';
 import { createI18n, i18n, text, type Catalog } from './text/text';
 
 const fixtures = fileURLToPath(new URL('./text/fixtures/', import.meta.url));
@@ -26,7 +27,15 @@ const browserIs = (...languages: string[]) => vi.stubGlobal('navigator', { langu
 // --- AC-1: English is byte-identical to the English of before the migration ---
 
 type Row = { fn: string; args: unknown[]; out: unknown } | { key: string; out: unknown };
-type Moved = { to?: string; mode: 'string' | 'named' | 'object' | 'compose' | 'array'; params?: string[]; compose?: string };
+/** `mark`: the new message holds the old text's neighbour as an argument (`{path}`, `{provider}`): it is given `MARK`, and the old text is what stands before or after it. */
+type Moved = { to?: string; mode: 'string' | 'named' | 'object' | 'compose' | 'array'; params?: string[]; compose?: string; mark?: string; part?: 'before' | 'after' };
+const MARK = '\uE000';
+/** The text on one side of the mark; the mark stands between the old text and its neighbour with one space, as the old code joined them. */
+function side(whole: unknown, part: 'before' | 'after'): string {
+  const [pre = '', post = ''] = String(whole).split(MARK);
+  if (part === 'after') return post.startsWith(' ') ? post.slice(1) : `throws: no ${JSON.stringify(post)}`;
+  return pre.endsWith(' ') ? pre.slice(0, -1) : `throws: no ${JSON.stringify(pre)}`;
+}
 const rows = json<Row[]>(join(fixtures, 'en-snapshot.json'));
 const moved = json<Record<string, Moved>>(join(fixtures, 'en-migration.json'));
 
@@ -51,11 +60,12 @@ function render(row: Row): unknown {
   if (old === 'importer.other') return compose.importOther();
   const to = moved[old];
   if (!to) throw new Error(`no new home for ${old}`);
-  if (to.mode === 'compose') return (at(compose, to.compose as string) as (...a: unknown[]) => unknown)(...args);
+  const done = (whole: unknown) => (to.part ? side(whole, to.part) : whole);
+  if (to.mode === 'compose') return done((at(compose, to.compose as string) as (...a: unknown[]) => unknown)(...args, ...(to.mark ? [MARK] : [])));
   const target = at(text, to.to as string);
   if (to.mode === 'string') return target;
-  const values = to.mode === 'object' ? args[0] : Object.fromEntries((to.params as string[]).map((p, i) => [p, args[i]]));
-  return (target as (v: unknown) => unknown)(values);
+  const values = to.mode === 'object' ? args[0] : { ...Object.fromEntries((to.params as string[]).map((p, i) => [p, args[i]])), ...(to.mark ? { [to.mark]: MARK } : {}) };
+  return done((target as (v: unknown) => unknown)(values));
 }
 
 describe('English output is byte-identical to before the migration (AC-1)', () => {
@@ -81,6 +91,12 @@ describe('English output is byte-identical to before the migration (AC-1)', () =
     expect(wrong.slice(0, 10)).toEqual([]);
     expect(wrong).toHaveLength(0);
   });
+  it('a rule of the API file reads "<path> <words>" in English, with the path inside the one message (D-5)', () => {
+    const rule = text.check.rule as unknown as Record<string, (v: Record<string, unknown>) => string>;
+    for (const [name, fn] of Object.entries(rule)) expect(fn({ path: MARK, types: 'x', allowed: 'x', limit: 1, exclusive: false, n: 1, name: 'x', shown: 'x', rule: 'x' }).startsWith(`${MARK} `), name).toBe(true);
+    expect(text.check.rule.min({ path: 'total', limit: 3, exclusive: true })).toBe('total must be more than 3');
+    expect(text.ai.unlockNote({ provider: 'OpenRouter' })).toBe('Your OpenRouter key is saved on this computer and locked.');
+  });
   it('the zero cases keep their own words', () => {
     expect(text.popup.counts({ mocksOn: 0, answered: 3 })).toBe('No mocks on. 3 requests answered since the page loaded.');
     expect(text.check.problems({ n: 0 })).toBe('No problems left');
@@ -97,6 +113,22 @@ describe('plurals (AC-5)', () => {
     expect(pl.language).toBe('pl');
     expect([1, 2, 5, 22].map((n) => pl.text.common.requests({ n }))).toEqual(['one 1', 'few 2', 'many 5', 'few 22']);
     expect(pl.text.common.save).toBe('Zapisz');
+  });
+  it('(gh-58e2 AC-5) the shipped Polish file picks one, few, many, few for 1, 2, 5, 22 (CLDR)', async () => {
+    const pl = createI18n(english());
+    await pl.load('pl', async () => compileFile(join(localesDir, 'pl.json')) as unknown as Catalog);
+    expect(pl.language).toBe('pl');
+    expect([1, 2, 5, 22].map((n) => new Intl.PluralRules('pl').select(n))).toEqual(['one', 'few', 'many', 'few']);
+    const [one, two, five, twentyTwo] = [1, 2, 5, 22].map((n) => pl.text.common.mocks({ n }).replace(/^[\d\s]+/, ''));
+    expect(new Set([one, two, five]).size, 'three different forms').toBe(3);
+    expect(twentyTwo).toBe(two);
+    expect([1, 2, 5, 22].every((n) => pl.text.common.mocks({ n }).startsWith(String(n)))).toBe(true);
+  });
+  it('(gh-58e2 AC-5) the browser language pl, with nothing stored, starts the runtime in Polish', async () => {
+    const pl = createI18n(english());
+    await languageService({ i18n: pl, read: async () => undefined, languages: async () => ['en', 'de', 'es', 'ja', 'pl'], load: async (tag) => compileFile(join(localesDir, `${tag}.json`)), preferred: () => ['pl-PL', 'pl'], watch: () => () => undefined }).start();
+    expect(pl.language).toBe('pl');
+    expect(pl.text.common.save).not.toBe('Save');
   });
   it('English picks one and other', () => {
     expect(text.common.requests({ n: 1 })).toBe('1 request');

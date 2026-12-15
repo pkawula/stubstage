@@ -26,12 +26,22 @@ const manifestGroup = { manifest: { name: 'Stubstage', description: 'Zdecyduj, c
 describe('58d AC-2: _locales/en is made from en.json', () => {
   it('has the same English as before, as plain Chrome messages', () => {
     const out = tempDir();
-    expect(writeChromeLocales(localesDir, out).written).toEqual(['en']);
+    expect(writeChromeLocales(localesDir, out).written).toEqual(['en', 'de', 'es', 'ja', 'pl']);
     expect(messagesOf(out, 'en')).toEqual({
       manifest_name: { message: 'Stubstage' },
       manifest_description: { message: 'Decide what your API says next.' },
       manifest_actionTitle: { message: 'Stubstage' },
     });
+  });
+  it('(gh-58e2 AC-2) pl, de, es and ja each get their own folder with the product name, a description and the toolbar title', () => {
+    const out = tempDir();
+    writeChromeLocales(localesDir, out);
+    for (const tag of ['pl', 'de', 'es', 'ja']) {
+      const m = messagesOf(out, tag);
+      expect(Object.keys(m).sort(), tag).toEqual(['manifest_actionTitle', 'manifest_description', 'manifest_name']);
+      expect(m.manifest_name?.message, tag).toBe('Stubstage');
+      expect(m.manifest_description?.message, tag).not.toBe('Decide what your API says next.');
+    }
   });
   it('quotes of ICU are resolved, so the Chrome text is the text a person reads', () => {
     expect(manifestMessages({ 'manifest.description': "Don''t wait" })).toEqual({ manifest_description: { message: "Don't wait" } });

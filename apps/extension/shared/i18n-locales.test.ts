@@ -61,6 +61,17 @@ describe('value types of the wrapper (AC-2)', () => {
 const problemsOf = (file: string, lang: Record<string, string>, tag = file.replace(/\.json$/, '')) =>
   [...checkLanguage(en, lang).problems, ...checkPlurals(tag, lang)].map((p) => `${file}: ${p.key}: ${p.reason}`);
 
+// --- gh-58e2 AC-1: pl, de, es and ja are complete ---
+
+describe('pl, de, es and ja are shipped complete (gh-58e2 AC-1)', () => {
+  it.each(['pl', 'de', 'es', 'ja'])('%s.json exists, misses no key of en.json, is valid, and keeps the product name', (tag) => {
+    const lang = flat(join(localesDir, `${tag}.json`));
+    expect(Object.keys(en).filter((k) => !(k in lang)), `${tag}: keys still missing`).toEqual([]);
+    expect(problemsOf(`${tag}.json`, lang, tag)).toEqual([]);
+    expect(lang['manifest.name']).toBe('Stubstage');
+  });
+});
+
 describe('language files are valid (AC-4)', () => {
   const tags = languageTags(localesDir);
   it('English is there, and is a language of the folder', () => {
@@ -138,13 +149,13 @@ describe('compiled assets (AC-8)', () => {
     compileAll(from, out);
     expect(readdirSync(out).sort()).toEqual(['de.json', 'en.json', 'languages.json']);
   });
-  it('the production folder holds only English: no fixture is among the languages', () => {
-    expect(languageTags(localesDir)).toEqual(['en']);
-    expect(readdirSync(localesDir).sort()).toEqual(['en.json', 'status.json']);
+  it('the production folder holds English and the four translations: no fixture is among the languages', () => {
+    expect(languageTags(localesDir)).toEqual(['en', 'de', 'es', 'ja', 'pl']);
+    expect(readdirSync(localesDir).sort()).toEqual(['de.json', 'en.json', 'es.json', 'ja.json', 'pl.json', 'status.json']);
     expect(localesDir.includes('fixtures')).toBe(false);
     expect(existsSync(compiledDir)).toBe(true);
-    expect(readdirSync(compiledDir).sort()).toEqual(['en.json', 'languages.json']);
-    expect(JSON.parse(readFileSync(join(compiledDir, 'languages.json'), 'utf8'))).toEqual(['en']);
+    expect(readdirSync(compiledDir).sort()).toEqual(['de.json', 'en.json', 'es.json', 'ja.json', 'languages.json', 'pl.json']);
+    expect(JSON.parse(readFileSync(join(compiledDir, 'languages.json'), 'utf8'))).toEqual(['en', 'de', 'es', 'ja', 'pl']);
   });
   it('the compiled English holds every message of en.json', () => {
     const ast = JSON.parse(readFileSync(join(compiledDir, 'en.json'), 'utf8')) as Record<string, unknown>;
@@ -199,8 +210,10 @@ describe('the status file (58e AC-11)', () => {
     writeFileSync(join(dir, 'status.json'), JSON.stringify({ pl: 'reviewed', de: 'done', es: 5 }));
     expect(readStatus(dir)).toEqual({ pl: 'reviewed' });
   });
-  it('the committed status file is valid and production has no translation to label', () => {
-    expect(readStatus()).toEqual({});
-    expect(languageStatuses(languageTags(localesDir), readStatus())).toEqual({});
+  it('the committed status file is valid: every translation has a status (machine until a person reviewed it)', () => {
+    const status = readStatus();
+    expect(Object.keys(status).sort()).toEqual(['de', 'es', 'ja', 'pl']);
+    expect(Object.values(status).every((v) => v === 'machine' || v === 'reviewed')).toBe(true);
+    expect(Object.keys(languageStatuses(languageTags(localesDir), status)).sort()).toEqual(['de', 'es', 'ja', 'pl']);
   });
 });

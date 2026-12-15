@@ -4,18 +4,22 @@ import { cue, mock, open, reply, test } from './rig';
 import { axeBoth, clipping, CLIPS_ON_PURPOSE, HAR, importInput, m, OPENAPI, panelFor, panelTab, popupFor, scenes, settingsPage, shot, speak, stream, two } from './layout';
 
 // gh-58d2 AC-4, AC-11: long words (en-XL), accented text (en-XA) and right to left (ar-XB), in a real browser.
+// gh-58e2 AC-4: the same walk in German (long words) and Japanese (no spaces: lines break between characters).
 // Each state is reached in English (the names of the buttons are English), then the language is switched live and the page is checked.
-// Pseudo-locales exist in the dev and test builds only.
+// Pseudo-locales exist in the dev and test builds only; German and Japanese are shipped files.
 
 /** The widths of AC-4: popup 304 px (the popup box, plus the page padding around it), side panel 320 and 480, settings 480 and 1280. */
 const POPUP = [340];
 const PANEL = [320, 480];
 const SETTINGS = [480, 1280];
-test.setTimeout(90_000);
+test.setTimeout(150_000);
+
+/** The pseudo-locales, then the two shipped languages that stress a layout most: German (long words) and Japanese (no spaces). */
+const LANGUAGES = ['en-XL', 'en-XA', 'ar-XB', 'de', 'ja'];
 
 /** Checks one state in every pseudo-locale and every width: nothing scrolls sideways, no text is cut off, and the page is axe-clean (light and dark). */
 async function check(worker: Worker, page: Page, name: string, widths: number[]) {
-  for (const lang of ['en-XL', 'en-XA', 'ar-XB']) {
+  for (const lang of LANGUAGES) {
     await speak(worker, page, lang);
     for (const width of widths) {
       await page.setViewportSize({ width, height: 900 });

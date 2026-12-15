@@ -100,15 +100,15 @@ export const scenarioShape = (reason: string): string =>
   Object.hasOwn(text.scenarioCheck.shapes, reason) ? text.scenarioCheck.shapes[reason as keyof typeof text.scenarioCheck.shapes] : text.scenarioCheck.shapeUnknown;
 export const statusNotListed = (status: number, listed: readonly number[]): string =>
   listed.length > 0 ? text.check.statusListsOthers({ status, listed: list(listed.map(String), 'unit') }) : text.check.statusNotListed({ status });
-export const typeMessage = (expected: readonly string[]): string => {
+export const typeMessage = (expected: readonly string[], path: string): string => {
   const named = expected.map(typeWord);
-  return text.check.typeMessage({ types: named.length > 0 ? list(named, 'disjunction') : text.check.anotherType });
+  return text.check.rule.typeMessage({ path, types: named.length > 0 ? list(named, 'disjunction') : text.check.anotherType });
 };
 export const typeDetail = (kind: 'text' | 'number' | 'whole' | 'boolean' | 'list' | 'object' | 'null', shown: string): string => {
   const type = typeWord(kind === 'text' ? 'string' : kind === 'whole' ? 'integer' : kind === 'list' ? 'array' : kind);
   return kind === 'text' || kind === 'number' || kind === 'whole' || kind === 'boolean' ? text.check.typeDetailValue({ type, shown }) : text.check.typeDetail({ type });
 };
-export const enumMessage = (allowed: readonly string[]): string => text.check.enumMessage({ allowed: list(allowed, 'unit') });
+export const enumMessage = (allowed: readonly string[], path: string): string => text.check.rule.enumMessage({ path, allowed: list(allowed, 'unit') });
 /** "Updated 5 minutes ago." for the minutes since a file was kept. */
 export const updated = (minutes: number): string =>
   minutes < 1
@@ -125,32 +125,22 @@ export const checkText: CheckText = {
   statusNotListed,
   typeMessage,
   typeDetail,
-  get notNull() {
-    return text.check.notNull;
-  },
+  notNull: (path) => text.check.rule.notNull({ path }),
   enumMessage,
   enumDetail: (shown) => text.check.enumDetail({ shown }),
-  get required() {
-    return text.check.required;
-  },
-  get extra() {
-    return text.check.extra;
-  },
-  min: (limit, exclusive) => text.check.min({ limit, exclusive }),
-  max: (limit, exclusive) => text.check.max({ limit, exclusive }),
-  minLength: (n) => text.check.minLength({ n }),
-  maxLength: (n) => text.check.maxLength({ n }),
-  minItems: (n) => text.check.minItems({ n }),
-  maxItems: (n) => text.check.maxItems({ n }),
-  get pattern() {
-    return text.check.pattern;
-  },
-  format: (name) => text.check.format({ name }),
-  constant: (shown) => text.check.constant({ shown }),
-  get oneOf() {
-    return text.check.oneOf;
-  },
-  other: (rule) => text.check.other({ rule }),
+  required: (path) => text.check.rule.required({ path }),
+  extra: (path) => text.check.rule.extra({ path }),
+  min: (limit, exclusive, path) => text.check.rule.min({ path, limit, exclusive }),
+  max: (limit, exclusive, path) => text.check.rule.max({ path, limit, exclusive }),
+  minLength: (n, path) => text.check.rule.minLength({ path, n }),
+  maxLength: (n, path) => text.check.rule.maxLength({ path, n }),
+  minItems: (n, path) => text.check.rule.minItems({ path, n }),
+  maxItems: (n, path) => text.check.rule.maxItems({ path, n }),
+  pattern: (path) => text.check.rule.pattern({ path }),
+  format: (name, path) => text.check.rule.format({ path, name }),
+  constant: (shown, path) => text.check.rule.constant({ path, shown }),
+  oneOf: (path) => text.check.rule.oneOf({ path }),
+  other: (rule, path) => text.check.rule.other({ path, rule }),
   fixEnum: (shown) => text.check.fixEnum({ shown }),
   fixNumber: (shown) => text.check.fixNumber({ shown }),
   fixString: (shown) => text.check.fixNumber({ shown }),

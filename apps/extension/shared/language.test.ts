@@ -4,7 +4,7 @@ import { fileURLToPath } from 'node:url';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { checkLanguage, compileFile, compileFlat, flatten, languageTags, localesDir, PSEUDO as SCRIPT_PSEUDO, PSEUDO_TAGS as SCRIPT_PSEUDO_TAGS, pseudoMessages, shippedTags } from '../scripts/i18n.mjs';
 import { badgeFor } from './tab-stats';
-import { AUTO, directionOf, isMachine, languageName, languageService, PSEUDO, PSEUDO_LONG, PSEUDO_RTL, PSEUDO_TAGS, readStatuses, resolveLanguage, selectable, type LanguageDeps } from './text/language';
+import { AUTO, directionOf, isMachine, languageName, languageOptions, languageService, PSEUDO, PSEUDO_LONG, PSEUDO_RTL, PSEUDO_TAGS, readStatuses, resolveLanguage, selectable, type LanguageDeps } from './text/language';
 import { createI18n, i18n, text, type Catalog } from './text/text';
 
 const fixtures = fileURLToPath(new URL('./text/fixtures/', import.meta.url));
@@ -49,11 +49,21 @@ describe('resolveLanguage (AC-1)', () => {
 
 describe('the language list (AC-2, AC-3)', () => {
   it('the pseudo-locale counts as selectable only in dev and test builds', () => {
-    expect(selectable(['en', PSEUDO, 'pl'], true)).toEqual(['en', PSEUDO, 'pl']);
+    expect(selectable(['en', PSEUDO, 'pl'], true)).toEqual(['en', 'pl', PSEUDO]);
     expect(selectable(['en', PSEUDO, 'pl'], false)).toEqual(['en', 'pl']);
   });
-  it('only English is selectable in production today: no picker; a second file makes it appear', () => {
-    expect(selectable(languageTags(localesDir), false)).toEqual(['en']);
+  it('(gh-58e2 AC-2) production offers English, then pl, de, es, ja in that order, whatever order the files come in; a language not listed follows', () => {
+    expect(selectable(languageTags(localesDir), false)).toEqual(['en', 'pl', 'de', 'es', 'ja']);
+    expect(selectable(['ja', 'es', 'de', 'pl', 'en'], false)).toEqual(['en', 'pl', 'de', 'es', 'ja']);
+    expect(selectable(['en', 'xx', 'de', 'aa'], false)).toEqual(['en', 'de', 'xx', 'aa']);
+  });
+  it('(gh-58e2 AC-2) the picker labels: each language in its own name, de, es, ja and pl (until reviewed) carry the machine suffix', () => {
+    const machine = (name: string) => `${name} (machine-translated)`;
+    const all = ['en', 'de', 'es', 'ja', 'pl'];
+    expect(languageOptions(all, { de: 'machine', es: 'machine', ja: 'machine', pl: 'machine' }, false, machine).map((o) => o.label)).toEqual(['English', 'polski (machine-translated)', 'Deutsch (machine-translated)', 'español (machine-translated)', '日本語 (machine-translated)']);
+    expect(languageOptions(all, { de: 'machine', es: 'machine', ja: 'machine', pl: 'reviewed' }, false, machine)[1]).toEqual({ tag: 'pl', label: 'polski' });
+  });
+  it('only English alone shows no picker; a second file makes it appear', () => {
     expect(selectable(['en', 'pl'], false).length).toBeGreaterThan(1);
     expect(selectable(['en', PSEUDO], false).length).toBe(1);
   });
@@ -71,7 +81,7 @@ describe('the language list (AC-2, AC-3)', () => {
   });
   it('(gh-58d2 AC-2, AC-3) every pseudo-locale is selectable in dev and test builds, none in production', () => {
     const all = ['en', ...PSEUDO_TAGS, 'pl'];
-    expect(selectable(all, true)).toEqual(all);
+    expect(selectable(all, true)).toEqual(['en', 'pl', ...PSEUDO_TAGS]);
     expect(selectable(all, false)).toEqual(['en', 'pl']);
     expect(selectable(['en', ...PSEUDO_TAGS], false).length).toBe(1);
   });

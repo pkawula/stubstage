@@ -113,27 +113,28 @@ export function apiChannels(file: AsyncApiFile): ApiChannel[] {
 
 export type JsonKind = 'text' | 'number' | 'whole' | 'boolean' | 'list' | 'object' | 'null';
 
+/** Words for a problem. Each rule's text takes the `field` too: a sentence with the field inside, so a language puts it where its word order needs it. */
 export interface CheckText {
   statusNotListed: (status: number, listed: readonly number[]) => string;
   /** `expected` are JSON type names ("string", "number", "integer", "boolean", "array", "object", "null"). */
-  typeMessage: (expected: readonly string[]) => string;
+  typeMessage: (expected: readonly string[], field: string) => string;
   typeDetail: (kind: JsonKind, shown: string) => string;
-  notNull: string;
-  enumMessage: (allowed: readonly string[]) => string;
+  notNull: (field: string) => string;
+  enumMessage: (allowed: readonly string[], field: string) => string;
   enumDetail: (shown: string) => string;
-  required: string;
-  extra: string;
-  min: (limit: number, exclusive: boolean) => string;
-  max: (limit: number, exclusive: boolean) => string;
-  minLength: (n: number) => string;
-  maxLength: (n: number) => string;
-  minItems: (n: number) => string;
-  maxItems: (n: number) => string;
-  pattern: string;
-  format: (name: string) => string;
-  constant: (shown: string) => string;
-  oneOf: string;
-  other: (rule: string) => string;
+  required: (field: string) => string;
+  extra: (field: string) => string;
+  min: (limit: number, exclusive: boolean, field: string) => string;
+  max: (limit: number, exclusive: boolean, field: string) => string;
+  minLength: (n: number, field: string) => string;
+  maxLength: (n: number, field: string) => string;
+  minItems: (n: number, field: string) => string;
+  maxItems: (n: number, field: string) => string;
+  pattern: (field: string) => string;
+  format: (name: string, field: string) => string;
+  constant: (shown: string, field: string) => string;
+  oneOf: (field: string) => string;
+  other: (rule: string, field: string) => string;
   fixEnum: (shown: string) => string;
   fixNumber: (shown: string) => string;
   fixString: (shown: string) => string;
@@ -361,12 +362,14 @@ function describe(e: RawError, p: Prepared, body: unknown, text: CheckText, endp
 
   if (e.keyword === 'false') {
     // An extra field where `additionalProperties: false`.
-    return { field: fieldOf(path), rule: 'extra', message: text.extra };
+    const at = fieldOf(path);
+    return { field: at, rule: 'extra', message: text.extra(at) };
   }
   if (e.keyword === 'required') {
     const name = /"([^"]*)"/.exec(e.error)?.[1];
     if (name === undefined) return undefined;
-    return { field: fieldOf([...path, name]), rule: 'required', message: text.required };
+    const at = fieldOf([...path, name]);
+    return { field: at, rule: 'required', message: text.required(at) };
   }
   const field = fieldOf(path);
   const value = valueAt(body, path);
@@ -376,9 +379,9 @@ function describe(e: RawError, p: Prepared, body: unknown, text: CheckText, endp
   switch (rule) {
     case 'type': {
       const expected = (Array.isArray(at) ? at : [at]).filter((t): t is string => typeof t === 'string');
-      if (expected.length === 0) return { field, rule: 'other', message: text.other('type') };
-      if (value === null) return { field, rule: 'null', message: text.notNull };
-      const out: Omit<Problem, 'cue' | 'status'> = { field, rule: 'type', message: text.typeMessage(expected), detail: text.typeDetail(kindOf(value), show(value)) };
+      if (expected.length === 0) return { field, rule: 'other', message: text.other('type', field) };
+      if (value === null) return { field, rule: 'null', message: text.notNull(field) };
+      const out: Omit<Problem, 'cue' | 'status'> = { field, rule: 'type', message: text.typeMessage(expected, field), detail: text.typeDetail(kindOf(value), show(value)) };
       const wantsNumber = expected.some((t) => t === 'number' || t === 'integer');
       if (typeof value === 'string' && wantsNumber && !expected.includes('string') && value.trim() !== '') {
         const n = Number(value);
@@ -390,7 +393,7 @@ function describe(e: RawError, p: Prepared, body: unknown, text: CheckText, endp
     }
     case 'enum': {
       const allowed = Array.isArray(at) ? at : [];
-      const out: Omit<Problem, 'cue' | 'status'> = { field, rule: 'enum', message: text.enumMessage(allowed.map(showEnum)), detail: text.enumDetail(quote(value)) };
+      const out: Omit<Problem, 'cue' | 'status'> = { field, rule: 'enum', message: text.enumMessage(allowed.map(showEnum), field), detail: text.enumDetail(quote(value)) };
       if (allowed.length > 0) {
         const example = valueAt(endpointExample, path);
         const pick = example !== undefined && allowed.some((a) => JSON.stringify(a) === JSON.stringify(example)) ? example : allowed[0];
@@ -399,28 +402,28 @@ function describe(e: RawError, p: Prepared, body: unknown, text: CheckText, endp
       return out;
     }
     case 'min':
-      return { field, rule, message: text.min(num(at), e.keyword === 'exclusiveMinimum') };
+      return { field, rule, message: text.min(num(at), e.keyword === 'exclusiveMinimum', field) };
     case 'max':
-      return { field, rule, message: text.max(num(at), e.keyword === 'exclusiveMaximum') };
+      return { field, rule, message: text.max(num(at), e.keyword === 'exclusiveMaximum', field) };
     case 'minLength':
-      return { field, rule, message: text.minLength(num(at)) };
+      return { field, rule, message: text.minLength(num(at), field) };
     case 'maxLength':
-      return { field, rule, message: text.maxLength(num(at)) };
+      return { field, rule, message: text.maxLength(num(at), field) };
     case 'minItems':
-      return { field, rule, message: text.minItems(num(at)) };
+      return { field, rule, message: text.minItems(num(at), field) };
     case 'maxItems':
-      return { field, rule, message: text.maxItems(num(at)) };
+      return { field, rule, message: text.maxItems(num(at), field) };
     case 'pattern':
-      return { field, rule, message: text.pattern };
+      return { field, rule, message: text.pattern(field) };
     case 'format':
-      return { field, rule, message: text.format(String(at)) };
+      return { field, rule, message: text.format(String(at), field) };
     case 'const':
-      return { field, rule, message: text.constant(show(at)) };
+      return { field, rule, message: text.constant(show(at), field) };
     case 'oneOf':
-      return { field, rule, message: text.oneOf };
+      return { field, rule, message: text.oneOf(field) };
     default:
       if (CONTAINERS.has(e.keyword)) return undefined;
-      return { field, rule: 'other', message: text.other(e.keyword) };
+      return { field, rule: 'other', message: text.other(e.keyword, field) };
   }
 }
 
@@ -498,6 +501,30 @@ const valueOfText = (t: string): unknown => {
   }
 };
 
+/** The same words with every field put under `prefix`, so a sentence names the field a person sees (`steps[1].price`), not the one inside the step. */
+function withPrefix(text: CheckText, prefix: string): CheckText {
+  const f = (field: string) => under(prefix, field);
+  return {
+    ...text,
+    typeMessage: (e, field) => text.typeMessage(e, f(field)),
+    notNull: (field) => text.notNull(f(field)),
+    enumMessage: (a, field) => text.enumMessage(a, f(field)),
+    required: (field) => text.required(f(field)),
+    extra: (field) => text.extra(f(field)),
+    min: (n, x, field) => text.min(n, x, f(field)),
+    max: (n, x, field) => text.max(n, x, f(field)),
+    minLength: (n, field) => text.minLength(n, f(field)),
+    maxLength: (n, field) => text.maxLength(n, f(field)),
+    minItems: (n, field) => text.minItems(n, f(field)),
+    maxItems: (n, field) => text.maxItems(n, f(field)),
+    pattern: (field) => text.pattern(f(field)),
+    format: (n, field) => text.format(n, f(field)),
+    constant: (s, field) => text.constant(s, f(field)),
+    oneOf: (field) => text.oneOf(f(field)),
+    other: (r, field) => text.other(r, f(field)),
+  };
+}
+
 /** Stream problems carry no fix: fixes change a `json` body, and a step holds text. */
 function prefixed(found: Found, prefix: string): Found {
   const problems = found.problems.map((p) => {
@@ -558,7 +585,7 @@ function checkStreamSteps(cue: StreamCue, stream: NonNullable<ApiResponse['strea
   if (!target.schema) return out;
   cue.steps.forEach((step, i) => {
     if (step.do !== 'send' || step.text === undefined) return;
-    const r = prefixed(checkBody(target.schema!, target.parse ? valueOfText(step.text) : step.text, undefined, text), `steps[${i}]`);
+    const r = prefixed(checkBody(target.schema!, target.parse ? valueOfText(step.text) : step.text, undefined, withPrefix(text, `steps[${i}]`)), `steps[${i}]`);
     out.problems.push(...r.problems);
     out.skipped.push(...r.skipped);
   });
@@ -572,7 +599,7 @@ function checkSocketSteps(cue: StreamCue, channel: ApiChannel, text: CheckText):
   if (schemas.length === 0) return out;
   const one = (t: string | undefined, prefix: string) => {
     if (t === undefined) return;
-    const r = prefixed(checkAny(schemas, valueOfText(t), text), prefix);
+    const r = prefixed(checkAny(schemas, valueOfText(t), withPrefix(text, prefix)), prefix);
     out.problems.push(...r.problems);
     out.skipped.push(...r.skipped);
   };

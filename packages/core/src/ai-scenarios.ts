@@ -207,6 +207,8 @@ export interface Failure {
   rule: Rule;
   /** The rule text for people (the dropped row, #35). */
   message: string;
+  /** The message is a whole sentence with the field inside (a rule of the API file), not words that follow the field. Texts kept before this have none. */
+  sentence?: true;
   /** Expected JSON types, for rule `type` only. */
   types?: string[];
   /** Why the answer itself was unusable (rule `other` failures of the try check): picks the hint of the retry prompt. */
@@ -420,12 +422,12 @@ export function tryCheck(raw: unknown, slot: Slot, ctx: CheckContext): Tried {
   };
   // Expected types of a `type` problem, for the retry prompt.
   let types: string[] | undefined;
-  const text: CheckText = { ...ctx.text, typeMessage: (expected) => ((types ??= [...expected]), ctx.text.typeMessage(expected)) };
+  const text: CheckText = { ...ctx.text, typeMessage: (expected, field) => ((types ??= [...expected]), ctx.text.typeMessage(expected, field)) };
   const checked = checkMock({ ...made, id: 'try' }, [endpoint], text);
   if (checked.state !== 'checked' || checked.endpoint !== `${endpoint.method} ${endpoint.path}`) return fail('status', 'other', 'notChecked', name);
   const problems = checked.problems;
   const first = problems[0];
-  const failed = (p: (typeof problems)[number]): Tried => ({ ok: false, name, failure: { field: p.field, rule: p.rule, message: p.message, ...(p.rule === 'type' && types ? { types } : {}) } });
+  const failed = (p: (typeof problems)[number]): Tried => ({ ok: false, name, failure: { field: p.field, rule: p.rule, message: p.message, ...(p.rule !== 'status' ? { sentence: true as const } : {}), ...(p.rule === 'type' && types ? { types } : {}) } });
   if (marked === 'valid') return first ? failed(first) : { ok: true, scenario: { name, kind: slot.kind, intent, mock: made } };
   // Broken on purpose: exactly one problem, the one named.
   if (!first) return { ok: false, name, failure: { field: bField, rule: 'other', message: words.shape('notBroken'), reason: 'notBroken' } };
@@ -465,6 +467,8 @@ export interface Dropped {
   rule: Rule;
   /** The rule text of the last failed try, as shown in the dropped row (D-5). */
   message: string;
+  /** As on `Failure`: the message has the field inside. */
+  sentence?: true;
   tries: 3;
 }
 /** A slot that ended with no scenario and was not dropped (#109): `reason` is the error kind of the call, or `stopped`. Never provider text. */
@@ -676,7 +680,7 @@ export async function runScenarios(input: RunInput, deps: RunDeps): Promise<RunR
           if (errored !== undefined) fail(slot, errored);
           else {
             ended.add(slot.slot);
-            pack.dropped.push({ slot: slot.slot, name: lastName ?? slot.kind, kind: slot.kind, field: last!.field, rule: last!.rule, message: last!.message, tries: 3 });
+            pack.dropped.push({ slot: slot.slot, name: lastName ?? slot.kind, kind: slot.kind, field: last!.field, rule: last!.rule, message: last!.message, ...(last!.sentence ? { sentence: true as const } : {}), tries: 3 });
             deps.onSlot?.({ ...slot, state: 'dropped', failure: last!, name: lastName ?? slot.kind });
           }
           break;

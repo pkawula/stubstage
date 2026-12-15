@@ -6,6 +6,7 @@ import { nameOf, type Connection } from './ai-settings-view';
 import { isMarked, markOf, type KeptApi, type Mark } from './api-check';
 import { checkOne } from './api-keep';
 import { failReason, type RunForm } from './ai-run-view';
+import { fieldParts } from './field-words';
 import { text } from './text/text';
 
 // The review of a pending pack (issue 35) without the DOM: the rows and their chips, the dropped entries, an edit saved into
@@ -83,12 +84,14 @@ export interface DroppedView {
   key: string;
   name: string;
   field: string;
-  /** The words after the field: "must be a number." (the message with its field name cut off, a full stop at the end). */
-  words: string;
+  /** The words before the field, usually none ("" in English: "total must be a number."). */
+  before: string;
+  /** The words after the field: " must be a number." (a full stop at the end). */
+  after: string;
 }
-const sentence = (field: string, message: string): string => {
-  const words = message.startsWith(`${field} `) ? message.slice(field.length + 1) : message;
-  return /[.!?]$/.test(words) ? words : `${words}.`;
+const parts = (field: string, message: string, whole: boolean): { before: string; after: string } => {
+  const p = fieldParts(field, message, whole);
+  return { before: p.before, after: /[.!?。]$/.test(p.after) ? p.after : `${p.after}.` };
 };
 /** A slot that ended with nothing written and was not dropped (#109): no checkbox, no Edit. */
 export interface FailedView {
@@ -113,7 +116,7 @@ export function reviewView(pack: PendingPack, api: KeptApi | undefined): ReviewV
       const { chip, drift } = chipOf(s, api, checkScenario(s, api));
       return { id: s.id, name: s.name, chip, drift };
     }),
-    dropped: pack.dropped.map((d, i) => ({ key: `${i}|${d.name}`, name: d.name, field: d.field, words: sentence(d.field, d.message) })),
+    dropped: pack.dropped.map((d, i) => ({ key: `${i}|${d.name}`, name: d.name, field: d.field, ...parts(d.field, d.message, d.sentence === true) })),
     failed: (pack.failed ?? []).map((f) => ({ key: `${f.slot}|${f.kind}`, name: text.ai.gen.kind[f.kind] ?? f.kind, chip: text.ai.gen.chip.failed, reason: failReason(f.reason, nameOf(pack.provider)) })),
   };
 }

@@ -16,6 +16,8 @@ const t = ui.ai;
 /** The supported AI providers (issue 30). */
 const PROVIDERS: readonly string[] = AI_PROVIDERS;
 const listOf = (r: AiReply): ListState => (r.type === 'models' ? { ok: true, models: r.models, ...(r.preselected === undefined ? {} : { preselected: r.preselected }) } : { ok: false, error: r.type === 'error' ? r.error : { kind: 'provider' } });
+/** A private-use character that stands for the provider chip while the message is formatted. */
+const CHIP = '\uE000';
 const nameOf = (id: string | undefined) => (id ? providerName(id) : '');
 const form = (r: KeyResult<unknown>): Errors | undefined => (r.ok ? undefined : { form: r.error });
 
@@ -218,6 +220,8 @@ export function AiTab({ onDone, onBack }: { onDone?: () => void; onBack?: () => 
     );
   }
   const unlockedVault = status.hasVault && !status.locked;
+  // One message holds the provider, so a language puts it where its word order needs it; the chip takes the place of a private-use mark.
+  const [unlockPre = '', unlockPost = ''] = t.unlockNote({ provider: CHIP }).split(CHIP);
   const lockedName = nameOf(status.providers.find((p) => p.id === active && p.saved)?.id ?? status.providers.find((p) => p.saved)?.id);
 
   /** After the access question for a new provider: granted makes it the chosen one; refused keeps the previous choice (AC-8). */
@@ -468,7 +472,9 @@ export function AiTab({ onDone, onBack }: { onDone?: () => void; onBack?: () => 
             {title(t.unlockTitle)}
             {top}
             <p>
-              {t.unlockYour} <span className="chip">{lockedName}</span> {t.unlockLocked}
+              {unlockPre}
+              <span className="chip">{lockedName}</span>
+              {unlockPost}
             </p>
             <Secret id="ai-unlock" label={t.passphrase} value={pass} set={setPass} error={errors.pass} disabled={busy} />
             {/* Saving a signed-in key: "Forget the saved key" would drop it too, so only Back (it stays until the browser closes). */}

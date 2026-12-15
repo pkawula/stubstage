@@ -247,7 +247,7 @@ export function AiReview({ pack, api, focus, flow, conn, site, onAdded, onRetry 
                     <span className="chip bad">{text.ai.gen.chip.dropped}</span>
                   </span>
                   <span>
-                    <span className="mono">{d.field}</span> {d.words} {t.stillWrong}
+                    {d.before}<span className="mono">{d.field}</span>{d.after} {t.stillWrong}
                   </span>
                 </li>
               ))}

@@ -159,7 +159,8 @@ function hasPlural(message) {
 
 /** Why a translation may not be written, or `undefined` when it may. The one gate of `apply`. */
 export function rejectReason({ key, source, message, lang, en, dnt, limitKeys }) {
-  if (typeof message !== 'string' || message.trim() === '') return 'empty message';
+  // An empty English message (a hint with nothing to say) has an empty translation; any other message needs words.
+  if (typeof message !== 'string' || (message.trim() === '' && source.trim() !== '')) return 'empty message';
   const flat = { [key]: message };
   const icu = checkLanguage(en, flat).problems[0];
   if (icu) return icu.reason;

@@ -1,11 +1,12 @@
 import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import type { BrowserContext } from '@playwright/test';
-import { badge, call, expect, file, seed, title, type Page, type Worker } from './fixtures';
+import { badge, call, expect, file, launch, seed, title, type Page, type Worker } from './fixtures';
 import { englishOf } from './english';
 import { mock, open, test } from './rig';
 
 // gh-58c2: the language setting, the browser default and the live switch, in a real browser. The pseudo-locale (en-XA) is the second language.
+const POLISH = JSON.parse(readFileSync(new URL('../shared/text/locales/pl.json', import.meta.url), 'utf8')) as { popup: { mocking: string }; options: { title: string } };
 const AXE = readFileSync(createRequire(import.meta.url).resolve('axe-core/axe.min.js'), 'utf8');
 const LANG = 'stubstage:lang';
 const PSEUDO = 'en-XA';
@@ -77,6 +78,31 @@ test.describe('the browser is Chromium with the en-US locale (AC-11)', () => {
   });
 });
 
+test.describe('the browser is Chromium with the pl-PL locale (gh-58e2 AC-5)', () => {
+  test('with nothing stored the popup and settings are in Polish (not English), and a stored English choice still wins', async ({ rig }) => {
+    const context = await launch('', 'pl-PL');
+    try {
+      const worker = context.serviceWorkers()[0] ?? (await context.waitForEvent('serviceworker'));
+      await expect.poll(() => worker.evaluate(async () => 'stubstage:live' in (await chrome.storage.local.get()))).toBe(true);
+      await open(context, worker, rig, [m('a')]);
+      expect(await storedLang(worker)).toBeUndefined();
+      const popup = await popupFor(context, worker, rig.url + '/');
+      expect(await popup.evaluate(() => navigator.languages)).toEqual(['pl-PL']);
+      await expect(popup.getByRole('heading', { name: POLISH.popup.mocking.replace('{host}', '127.0.0.1') })).toBeVisible();
+      expect(await htmlLang(popup)).toBe('pl');
+      const page = await context.newPage();
+      await page.goto(`${base(worker)}options.html`);
+      await expect(page.getByRole('heading', { name: POLISH.options.title, exact: true })).toBeVisible();
+      expect(await htmlLang(page)).toBe('pl');
+      await setLang(worker, 'en');
+      await expect.poll(() => htmlLang(page), WITHIN).toBe('en');
+      await expect(page.getByRole('heading', { name: 'Allowed sites' })).toBeVisible();
+    } finally {
+      await context.close();
+    }
+  });
+});
+
 test.describe('the picker (AC-2)', () => {
   test('shows a labelled Language select: browser language first, then each language in its own name; the choice is stored and survives a reload', async ({ context, worker }) => {
     const page = await settings(context, worker);
@@ -84,11 +110,13 @@ test.describe('the picker (AC-2)', () => {
     await expect(select).toBeVisible();
     const options = await select.locator('option').allTextContents();
     expect(options[0]).toBe('Browser language (English)');
-    // English, then the three pseudo-locales of the dev and test builds (ar-XB, en-XA, en-XL)
-    expect(options.slice(1)).toHaveLength(4);
-    expect(options[1]).toBe('English');
-    for (const o of options.slice(2)) expect(o).toMatch(/\S/);
-    expect(await select.locator('option').evaluateAll((os) => os.map((o) => (o as HTMLOptionElement).value))).toEqual(['auto', 'en', 'ar-XB', PSEUDO, 'en-XL']);
+    // gh-58e2 AC-2, AC-3: English, then pl, de, es, ja in their own names (machine-translated until a person reviewed them), then the three pseudo-locales of the dev and test builds (ar-XB, en-XA, en-XL)
+    const status = await page.evaluate(async () => (await fetch('/i18n/status.json')).json() as Promise<Record<string, string>>);
+    const named = (tag: string, name: string) => (status[tag] === 'reviewed' ? name : `${name} (machine-translated)`);
+    expect(options.slice(1, 6)).toEqual(['English', named('pl', 'polski'), named('de', 'Deutsch'), named('es', 'español'), named('ja', '日本語')]);
+    expect(options.slice(6)).toHaveLength(3);
+    for (const o of options.slice(6)) expect(o).toMatch(/\S/);
+    expect(await select.locator('option').evaluateAll((os) => os.map((o) => (o as HTMLOptionElement).value))).toEqual(['auto', 'en', 'pl', 'de', 'es', 'ja', 'ar-XB', PSEUDO, 'en-XL']);
     await expect(select).toHaveValue('auto');
 
     await select.selectOption(PSEUDO);

@@ -365,6 +365,15 @@ describe('state and incremental work (AC-5)', () => {
     expect(existsSync(batchFile('pl', 'batch-common-1'))).toBe(false);
   });
 
+  it('an empty translation is accepted when the English message is empty, and rejected when it is not (D-4)', () => {
+    const en2 = { 'sample.modes.enum.hint': '', 'common.add': 'Add' };
+    const base = { lang: 'de', en: en2, dnt: [] as string[], limitKeys: new Set<string>() };
+    expect(rejectReason({ ...base, key: 'sample.modes.enum.hint', source: '', message: '' })).toBeUndefined();
+    expect(rejectReason({ ...base, key: 'sample.modes.enum.hint', source: '', message: '  ' })).toBeUndefined();
+    expect(rejectReason({ ...base, key: 'common.add', source: 'Add', message: '' })).toBe('empty message');
+    expect(rejectReason({ ...base, key: 'sample.modes.enum.hint', source: '', message: undefined as unknown as string })).toBe('empty message');
+  });
+
   it('hard maximum lets normal short-button translations pass (de Add, Up)', () => {
     const keys = new Set(['common.add', 'common.up']);
     const en2 = { 'common.add': 'Add', 'common.up': 'Up' };
