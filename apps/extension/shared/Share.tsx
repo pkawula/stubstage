@@ -247,13 +247,15 @@ export function Share() {
       <ExportLinks file={file} />
       <DropFile label={en.share.importFile} prompt={en.share.drop} accept=".json,application/json" disabled={blocked !== undefined} inputRef={input} onFile={(f) => void open(f)} />
       {m.problems.length > 0 && (
-        <ul role="alert" className="notice bad">
-          {m.problems.slice(0, 50).map((p, i) => (
-            <li key={i}>
-              {p.path}: {p.message}
-            </li>
-          ))}
-        </ul>
+        <div role="alert" className="notice bad">
+          <ul>
+            {m.problems.slice(0, 50).map((p, i) => (
+              <li key={i}>
+                {p.path}: {p.message}
+              </li>
+            ))}
+          </ul>
+        </div>
       )}
       {m.preview && (
         <div className="stack">
