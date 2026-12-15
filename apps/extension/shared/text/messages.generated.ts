@@ -182,6 +182,9 @@ export type Text = {
     languageAuto: (params: { name: string | number }) => string;
     languageMachine: (params: { name: string | number }) => string;
     languageMachineNote: string;
+    languageRequest: string;
+    languageReport: string;
+    languageOpensGithub: string;
   };
   ai: {
     providers: {

@@ -2,6 +2,7 @@ import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { contrast } from './lib/contrast';
+import { requestLanguageUrl } from '@stubstage/core/issue-link';
 import { canonicalUrl, isCurrent, DOCS_LAB_URL, DOCS_URL, FOOTER_LINKS, FOOTER_NOTE, INSTALL_URL, NAV, OG_IMAGE } from './lib/site';
 import { textOf } from '../scripts/smoke.mjs';
 
@@ -24,7 +25,10 @@ describe('shared layout (AC-3)', () => {
       ['Articles', '/articles'],
       ['Privacy', '/privacy'],
       ['Source code', 'https://github.com/pkawula/stubstage'],
+      ['Request a language', requestLanguageUrl()],
     ]);
+    expect(FOOTER_LINKS.filter((l) => l.external).map((l) => l.label)).toEqual(['Request a language']);
+    expect(new URL(requestLanguageUrl()).searchParams.get('body')).not.toMatch(/Extension (version|language)/);
   });
   it('has no open-source switch left in the site code', () => {
     expect(read('./lib/site.ts')).not.toMatch(/OPEN_SOURCE|footerNote|footerLinks/);
@@ -36,6 +40,8 @@ describe('shared layout (AC-3)', () => {
     expect(header).toMatch(/href="\/"/);
     const footer = read('./components/Footer.astro');
     expect(footer).toContain('FOOTER_NOTE');
+    expect(footer).toContain("target={l.external ? '_blank' : undefined}");
+    expect(footer).toContain("rel={l.external ? 'noopener noreferrer' : undefined}");
     expect(footer).toContain('background: var(--velvet)');
     const layout = read('./layouts/Layout.astro');
     for (const part of ['lang="en"', 'name="viewport"', '<title>', 'name="description"', 'rel="canonical"', 'image/svg+xml']) expect(layout).toContain(part);

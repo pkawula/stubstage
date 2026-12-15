@@ -178,7 +178,10 @@
     "language": "Sprache",
     "languageAuto": "Browsersprache ({name})",
     "languageMachine": "{name} (maschinell übersetzt)",
-    "languageMachineNote": "Diese Sprache wurde maschinell übersetzt und noch nicht von einer Person geprüft."
+    "languageMachineNote": "Diese Sprache wurde maschinell übersetzt und noch nicht von einer Person geprüft.",
+    "languageRequest": "Sprache anfragen",
+    "languageReport": "Übersetzungsproblem melden",
+    "languageOpensGithub": "(öffnet GitHub in neuem Tab)"
   },
   "ai": {
     "providers": {

@@ -1,3 +1,4 @@
+import { requestLanguageUrl, translationProblemUrl } from '@stubstage/core/issue-link';
 import { useEffect, useState } from 'react';
 import { getLanguage, getStatuses, isDevBuild } from '../../shared/language-browser';
 import { useLanguage } from '../../shared/language-react';
@@ -44,6 +45,7 @@ export function LanguagePicker() {
 
   const options = tags ? languageOptions(tags, statuses, isDevBuild, (name) => text.options.languageMachine({ name })) : [];
   if (options.length < 2 || !auto) return null;
+  const version = browser.runtime.getManifest().version;
   const value = typeof stored === 'string' && options.some((o) => o.tag === stored) ? stored : AUTO;
   return (
     <section className="stack">
@@ -57,6 +59,23 @@ export function LanguagePicker() {
         ))}
       </select>
       {isMachine(active, statuses) && <p id="language-note" className="muted">{text.options.languageMachineNote}</p>}
+      {isMachine(active, statuses) && (
+        <p>
+          <IssueLink href={translationProblemUrl({ language: active, version })} label={text.options.languageReport} />
+        </p>
+      )}
+      <p>
+        <IssueLink href={requestLanguageUrl({ version, uiLanguage: active })} label={text.options.languageRequest} />
+      </p>
     </section>
+  );
+}
+
+/** A link that opens a prefilled GitHub issue in a new tab; its accessible name says so. */
+function IssueLink({ href, label }: { href: string; label: string }) {
+  return (
+    <a href={href} target="_blank" rel="noopener noreferrer" aria-label={`${label} ${text.options.languageOpensGithub}`}>
+      {label}
+    </a>
   );
 }
