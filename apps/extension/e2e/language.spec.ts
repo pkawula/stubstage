@@ -1,4 +1,5 @@
 import { readFileSync } from 'node:fs';
+import { requestLanguageUrl, translationProblemUrl } from '@stubstage/core/issue-link';
 import { createRequire } from 'node:module';
 import type { BrowserContext } from '@playwright/test';
 import { badge, call, expect, file, launch, seed, title, type Page, type Worker } from './fixtures';
@@ -408,4 +409,67 @@ test.describe('page titles (58d AC-6, AC-7)', () => {
     await setLang(worker, PSEUDO);
     await expect.poll(() => title(options), WITHIN).toMatch(SETTINGS_XA);
   });
+});
+
+// gh-58f AC-7, AC-8, AC-9: "Request a language" and "Report a translation problem" open a prefilled GitHub issue in a new tab.
+test.describe('request a language, report a translation problem (gh-58f)', () => {
+  const localeText = (tag: string) => JSON.parse(readFileSync(new URL(`../shared/text/locales/${tag}.json`, import.meta.url), 'utf8')) as { options: { languageRequest?: string; languageReport?: string; languageOpensGithub?: string } };
+  const EN = localeText('en').options;
+  const versionOf = (worker: Worker) => worker.evaluate(() => chrome.runtime.getManifest().version);
+
+  test('AC-7: the link under the picker carries the version and the UI language and opens a new tab safely', async ({ context, worker }) => {
+    const page = await settings(context, worker);
+    const link = page.getByRole('link', { name: /^Request a language/ });
+    await expect(link).toBeVisible();
+    const version = await versionOf(worker);
+    await expect(link).toHaveAttribute('href', requestLanguageUrl({ version, uiLanguage: 'en' }));
+    await expect(link).toHaveAttribute('target', '_blank');
+    expect(((await link.getAttribute('rel')) ?? '').split(/\s+/)).toEqual(expect.arrayContaining(['noopener', 'noreferrer']));
+    // below the select
+    const select = await page.getByLabel('Language', { exact: true }).boundingBox();
+    expect((await link.boundingBox())!.y).toBeGreaterThan(select!.y + select!.height - 1);
+    await setLang(worker, 'ja');
+    await expect(page.locator(`a[href="${requestLanguageUrl({ version, uiLanguage: 'ja' })}"]`)).toBeVisible(WITHIN);
+    await expect(page.locator('a[href^="https://github.com/pkawula/stubstage/issues/new"]')).toHaveCount(2); // request + report (ja is machine-translated)
+    await axe(page);
+  });
+
+  test('AC-8: the report link is there for a machine-translated language, with its tag and version, and absent for English', async ({ context, worker }) => {
+    const page = await settings(context, worker);
+    const version = await versionOf(worker);
+    const report = page.locator(`a[href="${translationProblemUrl({ language: 'pl', version })}"]`);
+    await expect(report).toHaveCount(0);
+    await page.locator('select').selectOption('pl');
+    await expect(report).toBeVisible(WITHIN);
+    await expect(report).toHaveAttribute('target', '_blank');
+    expect(((await report.getAttribute('rel')) ?? '').split(/\s+/)).toEqual(expect.arrayContaining(['noopener', 'noreferrer']));
+    // the note alone still describes the select (the link is not part of it)
+    await expect(page.locator('select')).toHaveAccessibleDescription(await page.locator('#language-note').innerText());
+    await page.locator('select').selectOption('en');
+    await expect(page.locator('a[href*="Translation+problem"]')).toHaveCount(0);
+  });
+
+  for (const tag of ['en', 'pl', 'de', 'es', 'ja']) {
+    test(`AC-9: in ${tag} both link texts are there, translated, and say they open GitHub in a new tab`, async ({ context, worker }) => {
+      const page = await settings(context, worker);
+      await setLang(worker, tag);
+      await expect.poll(() => htmlLang(page), WITHIN).toBe(tag);
+      const want = localeText(tag).options;
+      const links = page.locator('a[href^="https://github.com/pkawula/stubstage/issues/new"]');
+      await expect(links).toHaveCount(tag === 'en' ? 1 : 2, WITHIN);
+      const texts = await links.allTextContents();
+      const names = await links.evaluateAll((els) => els.map((e) => e.getAttribute('aria-label') ?? ''));
+      for (const t of texts) expect(t.trim()).toMatch(/\S/);
+      if (tag !== 'en') {
+        // translated: neither text is the English one
+        for (const t of texts) expect([EN.languageRequest, EN.languageReport]).not.toContain(t.trim());
+        expect(texts.map((t) => t.trim()).sort()).toEqual([want.languageReport, want.languageRequest].sort());
+      } else {
+        expect(texts.map((t) => t.trim())).toEqual([EN.languageRequest]);
+      }
+      // accessible name: the text plus the translated "opens GitHub in a new tab"
+      for (const n of names) expect(n).toContain(want.languageOpensGithub ?? '\0');
+      if (tag !== 'en') expect(want.languageOpensGithub).not.toBe(EN.languageOpensGithub);
+    });
+  }
 });

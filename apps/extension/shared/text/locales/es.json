@@ -179,7 +179,10 @@
     "language": "Idioma",
     "languageAuto": "Idioma del navegador ({name})",
     "languageMachine": "{name} (traducción automática)",
-    "languageMachineNote": "Este idioma se tradujo automáticamente y aún no lo ha revisado una persona."
+    "languageMachineNote": "Este idioma se tradujo automáticamente y aún no lo ha revisado una persona.",
+    "languageRequest": "Solicitar un idioma",
+    "languageReport": "Informar de un problema de traducción",
+    "languageOpensGithub": "(abre GitHub en una pestaña nueva)"
   },
   "ai": {
     "providers": {

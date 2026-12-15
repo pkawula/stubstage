@@ -179,7 +179,10 @@
     "language": "Language",
     "languageAuto": "Browser language ({name})",
     "languageMachine": "{name} (machine-translated)",
-    "languageMachineNote": "This language was machine-translated and has not been reviewed by a person yet."
+    "languageMachineNote": "This language was machine-translated and has not been reviewed by a person yet.",
+    "languageRequest": "Request a language",
+    "languageReport": "Report a translation problem",
+    "languageOpensGithub": "(opens GitHub in a new tab)"
   },
   "ai": {
     "providers": {

@@ -1,3 +1,5 @@
+import { requestLanguageUrl } from '@stubstage/core/issue-link';
+
 export const SITE = 'https://stubstage.com';
 export const LAB_URL = 'https://lab.stubstage.com';
 /** Every "Read how" link goes here: the docs start at Install. */
@@ -23,10 +25,12 @@ export const NAV = [
 ] as const;
 
 /** Footer links (AC-3; Articles: gh-40b D-3). No Donate link until a donation URL exists (D-6). Source code: D-23. */
-export const FOOTER_LINKS: { label: string; href: string }[] = [
+export const FOOTER_LINKS: { label: string; href: string; external?: boolean }[] = [
   { label: 'Articles', href: ARTICLES_URL },
   { label: 'Privacy', href: '/privacy' },
   { label: 'Source code', href: SOURCE_URL },
+  // gh-58f: a prefilled GitHub issue, opened in a new tab (no extension context on the website).
+  { label: 'Request a language', href: requestLanguageUrl(), external: true },
 ];
 
 /** The footer note. */

@@ -7,7 +7,7 @@ const note = FOOTER_NOTE;
   <div class="wrap row">
     <Logo size={30} />
     {note && <span class="note">{note}</span>}
-    {FOOTER_LINKS.map((l, i) => <a class:list={[!note && i === 0 && 'first']} href={l.href}>{l.label}</a>)}
+    {FOOTER_LINKS.map((l, i) => <a class:list={[!note && i === 0 && 'first']} href={l.href} target={l.external ? '_blank' : undefined} rel={l.external ? 'noopener noreferrer' : undefined}>{l.label}</a>)}
   </div>
 </footer>
 <style>
