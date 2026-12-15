@@ -1,0 +1,35 @@
+{
+  "terms": [
+    { "term": "mock", "meaning": "A rule that answers a matching request with a fake response (the thing the user creates). Noun and verb ('mocking this site')." },
+    { "term": "scene", "meaning": "A named group of mocks the user switches on together." },
+    { "term": "cue", "meaning": "One step of a sequence: what the mock answers on that call (a response, or a fault)." },
+    { "term": "sequence", "meaning": "A mock whose answers change call by call, as a list of cues." },
+    { "term": "fault", "meaning": "A deliberate failure a mock produces (error status, timeout, dropped connection)." },
+    { "term": "request", "meaning": "One HTTP call the page makes." },
+    { "term": "response", "meaning": "What comes back for a request." },
+    { "term": "endpoint", "meaning": "An address plus method of an API." },
+    { "term": "stream", "meaning": "A long-lived response sent in pieces (SSE, WebSocket, EventSource)." },
+    { "term": "real server", "meaning": "The actual API, as opposed to a mock answering instead." },
+    { "term": "log", "meaning": "The list of requests the page made, with how each was answered." },
+    { "term": "allowed sites", "meaning": "Sites the user has let Stubstage act on (browser permission)." },
+    { "term": "import", "meaning": "Bringing mocks in from a file (HAR, OpenAPI, AsyncAPI, a Stubstage file)." },
+    { "term": "side panel", "meaning": "The browser's side panel where the editor lives." },
+    { "term": "popup", "meaning": "The small window from the toolbar button." },
+    { "term": "toolbar", "meaning": "The browser toolbar where the extension icon sits." }
+  ],
+  "dnt": [
+    "Stubstage", "HAR", "SSE", "OpenAPI", "AsyncAPI", "JSON", "WebSocket", "EventSource", "Base64",
+    "GET", "POST", "PUT", "PATCH", "DELETE", "HEAD", "OPTIONS"
+  ],
+  "notes": [
+    "Keep every {placeholder} exactly as written (name and spelling). Do not translate or reorder the names inside braces; you may move a whole placeholder to where the target language needs it.",
+    "Keep ICU syntax valid: {n, plural, ...}, {x, select, ...}, {n, number, ::...}. Translate only the text inside the branches. Keep the keywords (plural, select, one, other, number) and the argument names.",
+    "A plural must have a branch for every plural category listed for the message (the target language's categories), and always 'other'. Use # or the same {n, number, ...} the English uses.",
+    "Arrows and symbols: keep ←, →, ‹, ›, ·, … as in English for left-to-right languages. In a right-to-left language use the arrow that points the reading direction (a 'back' arrow points right).",
+    "Words listed in the DNT list stay exactly as written, never inflected, translated or transliterated.",
+    "manifest.name is always exactly 'Stubstage'. manifest.* texts are plain text without ICU arguments and have hard length limits.",
+    "Use the established translation of each glossary term, and the term choices already stored for this language, everywhere.",
+    "Tone: plain, direct and friendly; address the user the way a developer tool in that language usually does. No jokes or marketing language beyond what English has.",
+    "Keep punctuation style natural for the language; keep a trailing period or its absence as in English."
+  ]
+}

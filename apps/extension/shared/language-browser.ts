@@ -1,7 +1,7 @@
 // The language service bound to the browser: storage, the packed language files, `navigator.languages`, `<html lang>` (gh-58c2).
 import { LANG_KEY } from './keys';
 import { pageTitle } from './page-title';
-import { directionOf, languageService, type LanguageService } from './text/language';
+import { directionOf, languageService, readStatuses, type LanguageService, type LanguageStatus } from './text/language';
 import { i18n, type Catalog } from './text/text';
 
 /** A language asset of this extension (`i18n/<tag>.json`, packed by `wxt.config.ts`). Works in pages and in the worker (no dynamic `import()` there). */
@@ -10,6 +10,9 @@ const asset = async (name: string): Promise<unknown> => {
   if (!response.ok) throw new Error(`${name}: ${response.status}`);
   return response.json();
 };
+
+/** The status of each shipped translation (`i18n/status.json`). A missing or broken file means no labels. */
+export const getStatuses = (): Promise<Record<string, LanguageStatus>> => asset('status').then(readStatuses, () => ({}));
 
 let one: LanguageService | undefined;
 

@@ -4,8 +4,8 @@ import { fileURLToPath } from 'node:url';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { checkLanguage, compileFile, compileFlat, flatten, languageTags, localesDir, PSEUDO as SCRIPT_PSEUDO, PSEUDO_TAGS as SCRIPT_PSEUDO_TAGS, pseudoMessages, shippedTags } from '../scripts/i18n.mjs';
 import { badgeFor } from './tab-stats';
-import { AUTO, directionOf, languageName, languageService, PSEUDO, PSEUDO_LONG, PSEUDO_RTL, PSEUDO_TAGS, resolveLanguage, selectable, type LanguageDeps } from './text/language';
-import { createI18n, i18n, type Catalog } from './text/text';
+import { AUTO, directionOf, isMachine, languageName, languageService, PSEUDO, PSEUDO_LONG, PSEUDO_RTL, PSEUDO_TAGS, readStatuses, resolveLanguage, selectable, type LanguageDeps } from './text/language';
+import { createI18n, i18n, text, type Catalog } from './text/text';
 
 const fixtures = fileURLToPath(new URL('./text/fixtures/', import.meta.url));
 const enFlat = flatten(JSON.parse(readFileSync(join(localesDir, 'en.json'), 'utf8')));
@@ -355,5 +355,25 @@ describe('string arguments in a right-to-left language (gh-58d2 AC-9)', () => {
     expect(target.text.common.requests({ n: 2 })).not.toMatch(/[\u2066-\u2069]/);
     expect(target.text.common.fileSize({ unit: 'KB', value: 12 })).toContain('12');
     expect(target.text.common.fileSize({ unit: 'KB', value: 12 })).not.toMatch(/[\u2066-\u2069]/);
+  });
+});
+
+// 58e AC-12: the picker says when a language is machine-translated (the fixture language xx stands for a shipped translation).
+describe('machine-translated label (58e AC-12)', () => {
+  const statuses = readStatuses({ xx: 'machine', yy: 'reviewed', zz: 'other' });
+  it('reads the status map and drops anything else', () => {
+    expect(statuses).toEqual({ xx: 'machine', yy: 'reviewed' });
+    expect(readStatuses(null)).toEqual({});
+    expect(readStatuses(['xx'])).toEqual({});
+  });
+  it('only a machine language is labelled: not reviewed, not English, not an unknown tag', () => {
+    expect(isMachine('xx', statuses)).toBe(true);
+    expect(isMachine('yy', statuses)).toBe(false);
+    expect(isMachine('en', statuses)).toBe(false);
+    expect(isMachine('qq', statuses)).toBe(false);
+  });
+  it('both texts are en.json messages: the option "<name> (machine-translated)" and a one-line note', () => {
+    expect(text.options.languageMachine({ name: 'xx' })).toBe('xx (machine-translated)');
+    expect(text.options.languageMachineNote).toBe('This language was machine-translated and has not been reviewed by a person yet.');
   });
 });

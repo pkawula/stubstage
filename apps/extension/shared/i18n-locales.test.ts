@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterAll, describe, expect, it } from 'vitest';
-import { args, checkLanguage, compiledDir, compileAll, flatten, languageTags, localesDir, messageType, parseMessage, wrapperFile, wrapperSource } from '../scripts/i18n.mjs';
+import { args, checkLanguage, checkPlurals, compiledDir, compileAll, flatten, languageStatuses, languageTags, localesDir, messageType, parseMessage, readStatus, wrapperFile, wrapperSource } from '../scripts/i18n.mjs';
 
 const fixtures = fileURLToPath(new URL('./text/fixtures/', import.meta.url));
 const flat = (file: string) => flatten(JSON.parse(readFileSync(file, 'utf8')) as Record<string, unknown>);
@@ -58,7 +58,8 @@ describe('value types of the wrapper (AC-2)', () => {
 // --- AC-4: every language file is valid ---
 
 /** Names the file and the key of every problem. */
-const problemsOf = (file: string, lang: Record<string, string>) => checkLanguage(en, lang).problems.map((p) => `${file}: ${p.key}: ${p.reason}`);
+const problemsOf = (file: string, lang: Record<string, string>, tag = file.replace(/\.json$/, '')) =>
+  [...checkLanguage(en, lang).problems, ...checkPlurals(tag, lang)].map((p) => `${file}: ${p.key}: ${p.reason}`);
 
 describe('language files are valid (AC-4)', () => {
   const tags = languageTags(localesDir);
@@ -67,7 +68,7 @@ describe('language files are valid (AC-4)', () => {
   });
   it.each(tags)('%s.json: valid ICU, only keys of en.json, the same arguments as English', (tag) => {
     const lang = flat(join(localesDir, `${tag}.json`));
-    expect(problemsOf(`${tag}.json`, lang)).toEqual([]);
+    expect(problemsOf(`${tag}.json`, lang, tag)).toEqual([]);
     const { missing } = checkLanguage(en, lang);
     console.info(`${tag}.json: ${missing} of ${Object.keys(en).length} messages missing (they show in English)`);
   });
@@ -92,6 +93,21 @@ describe('language files are valid (AC-4)', () => {
     expect(problems).toHaveLength(2);
     expect(problems[0]).toMatch(/^broken-args\.json: common\.requests: arguments differ from English: en has \[n:plural\], this has \[count:plural\]/);
     expect(problems[1]).toMatch(/^broken-args\.json: popup\.mocking: arguments differ from English: en has \[host:plain\], this has \[site:plain\]/);
+  });
+  it('catches a plural that lacks a category the language needs, naming file and key (58e AC-10, self-test)', () => {
+    const lang = flat(join(fixtures, 'broken-plural.json'));
+    expect(problemsOf('broken-plural.json', lang, 'pl')).toEqual([
+      'broken-plural.json: common.requests: plural lacks few, many (pl needs one, few, many, other)',
+    ]);
+    // the same file is fine for English (one, other) and for a language with only `other`
+    expect(problemsOf('broken-plural.json', lang, 'en')).toEqual([]);
+    expect(problemsOf('broken-plural.json', lang, 'ja')).toEqual([]);
+    // a nested plural and `other` alone for a language that needs more
+    expect(checkPlurals('pl', { 'common.x': '{n, plural, other {a}}' }).map((p) => p.key)).toEqual(['common.x']);
+    expect(checkPlurals('pl', { 'common.x': '{n, plural, =0 {none} other {some}}' })).toEqual([]); // exact values only: a choice of cases
+    expect(checkPlurals('pl', { 'common.x': '{n, plural, =0 {none} one {a} other {some}}' }).map((p) => p.key)).toEqual(['common.x']);
+    expect(checkPlurals('pl', { 'common.x': '{n, plural, one {a} few {b} many {c} other {d}}' })).toEqual([]);
+    expect(checkPlurals('de', { 'common.x': '{n, plural, one {a} other {d}} {k, select, a {{n, plural, one {x} other {x}}} other {y}}' })).toEqual([]);
   });
   it('catches different argument kinds (self-test)', () => {
     const problems = problemsOf('broken-kind.json', flat(join(fixtures, 'broken-kind.json')));
@@ -123,7 +139,7 @@ describe('compiled assets (AC-8)', () => {
   });
   it('the production folder holds only English: no fixture is among the languages', () => {
     expect(languageTags(localesDir)).toEqual(['en']);
-    expect(readdirSync(localesDir)).toEqual(['en.json']);
+    expect(readdirSync(localesDir).sort()).toEqual(['en.json', 'status.json']);
     expect(localesDir.includes('fixtures')).toBe(false);
     expect(existsSync(compiledDir)).toBe(true);
     expect(readdirSync(compiledDir).sort()).toEqual(['en.json', 'languages.json']);
@@ -153,5 +169,37 @@ describe('the language list comes from the files (AC-10)', () => {
     expect(languageTags(dir)).toEqual(['en', 'xx']);
     writeFileSync(join(dir, 'pt-BR.json'), JSON.stringify({ common: { save: 'Salvar' } }));
     expect(languageTags(dir)).toEqual(['en', 'pt-BR', 'xx']);
+  });
+});
+
+// --- 58e AC-11: the status file ---
+
+describe('the status file (58e AC-11)', () => {
+  it('is next to the language files and is never a language', () => {
+    const dir = tempDir();
+    cpSync(join(localesDir, 'en.json'), join(dir, 'en.json'));
+    writeFileSync(join(dir, 'status.json'), JSON.stringify({ xx: 'machine' }));
+    writeFileSync(join(dir, 'xx.json'), JSON.stringify({ common: { save: 'Xx' } }));
+    expect(languageTags(dir)).toEqual(['en', 'xx']);
+    expect(readStatus(dir)).toEqual({ xx: 'machine' });
+    expect(languageTags(localesDir)).not.toContain('status');
+  });
+  it('each shipped translation carries its status; no entry counts as machine; English and pseudo-locales carry none', () => {
+    expect(languageStatuses(['en', 'de', 'pl', 'xx', 'en-XA'], { pl: 'reviewed', xx: 'machine', junk: 'x' })).toEqual({ de: 'machine', pl: 'reviewed', xx: 'machine' });
+    expect(languageStatuses(['en'], {})).toEqual({});
+  });
+  it('a missing, broken or wrongly shaped file gives no entries; unknown values are dropped', () => {
+    const dir = tempDir();
+    expect(readStatus(dir)).toEqual({});
+    writeFileSync(join(dir, 'status.json'), '{ nope');
+    expect(readStatus(dir)).toEqual({});
+    writeFileSync(join(dir, 'status.json'), '[]');
+    expect(readStatus(dir)).toEqual({});
+    writeFileSync(join(dir, 'status.json'), JSON.stringify({ pl: 'reviewed', de: 'done', es: 5 }));
+    expect(readStatus(dir)).toEqual({ pl: 'reviewed' });
+  });
+  it('the committed status file is valid and production has no translation to label', () => {
+    expect(readStatus()).toEqual({});
+    expect(languageStatuses(languageTags(localesDir), readStatus())).toEqual({});
   });
 });

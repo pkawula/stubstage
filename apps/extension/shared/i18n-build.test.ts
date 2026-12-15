@@ -15,7 +15,8 @@ describe('the pseudo-locales are never shipped (AC-9, gh-58d2 AC-3)', () => {
   it.skipIf(!built(production))('production: no en-XA, en-XL or ar-XB asset, none in the list of languages, English is the only one, no _locales folder for them (gh-58d2 AC-3)', () => {
     for (const tag of PSEUDO_TAGS) expect(all(production).filter((f) => f.toLowerCase().includes(tag.toLowerCase().replace('-', '_')) || f.includes(tag)), tag).toEqual([]);
     expect(JSON.parse(readFileSync(join(production, 'i18n', 'languages.json'), 'utf8'))).toEqual(['en']);
-    expect(readdirSync(join(production, 'i18n')).sort()).toEqual(['languages.json']);
+    expect(readdirSync(join(production, 'i18n')).sort()).toEqual(['languages.json', 'status.json']);
+    expect(JSON.parse(readFileSync(join(production, 'i18n', 'status.json'), 'utf8'))).toEqual({}); // English-only: no translation to label (58e AC-11)
   });
   it.skipIf(!built(test))('the test build has every pseudo-locale asset and lists them (and no _locales folder for them)', () => {
     for (const tag of PSEUDO_TAGS) expect(all(test)).toContain(`i18n/${tag}.json`);

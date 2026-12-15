@@ -63,6 +63,18 @@ export function resolveLanguage(stored: unknown, preferred: readonly string[], a
 /** The languages a person can pick: every file, except the pseudo-locales outside dev and test builds. */
 export const selectable = (available: readonly string[], dev: boolean): string[] => available.filter((tag) => dev || !PSEUDO_TAGS.includes(tag));
 
+/** What a build says about a translation: written by a machine, or checked by a person. English and the pseudo-locales have none. */
+export type LanguageStatus = 'machine' | 'reviewed';
+
+/** The status map as read from the build (`i18n/status.json`): anything that is not `{ tag: 'machine' | 'reviewed' }` is dropped. */
+export function readStatuses(raw: unknown): Record<string, LanguageStatus> {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return {};
+  return Object.fromEntries(Object.entries(raw).filter((e): e is [string, LanguageStatus] => e[1] === 'machine' || e[1] === 'reviewed'));
+}
+
+/** True when the language is machine-translated: its picker option says so, and a note shows while it is active. `reviewed`, English and unknown tags: false. */
+export const isMachine = (tag: string, statuses: Record<string, LanguageStatus>): boolean => statuses[tag] === 'machine';
+
 /** A language in its own name (`polski`); the tag when the browser has no name for it. */
 export function languageName(tag: string): string {
   try {

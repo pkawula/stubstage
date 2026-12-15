@@ -180,6 +180,8 @@ export type Text = {
     removeFailed: (params: { label: string | number; error: string | number }) => string;
     language: string;
     languageAuto: (params: { name: string | number }) => string;
+    languageMachine: (params: { name: string | number }) => string;
+    languageMachineNote: string;
   };
   ai: {
     providers: {

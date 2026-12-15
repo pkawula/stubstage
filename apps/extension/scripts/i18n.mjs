@@ -110,6 +110,70 @@ export function checkLanguage(en, lang) {
   return { problems, missing: Object.keys(en).filter((key) => !(key in lang)).length };
 }
 
+/** The plural categories a language needs, per `Intl.PluralRules` (`other` always). `type` is `cardinal` or `ordinal`. An unknown tag gives `['other']`. */
+export function pluralCategories(tag, type = 'cardinal') {
+  try {
+    const found = new Intl.PluralRules(tag, { type }).resolvedOptions().pluralCategories;
+    return found.includes('other') ? [...found] : [...found, 'other'];
+  } catch {
+    return ['other'];
+  }
+}
+
+/** Every plural of an AST as `{ type: 'cardinal' | 'ordinal', branches: string[] }`, nested ones included. */
+function pluralsOf(ast, out = []) {
+  for (const el of ast) {
+    if (el.type === T.plural) out.push({ type: el.pluralType === 'ordinal' ? 'ordinal' : 'cardinal', branches: Object.keys(el.options) });
+    if (el.type === T.select || el.type === T.plural) for (const branch of Object.values(el.options)) pluralsOf(branch.value, out);
+    else if (el.type === T.tag) pluralsOf(el.children, out);
+  }
+  return out;
+}
+
+/** The plural categories one message lacks for a language (`['few', 'many']`); an exact `=N` branch does not stand in for a category, and a plural of `=N` branches plus `other` only is exempt. */
+export function missingPluralCategories(tag, message) {
+  let ast;
+  try {
+    ast = parseMessage(message);
+  } catch {
+    return []; // invalid ICU is reported by checkLanguage
+  }
+  const missing = new Set();
+  // A plural of exact values only (`=0 {..} other {..}`) is a choice between cases, not grammar: it needs no category.
+  const grammatical = (p) => !(p.branches.some((b) => b.startsWith('=')) && p.branches.every((b) => b.startsWith('=') || b === 'other'));
+  for (const p of pluralsOf(ast).filter(grammatical)) for (const category of pluralCategories(tag, p.type)) if (!p.branches.includes(category)) missing.add(category);
+  return [...missing];
+}
+
+/** Plural problems of one language (flat messages): a plural without a category the language needs. Names the key. */
+export function checkPlurals(tag, flat) {
+  const problems = [];
+  for (const [key, message] of Object.entries(flat)) {
+    const missing = missingPluralCategories(tag, message);
+    if (missing.length > 0) problems.push({ key, reason: `plural lacks ${missing.join(', ')} (${tag} needs ${pluralCategories(tag).join(', ')})` });
+  }
+  return problems;
+}
+
+/** The status file next to the language files (`<tag>: machine | reviewed`). Never a language (`languageTags`). */
+export const STATUS_FILE = 'status.json';
+
+/** The statuses of a folder: `{ tag: 'machine' | 'reviewed' }`. A missing, broken or unknown entry is left out (it counts as `machine`). */
+export function readStatus(dir = localesDir) {
+  try {
+    const raw = JSON.parse(readFileSync(join(dir, STATUS_FILE), 'utf8'));
+    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return {};
+    return Object.fromEntries(Object.entries(raw).filter(([, v]) => v === 'machine' || v === 'reviewed'));
+  } catch {
+    return {};
+  }
+}
+
+/** The status each shipped translation carries, `{ tag: 'machine' | 'reviewed' }`. English (the source) and the pseudo-locales are not translations: no entry. A tag with no entry in the file is `machine`. */
+export function languageStatuses(tags, status) {
+  return Object.fromEntries(tags.filter((tag) => tag !== 'en' && !PSEUDO_TAGS.includes(tag)).map((tag) => [tag, status[tag] === 'reviewed' ? 'reviewed' : 'machine']));
+}
+
 const ident = /^[A-Za-z_$][\w$]*$/;
 const quote = (s) => JSON.stringify(s);
 const key = (k) => (ident.test(k) ? k : quote(k));

@@ -133,6 +133,33 @@ test.describe('the picker (AC-2)', () => {
   });
 });
 
+// 58e AC-12: the picker says when a language is machine-translated. Production ships English only, so the test serves a made-up
+// language xx (machine) and yy (reviewed) through the extension's own asset requests.
+test.describe('machine-translated label (58e AC-12)', () => {
+  const NOTE = 'This language was machine-translated and has not been reviewed by a person yet.';
+  test('a machine language reads "<name> (machine-translated)" and, while active, shows a note; reviewed and English show neither', async ({ context, worker }) => {
+    await context.route(/\/i18n\/languages\.json$/, (route) => route.fulfill({ json: ['en', 'xx', 'yy'] }));
+    await context.route(/\/i18n\/status\.json$/, (route) => route.fulfill({ json: { xx: 'machine', yy: 'reviewed' } }));
+    await context.route(/\/i18n\/(xx|yy)\.json$/, (route) => route.fulfill({ json: {} }));
+    const page = await settings(context, worker);
+    const select = page.getByLabel('Language', { exact: true });
+    await expect(select).toBeVisible();
+    expect(await select.locator('option').allTextContents()).toEqual(['Browser language (English)', 'English', 'xx (machine-translated)', 'yy']);
+    await expect(page.getByText(NOTE)).toHaveCount(0);
+    await select.selectOption('xx');
+    await expect(page.getByText(NOTE)).toBeVisible(WITHIN);
+    await expect(select).toHaveAccessibleDescription(NOTE);
+    await select.selectOption('yy');
+    await expect.poll(() => htmlLang(page), WITHIN).toBe('yy');
+    await expect(page.getByText(NOTE)).toHaveCount(0);
+    await select.selectOption('xx');
+    await expect(page.getByText(NOTE)).toBeVisible(WITHIN);
+    await select.selectOption('en');
+    await expect(page.getByText(NOTE)).toHaveCount(0);
+    // (no axe here: xx and yy are not real language tags, so axe's valid-lang rule would flag the made-up options)
+  });
+});
+
 test.describe('the live switch (AC-4, AC-5, AC-8)', () => {
   test('popup, side panel and settings follow a language change within 1 s, without a reload, and no English is left behind', async ({ context, worker, rig }) => {
     await open(context, worker, rig, [m('a'), m('b')]);

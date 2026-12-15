@@ -3,7 +3,7 @@ import { createRequire } from 'node:module';
 import { join } from 'node:path';
 import { defineConfig } from 'wxt';
 import { manifestFor } from './shared/manifest';
-import { compiledDir, shippedTags, writeChromeLocales, localesDir } from './scripts/i18n.mjs';
+import { compiledDir, languageStatuses, readStatus, shippedTags, writeChromeLocales, localesDir } from './scripts/i18n.mjs';
 
 // Messages reach the runtime already compiled (scripts/i18n.mjs), so no ICU parser is bundled: `intl-messageformat` gets the parser without its parser.
 const noParser = createRequire(createRequire(import.meta.url).resolve('intl-messageformat')).resolve('@formatjs/icu-messageformat-parser/no-parser.js');
@@ -20,6 +20,10 @@ export default defineConfig({
       mkdirSync(join(list, '..'), { recursive: true });
       writeFileSync(list, JSON.stringify(tags));
       files.push({ absoluteSrc: list, relativeDest: 'i18n/languages.json' });
+      // The status of each translation (`machine` until a person reviewed it), from `status.json` next to the language files; the picker labels `machine` ones.
+      const statusFile = join(wxt.config.wxtDir, 'i18n', wxt.config.mode, 'status.json');
+      writeFileSync(statusFile, JSON.stringify(languageStatuses(tags, readStatus(localesDir))));
+      files.push({ absoluteSrc: statusFile, relativeDest: 'i18n/status.json' });
       // The manifest texts: `_locales/<folder>/messages.json` per language, made from the language files (never hand-edited, never a pseudo-locale).
       const chrome = join(wxt.config.wxtDir, 'i18n', wxt.config.mode, 'chrome');
       rmSync(chrome, { recursive: true, force: true });

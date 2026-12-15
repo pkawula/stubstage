@@ -1,13 +1,14 @@
 import { useEffect, useState } from 'react';
-import { getLanguage, isDevBuild } from '../../shared/language-browser';
+import { getLanguage, getStatuses, isDevBuild } from '../../shared/language-browser';
 import { useLanguage } from '../../shared/language-react';
 import { LANG_KEY } from '../../shared/keys';
-import { AUTO, languageName, selectable } from '../../shared/text/language';
+import { AUTO, isMachine, languageName, selectable, type LanguageStatus } from '../../shared/text/language';
 import { text } from '../../shared/text/text';
 
 /** The language choice: the browser's language, or one of the languages that have a file. Hidden while there is only one to pick. */
 export function LanguagePicker() {
-  useLanguage();
+  const active = useLanguage();
+  const [statuses, setStatuses] = useState<Record<string, LanguageStatus>>({});
   const service = getLanguage();
   const [tags, setTags] = useState<readonly string[]>();
   const [auto, setAuto] = useState<string>();
@@ -19,6 +20,13 @@ export function LanguagePicker() {
       alive = false;
     };
   }, [service]);
+  useEffect(() => {
+    let alive = true;
+    void getStatuses().then((s) => alive && setStatuses(s));
+    return () => {
+      alive = false;
+    };
+  }, []);
   useEffect(() => {
     let alive = true;
     void service.auto().then((a) => alive && setAuto(a));
@@ -40,14 +48,15 @@ export function LanguagePicker() {
   return (
     <section className="stack">
       <h2 id="language-title">{text.options.language}</h2>
-      <select aria-labelledby="language-title" value={value} onChange={(e) => void browser.storage.local.set({ [LANG_KEY]: e.target.value })}>
+      <select aria-labelledby="language-title" aria-describedby={isMachine(active, statuses) ? 'language-note' : undefined} value={value} onChange={(e) => void browser.storage.local.set({ [LANG_KEY]: e.target.value })}>
         <option value={AUTO}>{text.options.languageAuto({ name: languageName(auto) })}</option>
         {options.map((tag) => (
           <option key={tag} value={tag} lang={tag}>
-            {languageName(tag)}
+            {isMachine(tag, statuses) ? text.options.languageMachine({ name: languageName(tag) }) : languageName(tag)}
           </option>
         ))}
       </select>
+      {isMachine(active, statuses) && <p id="language-note" className="muted">{text.options.languageMachineNote}</p>}
     </section>
   );
 }
