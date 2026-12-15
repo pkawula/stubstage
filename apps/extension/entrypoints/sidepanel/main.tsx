@@ -8,9 +8,10 @@ import { en } from '../../shared/text/en';
 import { useConfirmed } from '../../shared/Warning';
 import { isDirty, startMock, type J, type StartKind } from '../../shared/editor';
 import { problemOf } from '../../shared/panel-view';
-import type { MockDef } from '@stubstage/core/format';
+import type { FeedbackType, MockDef } from '@stubstage/core/format';
 import type { StoreResult } from '../../shared/store';
 import { Editor } from './Editor';
+import { Feedback } from './Feedback';
 import { Header } from './Header';
 import { useApi, useData, useDraft, usePlayed, useSite, useTarget } from './hooks';
 import { checksOfFiles } from '../../shared/api-keep';
@@ -39,6 +40,25 @@ function Panel() {
   const [failure, setFailure] = useState<string>();
   const [note, setNote] = useState<{ tab: number | undefined; text: string }>();
   const tabs = useRef<HTMLDivElement>(null);
+  // The feedback form (#59) shows over the tabs; they stay mounted (hidden), so an open editor and its draft are untouched.
+  const [feedback, setFeedback] = useState<FeedbackType>();
+  const opener = useRef<HTMLButtonElement | null>(null);
+  const reportButton = useRef<HTMLButtonElement>(null);
+  const feedbackButton = useRef<HTMLButtonElement>(null);
+  // Each press of the bug button while the form is open: the form switches to Bug report, what is typed there stays.
+  const [bugAsks, setBugAsks] = useState(0);
+  const openFeedback = (type: FeedbackType, from: HTMLButtonElement | null) => {
+    if (feedback) {
+      if (type === 'bug') setBugAsks((n) => n + 1);
+      return;
+    }
+    opener.current = from;
+    setFeedback(type);
+  };
+  const closeFeedback = () => {
+    setFeedback(undefined);
+    requestAnimationFrame(() => opener.current?.focus());
+  };
   // The import (a network log read in a worker, an API file, a mock file) stays here, so it goes on while another tab is shown.
   const imp = useImport(confirmed);
   // An AI scenario run (#34) stays here too: it goes on while another tab is shown, and closing the panel cancels it.
@@ -165,15 +185,20 @@ function Panel() {
 
   return (
     <div className="panel">
-      <Header target={target} state={site.state} refresh={site.refresh} />
-      <div role="tablist" aria-label={en.panel.label} className="tabs" ref={tabs}>
+      <Header target={target} state={site.state} refresh={site.refresh} onReport={() => openFeedback('bug', reportButton.current)} reportRef={reportButton} />
+      {feedback && (
+        <div className="p-body">
+          <Feedback start={feedback} bugAsks={bugAsks} file={file} tabId={target.tabId} onClose={closeFeedback} />
+        </div>
+      )}
+      <div role="tablist" aria-label={en.panel.label} className="tabs" ref={tabs} hidden={!!feedback}>
         {TABS.map((t, i) => (
           <button key={t} role="tab" id={`tab-${t}`} aria-selected={tab === t} aria-controls="tabpanel" tabIndex={tab === t ? 0 : -1} onClick={() => setTab(t)} onKeyDown={(e) => keys(e, i)}>
             {en.panel.tabs[t]}
           </button>
         ))}
       </div>
-      {rec.phase.kind === 'on' && (
+      {rec.phase.kind === 'on' && !feedback && (
         <RecordBanner
           host={rec.phase.host}
           startedAt={rec.phase.startedAt}
@@ -186,7 +211,7 @@ function Panel() {
       <div aria-live="polite" className="sr-only">
         {announce && <p role="status">{announce}</p>}
       </div>
-      <div role="tabpanel" id="tabpanel" aria-labelledby={`tab-${tab}`} className="p-body">
+      <div role="tabpanel" id="tabpanel" aria-labelledby={`tab-${tab}`} className="p-body" hidden={!!feedback}>
         {tab === 'Mocks' && (
           <>
             {data.status === 'loading' && (
@@ -253,13 +278,18 @@ function Panel() {
         )}
       </div>
       {footer && (
-        <div className="p-foot">
+        <div className="p-foot" hidden={!!feedback}>
           <button className="secondary" disabled={target.tabId === undefined} onClick={() => void restart()}>
             {en.panel.startAll}
           </button>
           <NewMenu up disabled={locked} onPick={onNew} record={record} />
         </div>
       )}
+      <div className="p-more" hidden={!!feedback}>
+        <button ref={feedbackButton} className="link" onClick={() => openFeedback('feedback', feedbackButton.current)}>
+          {en.feedback.open}
+        </button>
+      </div>
     </div>
   );
 }

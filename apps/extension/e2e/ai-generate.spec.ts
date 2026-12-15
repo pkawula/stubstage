@@ -99,7 +99,7 @@ test.describe('AC-1: the tab and its gate', () => {
       await expect(p.getByRole('heading', { name: en.ai.entryTitle })).toBeVisible();
       await expect(p.getByLabel(en.ai.provider)).toHaveValue('openrouter');
       await axe(p, `${where} key entry`);
-      await p.getByRole('button', { name: en.ai.back }).focus();
+      await p.getByRole('button', { name: en.ai.back, exact: true }).focus();
       await p.keyboard.press('Enter');
       await expect(p.getByRole('heading', { name: en.ai.entryTitle })).toHaveCount(0);
       await expect(p.getByLabel(en.ai.connectionLabel)).toBeVisible();

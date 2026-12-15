@@ -1,0 +1,30 @@
+# Field ids match what the extension prefills (packages/core/src/feedback.ts, FIELD_IDS).
+name: Bug report
+description: Something in Stubstage does not work as expected.
+labels: [bug]
+body:
+  - type: input
+    id: feature
+    attributes:
+      label: Feature that broke
+      description: "Matching, Sequences, Redirects and request changes, Streams (SSE/WebSocket), Import, Record, AI, Request log, Popup, Settings or Other"
+  - type: textarea
+    id: message
+    attributes:
+      label: Message
+      description: What happened, and what did you expect?
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps
+      description: How to make it happen again.
+  - type: textarea
+    id: environment
+    attributes:
+      label: Environment
+      description: Extension version, browser and OS.
+  - type: markdown
+    attributes:
+      value: If the extension gave you an attachment file, check it and drop it here. Header values in a mock are hidden unless you chose to show them.

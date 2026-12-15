@@ -1,0 +1,17 @@
+# Field ids match what the extension prefills (packages/core/src/feedback.ts, FIELD_IDS).
+name: Feature request
+description: An idea for Stubstage.
+labels: [enhancement]
+body:
+  - type: textarea
+    id: message
+    attributes:
+      label: Message
+      description: What would you like Stubstage to do, and why?
+    validations:
+      required: true
+  - type: textarea
+    id: environment
+    attributes:
+      label: Environment
+      description: Extension version, browser and OS (optional).
