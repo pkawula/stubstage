@@ -1,12 +1,12 @@
 import { useCallback, useEffect, useState } from 'react';
-import { createRoot } from 'react-dom/client';
 import '../../shared/theme.css';
+import { mount } from '../../shared/language-react';
 import { Logo } from '../../shared/Logo';
 import { LIVE_KEY, OFF_KEY } from '../../shared/keys';
 import { readOff, setSiteOff } from '../../shared/off';
 import { mocksOn, openPanel, popupState, popupView, removeSite, requestSite, watchGrants, type Outcome, type PopupState, type SiteApi } from '../../shared/site';
 import { readStats, statsKey, type Stats } from '../../shared/tab-stats';
-import { en } from '../../shared/text/en';
+import { text } from '../../shared/text/text';
 
 const api = browser as unknown as SiteApi;
 interface Data { state: PopupState; mocksOn: number; stats: Stats }
@@ -91,7 +91,7 @@ function Popup() {
     <main className="popup">
       <header>
         <Logo />
-        <span className="word">{en.common.brand}</span>
+        <span className="word">{text.common.brand}</span>
       </header>
       {view && (
         <>
@@ -109,7 +109,7 @@ function Popup() {
             <button onClick={act('allow')} aria-label={view.button.label}>
               {view.button.text}
             </button>
-            <button className="secondary" onClick={open}>{en.popup.openPanel}</button>
+            <button className="secondary" onClick={open}>{text.popup.openPanel}</button>
           </>
         ) : (
           <div className="row">
@@ -118,7 +118,7 @@ function Popup() {
                 {view.button.text}
               </button>
             )}
-            <button onClick={open}>{en.popup.openPanel}</button>
+            <button onClick={open}>{text.popup.openPanel}</button>
           </div>
         )}
         {view?.remove && (
@@ -131,10 +131,10 @@ function Popup() {
             {view.settings}
           </a>
         )}
-        <a href="#" onClick={settings}>{en.popup.settings}</a>
+        <a href="#" onClick={settings}>{text.popup.settings}</a>
       </div>
     </main>
   );
 }
 
-createRoot(document.getElementById('root')!).render(<Popup />);
+mount(Popup);

@@ -5,9 +5,9 @@ import { AI_ORIGINS, AI_PROVIDERS, SUGGESTED_MODELS, type AiError } from './ai/t
 import { afterAccess, connectionOf, defaultToKeep, errorText, homeModel, modelView, parsePrefs, readPrefs, removeAccess, requestAccess, withModel, withProvider, writePrefs, type AiPrefs } from './ai-settings-view';
 import { AI_KEY } from './keys';
 import type { KeyStatus } from './key-store';
-import { en } from './text/en';
+import { text as ui } from './text/text';
 
-const t = en.ai;
+const t = ui.ai;
 const status = (providers: KeyStatus['providers'], locked = false, hasVault = false): KeyStatus => ({ providers, locked, hasVault });
 const mem = (id: string) => ({ id, inMemory: true, saved: false, ending: 'abcd' });
 
@@ -76,7 +76,7 @@ describe('#30 AC-12: the model pick is remembered per provider in storage.local 
     expect(s.options).toEqual([{ id: SUGGESTED_MODELS.openai, label: `GPT ${t.suggested}` }]);
     expect(v.unavailable).toBe(false);
     expect(v.error).toBeUndefined();
-    expect(v.hint).toBe(t.modelsFrom('OpenAI'));
+    expect(v.hint).toBe(t.modelsFrom({ name: 'OpenAI' }));
   });
   it('loaded list, remembered pick in it: the pick', () => {
     expect(modelView('openai', 'm-a', LIST)).toMatchObject({ selected: 'm-a', unavailable: false });
@@ -162,10 +162,10 @@ describe('#30 AC-8: access is asked for the one chosen provider, straight from t
   it('refused: the previous choice stays, and the note says why; the new key stays in the store', () => {
     const before = { provider: 'anthropic' as const, models: {} };
     const r = afterAccess(before, 'openai', 'refused', status([mem('anthropic'), mem('openai')]));
-    expect(r).toEqual({ prefs: before, active: 'anthropic', note: t.accessKept('OpenAI', 'Anthropic') });
+    expect(r).toEqual({ prefs: before, active: 'anthropic', note: t.accessKept({ name: 'OpenAI', prev: 'Anthropic' }) });
     // No previous choice (or its key is gone): the new provider shows, waiting for access.
-    expect(afterAccess({ models: {} }, 'openai', 'refused', status([mem('openai')]))).toEqual({ prefs: { models: {} }, active: 'openai', note: t.accessRefused('OpenAI') });
-    expect(afterAccess(before, 'openai', 'failed', status([mem('openai')]))).toEqual({ prefs: before, active: 'openai', note: t.accessRefused('OpenAI') });
+    expect(afterAccess({ models: {} }, 'openai', 'refused', status([mem('openai')]))).toEqual({ prefs: { models: {} }, active: 'openai', note: t.accessRefused({ name: 'OpenAI' }) });
+    expect(afterAccess(before, 'openai', 'failed', status([mem('openai')]))).toEqual({ prefs: before, active: 'openai', note: t.accessRefused({ name: 'OpenAI' }) });
   });
 });
 

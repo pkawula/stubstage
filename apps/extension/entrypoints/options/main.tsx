@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { createRoot } from 'react-dom/client';
 import '../../shared/theme.css';
+import { mount } from '../../shared/language-react';
 import { Logo } from '../../shared/Logo';
 import { Share } from '../../shared/Share';
-import { en } from '../../shared/text/en';
+import { LanguagePicker } from './LanguagePicker';
+import { text } from '../../shared/text/text';
 import { listGrants, removeSite, watchGrants, type Grant, type SiteApi } from '../../shared/site';
 
 const api = browser as unknown as SiteApi;
@@ -39,7 +40,7 @@ function Settings() {
       setRemoved(true);
       setFocusKey(near?.origin ?? EMPTY);
     } else {
-      setError(en.options.removeFailed(g.label, r.error));
+      setError(text.options.removeFailed({ label: g.label, error: r.error }));
       buttons.current.get(g.origin)?.focus();
     }
     load();
@@ -48,10 +49,10 @@ function Settings() {
     <main className="settings">
       <header>
         <Logo />
-        <h1>{en.options.title}</h1>
+        <h1>{text.options.pageTitle}</h1>
       </header>
       <section aria-labelledby="sites-title" className="stack">
-        <h2 id="sites-title">{en.options.sites}</h2>
+        <h2 id="sites-title">{text.options.title}</h2>
         {error && (
           <p role="alert" className="notice bad">
             {error}
@@ -59,13 +60,13 @@ function Settings() {
         )}
         {removed && (
           <p role="status" className="notice">
-            {en.site.reloadNote}
+            {text.site.reloadNote}
           </p>
         )}
         {grants?.length === 0 && (
           <div className="empty" ref={empty} tabIndex={-1}>
-            <h3>{en.options.none}</h3>
-            <p className="muted">{en.options.noneHint}</p>
+            <h3>{text.options.none}</h3>
+            <p className="muted">{text.options.noneHint}</p>
           </div>
         )}
         {grants && grants.length > 0 && (
@@ -83,7 +84,7 @@ function Settings() {
                   ref={(el) => void (el ? buttons.current.set(g.origin, el) : buttons.current.delete(g.origin))}
                   onClick={() => void remove(g)}
                 >
-                  {en.common.remove}
+                  {text.common.remove}
                 </button>
               </li>
             ))}
@@ -91,8 +92,9 @@ function Settings() {
         )}
       </section>
       <Share />
+      <LanguagePicker />
     </main>
   );
 }
 
-createRoot(document.getElementById('root')!).render(<Settings />);
+mount(Settings);

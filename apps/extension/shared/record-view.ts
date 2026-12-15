@@ -2,7 +2,8 @@ import { maskPath } from '@stubstage/core/har';
 import type { HarGroupSummary } from './har-session';
 import type { HeaderState } from './panel-view';
 import type { CallHead } from './recording';
-import { en } from './text/en';
+import { text } from './text/text';
+import { cutBody, liveCut, sceneName } from './text/compose';
 
 // What the panel shows of a recording (#22): the live rows while recording, the rows of the pick view, why it cannot start.
 // Pure: no browser API.
@@ -24,9 +25,9 @@ const MAX_CHIPS = 3;
 
 /** Why "Record this page" cannot start for this site, or undefined when it can. */
 export function recordBlocked(state: HeaderState | undefined): string | undefined {
-  if (state?.kind === 'allowed' || state?.kind === 'wider') return state.off ? en.record.blockedOff : undefined;
-  if (state?.kind === 'allow') return en.record.blockedNotOn;
-  return en.record.blockedCannot;
+  if (state?.kind === 'allowed' || state?.kind === 'wider') return state.off ? text.record.blockedOff : undefined;
+  if (state?.kind === 'allow') return text.record.blockedNotOn;
+  return text.record.blockedCannot;
 }
 
 /** The live rows: one per method and path (a socket on its own), in the order first seen. */
@@ -43,7 +44,7 @@ export function liveRows(heads: readonly CallHead[]): RecordRow[] {
     if (!/^(http|ws)s?:$/.test(url.protocol)) continue;
     const method = h.method.toUpperCase();
     const path = maskPath(url.pathname);
-    const key = h.kind === 'websocket' ? `WS ${path}` : `${method} ${path}`;
+    const key = `${h.kind === 'websocket' ? 'WS' : method} ${path}`;
     let slot = slots.get(key);
     // A socket is named as its pick row and mock are: `WS /path` (#92).
     if (!slot) slots.set(key, (slot = { label: key, calls: 0, statuses: [], failed: false }));
@@ -55,10 +56,10 @@ export function liveRows(heads: readonly CallHead[]): RecordRow[] {
   }
   return [...slots].map(([key, s]) => {
     const statuses = s.statuses.sort((a, b) => a - b);
-    const chips: Chip[] = s.steps !== undefined ? [{ text: en.record.streamChip, kind: 'n' }] : statuses.slice(0, MAX_CHIPS).map(statusChip);
+    const chips: Chip[] = s.steps !== undefined ? [{ text: text.common.stream, kind: 'n' }] : statuses.slice(0, MAX_CHIPS).map(statusChip);
     if (s.steps === undefined && statuses.length > MAX_CHIPS) chips.push({ text: `+${statuses.length - MAX_CHIPS}`, kind: 'n' });
-    if (s.failed) chips.push({ text: en.har.failedChip, kind: 'bad' });
-    const sub = s.steps !== undefined ? en.record.liveStream(s.steps) : s.cut ? en.record.liveCut(s.calls, s.cut.size) : en.record.calls(s.calls);
+    if (s.failed) chips.push({ text: text.ai.gen.chip.failed, kind: 'bad' });
+    const sub = s.steps !== undefined ? text.record.liveStream({ n: s.steps }) : s.cut ? liveCut(s.calls, s.cut.size) : text.common.calls({ n: s.calls });
     return { key, label: s.label, sub, chips };
   });
 }
@@ -68,22 +69,22 @@ export function pickRow(g: HarGroupSummary): Pick<RecordRow, 'sub' | 'chips'> {
   const chips: Chip[] = [];
   let sub: string;
   if (g.cut) {
-    sub = en.record.cutBody(g.cut.size);
-    chips.push({ text: en.record.cutChip, kind: 'bad' });
+    sub = cutBody(g.cut.size);
+    chips.push({ text: text.record.cutChip, kind: 'bad' });
   } else if (g.calls > 1) {
-    sub = en.record.sequence(g.calls);
-    chips.push({ text: en.record.cuesChip(g.calls), kind: 'cue' });
+    sub = text.record.sequence({ n: g.calls });
+    chips.push({ text: text.common.cues({ n: g.calls }), kind: 'cue' });
   } else if (g.steps !== undefined) {
-    sub = g.streamCut ? en.record.streamCut(g.steps) : en.record.streamSteps(g.steps);
-    chips.push({ text: en.record.streamChip, kind: 'n' });
-    if (g.streamCut) chips.push({ text: en.record.cutChip, kind: 'bad' });
-  } else sub = en.record.oneCall;
-  if (g.failed) chips.push({ text: en.har.failedChip, kind: 'bad' });
+    sub = g.streamCut ? text.record.streamCut({ n: g.steps }) : text.record.streamSteps({ n: g.steps });
+    chips.push({ text: text.common.stream, kind: 'n' });
+    if (g.streamCut) chips.push({ text: text.record.cutChip, kind: 'bad' });
+  } else sub = text.record.oneCall;
+  if (g.failed) chips.push({ text: text.ai.gen.chip.failed, kind: 'bad' });
   return { sub, chips };
 }
 
 /** The scene name the pick view starts with: "<page title or host>, recorded <d Mon>". */
 export function recordSceneName(title: string | undefined, host: string, when: Date): string {
   const name = title?.replace(/\s+/g, ' ').trim() || host;
-  return en.record.sceneName(name.length > 80 ? `${name.slice(0, 79)}…` : name, when);
+  return sceneName(name.length > 80 ? `${name.slice(0, 79)}…` : name, when);
 }

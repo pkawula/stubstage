@@ -135,16 +135,16 @@ describe('docs examples (AC-3)', () => {
 });
 
 describe('docs labels (AC-4)', () => {
-  const source = readFileSync(here('../../extension/shared/text/en.ts'), 'utf8');
+  const source = readFileSync(here('../../extension/shared/text/locales/en.json'), 'utf8');
   const patterns = uiPatterns(source);
   const known = (t: string) => patterns.some((p) => p.test(t));
   it('every <Ui> text is a string the extension shows', () => {
     const all = everyPage().flatMap(({ file, text }) => uiTexts(text).map((t) => ({ file, t })));
     expect(all.length).toBeGreaterThan(5);
-    for (const { file, t } of all) expect(known(t), `${file}: <Ui>${t}</Ui> is not in en.ts`).toBe(true);
+    for (const { file, t } of all) expect(known(t), `${file}: <Ui>${t}</Ui> is not in en.json`).toBe(true);
   });
   it('any list of tabs in the docs is the real tab list of the side panel, in order, with the right count', () => {
-    const tabs = [...(/tabs: \{([^}]*)\}/.exec(source)?.[1] ?? '').matchAll(/(\w+):/g)].map((m) => m[1] as string);
+    const tabs = Object.keys((JSON.parse(source) as { panel: { tabs: Record<string, string> } }).panel.tabs);
     expect(tabs).toEqual(['Mocks', 'Log', 'Import', 'AI']);
     const words = ['two', 'three', 'four', 'five', 'six'];
     let lists = 0;

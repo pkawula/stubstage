@@ -1,11 +1,28 @@
-import { recentEntries, type Environment, type FeedbackWords } from '@stubstage/core/format';
+import { recentEntries, type Environment, type Feature, type FeedbackWords } from '@stubstage/core/format';
 import { readLog, type Stored } from './request-log';
 import type { Area } from './tab-counters';
-import { en } from './text/en';
+import { text } from './text/text';
 
 // The feedback form (#59): the parts it can attach and the words of the issue text. The logic is in `@stubstage/core` (feedback.ts).
 
-export const feedbackWords: FeedbackWords = { ...en.feedback.issue, types: en.feedback.types };
+/** The words of the issue text in the active language; call it when the text is made. */
+export function feedbackWords(): FeedbackWords {
+  const w = text.feedback.issue;
+  return {
+    types: { ...text.feedback.types },
+    type: text.feedback.type,
+    topic: w.topic,
+    feature: text.feedback.feature,
+    message: text.stream.message,
+    steps: w.steps,
+    environment: w.environment,
+    extension: w.extension,
+    browser: w.browser,
+    os: w.os,
+    cut: w.cut,
+    subject: (type, title) => w.subject({ type, title }),
+  };
+}
 
 export interface LogPart {
   /** False with no tab or an empty log: the part cannot be picked. */
@@ -40,9 +57,15 @@ const SYSTEMS: [string, RegExp][] = [
   ['Linux', /Linux/],
 ];
 
+/** The name of a feature in the active language. Some are the words of the tab or page they name. */
+export function featureName(f: Feature): string {
+  const own: Record<Feature, string> = { ...text.feedback.features, import: text.panel.tabs.Import, ai: text.panel.tabs.AI, log: text.log.heading, settings: text.popup.settings };
+  return own[f];
+}
+
 /** Extension version, browser with version, and OS, from the manifest version and the user agent. */
 export function environmentOf(version: string, userAgent: string): Environment {
   const b = BROWSERS.map(([name, re]) => [name, re.exec(userAgent)?.[1]] as const).find(([, v]) => v !== undefined);
   const os = SYSTEMS.find(([, re]) => re.test(userAgent))?.[0];
-  return { extension: version, browser: b ? `${b[0]} ${b[1]}` : en.feedback.unknown, os: os ?? en.feedback.unknown };
+  return { extension: version, browser: b ? `${b[0]} ${b[1]}` : text.feedback.unknown, os: os ?? text.feedback.unknown };
 }

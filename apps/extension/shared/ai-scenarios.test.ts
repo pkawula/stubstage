@@ -6,7 +6,7 @@ import { loadMockFile } from '@stubstage/core/format';
 import { outputSchema, runScenarios, scenesFromPack, standInPayload, type AskRequest, type AskResult, type PendingPack } from '@stubstage/core/ai-scenarios';
 import { answersOf, askResultOf, ENDPOINTS, loadFixtures, SCENARIO_DIR, type ScenarioFixture } from './ai-scenario-fixtures';
 import { makeAdapters } from './ai';
-import { en } from './text/en';
+import { checkText, scenarioWords } from './text/compose';
 
 // #34 AC-7, AC-8, AC-16, AC-17: the generation fixtures replayed through the core run, with the real check words.
 
@@ -23,7 +23,7 @@ async function play(fx: ScenarioFixture) {
   const endpoint = ENDPOINTS[fx.endpoint]!;
   const p = replay(fx);
   const result = await runScenarios(
-    { endpoint, kinds: fx.kinds, count: fx.count, model: fx.model, provider: 'ollama', site: 'localhost', apiName: 'fixture', payloadText: standInPayload(endpoint).text, text: en.check, words: en.scenarioCheck },
+    { endpoint, kinds: fx.kinds, count: fx.count, model: fx.model, provider: 'ollama', site: 'localhost', apiName: 'fixture', payloadText: standInPayload(endpoint).text, text: checkText, words: scenarioWords },
     { ask: p.ask, now: () => new Date('2026-12-09T12:00:00Z'), uuid: () => 'pack-fixture', seed: () => 7 },
   );
   return { ...result, seen: p.seen, endpoint };
@@ -89,7 +89,7 @@ describe('AC-8: kept scenarios of every fixture re-check the same', () => {
     expect(r.calls).toBeLessThanOrEqual(1 + 2 * named(file).count);
     expect(r.pack.scenarios.length + r.pack.dropped.length + (r.pack.failed?.length ?? 0)).toBe(named(file).count);
     for (const s of r.pack.scenarios) {
-      const c = checkMock({ ...s.mock, id: 'x' }, [r.endpoint], en.check);
+      const c = checkMock({ ...s.mock, id: 'x' }, [r.endpoint], checkText);
       expect(c.state, s.name).toBe('checked');
       expect(c.problems.map((p) => ({ field: p.field, rule: p.rule })), s.name).toEqual(s.breaks ? [s.breaks] : []);
     }

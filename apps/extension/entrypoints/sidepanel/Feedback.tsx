@@ -14,10 +14,11 @@ import {
   type FeedbackType,
   type MockFile,
 } from '@stubstage/core/format';
-import { environmentOf, feedbackWords, logPart, type LogPart } from '../../shared/feedback-view';
-import { en } from '../../shared/text/en';
+import { environmentOf, featureName, feedbackWords, logPart, type LogPart } from '../../shared/feedback-view';
+import { useLanguage } from '../../shared/language-react';
+import { text as ui } from '../../shared/text/text';
 
-const t = en.feedback;
+const t = ui.feedback;
 // The test build can show the GitHub button before the repository is public (`?github`), so its link can be tested.
 const githubOn = GITHUB_ISSUES_ENABLED || (import.meta.env.MODE === 'e2e' && new URLSearchParams(location.search).has('github'));
 
@@ -31,8 +32,8 @@ function Part({ label, part, text, children, onRemove }: { label: string; part: 
       </label>
       {children}
       <textarea id={id} className="box fb-preview" readOnly rows={8} value={text} />
-      <button className="secondary small" aria-label={t.removePart(part)} onClick={onRemove}>
-        {t.remove}
+      <button className="secondary small" aria-label={t.removePart({ part })} onClick={onRemove}>
+        {ui.common.remove}
       </button>
     </div>
   );
@@ -70,6 +71,8 @@ export function Feedback({ start, bugAsks, file, tabId, onClose }: Props) {
   const base = useId();
   const ids = { type: `${base}type`, feature: `${base}feature`, mock: `${base}mock` };
   const bug = type === 'bug';
+  // The issue text is in the active language: it is made again when the language changes.
+  const language = useLanguage();
 
   useEffect(() => heading.current?.focus(), []);
   useEffect(() => {
@@ -82,7 +85,7 @@ export function Feedback({ start, bugAsks, file, tabId, onClose }: Props) {
     };
   }, [tabId]);
 
-  const environment = useMemo(() => environmentOf(browser.runtime.getManifest().version, navigator.userAgent), []);
+  const environment = useMemo(() => (void language, environmentOf(browser.runtime.getManifest().version, navigator.userAgent)), [language]);
   const mocks = file?.mocks ?? [];
   // Mock and log are for bug reports only; a part of a mock that no longer exists is not attached.
   const mockText = bug && mockId && file ? mockAttachment(file, mockId, show) : undefined;
@@ -90,12 +93,14 @@ export function Feedback({ start, bugAsks, file, tabId, onClose }: Props) {
 
   const ok = canSend(message);
   const links = useMemo(
-    () =>
+    () => (
+      void language,
       feedbackLinks(
-        { type, topic, message, ...(bug && feature ? { feature: t.features[feature] } : {}), ...(bug ? { steps } : {}), ...(withEnv ? { environment } : {}) },
-        feedbackWords,
-      ),
-    [type, topic, message, bug, feature, steps, withEnv, environment],
+        { type, topic, message, ...(bug && feature ? { feature: featureName(feature) } : {}), ...(bug ? { steps } : {}), ...(withEnv ? { environment } : {}) },
+        feedbackWords(),
+      )
+    ),
+    [type, topic, message, bug, feature, steps, withEnv, environment, language],
   );
   const attachment = useMemo(
     () =>
@@ -122,7 +127,7 @@ export function Feedback({ start, bugAsks, file, tabId, onClose }: Props) {
   return (
     <section className="feedback stack" aria-labelledby="fb-title">
       <button className="link back" onClick={onClose}>
-        {t.back}
+        {ui.ai.back}
       </button>
       <h2 id="fb-title" ref={heading} tabIndex={-1}>
         {t.title}
@@ -149,14 +154,14 @@ export function Feedback({ start, bugAsks, file, tabId, onClose }: Props) {
             <option value="">{t.chooseFeature}</option>
             {FEATURES.map((f) => (
               <option key={f} value={f}>
-                {t.features[f]}
+                {featureName(f)}
               </option>
             ))}
           </select>
         </div>
       )}
       <label className="field">
-        {t.message}
+        {ui.stream.message}
         <textarea className="box" rows={6} required value={message} aria-describedby={ok ? undefined : reason} onChange={(e) => setMessage(e.currentTarget.value)} />
       </label>
       {bug && (
@@ -198,7 +203,7 @@ export function Feedback({ start, bugAsks, file, tabId, onClose }: Props) {
             <div className="group">
               <label className="check">
                 <input type="checkbox" checked={false} disabled={!log.available} aria-describedby={log.available ? undefined : noLog} onChange={(e) => setWithLog(e.currentTarget.checked)} />
-                {t.log(log.entries.length)}
+                {t.log({ n: log.entries.length })}
               </label>
               {!log.available && (
                 <p id={noLog} className="muted hint">
@@ -243,7 +248,7 @@ export function Feedback({ start, bugAsks, file, tabId, onClose }: Props) {
           ),
         )}
         <button className="secondary" onClick={onClose}>
-          {t.cancel}
+          {ui.common.cancel}
         </button>
       </div>
     </section>

@@ -1,5 +1,6 @@
 import * as v from 'valibot';
-import { regexProblem } from './regex';
+import { REGEX_ISSUE, regexProblem } from './regex';
+import { say } from './problem';
 
 /** Mock file format, version 1. This schema is the single source for the types, the loader and the committed JSON Schema. */
 export const FORMAT_VERSION = 1;
@@ -18,13 +19,13 @@ function isJson(x: unknown): x is Json {
 }
 
 /** Data only: JSON values, never code. */
-const JsonValue = v.pipe(v.unknown(), v.check(isJson, 'Must be plain JSON data'));
+const JsonValue = v.pipe(v.unknown(), v.check(isJson, say('NOT_PLAIN_JSON')));
 
-const Id = v.pipe(v.string(), v.minLength(1, 'Must not be empty'));
+const Id = v.pipe(v.string(), v.minLength(1, say('MUST_NOT_BE_EMPTY')));
 const Name = v.string();
 const Regex = v.pipe(
   v.string(),
-  v.check((s) => regexProblem(s) === undefined, (issue) => regexProblem(String(issue.input)) ?? 'Invalid regex'),
+  v.check((s) => regexProblem(s) === undefined, REGEX_ISSUE),
 );
 const Ms = v.pipe(v.number(), v.finite(), v.minValue(0));
 const Count = v.pipe(v.number(), v.integer(), v.minValue(1));
@@ -33,8 +34,8 @@ const Headers = v.record(v.string(), v.string());
 const Range = (item: v.GenericSchema<number>) =>
   v.pipe(
     v.strictObject({ from: v.optional(item), to: v.optional(item) }),
-    v.check((r) => r.from !== undefined || r.to !== undefined, 'Needs from or to'),
-    v.check((r) => r.from === undefined || r.to === undefined || r.from <= r.to, 'from must not be above to'),
+    v.check((r) => r.from !== undefined || r.to !== undefined, say('RANGE_NEEDS_END')),
+    v.check((r) => r.from === undefined || r.to === undefined || r.from <= r.to, say('RANGE_FROM_ABOVE_TO')),
   );
 
 // --- Scene ---
@@ -42,12 +43,12 @@ const Range = (item: v.GenericSchema<number>) =>
 const Generated = v.strictObject({
   packId: Id,
   model: Id,
-  promptHash: v.pipe(v.string(), v.regex(/^[0-9a-f]{64}$/, 'Must be 64 lowercase hex characters')),
+  promptHash: v.pipe(v.string(), v.regex(/^[0-9a-f]{64}$/, say('NOT_HASH64'))),
   seed: v.pipe(v.number(), v.integer(), v.minValue(0)),
   at: v.pipe(
     v.string(),
-    v.regex(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,9})?Z$/, 'Must be an ISO 8601 UTC timestamp'),
-    v.check((s) => !Number.isNaN(Date.parse(s)), 'Must be an ISO 8601 UTC timestamp'),
+    v.regex(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,9})?Z$/, say('NOT_UTC_TIMESTAMP')),
+    v.check((s) => !Number.isNaN(Date.parse(s)), say('NOT_UTC_TIMESTAMP')),
   ),
 });
 export const SceneSchema = v.strictObject({ id: Id, name: Name, enabled: v.boolean(), generated: v.optional(Generated) });
@@ -69,8 +70,8 @@ const StringCondition = v.pipe(
     present: v.optional(v.literal(true)),
     absent: v.optional(v.literal(true)),
   }),
-  v.check((c) => Object.keys(c).length > 0, 'Needs at least one of equals, contains, regex, present, absent'),
-  v.check((c) => !(c.present && c.absent), 'present and absent cannot both be set'),
+  v.check((c) => Object.keys(c).length > 0, say('NEEDS_CONDITION')),
+  v.check((c) => !(c.present && c.absent), say('PRESENT_AND_ABSENT')),
 );
 
 const BodyCondition = v.pipe(
@@ -80,7 +81,7 @@ const BodyCondition = v.pipe(
     regex: v.optional(Regex),
     json: v.optional(JsonValue),
   }),
-  v.check((c) => Object.keys(c).length > 0, 'Needs at least one of equals, contains, regex, json'),
+  v.check((c) => Object.keys(c).length > 0, say('NEEDS_BODY_CONDITION')),
 );
 
 const MatchSchema = v.strictObject({
@@ -97,7 +98,7 @@ const Delay = v.union([
   Ms,
   v.pipe(
     v.strictObject({ min: Ms, max: Ms }),
-    v.check((d) => d.min <= d.max, 'min must not be above max'),
+    v.check((d) => d.min <= d.max, say('DELAY_MIN_ABOVE_MAX')),
   ),
 ]);
 
@@ -121,13 +122,13 @@ const ResponseCue = v.pipe(
   }),
   v.check(
     (c) => [c.json, c.text, c.base64].filter((x) => x !== undefined).length <= 1,
-    'Use only one of json, text, base64',
+    say('ONE_BODY_AT_MOST'),
   ),
 );
 
 const Payload = v.pipe(
   v.strictObject({ text: v.optional(v.string()), base64: v.optional(v.string()) }),
-  v.check((p) => (p.text === undefined) !== (p.base64 === undefined), 'Use exactly one of text, base64'),
+  v.check((p) => (p.text === undefined) !== (p.base64 === undefined), say('ONE_PAYLOAD_EXACT')),
 );
 
 const StepSend = v.pipe(
@@ -139,14 +140,14 @@ const StepSend = v.pipe(
     id: v.optional(v.string()),
     retry: v.optional(Ms),
   }),
-  v.check((s) => (s.text === undefined) !== (s.base64 === undefined), 'Use exactly one of text, base64'),
+  v.check((s) => (s.text === undefined) !== (s.base64 === undefined), say('ONE_PAYLOAD_EXACT')),
 );
 
 const StepReceive = v.strictObject({
   do: v.literal('receive'),
   match: v.pipe(
     v.strictObject({ equals: v.optional(v.string()), contains: v.optional(v.string()), regex: v.optional(Regex) }),
-    v.check((c) => Object.keys(c).length > 0, 'Needs at least one of equals, contains, regex'),
+    v.check((c) => Object.keys(c).length > 0, say('NEEDS_RECEIVE_MATCH')),
   ),
   reply: v.optional(Payload),
 });
@@ -172,10 +173,10 @@ const StreamCue = v.pipe(
     steps: v.array(Step),
     end: v.picklist(['close', 'error', 'never']),
   }),
-  v.check((s) => s.kind === 'fetch' || (s.status === undefined && s.headers === undefined && s.format === undefined), 'status, headers and format apply only to kind fetch'),
-  v.check((s) => s.kind !== 'fetch' || s.format !== undefined, 'kind fetch needs format'),
-  v.check((s) => s.kind === 'websocket' || (s.real === undefined && !s.steps.some((x) => x.do === 'receive')), 'real and receive apply only to kind websocket'),
-  v.check((s) => s.kind === 'eventsource' || !s.steps.some((x) => x.do === 'reconnect'), 'reconnect applies only to kind eventsource'),
+  v.check((s) => s.kind === 'fetch' || (s.status === undefined && s.headers === undefined && s.format === undefined), say('FETCH_ONLY_FIELDS')),
+  v.check((s) => s.kind !== 'fetch' || s.format !== undefined, say('FETCH_NEEDS_FORMAT')),
+  v.check((s) => s.kind === 'websocket' || (s.real === undefined && !s.steps.some((x) => x.do === 'receive')), say('WEBSOCKET_ONLY')),
+  v.check((s) => s.kind === 'eventsource' || !s.steps.some((x) => x.do === 'reconnect'), say('EVENTSOURCE_ONLY')),
 );
 
 const FaultCue = v.variant('kind', [
@@ -195,13 +196,13 @@ const FaultCue = v.variant('kind', [
       text: v.optional(v.string()),
       base64: v.optional(v.string()),
     }),
-    v.check((c) => [c.json, c.text, c.base64].filter((x) => x !== undefined).length <= 1, 'Use only one of json, text, base64'),
+    v.check((c) => [c.json, c.text, c.base64].filter((x) => x !== undefined).length <= 1, say('ONE_BODY_AT_MOST')),
     v.forward(
-      v.check((c) => c.status === undefined || [c.json, c.text, c.base64].some((x) => x !== undefined), 'status needs a body (json, text or base64)'),
+      v.check((c) => c.status === undefined || [c.json, c.text, c.base64].some((x) => x !== undefined), say('STATUS_NEEDS_BODY')),
       ['status'],
     ),
     v.forward(
-      v.check((c) => c.headers === undefined || [c.json, c.text, c.base64].some((x) => x !== undefined), 'headers need a body (json, text or base64)'),
+      v.check((c) => c.headers === undefined || [c.json, c.text, c.base64].some((x) => x !== undefined), say('HEADERS_NEED_BODY')),
       ['headers'],
     ),
   ),
@@ -216,14 +217,14 @@ const SequenceSchema = v.strictObject({
   after: v.optional(v.picklist(['last', 'loop', 'real'])),
   count: v.optional(v.picklist(['page', 'tab'])),
   counterBy: v.optional(v.pipe(v.string(), v.minLength(1))),
-  cues: v.pipe(v.array(Cue), v.minLength(1, 'Needs at least one cue')),
+  cues: v.pipe(v.array(Cue), v.minLength(1, say('NEEDS_ONE_CUE'))),
 });
 
 // --- request / response changes ---
 const BodyChange = v.variant('type', [
   v.pipe(
     v.strictObject({ type: v.literal('replace'), json: v.optional(JsonValue), text: v.optional(v.string()), base64: v.optional(v.string()) }),
-    v.check((b) => [b.json, b.text, b.base64].filter((x) => x !== undefined).length === 1, 'Use exactly one of json, text, base64'),
+    v.check((b) => [b.json, b.text, b.base64].filter((x) => x !== undefined).length === 1, say('ONE_BODY_EXACT')),
   ),
   v.strictObject({
     type: v.literal('json-patch'),
@@ -241,7 +242,7 @@ const BodyChange = v.variant('type', [
 
 const HeaderOp = v.pipe(
   v.strictObject({ op: v.picklist(['add', 'set', 'remove']), name: v.pipe(v.string(), v.minLength(1)), value: v.optional(v.string()) }),
-  v.check((h) => (h.op === 'remove') === (h.value === undefined), 'remove takes no value; add and set need a value'),
+  v.check((h) => (h.op === 'remove') === (h.value === undefined), say('HEADER_OP_VALUE')),
 );
 
 const RequestChange = v.strictObject({
@@ -270,7 +271,7 @@ export const MockSchema = v.pipe(
     request: v.optional(RequestChange),
     response: v.optional(ResponseChange),
   }),
-  v.check((m) => m.sequence !== undefined || m.request !== undefined || m.response !== undefined, 'Needs at least one of sequence, request, response'),
+  v.check((m) => m.sequence !== undefined || m.request !== undefined || m.response !== undefined, say('NEEDS_BEHAVIOUR')),
 );
 
 export const MockFileSchema = v.strictObject({

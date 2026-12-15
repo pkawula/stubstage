@@ -1,15 +1,16 @@
 import { hostOf, isAiProvider, isLocalProvider, OLLAMA_ORIGIN, ollamaAddress, SUGGESTED_MODELS, type AiError, type AiModel, type AiProviderId, type ModelList, type RemoteProviderId } from './ai/types';
 import { AI_KEY } from './keys';
 import type { KeyStatus } from './key-store';
-import { en } from './text/en';
+import { text } from './text/text';
+import { aiErrors, providerName } from './text/compose';
 
 /**
  * What AI settings (#30, side panel AI tab) show and keep, apart from React: the chosen provider and the model picked per
  * provider (`storage.local` `stubstage:ai`), the model select, the provider's host grant, the connection row and error text.
  */
 
-const t = en.ai;
-export const nameOf = (id: string): string => t.providers[id] ?? id;
+const t = text.ai;
+export const nameOf = (id: string): string => providerName(id);
 
 /** `provider`: the chosen one (set once its host grant is given). `models`: the pick per provider. */
 export interface AiPrefs {
@@ -102,10 +103,10 @@ export function modelView(provider: AiProviderId, remembered: string | undefined
   const options = list.models.map((m) => ({ id: m.id, label: label(m) }));
   const name = nameOf(provider);
   if (remembered && !list.models.some((m) => m.id === remembered)) {
-    return { options: [...options, { id: remembered, label: `${remembered} ${t.unavailable}` }], selected: remembered, unavailable: true, error: errorText({ kind: 'model' }, name), hint: t.modelsFrom(name) };
+    return { options: [...options, { id: remembered, label: `${remembered} ${t.unavailable}` }], selected: remembered, unavailable: true, error: errorText({ kind: 'model' }, name), hint: t.modelsFrom({ name }) };
   }
   const selected = remembered ?? list.preselected ?? suggested;
-  return { options: options.length ? options : [{ id: selected, label: selected }], selected, unavailable: false, hint: t.modelsFrom(name) };
+  return { options: options.length ? options : [{ id: selected, label: selected }], selected, unavailable: false, hint: t.modelsFrom({ name }) };
 }
 
 /** The model the AiHome row shows: the pick, else what the select shows with no list (the suggested model). */
@@ -123,7 +124,7 @@ export function defaultToKeep(provider: AiProviderId, remembered: string | undef
 
 /** The words for an error, from en.ts only (AC-15): a provider's own message is never shown. */
 export function errorText(e: AiError, name: string, local = false): { title: string; text: string } {
-  const x = t.errors;
+  const x = aiErrors;
   switch (e.kind) {
     case 'offline':
       return (local ? x.localOffline : x.offline)(name);
@@ -139,9 +140,9 @@ export function errorText(e: AiError, name: string, local = false): { title: str
     case 'addressInvalid':
       return x[e.kind](name);
     case 'limit':
-      return x.limit(name, typeof e.retryAfterS === 'number' && Number.isFinite(e.retryAfterS) ? e.retryAfterS : undefined);
+      return aiErrors.limit(name, typeof e.retryAfterS === 'number' && Number.isFinite(e.retryAfterS) ? e.retryAfterS : undefined);
     default:
-      return x.provider(name, typeof e.status === 'number' && Number.isInteger(e.status) ? e.status : undefined);
+      return aiErrors.provider(name, typeof e.status === 'number' && Number.isInteger(e.status) ? e.status : undefined);
   }
 }
 
@@ -187,7 +188,7 @@ export function afterAccess(prefs: AiPrefs, provider: RemoteProviderId, result: 
   if (result === 'granted') return { prefs: withProvider(prefs, provider), active: provider };
   const prev = prefs.provider;
   if (prev && prev !== provider && status.providers.some((p) => p.id === prev && (p.inMemory || p.saved))) {
-    return { prefs, active: prev, note: t.accessKept(nameOf(provider), nameOf(prev)) };
+    return { prefs, active: prev, note: t.accessKept({ name: nameOf(provider), prev: nameOf(prev) }) };
   }
-  return { prefs, active: provider, note: t.accessRefused(nameOf(provider)) };
+  return { prefs, active: provider, note: t.accessRefused({ name: nameOf(provider) }) };
 }

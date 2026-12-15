@@ -47,7 +47,7 @@ test('AC-1, AC-6: header, two sections in order, and the empty state with no lis
   const page = await settings(context, worker);
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Stubstage settings');
   await expect(page.locator('main > header').getByRole('img', { name: 'Stubstage logo' })).toBeVisible();
-  await expect(page.getByRole('heading', { level: 2 })).toHaveText(['Allowed sites', 'Share mocks']);
+  await expect(page.getByRole('heading', { level: 2 })).toHaveText(['Allowed sites', 'Share mocks', 'Language']);
   const empty = page.locator('.empty');
   await expect(empty.getByRole('heading', { name: 'No sites allowed yet' })).toBeVisible();
   await expect(empty).toContainText('Open a site and turn Stubstage on from the toolbar button.');
@@ -184,6 +184,8 @@ test('AC-8: content is at most 640px wide and centered; nothing overflows at 320
 
 test('AC-9: fonts come from the theme', async ({ context, worker }) => {
   const page = await settings(context, worker);
+  // The page draws once its language is loaded.
+  await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
   const f = await page.evaluate(() => {
     const v = (n: string) => { const i = document.createElement('i'); i.style.fontFamily = `var(${n})`; document.body.append(i); const r = getComputedStyle(i).fontFamily; i.remove(); return r; };
     return { body: getComputedStyle(document.body).fontFamily, h1: getComputedStyle(document.querySelector('h1')!).fontFamily, font: v('--font'), display: v('--display') };

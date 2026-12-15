@@ -1,5 +1,5 @@
 import { useEffect, useRef } from 'react';
-import { en } from '../../shared/text/en';
+import { text } from '../../shared/text/text';
 
 /** Asked when the editor is left with unsaved changes: save, discard or stay. A modal dialog: Escape stays, and focus goes back to where it was. */
 export function Leave({ onSave, onDiscard, onStay }: { onSave: () => void; onDiscard: () => void; onStay: () => void }) {
@@ -15,16 +15,16 @@ export function Leave({ onSave, onDiscard, onStay }: { onSave: () => void; onDis
   }, []);
   return (
     <dialog ref={ref} className="confirm" aria-labelledby="leave-title" onCancel={(e) => (e.preventDefault(), onStay())}>
-      <h2 id="leave-title">{en.editor.leaveTitle}</h2>
-      <p>{en.editor.leaveText}</p>
+      <h2 id="leave-title">{text.editor.leaveTitle}</h2>
+      <p>{text.editor.leaveText}</p>
       <div className="row">
         <button className="secondary" autoFocus onClick={onStay}>
-          {en.editor.stay}
+          {text.editor.stay}
         </button>
         <button className="secondary" onClick={onDiscard}>
-          {en.editor.discard}
+          {text.ai.gen.reviewScreen.discardYes}
         </button>
-        <button onClick={onSave}>{en.common.save}</button>
+        <button onClick={onSave}>{text.common.save}</button>
       </div>
     </dialog>
   );

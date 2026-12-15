@@ -1,0 +1,9 @@
+{
+  "common": {
+    "requests": "{n, plural, one {one #} few {few #} many {many #} other {other #}}",
+    "save": "Zapisz"
+  },
+  "popup": {
+    "settings": "Ustawienia"
+  }
+}

@@ -3,10 +3,10 @@ import { fileURLToPath } from 'node:url';
 import type { BrowserContext, Page, Worker } from '@playwright/test';
 import { expect } from './fixtures';
 import { cue, mock, open, reply, test } from './rig';
-import { en } from '../shared/text/en';
+import { text } from '../shared/text/text';
 
 // Issue 30b: AI providers wired to the worker, their optional host grants, and the AI settings model and access parts.
-const t = en.ai;
+const t = text.ai;
 const KEY = 'sk-proj-SENTINEL30-9f8e7d6c5b4a3210';
 const KEY2 = 'sk-ant-SENTINEL30B-0a1b2c3d4e5f6789';
 const HOSTS = ['https://api.anthropic.com/*', 'https://api.openai.com/*', 'https://openrouter.ai/*'];
@@ -125,10 +125,10 @@ test('AC-8, AC-10, AC-12, AC-17: access is asked for the chosen provider only, r
   const page = await aiScreens(context, worker);
   // OpenAI, refused, nothing chosen before: OpenAI shows, waiting for access; nothing is stored.
   await enterKey(page, 'openai', KEY);
-  await expect(section(page).getByRole('alert').filter({ hasText: t.accessRefused('OpenAI') })).toBeVisible();
+  await expect(section(page).getByRole('alert').filter({ hasText: t.accessRefused({ name: 'OpenAI' }) })).toBeVisible();
   expect(await asked(page)).toEqual([['https://api.openai.com/*']]);
   await expect(page.locator('.ai-row').first()).toContainText('OpenAI');
-  await expect(section(page).getByText(t.needsAccessLine('OpenAI'))).toBeVisible();
+  await expect(section(page).getByText(t.needsAccessLine({ name: 'OpenAI' }))).toBeVisible();
   expect(await prefs(worker)).toBeUndefined();
   // AC-12: no list (no access): the suggested model, no list error.
   await expect(page.getByLabel(t.model)).toHaveValue('gpt-5-mini');
@@ -149,7 +149,7 @@ test('AC-8, AC-10, AC-12, AC-17: access is asked for the chosen provider only, r
   await answer(page, false);
   await button(page, t.anotherProvider).click();
   await enterKey(page, 'anthropic', KEY2);
-  await expect(section(page).getByRole('alert').filter({ hasText: t.accessKept('Anthropic', 'OpenAI') })).toBeVisible();
+  await expect(section(page).getByRole('alert').filter({ hasText: t.accessKept({ name: 'Anthropic', prev: 'OpenAI' }) })).toBeVisible();
   await expect(page.locator('.ai-row').last()).toContainText('OpenAI');
   expect((await asked(page)).at(-1)).toEqual(['https://api.anthropic.com/*']);
   expect(await prefs(worker)).toEqual({ provider: 'openai', models: {} });

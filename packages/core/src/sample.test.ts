@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { en } from '../../../apps/extension/shared/text/en';
+import { checkText } from '../../../apps/extension/shared/text/compose';
 import { apiEndpoints, checkMock, type ApiEndpoint } from './check';
 import type { MockDef } from './format';
 import { readOpenApi, toMockFile } from './openapi';
@@ -15,7 +15,7 @@ const mockFor = (json: unknown): MockDef =>
 /** The problems #26 finds in `body` against `schema` (the body is checked as a response of GET /x). */
 const problems = (schema: Obj, body: unknown) => {
   const eps: ApiEndpoint[] = [{ method: 'GET', path: '/x', responses: [{ status: 200, schema }] }];
-  const r = checkMock(mockFor(body), eps, en.check);
+  const r = checkMock(mockFor(body), eps, checkText);
   expect(r.state).toBe('checked');
   return r.problems.map((p) => `${p.field}: ${p.message}`);
 };
@@ -450,7 +450,7 @@ describe('AC-17 import uses the generator', () => {
     const eps = apiEndpoints(f);
     expect(mocks.length).toBe(2);
     for (const m of mocks) {
-      const r = checkMock(m, eps, en.check);
+      const r = checkMock(m, eps, checkText);
       expect(r.state).toBe('checked');
       expect(r.problems).toEqual([]);
     }

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { MockDef, MockFile } from '@stubstage/core/format';
 import { chipOf, headerView, listView, problemOf } from './panel-view';
-import { en } from './text/en';
+import { text } from './text/text';
 
 const mock = (id: string, over: Partial<MockDef> = {}): MockDef => ({
   id,
@@ -94,10 +94,10 @@ describe('headerView', () => {
     expect(headerView({ kind: 'allow', site, off: false })).toMatchObject({ host: 'shop.test', allow: { text: 'Turn on and reload' } });
   });
   it('says so for a page that cannot be used or whose address is hidden', () => {
-    expect(headerView({ kind: 'unsupported' }).text).toBe(en.site.cannotRun);
-    expect(headerView({ kind: 'none' }).text).toBe(en.site.cannotRun);
-    expect(headerView({ kind: 'hidden' }).text).toBe(en.header.hidden);
-    expect(en.header.hidden).toBe('Click the Stubstage icon to use this page');
+    expect(headerView({ kind: 'unsupported' }).text).toBe(text.site.cannotRun);
+    expect(headerView({ kind: 'none' }).text).toBe(text.site.cannotRun);
+    expect(headerView({ kind: 'hidden' }).text).toBe(text.header.hidden);
+    expect(text.header.hidden).toBe('Click the Stubstage icon to use this page');
   });
   it('carries an error', () => {
     expect(headerView({ kind: 'allowed', site, off: false }, 'x').error).toBe('x');
@@ -106,7 +106,7 @@ describe('headerView', () => {
 
 describe('problemOf', () => {
   it('locks saving for broken and newer data only', () => {
-    expect(problemOf({ type: 'newer-version', message: 'm', errors: [] })).toEqual({ text: en.panel.newerData, locked: true });
+    expect(problemOf({ type: 'newer-version', message: 'm', errors: [] })).toEqual({ text: text.panel.newerData, locked: true });
     expect(problemOf({ type: 'broken', message: 'Stored data is broken: x', errors: [] })).toMatchObject({ locked: true });
     for (const type of ['read-failed', 'write-failed', 'storage-full', 'conflict'] as const) expect(problemOf({ type, message: 'plain' })).toEqual({ text: 'plain', locked: false });
   });

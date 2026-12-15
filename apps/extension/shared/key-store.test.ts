@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { keyStore, ITERATIONS, type SessionArea, type Vault, type VaultArea } from './key-store';
 import { KEYS_SESSION_KEY, UNLOCK_SESSION_KEY } from './keys';
-import { en } from './text/en';
+import { text } from './text/text';
 
 /** `storage.session` as JSON (like Chrome), with switches to make the next writes fail. */
 function fakeSession() {
@@ -124,7 +124,7 @@ describe('key store', { timeout: 60_000 }, () => {
     const before = session.dump();
     const writesBefore = vault.writes;
     let asked = 0;
-    expect(err(await store.setKey('openrouter', KEY2, { still: () => (asked++, false) }))).toBe(en.ai.storeFailed);
+    expect(err(await store.setKey('openrouter', KEY2, { still: () => (asked++, false) }))).toBe(text.ai.storeFailed);
     expect(asked).toBe(1);
     expect(session.dump()).toEqual(before);
     expect(vault.writes).toBe(writesBefore);
@@ -139,8 +139,8 @@ describe('key store', { timeout: 60_000 }, () => {
     expect(ok(await store.getKey('openrouter'))).toBe(KEY);
     const before = session.dump();
     for (const empty of ['', '   ', '\n\t']) {
-      expect(err(await store.setKey('anthropic', empty))).toBe(en.ai.emptyKey);
-      expect(err(await store.setKey('anthropic', empty, { save: true }))).toBe(en.ai.emptyKey);
+      expect(err(await store.setKey('anthropic', empty))).toBe(text.ai.emptyKey);
+      expect(err(await store.setKey('anthropic', empty, { save: true }))).toBe(text.ai.emptyKey);
     }
     expect(session.dump()).toEqual(before);
     expect(vault.peek()).toBeUndefined();
@@ -174,7 +174,7 @@ describe('key store', { timeout: 60_000 }, () => {
       expect(err(await store.createPassphrase(p))).toBe(`Use at least 12 characters. This one has ${n}.`);
     }
     expect(session.dump()).toEqual({});
-    expect(err(await store.setKey('openrouter', KEY, { save: true }))).toBe(en.ai.needPassphrase);
+    expect(err(await store.setKey('openrouter', KEY, { save: true }))).toBe(text.ai.needPassphrase);
     expect(vault.peek()).toBeUndefined();
     expect(session.dump()).toEqual({});
     ok(await store.createPassphrase('twelve chars'));
@@ -273,7 +273,7 @@ describe('key store', { timeout: 60_000 }, () => {
     expect(ok(await store.status())).toEqual({ providers: [{ id: 'openrouter', inMemory: false, saved: true }], hasVault: true, locked: true });
     expect(ok(await store.getKey('openai'))).toBeUndefined();
     // locked: saving is refused until unlocked
-    expect(err(await store.setKey('openai', 'sk-x', { save: true }))).toBe(en.ai.unlockFirst);
+    expect(err(await store.setKey('openai', 'sk-x', { save: true }))).toBe(text.ai.unlockFirst);
   });
 
   it('AC-10: changing the passphrase re-encrypts with a new salt and ivs; the old one stops working; a wrong old one changes nothing', async () => {
@@ -350,17 +350,17 @@ describe('key store', { timeout: 60_000 }, () => {
       await saved(s.store);
       const before = s.vault.peek();
       s.vault.failWrite = 1;
-      expect(err(await s.store.setKey('anthropic', KEY2, { save: true }))).toBe(en.ai.storeFailed);
+      expect(err(await s.store.setKey('anthropic', KEY2, { save: true }))).toBe(text.ai.storeFailed);
       await intact(s, before);
       expect(ok(await s.store.getKey('anthropic'))).toBeUndefined();
       s.session.failSet = 1;
-      expect(err(await s.store.setKey('anthropic', KEY2, { save: true }))).toBe(en.ai.storeFailed);
+      expect(err(await s.store.setKey('anthropic', KEY2, { save: true }))).toBe(text.ai.storeFailed);
       await intact(s, before);
       // first save of a new vault: nothing is left behind
       const fresh = setup();
       ok(await fresh.store.createPassphrase(PASS));
       fresh.session.failSet = 1;
-      expect(err(await fresh.store.setKey('openrouter', KEY, { save: true }))).toBe(en.ai.storeFailed);
+      expect(err(await fresh.store.setKey('openrouter', KEY, { save: true }))).toBe(text.ai.storeFailed);
       expect(fresh.vault.peek()).toBeUndefined();
     });
     it('change: vault write fails, or the session write after it fails', async () => {
@@ -369,10 +369,10 @@ describe('key store', { timeout: 60_000 }, () => {
       ok(await s.store.setKey('anthropic', KEY2, { save: true }));
       const before = s.vault.peek();
       s.vault.failWrite = 1;
-      expect(err(await s.store.changePassphrase(PASS, PASS2))).toBe(en.ai.storeFailed);
+      expect(err(await s.store.changePassphrase(PASS, PASS2))).toBe(text.ai.storeFailed);
       await intact(s, before);
       s.session.failSet = 1;
-      expect(err(await s.store.changePassphrase(PASS, PASS2))).toBe(en.ai.storeFailed);
+      expect(err(await s.store.changePassphrase(PASS, PASS2))).toBe(text.ai.storeFailed);
       await intact(s, before);
       ok(await s.store.lock());
       ok(await s.store.unlock(PASS));
@@ -386,30 +386,30 @@ describe('key store', { timeout: 60_000 }, () => {
       ok(await s.store.setKey('anthropic', KEY2, { save: true }));
       const before = s.vault.peek();
       s.vault.failWrite = 1;
-      expect(err(await s.store.forget('anthropic'))).toBe(en.ai.storeFailed);
+      expect(err(await s.store.forget('anthropic'))).toBe(text.ai.storeFailed);
       await intact(s, before);
       expect(ok(await s.store.getKey('anthropic'))).toBe(KEY2);
       s.session.failSet = 1;
-      expect(err(await s.store.forget('anthropic'))).toBe(en.ai.storeFailed);
+      expect(err(await s.store.forget('anthropic'))).toBe(text.ai.storeFailed);
       await intact(s, before);
       expect(ok(await s.store.getKey('anthropic'))).toBe(KEY2);
       ok(await s.store.forget('anthropic'));
       const one = s.vault.peek();
       s.vault.failRemove = 1;
-      expect(err(await s.store.forget('openrouter'))).toBe(en.ai.storeFailed);
+      expect(err(await s.store.forget('openrouter'))).toBe(text.ai.storeFailed);
       await intact(s, one);
       s.session.failSet = 1;
-      expect(err(await s.store.forget('openrouter'))).toBe(en.ai.storeFailed);
+      expect(err(await s.store.forget('openrouter'))).toBe(text.ai.storeFailed);
       await intact(s, one);
       expect(ok(await s.store.getKey('openrouter'))).toBe(KEY);
       s.vault.failRemove = 1;
-      expect(err(await s.store.forgetAllSaved())).toBe(en.ai.storeFailed);
+      expect(err(await s.store.forgetAllSaved())).toBe(text.ai.storeFailed);
       await intact(s, one);
     });
     it('a read that fails gives an error, never a throw', async () => {
       const s = setup();
       s.vault.read = () => Promise.reject(new Error('blocked'));
-      for (const r of [await s.store.status(), await s.store.unlock(PASS), await s.store.forget('x'), await s.store.setKey('x', 'k', { save: true })]) expect(err(r)).toBe(en.ai.storeFailed);
+      for (const r of [await s.store.status(), await s.store.unlock(PASS), await s.store.forget('x'), await s.store.setKey('x', 'k', { save: true })]) expect(err(r)).toBe(text.ai.storeFailed);
     });
   });
 
@@ -436,15 +436,15 @@ describe('key store', { timeout: 60_000 }, () => {
     const { store, vault } = setup();
     vault.put({ v: 1, salt: 'nope', items: {} });
     expect(ok(await store.status())).toEqual({ providers: [], hasVault: true, locked: true });
-    expect(err(await store.unlock(PASS))).toBe(en.ai.broken);
-    expect(err(await store.createPassphrase(PASS))).toBe(en.ai.hasPassphrase);
+    expect(err(await store.unlock(PASS))).toBe(text.ai.broken);
+    expect(err(await store.createPassphrase(PASS))).toBe(text.ai.hasPassphrase);
     ok(await store.forgetAllSaved());
     expect(ok(await store.status()).hasVault).toBe(false);
   });
 
   it('provider ids must be plain non-empty strings', async () => {
     const { store } = setup();
-    for (const bad of ['', ' x', '__proto__', 'a'.repeat(65), 'a b'] as const) expect(err(await store.setKey(bad, KEY))).toBe(en.ai.badProvider);
+    for (const bad of ['', ' x', '__proto__', 'a'.repeat(65), 'a b'] as const) expect(err(await store.setKey(bad, KEY))).toBe(text.ai.badProvider);
   });
   it('AC-16: status gives only the last 4 characters of a key in memory, and nothing when locked', async () => {
     const { store } = setup();
@@ -465,9 +465,9 @@ describe('key store', { timeout: 60_000 }, () => {
 
   it('keep: the key in memory is saved into the vault or loses its saved copy, without the page passing it again', async () => {
     const { store, vault } = setup();
-    expect(err(await store.keep('openrouter', { save: true }))).toBe(en.ai.noKey);
+    expect(err(await store.keep('openrouter', { save: true }))).toBe(text.ai.noKey);
     ok(await store.setKey('openrouter', KEY));
-    expect(err(await store.keep('openrouter', { save: true }))).toBe(en.ai.needPassphrase);
+    expect(err(await store.keep('openrouter', { save: true }))).toBe(text.ai.needPassphrase);
     ok(await store.createPassphrase(PASS));
     ok(await store.keep('openrouter', { save: true }));
     expect(await openItem(vault.peek()!, 'openrouter', PASS)).toBe(KEY);
@@ -575,7 +575,7 @@ describe('gh-121: key-store writes share one lock', { timeout: 60_000 }, () => {
     const before = vault.peek();
     vault.failWrite = 1;
     const [failed, next] = await Promise.all([store.setKey('anthropic', KEY2, { save: true }), store.setKey('openai', KEY3, { save: true })]);
-    expect(err(failed)).toBe(en.ai.storeFailed);
+    expect(err(failed)).toBe(text.ai.storeFailed);
     expect(ok(next)).toBeUndefined();
     expect(session.dump()[KEYS_SESSION_KEY]).toEqual({ openrouter: KEY, openai: KEY3 });
     const v = vault.peek()!;

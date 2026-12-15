@@ -4,11 +4,13 @@ import { askOnce, type AiReply } from '../../shared/ai-port';
 import { OLLAMA_ORIGIN, ollamaAddress } from '../../shared/ai/types';
 import { chromeAvailability, chromeState, detectOs, methodsFor, ollamaHelp, ollamaState, ownOrigin, PULL_COMMAND, startDownload, stepsFor, troubleFor, type Availability, type Method } from '../../shared/ai-local-view';
 import { ollamaOf, withOllama, withProvider, writePrefs, type AiPrefs, type ListState } from '../../shared/ai-settings-view';
-import { en } from '../../shared/text/en';
+import { text as ui } from '../../shared/text/text';
 import { AiErrorBox, connectAi, ModelSelect } from './AiParts';
 
-const t = en.ai;
+const t = ui.ai;
 const l = t.local;
+/** A step or a trouble text: a line, and sometimes what its command is for. */
+type Step = { text: string; what?: string };
 const listOf = (r: AiReply): ListState => (r.type === 'models' ? { ok: true, models: r.models, ...(r.preselected === undefined ? {} : { preselected: r.preselected }) } : { ok: false, error: r.type === 'error' ? r.error : { kind: 'provider' } });
 const languageModel = () => (globalThis as unknown as { LanguageModel?: LanguageModelApi }).LanguageModel;
 
@@ -21,10 +23,10 @@ function Command({ text, what }: { text: string; what: string }) {
       <button
         type="button"
         className="secondary"
-        aria-label={l.copyLabel(what)}
+        aria-label={l.copyLabel({ what })}
         onClick={() => void navigator.clipboard.writeText(text).then(() => setDone(true), () => setDone(false))}
       >
-        {done ? l.copied : l.copy}
+        {done ? l.copied : ui.common.copy}
       </button>
     </div>
   );
@@ -48,8 +50,8 @@ function Setup({ address }: { address: string }) {
       <div role="tabpanel" id="ai-steps" aria-labelledby={`ai-m-${method}`} className="stack">
         {stepsFor(method, origin, address, os).map((s) => (
           <div key={s.id} className="stack">
-            <span>{l.steps[s.id].text}</span>
-            {s.command !== undefined && <Command text={s.command} what={l.steps[s.id].what ?? s.id} />}
+            <span>{(l.steps[s.id] as Step).text}</span>
+            {s.command !== undefined && <Command text={s.command} what={(l.steps[s.id] as Step).what ?? s.id} />}
           </div>
         ))}
       </div>
@@ -70,8 +72,8 @@ function Trouble({ address, open }: { address: string; open: boolean }) {
             <strong>{l.troubleHeadings[item.id]}</strong>
             {item.items.map((i) => (
               <div key={i.key} className="stack">
-                <span>{l.trouble[i.key].text}</span>
-                {i.command !== undefined && <Command text={i.command} what={l.trouble[i.key].what ?? i.key} />}
+                <span>{(l.trouble[i.key] as Step).text}</span>
+                {i.command !== undefined && <Command text={i.command} what={(l.trouble[i.key] as Step).what ?? i.key} />}
               </div>
             ))}
           </div>
@@ -109,7 +111,7 @@ function Address({ prefs }: { prefs: AiPrefs }) {
     <form className="stack" onSubmit={submit} noValidate>
       <label className="field">
         {l.addressLabel}
-        <input className="mono" value={text} onChange={(e) => setText(e.target.value)} spellCheck={false} autoComplete="off" aria-invalid={shownError ? true : undefined} aria-describedby={shownError ? 'ai-addr-err' : 'ai-addr-hint'} />
+        <input className="mono" dir="ltr" value={text} onChange={(e) => setText(e.target.value)} spellCheck={false} autoComplete="off" aria-invalid={shownError ? true : undefined} aria-describedby={shownError ? 'ai-addr-err' : 'ai-addr-hint'} />
       </label>
       <span id="ai-addr-hint" className="muted hint">
         {l.addressHint}
@@ -179,7 +181,7 @@ export function AiLocal({ prefs, onBack }: { prefs: AiPrefs; onBack: () => void 
     <>
       <div className="stack">
         <h2 id="ai-h" ref={heading} tabIndex={-1}>
-          {l.title}
+          {ui.ai.local.open}
         </h2>
         <p>{l.note}</p>
 
@@ -227,11 +229,11 @@ export function AiLocal({ prefs, onBack }: { prefs: AiPrefs; onBack: () => void 
                 {l.chromeName}
               </strong>
               <span className={`chip${cstate === 'ready' ? ' ok' : ''}`} role="status">
-                {l.chromeState[cstate]}
+                {cstate === 'ready' ? l.ollamaState.ready : l.chromeState[cstate]}
               </span>
             </div>
             <span className="muted hint">{l.chromeNote}</span>
-            {cstate === 'downloading' && progress !== undefined && <progress max={1} value={progress} aria-label={l.downloadProgress(Math.round(progress * 100))} />}
+            {cstate === 'downloading' && progress !== undefined && <progress max={1} value={progress} aria-label={l.downloadProgress({ percent: Math.round(progress * 100) })} />}
             {failed && cstate === 'needsDownload' && (
               <p role="alert" className="notice bad">
                 {l.downloadFailed}
@@ -254,7 +256,7 @@ export function AiLocal({ prefs, onBack }: { prefs: AiPrefs; onBack: () => void 
       </div>
       <div className="p-foot sheet-foot">
         <button type="button" className="secondary" onClick={onBack}>
-          {l.back}
+          {ui.ai.back}
         </button>
       </div>
     </>

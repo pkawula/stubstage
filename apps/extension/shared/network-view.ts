@@ -1,7 +1,7 @@
 import { isGranted, offSiteOf, planNetwork, type Access, type MockDef, type MockFile, type OffSite } from '@stubstage/core/format';
 import { entryOf, heldIds } from './confirmations';
 import type { NetStatus } from './net-sync';
-import { en } from './text/en';
+import { text } from './text/text';
 
 export interface WarnView {
   title: string;
@@ -17,11 +17,11 @@ export interface WarnView {
   saveConfirm: { text: string; label: string };
 }
 
-const destinationOf = (o: OffSite): string => o.origin ?? en.offsite.unknownSite;
+const destinationOf = (o: OffSite): string => o.origin ?? text.offsite.unknownSite;
 function textOf(o: OffSite): string {
-  if (o.origin === undefined) return en.offsite.unknownTo;
-  if (o.local) return en.offsite.local(o.origin);
-  return o.unknown ? en.offsite.unknownSide(o.origin) : en.offsite.offSite(o.origin);
+  if (o.origin === undefined) return text.offsite.unknownTo;
+  if (o.local) return text.offsite.local({ to: o.origin });
+  return o.unknown ? text.offsite.unknownSide({ to: o.origin }) : text.offsite.offSite({ to: o.origin });
 }
 
 /** The warning of a mock that may send requests to another site, as plain data. Undefined for any other mock. */
@@ -30,14 +30,14 @@ export function warnView(m: MockDef, confirmed: readonly string[]): WarnView | u
   if (!o) return undefined;
   const to = destinationOf(o);
   return {
-    title: en.offsite.title,
+    title: text.offsite.title,
     text: textOf(o),
     to,
-    chip: en.offsite.chip(to),
+    chip: text.offsite.chip({ to }),
     key: o.key,
     confirmed: confirmed.includes(entryOf(m.id, o.key)),
-    confirm: { text: en.offsite.confirm(to), label: en.offsite.confirmLabel(to, typeof m.name === 'string' ? m.name : '') },
-    saveConfirm: { text: en.offsite.saveConfirm(to), label: en.offsite.saveConfirmLabel(to, typeof m.name === 'string' ? m.name : '') },
+    confirm: { text: text.offsite.confirm({ to }), label: text.offsite.confirmLabel({ to, name: typeof m.name === 'string' ? m.name : '' }) },
+    saveConfirm: { text: text.offsite.saveConfirm({ to }), label: text.offsite.saveConfirmLabel({ to, name: typeof m.name === 'string' ? m.name : '' }) },
   };
 }
 
@@ -72,12 +72,12 @@ export function networkView(file: MockFile, access: Access, status: NetStatus, c
     ...(status.error === undefined ? {} : { error: status.error }),
     rows: plan.mocks.map((m): NetRow => {
       const refused = status.refused[m.id];
-      const lines = m.reasons.map((r) => en.network.skipped(r));
+      const lines = m.reasons.map((r) => text.network.skipped({ reason: r }));
       const mock = file.mocks.find((x) => x.id === m.id);
       const warn = held.has(m.id) && mock ? warnView(mock, confirmed) : undefined;
-      if (lines.length === 0 && warn) lines.push(en.offsite.waiting(warn.to));
-      else if (lines.length === 0 && refused !== undefined) lines.push(en.network.noRule(refused));
-      else if (lines.length === 0 && m.hosts.length === 0) lines.push(en.network.noSite);
+      if (lines.length === 0 && warn) lines.push(text.offsite.waiting({ to: warn.to }));
+      else if (lines.length === 0 && refused !== undefined) lines.push(text.network.noRule({ reason: refused }));
+      else if (lines.length === 0 && m.hosts.length === 0) lines.push(text.network.noSite);
       return {
         id: m.id,
         name: m.name,
@@ -87,7 +87,7 @@ export function networkView(file: MockFile, access: Access, status: NetStatus, c
           .filter((t) => !isGranted(t, access.origins))
           .map((pattern) => {
             const host = new URL(pattern.slice(0, -1)).hostname;
-            return { pattern, host, text: en.network.needs(host), label: en.network.allow(host) };
+            return { pattern, host, text: text.network.needs({ host }), label: text.network.allow({ host }) };
           }),
         ...(warn && m.reasons.length === 0 ? { confirm: { key: warn.key, ...warn.confirm } } : {}),
       };

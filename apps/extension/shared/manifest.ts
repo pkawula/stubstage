@@ -19,8 +19,12 @@ export const EXTENSION_PAGES_CSP: string | undefined = undefined;
 
 export function manifestFor({ mode, browser }: { mode: string; browser: string }) {
   return {
-    name: 'Stubstage',
-    description: 'Decide what your API says next.',
+    // The texts come from `_locales` (made from shared/text/locales by scripts/i18n.mjs) and follow Chrome's UI language, not the in-app setting (docs/I18N.md).
+    name: '__MSG_manifest_name__',
+    description: '__MSG_manifest_description__',
+    default_locale: 'en',
+    // WXT copies the popup `<title>` here; this sets it itself.
+    action: { default_title: '__MSG_manifest_actionTitle__' },
     minimum_chrome_version: '116',
     // `offscreen` (Chrome only, no install warning): the window that runs Chrome's built-in model for the worker (#32 D-1).
     permissions: ['storage', 'scripting', 'sidePanel', 'activeTab', 'declarativeNetRequestWithHostAccess', ...(browser === 'firefox' ? [] : ['offscreen'])],

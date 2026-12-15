@@ -3,7 +3,7 @@ import type { ApiEndpoint } from '@stubstage/core/check';
 import type { SceneDef } from '@stubstage/core/format';
 import { getIn, isRecord, type FieldError, type J, type Path } from '../../shared/editor';
 import { deepEqual } from '../../shared/store';
-import { en } from '../../shared/text/en';
+import { text as ui } from '../../shared/text/text';
 
 // The fields of the form. The form edits the plain JSON of the mock and nothing else: what it does not show is kept as it is.
 
@@ -76,7 +76,8 @@ export function useText(value: unknown, show: (v: unknown) => string) {
   };
 }
 
-export function Text({ path, label, optional, hint }: { path: Path; label: ReactNode; optional?: boolean; hint?: string }) {
+/** A text box. Code-like values (an address, a header, an id) stay left to right (`ltr`); words a person writes take their own direction (`auto`). */
+export function Text({ path, label, optional, hint, dir = 'ltr' }: { path: Path; label: ReactNode; optional?: boolean; hint?: string; dir?: 'ltr' | 'auto' }) {
   const { mock, set } = useForm();
   const e = useErr(path);
   const v = getIn(mock, path);
@@ -84,7 +85,7 @@ export function Text({ path, label, optional, hint }: { path: Path; label: React
     <div className="field">
       <label htmlFor={e.id}>{label}</label>
       {hint && <span className="muted hint">{hint}</span>}
-      <input type="text" {...e.props} value={typeof v === 'string' ? v : ''} onChange={(ev) => set(path, optional && ev.target.value === '' ? undefined : ev.target.value)} />
+      <input type="text" dir={dir} {...e.props} value={typeof v === 'string' ? v : ''} onChange={(ev) => set(path, optional && ev.target.value === '' ? undefined : ev.target.value)} />
       {e.note}
     </div>
   );
@@ -141,7 +142,7 @@ export function Area({ path, label, optional, rows = 4 }: { path: Path; label: R
   return (
     <div className="field">
       <label htmlFor={e.id}>{label}</label>
-      <textarea className="box" rows={rows} spellCheck={false} {...e.props} value={typeof v === 'string' ? v : ''} onChange={(ev) => set(path, optional && ev.target.value === '' ? undefined : ev.target.value)} />
+      <textarea className="box" dir="ltr" rows={rows} spellCheck={false} {...e.props} value={typeof v === 'string' ? v : ''} onChange={(ev) => set(path, optional && ev.target.value === '' ? undefined : ev.target.value)} />
       {e.note}
     </div>
   );
@@ -158,6 +159,7 @@ export function JsonBox({ path, label }: { path: Path; label: string }) {
       <label htmlFor={e.id}>{label}</label>
       <textarea
         className="box"
+        dir="ltr"
         rows={5}
         spellCheck={false}
         {...e.props}
@@ -171,7 +173,7 @@ export function JsonBox({ path, label }: { path: Path; label: string }) {
             set(path, parsed);
           } catch (err) {
             t.type(raw);
-            setBad(key(path), en.common.notValidJson(err instanceof Error ? err.message : String(err)));
+            setBad(key(path), ui.common.notValidJson({ message: err instanceof Error ? err.message : String(err) }));
           }
         }}
       />
@@ -200,20 +202,20 @@ export function Headers({ path, label }: { path: Path; label: string }) {
       {rows.map(([n, v], i) => (
         <div className="row pair" key={i}>
           <div className="field">
-            <label htmlFor={`${e.id}-n${i}`}>{en.form.headerName(i + 1)}</label>
-            <input id={`${e.id}-n${i}`} type="text" value={n} onChange={(ev) => change(rows.map((r, k): [string, string] => (k === i ? [ev.target.value, r[1]] : r)))} />
+            <label htmlFor={`${e.id}-n${i}`}>{ui.form.headerName({ n: i + 1 })}</label>
+            <input id={`${e.id}-n${i}`} type="text" dir="ltr" value={n} onChange={(ev) => change(rows.map((r, k): [string, string] => (k === i ? [ev.target.value, r[1]] : r)))} />
           </div>
           <div className="field">
-            <label htmlFor={`${e.id}-v${i}`}>{en.form.headerValue(i + 1)}</label>
-            <input id={`${e.id}-v${i}`} type="text" value={v} onChange={(ev) => change(rows.map((r, k): [string, string] => (k === i ? [r[0], ev.target.value] : r)))} />
+            <label htmlFor={`${e.id}-v${i}`}>{ui.form.headerValue({ n: i + 1 })}</label>
+            <input id={`${e.id}-v${i}`} type="text" dir="ltr" value={v} onChange={(ev) => change(rows.map((r, k): [string, string] => (k === i ? [r[0], ev.target.value] : r)))} />
           </div>
-          <button type="button" className="secondary small" aria-label={en.form.headerDelete(i + 1)} onClick={() => change(rows.filter((_, k) => k !== i))}>
-            {en.common.delete}
+          <button type="button" className="secondary small" aria-label={ui.form.headerDelete({ n: i + 1 })} onClick={() => change(rows.filter((_, k) => k !== i))}>
+            {ui.common.delete}
           </button>
         </div>
       ))}
       <button type="button" className="secondary small" onClick={() => setRows([...rows, ['', '']])}>
-        {en.form.addHeader}
+        {ui.form.addHeader}
       </button>
       {e.note}
     </fieldset>

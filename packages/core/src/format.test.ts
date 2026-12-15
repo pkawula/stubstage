@@ -197,39 +197,40 @@ function withMock(mock: Record<string, unknown>, extra: Record<string, unknown> 
 const resp = (c: Record<string, unknown>) => withMock({ sequence: { pick: 'order', cues: [{ type: 'response', status: 200, ...c }] } });
 
 describe('AC-2 broken files', () => {
-  const cases: [string, unknown, string, RegExp][] = [
-    ['wrong type', resp({ status: '200' }), 'mocks[0].sequence.cues[0].status', /number/i],
-    ['status out of range', resp({ status: 99 }), 'mocks[0].sequence.cues[0].status', /200/],
-    ['missing field', withMock({ name: undefined }), 'mocks[0].name', /missing/i],
-    ['missing cue status', resp({ status: undefined }), 'mocks[0].sequence.cues[0].status', /missing/i],
-    ['unknown field', withMock({ oops: 1, sequence: { pick: 'order', cues: [{ type: 'real' }] } }), 'mocks[0].oops', /unknown field/i],
-    ['unknown nested field', resp({ colour: 'red' }), 'mocks[0].sequence.cues[0].colour', /unknown field/i],
-    ['bad enum', withMock({ sequence: { pick: 'sometimes', cues: [{ type: 'real' }] } }), 'mocks[0].sequence.pick', /order/],
-    ['bad cue type', withMock({ sequence: { pick: 'order', cues: [{ type: 'magic' }] } }), 'mocks[0].sequence.cues[0].type', /./],
-    ['no cues', withMock({ sequence: { pick: 'order', cues: [] } }), 'mocks[0].sequence.cues', /at least one cue/i],
-    ['no behaviour', withMock({}), 'mocks[0]', /sequence, request, response/],
-    ['two body kinds', resp({ json: {}, text: 'x' }), 'mocks[0].sequence.cues[0]', /only one/i],
-    ['invalid regex', withMock({ match: { url: { type: 'regex', value: '(' } }, response: {} }), 'mocks[0].match.url.value', /regex/i],
-    ['lookahead', withMock({ match: { body: { regex: 'a(?=b)' } }, response: {} }), 'mocks[0].match.body.regex', /unsupported regex/i],
-    ['backreference', withMock({ match: { query: { q: { regex: '(a)\\1' } } }, response: {} }), 'mocks[0].match.query.q.regex', /unsupported regex/i],
-    ['regex too long', withMock({ match: { headers: { h: { regex: 'a'.repeat(1001) } } }, response: {} }), 'mocks[0].match.headers.h.regex', /1000/],
-    ['missing scene', withMock({ sceneId: 'nope', response: {} }), 'mocks[0].sceneId', /does not exist/],
-    ['empty condition', withMock({ match: { query: { q: {} } }, response: {} }), 'mocks[0].match.query.q', /at least one/i],
-    ['cut-body without bytes', withMock({ sequence: { pick: 'order', cues: [{ type: 'fault', kind: 'cut-body' }] } }), 'mocks[0].sequence.cues[0].bytes', /./],
-    ['cut-body status without body', withMock({ sequence: { pick: 'order', cues: [{ type: 'fault', kind: 'cut-body', bytes: 1, status: 200 }] } }), 'mocks[0].sequence.cues[0].status', /needs a body/],
-    ['cut-body headers without body', withMock({ sequence: { pick: 'order', cues: [{ type: 'fault', kind: 'cut-body', bytes: 1, headers: { a: 'b' } }] } }), 'mocks[0].sequence.cues[0].headers', /need a body/],
-    ['cut-body two body kinds', withMock({ sequence: { pick: 'order', cues: [{ type: 'fault', kind: 'cut-body', bytes: 1, text: 'a', json: 1 }] } }), 'mocks[0].sequence.cues[0]', /only one/i],
-    ['fetch without format', withMock({ sequence: { pick: 'order', cues: [{ type: 'stream', kind: 'fetch', steps: [], end: 'close' }] } }), 'mocks[0].sequence.cues[0]', /format/],
-    ['delay min above max', resp({ delay: { min: 5, max: 1 } }), 'mocks[0].sequence.cues[0].delay', /./],
-    ['mocks not array', { version: 1, mocks: {}, scenes: [] }, 'mocks', /array/i],
-    ['array as file', [], '(file)', /object/i],
-    ['not JSON', '{nope', '(file)', /not valid json/i],
+  const cases: [string, unknown, string, string, unknown][] = [
+    ['wrong type', resp({ status: '200' }), 'mocks[0].sequence.cues[0].status', 'WRONG_TYPE', { expected: 'number', received: '"200"' }],
+    ['status out of range', resp({ status: 99 }), 'mocks[0].sequence.cues[0].status', 'BAD_VALUE', { expected: '>=200', received: '99' }],
+    ['missing field', withMock({ name: undefined }), 'mocks[0].name', 'MISSING_FIELD', {}],
+    ['missing cue status', resp({ status: undefined }), 'mocks[0].sequence.cues[0].status', 'MISSING_FIELD', {}],
+    ['unknown field', withMock({ oops: 1, sequence: { pick: 'order', cues: [{ type: 'real' }] } }), 'mocks[0].oops', 'UNKNOWN_FIELD', {}],
+    ['unknown nested field', resp({ colour: 'red' }), 'mocks[0].sequence.cues[0].colour', 'UNKNOWN_FIELD', {}],
+    ['bad enum', withMock({ sequence: { pick: 'sometimes', cues: [{ type: 'real' }] } }), 'mocks[0].sequence.pick', 'WRONG_TYPE', { expected: '("order" | "random" | "call" | "time")', received: '"sometimes"' }],
+    ['bad cue type', withMock({ sequence: { pick: 'order', cues: [{ type: 'magic' }] } }), 'mocks[0].sequence.cues[0].type', 'WRONG_TYPE', { expected: '("response" | "stream" | "fault" | "real")', received: '"magic"' }],
+    ['no cues', withMock({ sequence: { pick: 'order', cues: [] } }), 'mocks[0].sequence.cues', 'NEEDS_ONE_CUE', {}],
+    ['no behaviour', withMock({}), 'mocks[0]', 'NEEDS_BEHAVIOUR', {}],
+    ['two body kinds', resp({ json: {}, text: 'x' }), 'mocks[0].sequence.cues[0]', 'ONE_BODY_AT_MOST', {}],
+    ['invalid regex', withMock({ match: { url: { type: 'regex', value: '(' } }, response: {} }), 'mocks[0].match.url.value', 'REGEX_UNSUPPORTED', { detail: expect.any(String) }],
+    ['lookahead', withMock({ match: { body: { regex: 'a(?=b)' } }, response: {} }), 'mocks[0].match.body.regex', 'REGEX_UNSUPPORTED', { detail: expect.any(String) }],
+    ['backreference', withMock({ match: { query: { q: { regex: '(a)\\1' } } }, response: {} }), 'mocks[0].match.query.q.regex', 'REGEX_UNSUPPORTED', { detail: expect.any(String) }],
+    ['regex too long', withMock({ match: { headers: { h: { regex: 'a'.repeat(1001) } } }, response: {} }), 'mocks[0].match.headers.h.regex', 'REGEX_TOO_LONG', { max: 1000 }],
+    ['missing scene', withMock({ sceneId: 'nope', response: {} }), 'mocks[0].sceneId', 'MISSING_SCENE', { id: 'nope' }],
+    ['empty condition', withMock({ match: { query: { q: {} } }, response: {} }), 'mocks[0].match.query.q', 'NEEDS_CONDITION', {}],
+    ['cut-body without bytes', withMock({ sequence: { pick: 'order', cues: [{ type: 'fault', kind: 'cut-body' }] } }), 'mocks[0].sequence.cues[0].bytes', 'MISSING_FIELD', {}],
+    ['cut-body status without body', withMock({ sequence: { pick: 'order', cues: [{ type: 'fault', kind: 'cut-body', bytes: 1, status: 200 }] } }), 'mocks[0].sequence.cues[0].status', 'STATUS_NEEDS_BODY', {}],
+    ['cut-body headers without body', withMock({ sequence: { pick: 'order', cues: [{ type: 'fault', kind: 'cut-body', bytes: 1, headers: { a: 'b' } }] } }), 'mocks[0].sequence.cues[0].headers', 'HEADERS_NEED_BODY', {}],
+    ['cut-body two body kinds', withMock({ sequence: { pick: 'order', cues: [{ type: 'fault', kind: 'cut-body', bytes: 1, text: 'a', json: 1 }] } }), 'mocks[0].sequence.cues[0]', 'ONE_BODY_AT_MOST', {}],
+    ['fetch without format', withMock({ sequence: { pick: 'order', cues: [{ type: 'stream', kind: 'fetch', steps: [], end: 'close' }] } }), 'mocks[0].sequence.cues[0]', 'FETCH_NEEDS_FORMAT', {}],
+    ['delay min above max', resp({ delay: { min: 5, max: 1 } }), 'mocks[0].sequence.cues[0].delay', 'DELAY_MIN_ABOVE_MAX', {}],
+    ['mocks not array', { version: 1, mocks: {}, scenes: [] }, 'mocks', 'WRONG_TYPE', { expected: 'Array', received: 'Object' }],
+    ['array as file', [], '(file)', 'NOT_AN_OBJECT', {}],
+    ['not JSON', '{nope', '(file)', 'SYNTAX', { syntax: 'JSON', detail: expect.any(String) }],
   ];
-  it.each(cases)('%s', (_n, input, path, reason) => {
+  it.each(cases)('%s', (_n, input, path, code, params) => {
     const errs = errorsOf(input);
     const hit = errs.find((e) => e.path === path);
     expect(hit, JSON.stringify(errs)).toBeDefined();
-    expect(hit!.message).toMatch(reason);
+    expect(hit).toEqual({ path, code, params });
+    expect(hit).not.toHaveProperty('message');
   });
 
   it('refuses repeated ids', () => {
@@ -274,12 +275,10 @@ describe('AC-3 version', () => {
   });
   it('names both versions for a newer file', () => {
     const [e] = errorsOf({ version: 7, mocks: [{ junk: true }], scenes: [] });
-    expect(e!.message).toContain('version 7');
-    expect(e!.message).toContain('up to version 1');
-    expect(e!.message).toMatch(/update stubstage/i);
+    expect(e).toEqual({ path: 'version', code: 'NEWER_VERSION', params: { version: 7, current: 1 } });
   });
   it('refuses a file with no version as a whole', () => {
-    expect(errorsOf({ mocks: [], scenes: [] })[0]!.message).toMatch(/missing version/i);
+    expect(errorsOf({ mocks: [], scenes: [] })[0]).toEqual({ path: 'version', code: 'NO_VERSION', params: {} });
   });
 });
 
@@ -309,16 +308,15 @@ describe('AC-4 migrations', () => {
   });
   it('errors on a missing step', () => {
     const [e] = errorsOf2({ version: 1 }, { ...opts, migrations: { 1: steps[1] } });
-    expect(e!.message).toMatch(/no migration from version 2 to 3/i);
+    expect(e).toEqual({ path: 'version', code: 'NO_MIGRATION', params: { from: 2, to: 3 } });
   });
   it('errors on a failing step', () => {
     const [e] = errorsOf2({ version: 2 }, { ...opts, migrations: { 2: () => { throw new Error('boom'); } } });
-    expect(e!.message).toMatch(/version 2 to 3 failed: boom/);
+    expect(e).toEqual({ path: 'version', code: 'MIGRATION_FAILED', params: { from: 2, to: 3, detail: 'boom' } });
   });
   it('refuses newer than current', () => {
     const [e] = errorsOf2({ version: 4 }, opts);
-    expect(e!.message).toContain('version 4');
-    expect(e!.message).toContain('version 3');
+    expect(e).toEqual({ path: 'version', code: 'NEWER_VERSION', params: { version: 4, current: 3 } });
   });
 });
 

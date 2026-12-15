@@ -4,7 +4,7 @@ import { heldIds, parseConfirmed } from './confirmations';
 import { CONFIRM_KEY, DATA_KEY, OFF_KEY } from './keys';
 import { parseOff } from './off';
 import { parseStored, type StoreResult } from './store';
-import { en } from './text/en';
+import { text } from './text/text';
 
 /** What the worker could not do, for the panel (in `storage.session`, closed to content scripts). Ids and plain reasons, no values. */
 export const NET_KEY = 'stubstage:net';
@@ -88,8 +88,8 @@ export function netSync(api: NetApi, limits = LIMITS): () => Promise<StoreResult
           let ok = true;
           for (const r of m.rules) ok &&= await regexOk(r);
           const uses = m.rules.filter((r) => r.condition.regexFilter !== undefined).length;
-          if (!ok) bad[m.id] = en.network.regexReason;
-          else if (regexes + uses > limits.regex || rules.length + m.rules.length + shared > limits.rules) bad[m.id] = en.network.limitReason;
+          if (!ok) bad[m.id] = text.network.regexReason;
+          else if (regexes + uses > limits.regex || rules.length + m.rules.length + shared > limits.rules) bad[m.id] = text.network.limitReason;
           else {
             regexes += uses;
             for (const r of m.rules) ownerOf.set(r.id, m.id);
@@ -110,11 +110,11 @@ export function netSync(api: NetApi, limits = LIMITS): () => Promise<StoreResult
         } catch (e) {
           const owner = ownerOf.get(Number(/\bid (\d+)/.exec(messageOf(e))?.[1]));
           if (owner === undefined) throw e;
-          refused = { ...refused, [owner]: en.network.refusedReason };
+          refused = { ...refused, [owner]: text.network.refusedReason };
         }
       }
     } catch (e) {
-      error = en.network.stale(messageOf(e));
+      error = text.network.stale({ message: messageOf(e) });
       result = { ok: false, error: { type: 'write-failed', message: error } };
     }
     const status: NetStatus = { ...(error === undefined ? {} : { error }), refused };

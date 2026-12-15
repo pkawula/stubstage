@@ -1,6 +1,7 @@
 import { AI_LEFT_OUT_KEY } from './keys';
 import type { LocalArea } from './off';
-import { en } from './text/en';
+import { text } from './text/text';
+import { saveError } from './text/compose';
 import { withLock } from './lock';
 
 // The fields left out of what is sent to an AI, per site (issue 33). Like `off.ts`: parse, read, a locked set.
@@ -32,7 +33,7 @@ export async function readLeftOut(area: Pick<LocalArea, 'get'>, site: string): P
   try {
     return { ok: true, paths: parseLeftOut((await area.get(AI_LEFT_OUT_KEY))[AI_LEFT_OUT_KEY])[site] ?? [] };
   } catch {
-    return { ok: false, error: en.ai.readError };
+    return { ok: false, error: text.ai.readError };
   }
 }
 
@@ -40,7 +41,7 @@ export type LeftOutResult = { ok: true } | { ok: false; error: string };
 
 /** Leaves one path out on a site, or puts it back. Read, edited and written under a lock, so two panels cannot undo each other. */
 export function setLeftOut(area: LocalArea, site: string, path: string, out: boolean): Promise<LeftOutResult> {
-  if (!PATTERN.test(site) || path.length === 0 || path.length > MAX_PATH) return Promise.resolve({ ok: false, error: en.ai.saveError() });
+  if (!PATTERN.test(site) || path.length === 0 || path.length > MAX_PATH) return Promise.resolve({ ok: false, error: saveError() });
   return withLock('stubstage-ai-left-out', async (): Promise<LeftOutResult> => {
     try {
       const map = parseLeftOut((await area.get(AI_LEFT_OUT_KEY))[AI_LEFT_OUT_KEY]);
@@ -52,7 +53,7 @@ export function setLeftOut(area: LocalArea, site: string, path: string, out: boo
       await area.set({ [AI_LEFT_OUT_KEY]: map });
       return { ok: true };
     } catch (e) {
-      return { ok: false, error: en.ai.saveError(e instanceof Error && e.message ? e.message : undefined) };
+      return { ok: false, error: saveError(e instanceof Error && e.message ? e.message : undefined) };
     }
   });
 }

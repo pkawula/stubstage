@@ -1,14 +1,12 @@
 import * as v from 'valibot';
 import { FORMAT_VERSION, MockFileSchema, type MockFile } from './format';
+import { REGEX_ISSUE, regexProblem } from './regex';
+import { plainCode, problem, type LoadError } from './problem';
 
 export const MAX_ERRORS = 50;
 
-export interface LoadError {
-  /** Where the problem is, e.g. `mocks[2].sequence.cues[0].status`. `(file)` for the whole file. */
-  path: string;
-  /** Plain reason. */
-  message: string;
-}
+/** What is wrong (`code`, `params`) and where: `path`, e.g. `mocks[2].sequence.cues[0].status`, or `(file)` for the whole file. */
+export type { LoadError };
 
 export type LoadResult<T = MockFile> = { ok: true; file: T } | { ok: false; errors: LoadError[] };
 
@@ -41,11 +39,26 @@ function pathOf(issue: v.BaseIssue<unknown>): string {
   return out || WHOLE;
 }
 
-function reasonOf(issue: v.BaseIssue<unknown>): string {
-  if (issue.expected === 'never' && issue.type !== 'check') return 'Unknown field';
-  if (issue.type === 'object' && issue.received === 'undefined') return 'Missing required field';
-  if (issue.kind === 'schema' && issue.received === 'undefined' && (issue.path?.length ?? 0) > 0) return 'Missing required field';
-  return issue.message;
+/** The problem for a valibot issue: a code from a schema check, else by the issue's type, expected and received values. */
+function errorOf(issue: v.BaseIssue<unknown>): LoadError {
+  const path = pathOf(issue);
+  if (issue.expected === 'never' && issue.type !== 'check') return problem(path, 'UNKNOWN_FIELD');
+  if (issue.type === 'object' && issue.received === 'undefined') return problem(path, 'MISSING_FIELD');
+  if (issue.kind === 'schema' && issue.received === 'undefined' && (issue.path?.length ?? 0) > 0) return problem(path, 'MISSING_FIELD');
+  const code = plainCode(issue.message);
+  if (code) return problem(path, code);
+  if (issue.message === REGEX_ISSUE) {
+    const why = regexProblem(String(issue.input));
+    if (why) return { path, ...why };
+  }
+  const params = { expected: issue.expected ?? '', received: issue.received };
+  if (issue.kind === 'schema') return problem(path, 'WRONG_TYPE', params);
+  // Valibot's own words (no custom message): only a message it built itself maps to a code.
+  if (issue.type === 'min_value' || issue.type === 'max_value' || issue.type === 'value') return problem(path, 'BAD_VALUE', params);
+  if (issue.type === 'min_length' || issue.type === 'max_length' || issue.type === 'length') return problem(path, 'BAD_LENGTH', params);
+  if (issue.type === 'integer') return problem(path, 'NOT_INTEGER', { received: issue.received });
+  if (issue.type === 'finite') return problem(path, 'NOT_FINITE', { received: issue.received });
+  return problem(path, 'INVALID', { detail: issue.message });
 }
 
 function isRecord(x: unknown): x is Record<string, unknown> {
@@ -63,7 +76,7 @@ function crossChecks(data: unknown): LoadError[] {
     list.forEach((item, i) => {
       const id = isRecord(item) ? item['id'] : undefined;
       if (typeof id !== 'string' || id === '') return;
-      if (ids.has(id)) errors.push({ path: `${name}[${i}].id`, message: `Repeated id "${id}"` });
+      if (ids.has(id)) errors.push(problem(`${name}[${i}].id`, 'REPEATED_ID', { id }));
       ids.add(id);
       into?.add(id);
     });
@@ -74,7 +87,7 @@ function crossChecks(data: unknown): LoadError[] {
     data['mocks'].forEach((m, i) => {
       const sceneId = isRecord(m) ? m['sceneId'] : undefined;
       if (typeof sceneId === 'string' && sceneId !== '' && !sceneIds.has(sceneId)) {
-        errors.push({ path: `mocks[${i}].sceneId`, message: `Scene "${sceneId}" does not exist` });
+        errors.push(problem(`mocks[${i}].sceneId`, 'MISSING_SCENE', { id: sceneId }));
       }
     });
   }
@@ -84,7 +97,7 @@ function crossChecks(data: unknown): LoadError[] {
 function validate(data: unknown, schema: v.GenericSchema<unknown, unknown>): LoadResult<unknown> {
   const parsed = v.safeParse(schema, data);
   const errors: LoadError[] = [];
-  if (!parsed.success) for (const issue of parsed.issues) errors.push({ path: pathOf(issue), message: reasonOf(issue) });
+  if (!parsed.success) for (const issue of parsed.issues) errors.push(errorOf(issue));
   errors.push(...crossChecks(data));
   if (errors.length > 0 || !parsed.success) return fail(errors);
   return { ok: true, file: parsed.output };
@@ -101,23 +114,18 @@ export function loadMockFile(input: unknown, options: LoadOptions = {}): LoadRes
     try {
       data = JSON.parse(input);
     } catch (e) {
-      return fail([{ path: WHOLE, message: `Not valid JSON: ${e instanceof Error ? e.message : String(e)}` }]);
+      return fail([problem(WHOLE, 'SYNTAX', { syntax: 'JSON', detail: e instanceof Error ? e.message : String(e) })]);
     }
   }
-  if (!isRecord(data)) return fail([{ path: WHOLE, message: 'Must be a JSON object' }]);
+  if (!isRecord(data)) return fail([problem(WHOLE, 'NOT_AN_OBJECT')]);
 
   const version = data['version'];
-  if (version === undefined) return fail([{ path: 'version', message: 'Missing version' }]);
+  if (version === undefined) return fail([problem('version', 'NO_VERSION')]);
   if (typeof version !== 'number' || !Number.isInteger(version) || version < 1) {
-    return fail([{ path: 'version', message: 'Version must be a whole number, 1 or higher' }]);
+    return fail([problem('version', 'BAD_VERSION')]);
   }
   if (version > current) {
-    return fail([
-      {
-        path: 'version',
-        message: `This file is version ${version}, but this Stubstage reads up to version ${current}. Update Stubstage to open it.`,
-      },
-    ]);
+    return fail([problem('version', 'NEWER_VERSION', { version, current })]);
   }
 
   if (version < current) {
@@ -125,15 +133,15 @@ export function loadMockFile(input: unknown, options: LoadOptions = {}): LoadRes
     try {
       work = structuredClone(data);
     } catch {
-      return fail([{ path: WHOLE, message: 'File cannot be copied for migration' }]);
+      return fail([problem(WHOLE, 'NOT_COPYABLE')]);
     }
     for (let from = version; from < current; from++) {
       const step = steps[from];
-      if (!step) return fail([{ path: 'version', message: `No migration from version ${from} to ${from + 1}` }]);
+      if (!step) return fail([problem('version', 'NO_MIGRATION', { from, to: from + 1 })]);
       try {
         work = step(work);
       } catch (e) {
-        return fail([{ path: 'version', message: `Migration from version ${from} to ${from + 1} failed: ${e instanceof Error ? e.message : String(e)}` }]);
+        return fail([problem('version', 'MIGRATION_FAILED', { from, to: from + 1, detail: e instanceof Error ? e.message : String(e) })]);
       }
     }
     data = work;

@@ -3,7 +3,8 @@ import { Confirm } from './Confirm';
 import { keyStore, type KeyResult, type KeyStatus, type Provider, type SessionArea } from '../../shared/key-store';
 import { idbVault } from '../../shared/key-vault';
 import { activeOf, addKey, changePassphrase, replacesLocked, saveStepOf, saveWithNewPassphrase, screenOf, unlock, unlockAndSave, type Errors, type Nav } from '../../shared/ai-view';
-import { en } from '../../shared/text/en';
+import { text as ui } from '../../shared/text/text';
+import { providerName } from '../../shared/text/compose';
 import { AI_PROVIDERS, isLocalProvider, isRemoteProvider, type RemoteProviderId } from '../../shared/ai/types';
 import { askOnce, type AiReply } from '../../shared/ai-port';
 import { afterAccess, defaultToKeep, readPrefs, removeAccess, requestAccess, withModel, withProvider, writePrefs, type AccessResult, type ListState } from '../../shared/ai-settings-view';
@@ -11,11 +12,13 @@ import { AiErrorBox, connectAi, ModelSelect, useGranted, usePrefs } from './AiPa
 import { AiLocal } from './AiLocal';
 import { DeleteAtOpenRouter, KeepChoice, SignInStart, SignInWait, useSignIn } from './AiSignIn';
 
-const t = en.ai;
+const t = ui.ai;
 /** The supported AI providers (issue 30). */
 const PROVIDERS: readonly string[] = AI_PROVIDERS;
 const listOf = (r: AiReply): ListState => (r.type === 'models' ? { ok: true, models: r.models, ...(r.preselected === undefined ? {} : { preselected: r.preselected }) } : { ok: false, error: r.type === 'error' ? r.error : { kind: 'provider' } });
-const nameOf = (id: string | undefined) => (id ? (t.providers[id] ?? id) : '');
+/** A private-use character that stands for the provider chip while the message is formatted. */
+const CHIP = '\uE000';
+const nameOf = (id: string | undefined) => (id ? providerName(id) : '');
 const form = (r: KeyResult<unknown>): Errors | undefined => (r.ok ? undefined : { form: r.error });
 
 const store = keyStore({ session: browser.storage.session as unknown as SessionArea, vault: idbVault() });
@@ -173,7 +176,7 @@ export function AiTab({ onDone, onBack }: { onDone?: () => void; onBack?: () => 
     const st = await store.status();
     if (!st.ok) return setErrors({ form: st.error });
     const step = saveStepOf(st.value);
-    if (step === 'save') return void act(async () => form(await store.keep('openrouter', { save: true })), t.signIn.done(t.savedNote));
+    if (step === 'save') return void act(async () => form(await store.keep('openrouter', { save: true })), t.signIn.done({ how: t.savedNote }));
     go(step);
     setAfterSignIn(true);
   };
@@ -187,7 +190,7 @@ export function AiTab({ onDone, onBack }: { onDone?: () => void; onBack?: () => 
     setAfterSignIn(false);
     setPicked('openrouter');
     setLocalOpen(false);
-    setNote(t.signIn.done(t.sessionNote));
+    setNote(t.signIn.done({ how: t.sessionNote }));
     void writePrefs(browser.storage.local, (x) => withProvider(x, 'openrouter'))
       .then(refresh)
       .then(() => (save ? saveSignedIn() : undefined));
@@ -217,6 +220,8 @@ export function AiTab({ onDone, onBack }: { onDone?: () => void; onBack?: () => 
     );
   }
   const unlockedVault = status.hasVault && !status.locked;
+  // One message holds the provider, so a language puts it where its word order needs it; the chip takes the place of a private-use mark.
+  const [unlockPre = '', unlockPost = ''] = t.unlockNote({ provider: CHIP }).split(CHIP);
   const lockedName = nameOf(status.providers.find((p) => p.id === active && p.saved)?.id ?? status.providers.find((p) => p.saved)?.id);
 
   /** After the access question for a new provider: granted makes it the chosen one; refused keeps the previous choice (AC-8). */
@@ -235,7 +240,7 @@ export function AiTab({ onDone, onBack }: { onDone?: () => void; onBack?: () => 
   };
 
   const add = (p: Provider, k: string, asked?: Promise<AccessResult>) =>
-    void act(() => addKey(store, p, k, !!nav?.change && !!row?.saved), t.added(nameOf(p)), () => {
+    void act(() => addKey(store, p, k, !!nav?.change && !!row?.saved), t.added({ name: nameOf(p) }), () => {
       setPicked(p);
       setLocalOpen(false);
       setNav(undefined);
@@ -251,7 +256,7 @@ export function AiTab({ onDone, onBack }: { onDone?: () => void; onBack?: () => 
       if (result === 'granted') {
         await writePrefs(browser.storage.local, (x) => withProvider(x, p));
         setAccessNote(undefined);
-      } else setAccessNote(t.accessRefused(nameOf(p)));
+      } else setAccessNote(t.accessRefused({ name: nameOf(p) }));
     });
 
   /** "Sign in with OpenRouter": a locked saved OpenRouter key is replaced only after "Replace key", like a pasted one. */
@@ -364,7 +369,7 @@ export function AiTab({ onDone, onBack }: { onDone?: () => void; onBack?: () => 
             </div>
             {aiActive && granted === false && (
               <div className="ai-access">
-                <span>{t.needsAccessLine(nameOf(aiActive))}</span>
+                <span>{t.needsAccessLine({ name: nameOf(aiActive) })}</span>
                 <button type="button" className="secondary" disabled={busy} onClick={() => allow(aiActive)}>
                   {t.allowAccess}
                 </button>
@@ -373,7 +378,7 @@ export function AiTab({ onDone, onBack }: { onDone?: () => void; onBack?: () => 
             {aiActive && keyRefused && (
               <AiErrorBox error={keyRefused} provider={aiActive}>
                 <button type="button" className="secondary" disabled={busy} onClick={() => go('entry', true)}>
-                  {t.changeKey}
+                  {ui.ai.changeKeyTitle}
                 </button>
               </AiErrorBox>
             )}
@@ -384,7 +389,7 @@ export function AiTab({ onDone, onBack }: { onDone?: () => void; onBack?: () => 
                 {t.lockNow}
               </button>
               <button type="button" className="secondary" disabled={busy} onClick={() => go('entry', true)}>
-                {t.changeKey}
+                {ui.ai.changeKeyTitle}
               </button>
               <button
                 type="button"
@@ -415,7 +420,7 @@ export function AiTab({ onDone, onBack }: { onDone?: () => void; onBack?: () => 
                     const id = row.id;
                     await writePrefs(browser.storage.local, (x) => (x.provider === id ? { models: x.models } : x));
                     return (await removeAccess(browser, id)) ? undefined : { form: t.removeFailed };
-                  }, t.forgotten(nameOf(row.id)), () => setPicked(undefined))
+                  }, t.forgotten({ name: nameOf(row.id) }), () => setPicked(undefined))
                 }>
                 {t.forget}
               </button>
@@ -435,7 +440,7 @@ export function AiTab({ onDone, onBack }: { onDone?: () => void; onBack?: () => 
 
       {screen === 'passphrase' && (
         <>
-          <form id="ai-form" className="stack" onSubmit={submit(() => void act(() => saveWithNewPassphrase(store, active ?? '', pass, repeat), afterSignIn ? t.signIn.done(t.savedNote) : t.savedNote, closeSave))}>
+          <form id="ai-form" className="stack" onSubmit={submit(() => void act(() => saveWithNewPassphrase(store, active ?? '', pass, repeat), afterSignIn ? t.signIn.done({ how: t.savedNote }) : t.savedNote, closeSave))}>
             {title(t.saveTitle)}
             {top}
             <p>{t.saveNote}</p>
@@ -460,14 +465,16 @@ export function AiTab({ onDone, onBack }: { onDone?: () => void; onBack?: () => 
       {screen === 'unlock' && (
         <>
           <form id="ai-form" className="stack" onSubmit={submit(() => {
-            if (afterSignIn) return void act(() => unlockAndSave(store, 'openrouter', pass), t.signIn.done(t.savedNote), closeSave);
+            if (afterSignIn) return void act(() => unlockAndSave(store, 'openrouter', pass), t.signIn.done({ how: t.savedNote }), closeSave);
             const who = status.providers.find((p) => p.id === active && p.saved)?.id ?? status.providers.find((p) => p.saved)?.id;
             void act(() => unlock(store, pass), t.unlocked, () => setPicked(who));
           })}>
             {title(t.unlockTitle)}
             {top}
             <p>
-              {t.unlockYour} <span className="chip">{lockedName}</span> {t.unlockLocked}
+              {unlockPre}
+              <span className="chip">{lockedName}</span>
+              {unlockPost}
             </p>
             <Secret id="ai-unlock" label={t.passphrase} value={pass} set={setPass} error={errors.pass} disabled={busy} />
             {/* Saving a signed-in key: "Forget the saved key" would drop it too, so only Back (it stays until the browser closes). */}

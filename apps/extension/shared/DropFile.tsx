@@ -1,5 +1,5 @@
 import { useId, useRef, useState, type ReactNode, type RefObject } from 'react';
-import { en } from './text/en';
+import { text } from './text/text';
 
 interface Props {
   /** Visible label of the real file input. */
@@ -54,7 +54,7 @@ export function DropFile({ label, prompt, accept, disabled, hideLabel, onFile, i
         </svg>
         <strong id={promptId}>{prompt}</strong>
         <button type="button" className="secondary" disabled={disabled} onClick={() => input.current?.click()}>
-          {en.drop.choose}
+          {text.drop.choose}
         </button>
         <input
           ref={input}

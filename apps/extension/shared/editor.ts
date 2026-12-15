@@ -1,8 +1,10 @@
-import { FORMAT_VERSION, loadMockFile, type MockDef, type MockFile, type SceneDef } from '@stubstage/core/format';
+import { FORMAT_VERSION, loadMockFile, type LoadError, type MockDef, type MockFile, type SceneDef } from '@stubstage/core/format';
 import { deepEqual } from './store';
 import { DRAFT_KEY } from './keys';
 import { newStreamCue } from './stream-editor';
-import { en } from './text/en';
+import { wordsOf } from './problem-text';
+import { text as ui } from './text/text';
+import { cuePath, stepPath } from './text/compose';
 
 /** A mock as the editor holds it: plain JSON that may be wrong halfway through an edit. The loader judges it on save. */
 export type J = { [key: string]: unknown };
@@ -12,11 +14,13 @@ export const isRecord = (x: unknown): x is J => typeof x === 'object' && x !== n
 
 // --- the ways to start ---
 export type StartKind = 'answer' | 'order' | 'stream' | 'slow' | 'fail' | 'change';
-export const STARTS: readonly { kind: StartKind; label: string }[] = (['answer', 'order', 'stream', 'slow', 'fail', 'change'] as const).map((kind) => ({ kind, label: en.editor.starts[kind] }));
+/** The ways to start, with their words in the active language: read when it is drawn, never kept (the language can change). */
+export const starts = (): readonly { kind: StartKind; label: string }[] =>
+  (['answer', 'order', 'stream', 'slow', 'fail', 'change'] as const).map((kind) => ({ kind, label: kind === 'change' ? ui.common.changeSent : ui.editor.starts[kind] }));
 
 /** A starting mock: valid for the loader, and for saving once the address is filled in. */
 export function startMock(kind: StartKind, id: string): MockDef {
-  const base = { id, name: en.common.newMock, enabled: true };
+  const base = { id, name: ui.common.newMock, enabled: true };
   const url = { type: 'exact', value: '' } as const;
   switch (kind) {
     case 'answer':
@@ -137,6 +141,8 @@ export interface FieldError {
   /** Dotted path inside the mock (`sequence.cues.0.status`), or '' for the mock as a whole. */
   path: string;
   message: string;
+  /** What the loader found, when it is the loader's finding: the form decides by this, not by the words. */
+  code?: LoadError['code'];
 }
 
 /** `mocks[0].sequence.cues[1].status` -> `sequence.cues.1.status`. Undefined for a path outside the mock. */
@@ -152,7 +158,7 @@ export function loaderErrors(mock: unknown, scenes: readonly SceneDef[]): FieldE
   const out: FieldError[] = [];
   for (const e of loaded.errors) {
     const path = relative(e.path);
-    if (path !== undefined) out.push({ path, message: e.message });
+    if (path !== undefined) out.push({ path, message: wordsOf(e), code: e.code });
   }
   return out;
 }
@@ -161,21 +167,21 @@ export function loaderErrors(mock: unknown, scenes: readonly SceneDef[]): FieldE
 export function saveErrors(mock: unknown, scenes: readonly SceneDef[], id: string): FieldError[] {
   const errors = loaderErrors(mock, scenes);
   if (!isRecord(mock)) return errors;
-  if (mock.id !== id) errors.push({ path: 'id', message: en.common.idCannotChange('mock') });
+  if (mock.id !== id) errors.push({ path: 'id', message: ui.common.idCannotChange({ what: 'mock' }) });
   const url = getIn(mock, ['match', 'url', 'value']);
-  if (typeof url === 'string' && url.trim() === '' && !errors.some((e) => e.path === 'match.url.value')) errors.push({ path: 'match.url.value', message: en.editor.fillAddress });
+  if (typeof url === 'string' && url.trim() === '' && !errors.some((e) => e.path === 'match.url.value')) errors.push({ path: 'match.url.value', message: ui.editor.fillAddress });
   return errors;
 }
 
 /** A path in words, for the summary. */
 export function describe(path: string): string {
-  if (path === '') return en.common.mock;
-  if (path === 'match.url.value') return en.common.address;
-  if (path === 'match.url.type') return en.form.addressType;
+  if (path === '') return ui.common.mock;
+  if (path === 'match.url.value') return ui.common.address;
+  if (path === 'match.url.type') return ui.form.addressType;
   const step = /^sequence\.cues\.(\d+)\.steps\.(\d+)(?:\.(.+))?$/.exec(path);
-  if (step) return en.editor.stepPath(Number(step[1]) + 1, Number(step[2]) + 1, step[3]?.replace(/\./g, ' '));
+  if (step) return stepPath(Number(step[1]) + 1, Number(step[2]) + 1, step[3]?.replace(/\./g, ' '));
   const cue = /^sequence\.cues\.(\d+)(?:\.(.+))?$/.exec(path);
-  if (cue) return en.editor.cuePath(Number(cue[1]) + 1, cue[2]?.replace(/\./g, ' '));
+  if (cue) return cuePath(Number(cue[1]) + 1, cue[2]?.replace(/\./g, ' '));
   return path.replace(/\./g, ' ');
 }
 
@@ -186,9 +192,9 @@ export function parseText(text: string): { ok: true; value: J } | { ok: false; m
   try {
     value = JSON.parse(text);
   } catch (e) {
-    return { ok: false, message: en.common.notValidJson(e instanceof Error ? e.message : String(e)) };
+    return { ok: false, message: ui.common.notValidJson({ message: e instanceof Error ? e.message : String(e) }) };
   }
-  return isRecord(value) ? { ok: true, value } : { ok: false, message: en.editor.mustBeObject };
+  return isRecord(value) ? { ok: true, value } : { ok: false, message: ui.editor.mustBeObject };
 }
 
 // --- the draft ---

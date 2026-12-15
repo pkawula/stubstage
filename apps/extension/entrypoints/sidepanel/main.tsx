@@ -1,10 +1,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
-import { createRoot } from 'react-dom/client';
 import { ImportTab } from './ImportTab';
 import { AiPanel } from './AiGenerate';
 import { useAiRun } from './ai-run-flow';
 import { useImport } from './import-flow';
-import { en } from '../../shared/text/en';
+import { text } from '../../shared/text/text';
+import { couldNotSave } from '../../shared/text/compose';
 import { useConfirmed } from '../../shared/Warning';
 import { isDirty, startMock, type J, type StartKind } from '../../shared/editor';
 import { problemOf } from '../../shared/panel-view';
@@ -22,6 +22,7 @@ import { RecordBanner, RecordScreen } from './RecordView';
 import { useRecording } from './record-flow';
 import { recordBlocked } from '../../shared/record-view';
 import '../../shared/theme.css';
+import { mount } from '../../shared/language-react';
 
 type TabName = 'Mocks' | 'Log' | 'Import' | 'AI';
 const TABS: readonly TabName[] = ['Mocks', 'Log', 'Import', 'AI'];
@@ -106,7 +107,7 @@ function Panel() {
         await reload();
         return r.ok;
       } catch (e) {
-        setFailure(en.common.couldNotSave(e instanceof Error ? e.message : String(e)));
+        setFailure(couldNotSave(e instanceof Error ? e.message : String(e)));
         return false;
       }
     },
@@ -157,7 +158,7 @@ function Panel() {
       setTab('Mocks');
       setBack(firstMock);
       setQuery('');
-      setAnnounce(en.ai.gen.reviewScreen.added(scenes));
+      setAnnounce(text.ai.gen.reviewScreen.added({ n: scenes }));
     },
     [reload],
   );
@@ -166,19 +167,22 @@ function Panel() {
     if (target.tabId === undefined) return;
     try {
       await browser.runtime.sendMessage({ type: 'restart', tabId: target.tabId });
-      setNote({ tab: target.tabId, text: en.panel.restartedAll });
+      setNote({ tab: target.tabId, text: text.panel.restartedAll });
     } catch {
-      setNote({ tab: target.tabId, text: en.panel.restartFailed });
+      setNote({ tab: target.tabId, text: text.panel.restartFailed });
     }
   };
 
   const keys = (e: KeyboardEvent, i: number) => {
-    const to = e.key === 'ArrowRight' ? i + 1 : e.key === 'ArrowLeft' ? i - 1 : e.key === 'Home' ? 0 : e.key === 'End' ? TABS.length - 1 : undefined;
+    // The arrow that points to the next tab follows the reading direction (right to left: ArrowLeft is next).
+    const next = document.documentElement.dir === 'rtl' ? 'ArrowLeft' : 'ArrowRight';
+    const back = document.documentElement.dir === 'rtl' ? 'ArrowRight' : 'ArrowLeft';
+    const to = e.key === next ? i + 1 : e.key === back ? i - 1 : e.key === 'Home' ? 0 : e.key === 'End' ? TABS.length - 1 : undefined;
     if (to === undefined) return;
     e.preventDefault();
-    const next = (to + TABS.length) % TABS.length;
-    setTab(TABS[next]!);
-    tabs.current?.querySelectorAll<HTMLElement>('[role=tab]')[next]?.focus();
+    const at = (to + TABS.length) % TABS.length;
+    setTab(TABS[at]!);
+    tabs.current?.querySelectorAll<HTMLElement>('[role=tab]')[at]?.focus();
   };
 
   const footer = tab === 'Mocks' && !draft && !recording && file && (file.mocks.length > 0 || file.scenes.length > 0);
@@ -191,10 +195,10 @@ function Panel() {
           <Feedback start={feedback} bugAsks={bugAsks} file={file} tabId={target.tabId} onClose={closeFeedback} />
         </div>
       )}
-      <div role="tablist" aria-label={en.panel.label} className="tabs" ref={tabs} hidden={!!feedback}>
+      <div role="tablist" aria-label={text.panel.label} className="tabs" ref={tabs} hidden={!!feedback}>
         {TABS.map((t, i) => (
           <button key={t} role="tab" id={`tab-${t}`} aria-selected={tab === t} aria-controls="tabpanel" tabIndex={tab === t ? 0 : -1} onClick={() => setTab(t)} onKeyDown={(e) => keys(e, i)}>
-            {en.panel.tabs[t]}
+            {text.panel.tabs[t]}
           </button>
         ))}
       </div>
@@ -216,7 +220,7 @@ function Panel() {
           <>
             {data.status === 'loading' && (
               <p role="status" className="muted">
-                {en.panel.loading}
+                {text.panel.loading}
               </p>
             )}
             {data.status === 'problem' && (
@@ -280,18 +284,18 @@ function Panel() {
       {footer && (
         <div className="p-foot" hidden={!!feedback}>
           <button className="secondary" disabled={target.tabId === undefined} onClick={() => void restart()}>
-            {en.panel.startAll}
+            {text.panel.startAll}
           </button>
           <NewMenu up disabled={locked} onPick={onNew} record={record} />
         </div>
       )}
       <div className="p-more" hidden={!!feedback}>
         <button ref={feedbackButton} className="link" onClick={() => openFeedback('feedback', feedbackButton.current)}>
-          {en.feedback.open}
+          {text.feedback.types.feedback}
         </button>
       </div>
     </div>
   );
 }
 
-createRoot(document.getElementById('root')!).render(<Panel />);
+mount(Panel);

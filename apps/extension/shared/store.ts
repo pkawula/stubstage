@@ -2,8 +2,10 @@ import { encode } from '@stubstage/core';
 import { API_KEY, CONFIRM_KEY, DATA_KEY, LIVE_KEY } from './keys';
 import { kindOfMock, keptSize, MAX_API_BYTES, parseKeptFiles, pruneMarks, type ApiKind, type KeptApi, type KeptFiles, type Mark } from './api-check';
 import { entryOf, neededEntry, parseConfirmed, pruned } from './confirmations';
-import { en } from './text/en';
-import { FORMAT_VERSION, loadMockFile, pageMocks, planImport, type Choices, type ImportPlan, type LoadError, type MockDef, type MockFile, type SceneDef } from '@stubstage/core/format';
+import { text } from './text/text';
+import { couldNotSave, storeInvalid } from './text/compose';
+import { lineOf, wordsOf, type ProblemLine } from './problem-text';
+import { FORMAT_VERSION, loadMockFile, pageMocks, planImport, type Choices, type ImportPlan, type MockDef, type MockFile, type SceneDef } from '@stubstage/core/format';
 import { withLock } from './lock';
 
 export { DATA_KEY, LIVE_KEY };
@@ -13,10 +15,10 @@ export type StoreError =
   | { type: 'write-failed'; message: string }
   | { type: 'read-failed'; message: string }
   /** Stored data is broken. Writes are refused so it is never overwritten. */
-  | { type: 'broken'; message: string; errors: LoadError[] }
-  | { type: 'newer-version'; message: string; errors: LoadError[] }
+  | { type: 'broken'; message: string; errors: ProblemLine[] }
+  | { type: 'newer-version'; message: string; errors: ProblemLine[] }
   /** The change would make the file invalid. */
-  | { type: 'invalid'; message: string; errors: LoadError[] }
+  | { type: 'invalid'; message: string; errors: ProblemLine[] }
   | { type: 'conflict'; message: string }
   /** The derived API file is over 4 MB (issue 26). */
   | { type: 'too-big'; message: string }
@@ -46,10 +48,9 @@ export function parseStored(value: unknown): StoreResult<MockFile> {
   const loaded = loadMockFile(value);
   if (loaded.ok) return { ok: true, value: loaded.file };
   const newer = typeof value === 'object' && value !== null && typeof (value as { version?: unknown }).version === 'number' && (value as { version: number }).version > FORMAT_VERSION;
-  const first = loaded.errors[0]?.message ?? en.store.notValid;
-  return newer
-    ? fail({ type: 'newer-version', message: first, errors: loaded.errors })
-    : fail({ type: 'broken', message: en.store.broken(first), errors: loaded.errors });
+  const first = loaded.errors[0] ? wordsOf(loaded.errors[0]) : text.store.notValid;
+  const errors = loaded.errors.map(lineOf);
+  return newer ? fail({ type: 'newer-version', message: first, errors }) : fail({ type: 'broken', message: text.store.broken({ first }), errors });
 }
 
 export function deepEqual(a: unknown, b: unknown): boolean {
@@ -90,7 +91,7 @@ export function createStore(api: StoreApi) {
     try {
       raw = await api.storage.get(DATA_KEY);
     } catch (e) {
-      return fail({ type: 'read-failed', message: en.common.couldNotRead(messageOf(e)) });
+      return fail({ type: 'read-failed', message: text.common.couldNotRead({ message: messageOf(e) }) });
     }
     return parseStored(raw[DATA_KEY]);
   }
@@ -118,12 +119,12 @@ export function createStore(api: StoreApi) {
       const current = await readRaw();
       if (!current.ok) return current;
       const confirmed = await readConfirmed();
-      if (confirmed === undefined && add !== undefined) return fail({ type: 'read-failed', message: en.store.confirmUnreadable });
+      if (confirmed === undefined && add !== undefined) return fail({ type: 'read-failed', message: text.store.confirmUnreadable });
       const edited = edit(structuredClone(current.value), confirmed ?? []);
       if (!edited.ok) return edited;
       const checked = loadMockFile(edited.value.file);
       if (!checked.ok) {
-        return fail({ type: 'invalid', message: en.store.invalid(checked.errors[0]?.path ?? '', checked.errors[0]?.message ?? ''), errors: checked.errors });
+        return fail({ type: 'invalid', message: storeInvalid(checked.errors[0]?.path ?? '', checked.errors[0] ? wordsOf(checked.errors[0]) : ''), errors: checked.errors.map(lineOf) });
       }
       const after = confirmed === undefined ? undefined : pruned(checked.file, confirmed, edited.value.touched ?? [], add);
       const write = after !== undefined && !deepEqual(after, confirmed) ? { [CONFIRM_KEY]: after } : {};
@@ -133,7 +134,7 @@ export function createStore(api: StoreApi) {
         await api.storage.set({ [DATA_KEY]: checked.file, [LIVE_KEY]: encode(pageMocks(checked.file)), ...write, ...apiWrite });
       } catch (e) {
         const message = messageOf(e);
-        return fail(/quota/i.test(message) ? { type: 'storage-full', message: en.store.full } : { type: 'write-failed', message: en.common.couldNotSave(message) });
+        return fail(/quota/i.test(message) ? { type: 'storage-full', message: text.store.full } : { type: 'write-failed', message: couldNotSave(message) });
       }
       return { ok: true, value: edited.value.value };
     });
@@ -201,7 +202,7 @@ export function createStore(api: StoreApi) {
       try {
         raw = await api.storage.get([DATA_KEY, LIVE_KEY]);
       } catch (e) {
-        return fail({ type: 'read-failed', message: en.common.couldNotRead(messageOf(e)) });
+        return fail({ type: 'read-failed', message: text.common.couldNotRead({ message: messageOf(e) }) });
       }
       const parsed = parseStored(raw[DATA_KEY]);
       try {
@@ -213,7 +214,7 @@ export function createStore(api: StoreApi) {
         if (raw[LIVE_KEY] !== live) await api.storage.set({ [LIVE_KEY]: live });
         return { ok: true, value: undefined };
       } catch (e) {
-        return fail({ type: 'write-failed', message: en.common.couldNotSave(messageOf(e)) });
+        return fail({ type: 'write-failed', message: couldNotSave(messageOf(e)) });
       }
     });
   }
@@ -228,13 +229,13 @@ export function createStore(api: StoreApi) {
     const at = file.mocks.findIndex((m) => m.id === base.id);
     if (at === -1) return conflict();
     if (!deepEqual(file.mocks[at], base)) return conflict();
-    if (next.id !== base.id) return fail({ type: 'invalid', message: en.common.idCannotChange('mock'), errors: [{ path: 'id', message: en.common.idCannotChange('mock') }] });
+    if (next.id !== base.id) return fail({ type: 'invalid', message: text.common.idCannotChange({ what: 'mock' }), errors: [{ path: 'id', message: text.common.idCannotChange({ what: 'mock' }) }] });
     const mocks = [...file.mocks];
     mocks[at] = next;
     return ok({ ...file, mocks }, next, [next.id]);
   };
-  const missing = (what: string) => fail({ type: 'not-found', message: en.store.notFound(what) });
-  const conflict = () => fail({ type: 'conflict', message: en.store.changedElsewhere });
+  const missing = (what: string) => fail({ type: 'not-found', message: text.store.notFound({ what }) });
+  const conflict = () => fail({ type: 'conflict', message: text.store.changedElsewhere });
 
   return {
     /** Mocks and scenes as saved. Empty storage is an empty file. */
@@ -264,7 +265,7 @@ export function createStore(api: StoreApi) {
       change<MockDef>((file) => {
         const at = file.mocks.findIndex((m) => m.id === id);
         const saved = file.mocks[at];
-        if (!saved) return missing(en.common.mock);
+        if (!saved) return missing(text.common.mock);
         if (neededEntry(saved) !== entryOf(id, key)) return conflict();
         const mocks = [...file.mocks];
         mocks[at] = { ...saved, enabled: true };
@@ -308,21 +309,21 @@ export function createStore(api: StoreApi) {
       change((file) => {
         const at = file.mocks.findIndex((m) => m.id === id);
         const original = file.mocks[at];
-        if (!original) return missing(en.common.mock);
-        const copy: MockDef = { ...structuredClone(original), id: newId(), name: en.store.copyName(original.name) };
+        if (!original) return missing(text.common.mock);
+        const copy: MockDef = { ...structuredClone(original), id: newId(), name: text.store.copyName({ name: original.name }) };
         const mocks = [...file.mocks];
         mocks.splice(at + 1, 0, copy);
         return ok({ ...file, mocks }, copy);
       }),
 
     deleteMock: (id: string) =>
-      change((file) => (file.mocks.some((m) => m.id === id) ? ok({ ...file, mocks: file.mocks.filter((m) => m.id !== id) }, undefined, [id]) : missing(en.common.mock))),
+      change((file) => (file.mocks.some((m) => m.id === id) ? ok({ ...file, mocks: file.mocks.filter((m) => m.id !== id) }, undefined, [id]) : missing(text.common.mock))),
 
     /** Puts one mock at a new place in the priority order. */
     moveMock: (id: string, index: number) =>
       change((file) => {
         const mocks = moved(file.mocks, id, index);
-        return mocks ? ok({ ...file, mocks }, undefined) : missing(en.common.mock);
+        return mocks ? ok({ ...file, mocks }, undefined) : missing(text.common.mock);
       }),
 
     createScene: (scene: SceneDef) => change((file) => ok({ ...file, scenes: [...file.scenes, scene] }, scene)),
@@ -331,7 +332,7 @@ export function createStore(api: StoreApi) {
       change((file) => {
         const at = file.scenes.findIndex((s) => s.id === base.id);
         if (at === -1 || !deepEqual(file.scenes[at], base)) return conflict();
-        if (next.id !== base.id) return fail({ type: 'invalid', message: en.common.idCannotChange('scene'), errors: [{ path: 'id', message: en.common.idCannotChange('scene') }] });
+        if (next.id !== base.id) return fail({ type: 'invalid', message: text.common.idCannotChange({ what: 'scene' }), errors: [{ path: 'id', message: text.common.idCannotChange({ what: 'scene' }) }] });
         const scenes = [...file.scenes];
         scenes[at] = next;
         return ok({ ...file, scenes }, next);
@@ -340,7 +341,7 @@ export function createStore(api: StoreApi) {
     /** Its mocks stay, without a scene. */
     deleteScene: (id: string) =>
       change((file) => {
-        if (!file.scenes.some((s) => s.id === id)) return missing(en.common.scene);
+        if (!file.scenes.some((s) => s.id === id)) return missing(text.common.scene);
         const mocks = file.mocks.map((m) => {
           if (m.sceneId !== id) return m;
           const rest = { ...m };
@@ -353,7 +354,7 @@ export function createStore(api: StoreApi) {
     moveScene: (id: string, index: number) =>
       change((file) => {
         const scenes = moved(file.scenes, id, index);
-        return scenes ? ok({ ...file, scenes }, undefined) : missing(en.common.scene);
+        return scenes ? ok({ ...file, scenes }, undefined) : missing(text.common.scene);
       }),
 
     /** The kept API file of a kind (issue 26; OpenAPI unless said); undefined when there is none. */
@@ -371,7 +372,7 @@ export function createStore(api: StoreApi) {
         const got = await readApiRaw();
         const kept = typeof make === 'function' ? make(got?.files[kind], data.ok ? data.value.mocks : undefined) : make;
         const value = data.ok ? { ...kept, marks: pruneMarks(kept.marks, new Set(data.value.mocks.map((m) => m.id))) } : kept;
-        if (keptSize(value) > MAX_API_BYTES) return fail({ type: 'too-big', message: en.check.tooBig });
+        if (keptSize(value) > MAX_API_BYTES) return fail({ type: 'too-big', message: text.check.tooBig });
         const other: ApiKind = kind === 'openapi' ? 'asyncapi' : 'openapi';
         const otherRaw = got ? rawOf(got.raw, got.files, other) : undefined;
         const stored = kind === 'openapi' ? valueOf(value as unknown as Record<string, unknown>, otherRaw) : valueOf(otherRaw, value as unknown as Record<string, unknown>);
@@ -379,7 +380,7 @@ export function createStore(api: StoreApi) {
           await api.storage.set({ [API_KEY]: stored });
         } catch (e) {
           const message = messageOf(e);
-          return fail(/quota/i.test(message) ? { type: 'storage-full', message: en.store.full } : { type: 'write-failed', message: en.common.couldNotSave(message) });
+          return fail(/quota/i.test(message) ? { type: 'storage-full', message: text.store.full } : { type: 'write-failed', message: couldNotSave(message) });
         }
         return { ok: true, value };
       }),
@@ -394,7 +395,7 @@ export function createStore(api: StoreApi) {
           if (otherRaw) await api.storage.set({ [API_KEY]: other === 'openapi' ? valueOf(otherRaw, undefined) : valueOf(undefined, otherRaw) });
           else await api.storage.remove(API_KEY);
         } catch (e) {
-          return fail({ type: 'write-failed', message: en.common.couldNotSave(messageOf(e)) });
+          return fail({ type: 'write-failed', message: couldNotSave(messageOf(e)) });
         }
         return { ok: true, value: undefined };
       }),

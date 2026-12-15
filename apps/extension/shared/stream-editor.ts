@@ -1,6 +1,7 @@
 import { FIELD_ORDERS } from '@stubstage/core/format';
 import type { J } from './editor';
-import { en } from './text/en';
+import { text } from './text/text';
+import { stepLabel } from './text/compose';
 
 // The plain-JSON side of the stream cue form: new steps, switching kind, the "at N ms" sum. No DOM.
 
@@ -8,22 +9,23 @@ export type StreamKind = 'fetch' | 'eventsource' | 'websocket';
 export type StepType = 'send' | 'wait' | 'receive' | 'reconnect' | 'close' | 'error';
 export type EndKind = 'close' | 'error' | 'never';
 
-export const KINDS: readonly (readonly [StreamKind, string])[] = [
-  ['fetch', en.stream.kinds.fetch],
-  ['eventsource', en.stream.kinds.eventsource],
-  ['websocket', en.stream.kinds.websocket],
+// The option lists are read when drawn: their words follow the language.
+export const kinds = (): readonly (readonly [StreamKind, string])[] => [
+  ['fetch', text.stream.kinds.fetch],
+  ['eventsource', text.common.eventSource],
+  ['websocket', text.common.webSocket],
 ];
-export const FORMATS: readonly (readonly [string, string])[] = [
-  ['sse', en.stream.formats.sse],
-  ['ndjson', en.stream.formats.ndjson],
-  ['plain', en.stream.formats.plain],
+export const formats = (): readonly (readonly [string, string])[] => [
+  ['sse', text.stream.formats.sse],
+  ['ndjson', text.stream.formats.ndjson],
+  ['plain', text.stream.formats.plain],
 ];
-export const ENDS: readonly (readonly [EndKind, string])[] = [
-  ['close', en.stream.ends.close],
-  ['error', en.stream.ends.error],
-  ['never', en.stream.ends.never],
+export const ends = (): readonly (readonly [EndKind, string])[] => [
+  ['close', text.common.close],
+  ['error', text.common.fail],
+  ['never', text.stream.ends.never],
 ];
-const STEP_LABELS: Record<StepType, string> = en.stream.stepLabels;
+const STEP_TYPES: readonly string[] = ['send', 'wait', 'receive', 'reconnect', 'close', 'error'];
 const rec = (x: unknown): x is J => typeof x === 'object' && x !== null && !Array.isArray(x);
 
 /** Keys in the order of the format (the order of an export); other keys follow as they were. */
@@ -82,8 +84,8 @@ export function switchKind(cue: J, to: StreamKind): J {
 /** The step types a row can change to for a kind (the type the step has now is always there). */
 export function stepTypes(kind: StreamKind, now?: unknown): (readonly [StepType, string])[] {
   const all: StepType[] = kind === 'websocket' ? ['send', 'wait', 'receive', 'close', 'error'] : kind === 'eventsource' ? ['send', 'wait', 'reconnect', 'close', 'error'] : ['send', 'wait', 'error'];
-  if (typeof now === 'string' && now in STEP_LABELS && !all.includes(now as StepType)) all.push(now as StepType);
-  return all.map((t) => [t, STEP_LABELS[t]]);
+  if (typeof now === 'string' && STEP_TYPES.includes(now) && !all.includes(now as StepType)) all.push(now as StepType);
+  return all.map((t) => [t, stepLabel(t)]);
 }
 
 export const sendHasFraming = (cue: J): boolean => cue.kind === 'eventsource' || (cue.kind === 'fetch' && cue.format === 'sse');
@@ -120,10 +122,10 @@ export function withSendData(step: J, as: 'text' | 'base64'): J {
 
 const MODES = ['equals', 'contains', 'regex'] as const;
 export type MatchMode = (typeof MODES)[number];
-export const MATCH_MODES: readonly (readonly [MatchMode, string])[] = [
-  ['equals', en.stream.matchModes.equals],
-  ['contains', en.stream.matchModes.contains],
-  ['regex', en.stream.matchModes.regex],
+export const matchModes = (): readonly (readonly [MatchMode, string])[] => [
+  ['equals', text.stream.matchModes.equals],
+  ['contains', text.common.contains],
+  ['regex', text.stream.matchModes.regex],
 ];
 export const matchModeOf = (match: unknown): MatchMode => (rec(match) ? (MODES.find((m) => match[m] !== undefined) ?? 'equals') : 'equals');
 /** Moves the pattern to another mode; the other modes of the match stay. */

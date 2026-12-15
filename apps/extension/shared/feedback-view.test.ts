@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { MAX_LOG_ENTRIES } from '@stubstage/core/format';
-import { environmentOf, feedbackWords, logPart } from './feedback-view';
+import { environmentOf, feedbackWords as words, logPart } from './feedback-view';
 import { logKey, type LogRecord, type Stored } from './request-log';
-import { en } from './text/en';
+import { text } from './text/text';
 
 const e = (n: number): Stored => ({ k: `d:${n}`, time: n, method: 'GET', url: `https://shop.test/api/${n}?token=***`, kind: 'fetch', who: 'real', origin: 'https://shop.test' });
 const area = (tabId: number, rec: LogRecord | undefined) => ({
@@ -23,7 +23,7 @@ describe('AC-9: the log part', () => {
     expect(await logPart(area(7, undefined), undefined)).toEqual({ available: false, entries: [] });
     expect(await logPart(area(7, { seen: 0, dropped: 0, entries: [] }), 7)).toEqual({ available: false, entries: [] });
     expect(await logPart(area(7, undefined), 7)).toEqual({ available: false, entries: [] });
-    expect(en.feedback.noLog).toBe('No log entries for this tab');
+    expect(text.feedback.noLog).toBe('No log entries for this tab');
   });
   it('a failed read gives an empty part', async () => {
     expect(await logPart({ get: () => Promise.reject(new Error('x')) }, 7)).toEqual({ available: false, entries: [] });
@@ -39,13 +39,15 @@ describe('the environment part', () => {
     const ff = 'Mozilla/5.0 (X11; Linux x86_64; rv:133.0) Gecko/20100101 Firefox/133.0';
     expect(environmentOf('1', ff)).toEqual({ extension: '1', browser: 'Firefox 133.0', os: 'Linux' });
     expect(environmentOf('1', 'Mozilla/5.0 (X11; CrOS x86_64 14541.0.0) Chrome/131.0.0.0')).toMatchObject({ os: 'ChromeOS' });
-    expect(environmentOf('1', 'something')).toEqual({ extension: '1', browser: en.feedback.unknown, os: en.feedback.unknown });
+    expect(environmentOf('1', 'something')).toEqual({ extension: '1', browser: text.feedback.unknown, os: text.feedback.unknown });
   });
 });
 
 describe('words for the issue text', () => {
-  it('come from en.ts', () => {
+  it('come from en.json', () => {
+    const feedbackWords = words();
     expect(feedbackWords.types).toEqual({ bug: 'Bug report', feature: 'Feature request', feedback: 'Feedback' });
     expect(feedbackWords.cut).toBe('(cut: see attached file)');
+    expect(feedbackWords.subject('Bug report', 'It broke')).toBe('Stubstage Bug report: It broke');
   });
 });

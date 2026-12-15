@@ -1,5 +1,5 @@
-import { type LoadError, MAX_ERRORS } from './load';
-import { TOO_DEEP } from './json-text';
+import { MAX_ERRORS } from './load';
+import { problem, type LoadError } from './problem';
 import { type Ctx, type Obj, type Scope, convertSchema, deref, fail, isObj, join, own, parseText, sampleOf } from './spec-read';
 
 // Reads an AsyncAPI 2.x / 3.x file (JSON or YAML) into WebSocket channels with their messages and one JSON Schema per message.
@@ -198,7 +198,7 @@ export function readAsyncApi(input: string, options: AsyncApiReadOptions = {}): 
   try {
     return read(input, options);
   } catch (e) {
-    return fail(e instanceof RangeError ? TOO_DEEP : 'The file cannot be read');
+    return fail(e instanceof RangeError ? 'TOO_DEEP' : 'UNREADABLE');
   }
 }
 
@@ -214,14 +214,14 @@ function read(input: string, options: AsyncApiReadOptions): AsyncApiResult {
   const parsed = parseText(input);
   if (!parsed.ok) return parsed;
   const doc = parsed.data;
-  if (!isObj(doc)) return fail('Expected an AsyncAPI file (an object), found something else');
-  if (!Object.hasOwn(doc, 'asyncapi')) return fail("Missing the 'asyncapi' field. This may not be an AsyncAPI file", 'asyncapi');
+  if (!isObj(doc)) return fail('NOT_ASYNCAPI_OBJECT');
+  if (!Object.hasOwn(doc, 'asyncapi')) return fail('MISSING_ASYNCAPI', 'asyncapi');
   const rawVer = doc.asyncapi;
   const ver = typeof rawVer === 'number' && Number.isInteger(rawVer) ? rawVer.toFixed(1) : String(rawVer);
   const vm = /^(\d+)\.(\d+)(\.\d+.*)?$/.exec(ver);
   const major = vm ? Number(vm[1]) : NaN;
-  if (major !== 2 && major !== 3) return fail(`AsyncAPI ${ver} is not supported. Use 2.x or 3.x`, 'asyncapi');
-  if (!isObj(doc.channels) || Object.keys(doc.channels).length === 0) return fail('No WebSocket channels in this file', 'channels');
+  if (major !== 2 && major !== 3) return fail('UNSUPPORTED_ASYNCAPI_VERSION', 'asyncapi', { version: ver });
+  if (!isObj(doc.channels) || Object.keys(doc.channels).length === 0) return fail('NO_WS_CHANNELS', 'channels', { found: [] });
 
   const main: Scope = { id: '', root: doc };
   const ctx: Ctx = { main, remote: options.remote ?? {}, remoteScopes: new Map(), remoteRefs: new Set(), using: new Set(), skippedRemote: new Set(), errors: [], dialect: 'oas31', contentSchema: true };
@@ -361,9 +361,9 @@ function read(input: string, options: AsyncApiReadOptions): AsyncApiResult {
   if (ctx.errors.length > 0) return { ok: false, errors: ctx.errors.slice(0, MAX_ERRORS) };
   if (outChannels.length === 0) {
     const found = [...foundProtocols];
-    return fail(found.length > 0 && skippedNoWs > 0 ? `No WebSocket channels in this file. Found: ${found.join(', ')}` : 'No WebSocket channels in this file', 'channels');
+    return fail('NO_WS_CHANNELS', 'channels', { found: found.length > 0 && skippedNoWs > 0 ? found : [] });
   }
-  if (outChannels.every((c) => c.messages.length === 0)) return fail('No messages in this file', 'channels');
+  if (outChannels.every((c) => c.messages.length === 0)) return fail('NO_MESSAGES', 'channels');
   const info = isObj(doc.info) ? doc.info : {};
   return {
     ok: true,
@@ -380,5 +380,5 @@ function read(input: string, options: AsyncApiReadOptions): AsyncApiResult {
 }
 
 function addMissing(ctx: Ctx, ref: string, path: string) {
-  if (ctx.errors.length < MAX_ERRORS) ctx.errors.push({ path, message: `The reference ${ref} points to something that does not exist` });
+  if (ctx.errors.length < MAX_ERRORS) ctx.errors.push(problem(path, 'REF_MISSING', { ref }));
 }

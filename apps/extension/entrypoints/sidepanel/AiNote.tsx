@@ -1,8 +1,8 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import { MAX_NOTE } from '@stubstage/core/ai-scenarios';
-import { en } from '../../shared/text/en';
+import { text } from '../../shared/text/text';
 
-const t = en.ai.gen.reviewScreen;
+const t = text.ai.gen.reviewScreen;
 
 /**
  * The optional note for a retry round (#109): a short wish about content or style ("shorter bodies"). A modal dialog like the preview:
@@ -31,19 +31,19 @@ export function AiNote({ initial, onContinue, onCancel }: { initial: string; onC
         <label htmlFor={field} className="muted hint">
           {t.noteHint}
         </label>
-        <textarea id={field} className="box" rows={4} autoFocus value={note} aria-invalid={over ? true : undefined} aria-describedby={over ? errId : undefined} onChange={(e) => setNote(e.target.value)} />
+        <textarea id={field} dir="auto" className="box" rows={4} autoFocus value={note} aria-invalid={over ? true : undefined} aria-describedby={over ? errId : undefined} onChange={(e) => setNote(e.target.value)} />
         <span className={over ? 'err' : 'muted hint'} role="status" aria-live="polite">
-          {t.noteCount(note.length, MAX_NOTE)}
+          {t.noteCount({ n: note.length, max: MAX_NOTE })}
         </span>
         {over && (
           <span id={errId} className="err" role="alert">
-            {t.noteTooLong(MAX_NOTE)}
+            {t.noteTooLong({ max: MAX_NOTE })}
           </span>
         )}
       </div>
       <div className="row">
         <button className="secondary" onClick={onCancel}>
-          {en.common.cancel}
+          {text.common.cancel}
         </button>
         <button disabled={over} onClick={() => onContinue(note)}>
           {t.noteContinue}

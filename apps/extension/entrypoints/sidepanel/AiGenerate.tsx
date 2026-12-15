@@ -12,9 +12,10 @@ import { nameOf } from '../../shared/ai-settings-view';
 import type { KeptApi } from '../../shared/api-check';
 import type { LocalArea } from '../../shared/off';
 import type { Site } from '../../shared/site';
-import { en } from '../../shared/text/en';
+import { text } from '../../shared/text/text';
+import { checkText, scenarioWords } from '../../shared/text/compose';
 
-const t = en.ai.gen;
+const t = text.ai.gen;
 const local = () => browser.storage.local as unknown as LocalArea;
 
 /** A screen's title: focus goes to it when the screen replaces another one after a run (not when the tab opens, so focus stays on the tab). */
@@ -137,7 +138,7 @@ function AiHome({ flow, endpoints, api, site, conn, focus, onSettings }: { flow:
       </form>
       <div className="p-foot sheet-foot">
         <button type="submit" form="ai-gen" disabled={!view.canCheck} aria-describedby={view.reason ? whyId : undefined}>
-          {t.checkSend}
+          {text.ai.previewTitle}
         </button>
       </div>
       {preview && (
@@ -150,7 +151,7 @@ function AiHome({ flow, endpoints, api, site, conn, focus, onSettings }: { flow:
           onCancel={flow.closePreview}
           onConfirm={(payload) =>
             flow.start(
-              { endpoint, kinds: view.chosen, count: view.count!, model: conn.model, provider: conn.provider, site: site?.host ?? '', apiName: api.name, payloadText: stableJson(payload), text: en.check, words: en.scenarioCheck },
+              { endpoint, kinds: view.chosen, count: view.count!, model: conn.model, provider: conn.provider, site: site?.host ?? '', apiName: api.name, payloadText: stableJson(payload), text: checkText, words: scenarioWords },
               conn.provider,
             )
           }

@@ -4,7 +4,7 @@ import { buildPrompt, cleanNote, instructionsTokens, outputSchema, SCENARIO_SYST
 import type { LocalArea } from '../../shared/off';
 import { readLeftOut, setLeftOut } from '../../shared/ai-left-out';
 import { previewView, toggleLeftOut, type PreviewState } from '../../shared/ai-preview-view';
-import { en } from '../../shared/text/en';
+import { text } from '../../shared/text/text';
 
 interface Props {
   /** The mock and, when one fits, the kept API file. */
@@ -94,7 +94,7 @@ export function AiPreview({ source, site, area, provider, forRun, onConfirm, onC
       {view.showPayload && (
         <>
           <fieldset className="ai-fields">
-            <legend>{en.ai.fieldsLegend}</legend>
+            <legend>{text.ai.fieldsLegend}</legend>
             {view.noFields && <p className="muted">{view.noFields}</p>}
             {view.fields.map((f) => (
               <label key={f.path} className="ai-field">
@@ -109,23 +109,23 @@ export function AiPreview({ source, site, area, provider, forRun, onConfirm, onC
           {!forRun && (
             <label className="ai-field">
               <input type="checkbox" checked={examples} onChange={(e) => setExamples(e.currentTarget.checked)} />
-              <span className="grow">{en.ai.examples}</span>
+              <span className="grow">{text.ai.examples}</span>
             </label>
           )}
           <div className="ai-counts" role="status">
-            <strong>{en.ai.removedTitle}</strong>
+            <strong>{text.ai.removedTitle}</strong>
             <span>{view.removed}</span>
             <span>{view.leftOut}</span>
             <span>{view.tokens}</span>
           </div>
-          <pre className="ai-payload mono" tabIndex={0} aria-label={en.ai.payloadLabel}>
+          <pre className="ai-payload mono" tabIndex={0} aria-label={text.ai.payloadLabel}>
             {view.text}
           </pre>
         </>
       )}
       <div className="row">
         <button className="secondary" autoFocus onClick={onCancel}>
-          {en.common.cancel}
+          {text.common.cancel}
         </button>
         <button disabled={!view.canSend} onClick={send}>
           {view.sendLabel}

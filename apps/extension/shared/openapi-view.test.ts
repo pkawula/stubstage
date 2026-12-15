@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { readOpenApi } from '@stubstage/core/openapi';
 import { detectImport } from '@stubstage/core/detect';
-import { parseImport } from '@stubstage/core/format';
+import { parseImport, problem } from '@stubstage/core/format';
 import { readHar } from '@stubstage/core/har';
 import { explain, explainDetected, extraName, fileNameOf, remoteUsers } from './openapi-view';
 
@@ -43,9 +43,9 @@ describe('explain (plain errors)', () => {
     expect(e.lines[0]).toContain('#/nope');
   });
   it('several problems get a count title and a list', () => {
-    const e = explain([{ path: 'a', message: 'x' }, { path: '(file)', message: 'y' }], false);
+    const e = explain([problem('a', 'UNKNOWN_FIELD'), problem('(file)', 'INVALID', { detail: 'y' })], false);
     expect(e.title).toBe('This file has 2 problems');
-    expect(e.list).toEqual([{ message: 'x', where: 'a' }, { message: 'y', where: undefined }]);
+    expect(e.list).toEqual([{ message: 'Unknown field', where: 'a' }, { message: 'y', where: undefined }]);
   });
 });
 
@@ -64,7 +64,7 @@ describe('rows and remote users', () => {
 });
 
 describe('every error has a title, a plain sentence and what to do (AC-4)', () => {
-  const big = (n: number) => ({ path: '(file)', message: `The file is larger than ${n} MB` });
+  const big = (n: number) => problem('(file)', 'TOO_BIG', { mb: n });
   const cases: [string, ReturnType<typeof explain>][] = [
     ['invalid JSON', explain(errorsOf('{"openapi": "3.0.0", '), false)],
     ['invalid YAML tab', explain(errorsOf('openapi: 3.0.0\npaths:\n\t/a: 1\n'), false)],
@@ -77,8 +77,8 @@ describe('every error has a title, a plain sentence and what to do (AC-4)', () =
     ['unsupported version', explain(errorsOf('openapi: 4.0.0\ninfo: {}\npaths: {a: 1}\n'), false)],
     ['missing ref', explain(errorsOf('openapi: 3.0.0\ninfo: {}\npaths:\n  /a:\n    get:\n      responses:\n        "200": { $ref: "#/nope" }\n'), true)],
     ['no endpoints', explain(errorsOf('openapi: 3.0.0\ninfo: {}\npaths: {}\n'), false)],
-    ['not a har', explain([{ path: '(file)', message: 'This is not a HAR file: no log.entries' }], false)],
-    ['stubstage schema', explain([{ path: 'mocks[0].sequence.cues[0].status', message: 'Expected a number' }], false)],
+    ['not a har', explain([problem('(file)', 'NOT_HAR')], false)],
+    ['stubstage schema', explain([problem('mocks[0].sequence.cues[0].status', 'WRONG_TYPE', { expected: 'number', received: '"x"' })], false)],
     ['proto', explain(errorsOf('openapi: 3.0.0\n__proto__: {}\npaths: {}\n'), false)],
     ['too deep', explain(errorsOf('{"a":'.repeat(150) + '1' + '}'.repeat(150)), false)],
     ['unknown', explainDetected(detectImport('hello'), false)!],

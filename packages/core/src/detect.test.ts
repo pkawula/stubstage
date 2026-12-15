@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { detectImport, UNKNOWN_MESSAGE } from './detect';
+import { detectImport } from './detect';
 
 const oa = { openapi: '3.1.0', info: { title: 'T', version: '1' }, paths: { '/a': {} } };
 const har = { log: { version: '1.2', entries: [] } };
@@ -39,7 +39,7 @@ describe('detectImport types (AC-1)', () => {
     expect(detectImport(t)).toEqual(detectImport(String(t)));
   });
   it('unknown for plain text, arrays and unrelated objects', () => {
-    for (const t of ['hello', '[1,2]', '{"a":1}', 'name: x\nage: 3\n', '\u0000\u0001binary']) expect(detectImport(t)).toEqual({ kind: 'unknown', message: UNKNOWN_MESSAGE });
+    for (const t of ['hello', '[1,2]', '{"a":1}', 'name: x\nage: 3\n', '\u0000\u0001binary']) expect(detectImport(t)).toEqual({ kind: 'unknown' });
   });
 });
 
@@ -78,8 +78,8 @@ describe('fragments (AC-3)', () => {
   it('a schema alone names the schema and what is missing', () => {
     for (const t of ['Order:\n  type: object\n  properties:\n    id: { type: integer }\n', JSON.stringify({ components: { schemas: { Order: { type: 'object' } } } })]) {
       const r = detectImport(t);
-      expect(r).toMatchObject({ kind: 'fragment', missing: ['openapi', 'paths'] });
-      expect((r as { message: string }).message).toBe('It has a schema called Order, but no openapi line and no paths, so there are no endpoints to mock.');
+      expect(r).toMatchObject({ kind: 'fragment', missing: ['openapi', 'paths'], name: 'Order' });
+      expect(JSON.stringify(r)).not.toContain('message');
     }
   });
   it('a schema with type/properties at the top', () => {
@@ -90,13 +90,12 @@ describe('fragments (AC-3)', () => {
     expect(detectImport('paths:\n  /a: {}\n')).toMatchObject({ kind: 'fragment', missing: ['openapi'], found: ['paths'] });
     const r = detectImport('openapi: 3.0.0\ninfo:\n  title: x\n');
     expect(r).toMatchObject({ kind: 'fragment', missing: ['paths'] });
-    expect((r as { message: string }).message).toContain('but no paths');
-    expect((r as { message: string }).message).toBe('It has openapi and info at the top, but no paths, so there are no endpoints to mock.');
+    expect(r).toEqual({ kind: 'fragment', syntax: 'YAML', found: ['openapi', 'info'], missing: ['paths'] });
   });
   it('a broken small text says where, in plain words', () => {
     const r = detectImport('{"a": 1,\n "b": }');
     expect(r).toMatchObject({ kind: 'invalid', syntax: 'JSON' });
-    expect((r as { message: string }).message).toMatch(/^Not valid JSON at line 2/);
+    expect(r).toMatchObject({ kind: 'invalid', error: { code: 'SYNTAX_AT', params: { syntax: 'JSON', line: 2 } }, where: expect.stringMatching(/^line 2, column \d+$/) });
     const y = detectImport('a: 1\n\tb: 2\n');
     expect(y).toMatchObject({ kind: 'invalid', syntax: 'YAML' });
     expect(JSON.stringify(y)).not.toMatch(/BAD_INDENT|YAMLParseError|TAB_AS_INDENT/);

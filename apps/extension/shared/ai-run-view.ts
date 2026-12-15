@@ -2,11 +2,12 @@ import type { ApiEndpoint } from '@stubstage/core/check';
 import { KINDS, MAX_COUNT, MAX_TRIES, MIN_COUNT, endpointLabel, kindAvailable, streamOnly, type Kind, type SlotState } from '@stubstage/core/ai-scenarios';
 import { errorText, type Connection } from './ai-settings-view';
 import type { AiError } from './ai/types';
-import { en } from './text/en';
+import { fieldAt } from './field-words';
+import { text } from './text/text';
 
 // The AI tab's screens without the DOM (issue 34): AiHome's form, AiProgress's rows. `AiGenerate.tsx` shows them.
 
-const t = en.ai.gen;
+const t = text.ai.gen;
 
 /** What the form holds. `endpoint` is the label (`GET /users/:id`), so a replaced API file keeps the pick when it still lists it. */
 export interface RunForm {
@@ -70,7 +71,7 @@ export function formView(endpoints: readonly ApiEndpoint[], form: RunForm, conne
       label: endpointLabel(e),
     })),
     selected: endpoint ? endpointLabel(endpoint) : '',
-    from: t.from(apiName),
+    from: t.from({ name: apiName }),
     kinds,
     chosen,
     count: countOk ? n : undefined,
@@ -99,14 +100,17 @@ export interface ProgressView {
   announce: string;
 }
 
-/** The slot's reason for a retry: the field and the rule text, or just the text. */
-const why = (field: string, message: string): string => (field ? `${field} ${message}` : message);
+/** The slot's reason for a retry: a rule's sentence (it holds the field), or the field and the words, or just the text. */
+const why = (field: string, message: string, whole: boolean): string => {
+  if (!field) return message;
+  return whole && fieldAt(message, field) !== -1 ? message : `${field} ${message}`;
+};
 
 /** Why a slot ended `failed` (#109), in our words: the error kind of the call, or `stopped`. `name` is the provider's name. */
 export function failReason(reason: string, name: string): string {
   if (reason === 'stopped') return t.failReason.stopped;
   if (reason === 'output') return t.failReason.output;
-  if (reason === 'provider') return t.failReason.provider(name);
+  if (reason === 'provider') return t.failReason.provider({ name });
   return errorText({ kind: reason } as AiError, name).title;
 }
 
@@ -142,7 +146,7 @@ export function progressView(total: number, states: readonly SlotState[], model:
       chip: { text: t.chip.checking, tone: 'plain' },
       ...(s.failure
         ? {
-            note: t.tryOf(Math.min(s.tries, MAX_TRIES), why(s.failure.field, s.failure.message)),
+            note: t.tryOf({ n: Math.min(s.tries, MAX_TRIES), why: why(s.failure.field, s.failure.message, s.failure.sentence === true) }),
           }
         : {}),
     };
@@ -152,12 +156,12 @@ export function progressView(total: number, states: readonly SlotState[], model:
   const more = total - rows.length;
   const last = states.length > 0 ? rowOf(states[states.length - 1]!) : undefined;
   return {
-    title: t.writing(total),
+    title: t.writing({ n: total }),
     percent: total > 0 ? Math.round((finished / total) * 100) : 0,
-    label: t.checked(finished, total, model),
+    label: t.checked({ k: finished, n: total, model }),
     rows,
-    ...(more > 0 ? { more: t.more(more) } : {}),
-    announce: last ? t.announce(last.name, last.chip.text) : '',
+    ...(more > 0 ? { more: t.more({ n: more }) } : {}),
+    announce: last ? t.announce({ name: last.name, chip: last.chip.text }) : '',
   };
 }
 

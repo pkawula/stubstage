@@ -12,15 +12,17 @@ import { nameOf } from '../../shared/ai-settings-view';
 import { problemOf } from '../../shared/panel-view';
 import type { Site } from '../../shared/site';
 import { store, type StoreResult } from '../../shared/store';
-import { en } from '../../shared/text/en';
+import { text } from '../../shared/text/text';
+import { checkText, couldNotSave, scenarioWords } from '../../shared/text/compose';
 import { Confirm } from './Confirm';
 import { AiErrorBox, type useConnection } from './AiParts';
 import { AiNote } from './AiNote';
 import { AiPreview } from './AiPreview';
 import type { AiRunFlow } from './ai-run-flow';
 import { Editor } from './Editor';
+import { useLanguage } from '../../shared/language-react';
 
-const t = en.ai.gen.reviewScreen;
+const t = text.ai.gen.reviewScreen;
 const local = () => browser.storage.local as unknown as LocalArea;
 const toneClass = (c: Chip): string => (c.tone === 'ok' ? 'chip ok' : c.tone === 'bad' ? 'chip bad' : c.tone === 'warn' ? 'chip cue' : 'chip');
 
@@ -28,12 +30,12 @@ function Row({ row, ticked, onTick, onEdit }: { row: RowView; ticked: boolean; o
   const chip = useId();
   return (
     <li className="ai-row ai-review-row">
-      <input type="checkbox" className="ai-tick" checked={ticked} aria-label={t.addLabel(row.name)} aria-describedby={chip} onChange={(e) => onTick(e.currentTarget.checked)} />
+      <input type="checkbox" className="ai-tick" checked={ticked} aria-label={t.addLabel({ name: row.name })} aria-describedby={chip} onChange={(e) => onTick(e.currentTarget.checked)} />
       <strong className="grow">{row.name}</strong>
       <span id={chip} className={toneClass(row.chip)}>
         {row.chip.text}
       </span>
-      <button type="button" className="link" data-edit={row.id} aria-label={t.editLabel(row.name)} onClick={onEdit}>
+      <button type="button" className="link" data-edit={row.id} aria-label={t.editLabel({ name: row.name })} onClick={onEdit}>
         {t.edit}
       </button>
     </li>
@@ -45,7 +47,8 @@ function Row({ row, ticked, onTick, onEdit }: { row: RowView; ticked: boolean; o
  * the ones the user ticks becoming scenes. Nothing is written to the mocks until Add; an edit changes the pending pack only.
  */
 export function AiReview({ pack, api, focus, flow, conn, site, onAdded, onRetry }: { pack: PendingPack; api: KeptApi | undefined; focus: boolean; flow: AiRunFlow; conn: ReturnType<typeof useConnection>; site?: Site; onAdded: (firstMock: string, scenes: number) => void; onRetry: (form: RunForm) => void }) {
-  const view = useMemo(() => reviewView(pack, api), [pack, api]);
+  const language = useLanguage(); // the words of the view follow the language
+  const view = useMemo(() => (void language, reviewView(pack, api)), [pack, api, language]);
   // A retry round replaces this screen with the progress screen: what was ticked comes back, and the new scenarios start ticked.
   const [memo] = useState(() => flow.ticks.read(pack.packId));
   const [ticks, setTicks] = useState<ReadonlySet<string>>(() => {
@@ -67,7 +70,7 @@ export function AiReview({ pack, api, focus, flow, conn, site, onAdded, onRetry 
   // The retry round (#109): the note, then the preview of what is sent.
   const [step, setStep] = useState<'none' | 'note' | 'preview'>('none');
   const [note, setNote] = useState('');
-  const retry = useMemo(() => retryView(pack, api, conn, flow.phase.kind === 'running'), [pack, api, conn, flow.phase.kind]);
+  const retry = useMemo(() => (void language, retryView(pack, api, conn, flow.phase.kind === 'running')), [pack, api, conn, flow.phase.kind, language]);
   const source = useMemo(() => (retry.endpoint ? { mock: standInMock(retry.endpoint), endpoints: [retry.endpoint] } : undefined), [retry.endpoint]);
   const forRun = useMemo(() => ({ slots: retry.open, note }), [retry.open, note]);
   const why = useId();
@@ -147,7 +150,7 @@ export function AiReview({ pack, api, focus, flow, conn, site, onAdded, onRetry 
             chip: row.chip,
             save: async (mock: MockDef, marks, result): Promise<StoreResult<unknown>> => {
               const r = await updatePending(local(), (cur) => editedPack(cur, editing.id, mock, marks, result));
-              return r === 'saved' ? { ok: true, value: undefined } : { ok: false, error: { type: 'write-failed', message: r === 'gone' ? t.gone : en.ai.gen.keepFailed } };
+              return r === 'saved' ? { ok: true, value: undefined } : { ok: false, error: { type: 'write-failed', message: r === 'gone' ? t.gone : text.ai.gen.keepFailed } };
             },
           }}
         />
@@ -168,7 +171,7 @@ export function AiReview({ pack, api, focus, flow, conn, site, onAdded, onRetry 
           if (!r.ok) failure = r;
           return r;
         } catch (e) {
-          failure = { ok: false, error: { type: 'write-failed', message: en.common.couldNotSave(e instanceof Error ? e.message : String(e)) } };
+          failure = { ok: false, error: { type: 'write-failed', message: couldNotSave(e instanceof Error ? e.message : String(e)) } };
           return failure;
         }
       },
@@ -181,7 +184,7 @@ export function AiReview({ pack, api, focus, flow, conn, site, onAdded, onRetry 
     }
     if (out === 'stuck') {
       setAdded(true);
-      setError(en.ai.gen.addedNotCleared);
+      setError(text.ai.gen.addedNotCleared);
       setBusy(false);
       return;
     }
@@ -191,7 +194,7 @@ export function AiReview({ pack, api, focus, flow, conn, site, onAdded, onRetry 
   const tryAgain = async () => {
     setAsking(false);
     if (!(await discardPending(browser.storage.local))) {
-      setError(en.ai.gen.discardFailed);
+      setError(text.ai.gen.discardFailed);
       return;
     }
     flow.clearNotice();
@@ -212,7 +215,7 @@ export function AiReview({ pack, api, focus, flow, conn, site, onAdded, onRetry 
         {flow.notice?.review && flow.notice.error && <AiErrorBox error={flow.notice.error} provider={pack.provider} />}
         {flow.notice?.review && flow.notice.keep && (
           <p role="alert" className="notice bad">
-            {en.ai.gen.keepFailed}
+            {text.ai.gen.keepFailed}
           </p>
         )}
         {view.rows.length > 0 && (
@@ -235,16 +238,16 @@ export function AiReview({ pack, api, focus, flow, conn, site, onAdded, onRetry 
         )}
         {view.dropped.length > 0 && (
           <details open className="ai-dropped">
-            <summary>{t.dropped(view.dropped.length)}</summary>
+            <summary>{t.dropped({ n: view.dropped.length })}</summary>
             <ul className="plain stack tight-s">
               {view.dropped.map((d) => (
                 <li key={d.key} className="ai-box">
                   <span className="row">
                     <strong className="grow">{d.name}</strong>
-                    <span className="chip bad">{t.droppedChip}</span>
+                    <span className="chip bad">{text.ai.gen.chip.dropped}</span>
                   </span>
                   <span>
-                    <span className="mono">{d.field}</span> {d.words} {t.stillWrong}
+                    {d.before}<span className="mono">{d.field}</span>{d.after} {t.stillWrong}
                   </span>
                 </li>
               ))}
@@ -253,7 +256,7 @@ export function AiReview({ pack, api, focus, flow, conn, site, onAdded, onRetry 
         )}
         {view.failed.length > 0 && (
           <details open className="ai-dropped">
-            <summary>{t.notWritten(view.failed.length)}</summary>
+            <summary>{t.notWritten({ n: view.failed.length })}</summary>
             <ul className="plain stack tight-s">
               {view.failed.map((f) => (
                 <li key={f.key} className="ai-box">
@@ -283,10 +286,10 @@ export function AiReview({ pack, api, focus, flow, conn, site, onAdded, onRetry 
       </div>
       <div className="p-foot sheet-foot">
         <button type="button" className="secondary" disabled={busy} onClick={() => (pack.scenarios.length === 0 ? void tryAgain() : setAsking(true))}>
-          {t.tryAgain}
+          {text.ai.tryAgain}
         </button>
         <button type="button" disabled={busy || added || chosen.length === 0} onClick={() => void add()}>
-          {t.add(chosen.length)}
+          {t.add({ n: chosen.length })}
         </button>
       </div>
       {step === 'note' && <AiNote initial={note} onCancel={() => (setStep('none'), setNote(''))} onContinue={(n) => (setNote(n), setStep('preview'))} />}
@@ -314,8 +317,8 @@ export function AiReview({ pack, api, focus, flow, conn, site, onAdded, onRetry 
                 site: pack.site,
                 apiName: pack.apiName,
                 payloadText: stableJson(payload),
-                text: en.check,
-                words: en.scenarioCheck,
+                text: checkText,
+                words: scenarioWords,
                 note: cleanNote(note),
                 written: pack.scenarios.map((s) => ({ kind: s.kind, name: s.name, intent: s.intent })),
               },
@@ -324,7 +327,7 @@ export function AiReview({ pack, api, focus, flow, conn, site, onAdded, onRetry 
           }}
         />
       )}
-      {asking && <Confirm title={t.discardTitle(pack.scenarios.length)} text={t.discardText} action={t.discardYes} onYes={() => void tryAgain()} onNo={() => setAsking(false)} />}
+      {asking && <Confirm title={t.discardTitle({ n: pack.scenarios.length })} text={t.discardText} action={t.discardYes} onYes={() => void tryAgain()} onNo={() => setAsking(false)} />}
     </section>
   );
 }

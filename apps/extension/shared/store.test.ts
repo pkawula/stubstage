@@ -6,7 +6,7 @@ import type { MockDef, SceneDef } from '@stubstage/core/format';
 import { createStore, DATA_KEY, LIVE_KEY, type StoreApi } from './store';
 import { API_KEY } from './keys';
 import type { KeptApi } from './api-check';
-import { en } from './text/en';
+import { text } from './text/text';
 
 const mock = (id: string, over: Partial<MockDef> = {}): MockDef => ({
   id,
@@ -216,8 +216,8 @@ describe('write failures (AC-12)', () => {
     await must(store.createMock(mock('a')));
     const before = structuredClone(data.get(DATA_KEY));
     state.failWith = new Error('QUOTA_BYTES quota exceeded');
-    expect(await store.createMock(mock('b'))).toEqual({ ok: false, error: { type: 'storage-full', message: en.store.full } });
-    expect(en.store.full).toBe('Storage is full. Delete some mocks and try again.');
+    expect(await store.createMock(mock('b'))).toEqual({ ok: false, error: { type: 'storage-full', message: text.store.full } });
+    expect(text.store.full).toBe('Storage is full. Delete some mocks and try again.');
     expect(data.get(DATA_KEY)).toEqual(before);
   });
 
@@ -320,7 +320,7 @@ describe('the kept API file (issue 26, AC-10, AC-14 to AC-17)', () => {
     const { store, data, state } = fake();
     const huge = kept({ endpoints: [{ method: 'GET', path: '/a', responses: [{ status: 200, schema: { description: 'x'.repeat(4 * 1024 * 1024) } }] }] });
     const r = await store.keepApi(huge);
-    expect(r).toEqual({ ok: false, error: { type: 'too-big', message: en.check.tooBig } });
+    expect(r).toEqual({ ok: false, error: { type: 'too-big', message: text.check.tooBig } });
     expect(state.writes).toBe(0);
     expect(data.has(API_KEY)).toBe(false);
   });
@@ -329,7 +329,7 @@ describe('the kept API file (issue 26, AC-10, AC-14 to AC-17)', () => {
     const { store, data, state } = fake();
     await must(store.keepApi(kept()));
     state.failWith = new Error('QUOTA_BYTES quota exceeded');
-    expect(await store.keepApi(kept({ name: 'new.yaml' }))).toEqual({ ok: false, error: { type: 'storage-full', message: en.store.full } });
+    expect(await store.keepApi(kept({ name: 'new.yaml' }))).toEqual({ ok: false, error: { type: 'storage-full', message: text.store.full } });
     expect(data.get(API_KEY)).toEqual(kept());
   });
 

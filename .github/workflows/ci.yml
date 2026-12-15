@@ -21,6 +21,8 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: pnpm lint
       - run: pnpm typecheck
+      # typecheck regenerates the typed texts from en.json: a committed copy that differs is stale
+      - run: git diff --exit-code -- apps/extension/shared/text/messages.generated.ts
       - run: pnpm test
       - run: pnpm --filter @stubstage/website build
       - run: node apps/website/scripts/check-dist.mjs

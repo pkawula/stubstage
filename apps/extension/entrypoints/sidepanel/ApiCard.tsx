@@ -8,7 +8,8 @@ import { cardView, type ApiKind, type KeptApi } from '../../shared/api-check';
 import { keptFrom, keptFromAsync } from '../../shared/api-keep';
 import { explain, type Explained } from '../../shared/openapi-view';
 import { store } from '../../shared/store';
-import { en } from '../../shared/text/en';
+import { text } from '../../shared/text/text';
+import { couldNotSave } from '../../shared/text/compose';
 import { Confirm } from './Confirm';
 import { ExplainedBox } from './import-parts';
 
@@ -45,8 +46,8 @@ export function ApiCard({ kind, kept, mocks, checks, onRemoved }: { kind: ApiKin
     if (!f) return;
     setProblem(undefined);
     setStatus(undefined);
-    const t = en.importErr;
-    if (f.size > MAX_IMPORT_BYTES) return setProblem({ title: t.bigTitle(false), lines: [t.tooBigForApi], list: [], fix: t.bigFix(false) });
+    const t = text.importErr;
+    if (f.size > MAX_IMPORT_BYTES) return setProblem({ title: t.bigTitle({ text: false }), lines: [t.tooBigForApi], list: [], fix: t.bigFix({ text: false }) });
     setBusy(true);
     try {
       const body = await f.text();
@@ -63,9 +64,9 @@ export function ApiCard({ kind, kept, mocks, checks, onRemoved }: { kind: ApiKin
         w = await store().keepApi((old, saved) => keptFrom(f.name, r.file, Date.now(), saved ?? mocks, old), kind);
       }
       if (!w.ok) return setProblem(w.error.message);
-      setStatus(en.check.keptFor(f.name));
+      setStatus(text.check.keptFor({ name: f.name }));
     } catch (e) {
-      setProblem(en.common.couldNotSave(e instanceof Error ? e.message : String(e)));
+      setProblem(couldNotSave(e instanceof Error ? e.message : String(e)));
     } finally {
       setBusy(false);
     }
@@ -84,14 +85,14 @@ export function ApiCard({ kind, kept, mocks, checks, onRemoved }: { kind: ApiKin
         <span className="api-head">
           <strong id={title}>{view.title}</strong>
           {view.changed > 0 && (
-<span className="chip cue">{en.check.changed}</span>
+<span className="chip cue">{text.check.changed}</span>
           )}
         </span>
         <span>{view.line}</span>
         {view.notLoaded && <span className="muted hint">{view.notLoaded}</span>}
         <span className="api-actions">
           <label htmlFor={inputId} className="sr-only">
-            {en.check.replaceInput}
+            {text.check.replaceInput}
           </label>
           <input
             ref={input}
@@ -107,10 +108,10 @@ export function ApiCard({ kind, kept, mocks, checks, onRemoved }: { kind: ApiKin
             }}
           />
           <button className="secondary" disabled={busy} onClick={() => input.current?.click()}>
-            {en.check.replace}
+            {text.check.replace}
           </button>
           <button className="secondary" disabled={busy} onClick={() => setAsking(true)}>
-            {en.check.remove}
+            {text.common.remove}
           </button>
         </span>
       </section>
@@ -125,7 +126,7 @@ export function ApiCard({ kind, kept, mocks, checks, onRemoved }: { kind: ApiKin
         ) : (
           <ExplainedBox x={problem} />
         ))}
-      {asking && <Confirm title={en.check.removeTitle(kept.name)} text={en.check.removeText} action={en.check.remove} onYes={() => void remove()} onNo={() => setAsking(false)} />}
+      {asking && <Confirm title={text.check.removeTitle({ name: kept.name })} text={text.check.removeText} action={text.common.remove} onYes={() => void remove()} onNo={() => setAsking(false)} />}
     </>
   );
 }

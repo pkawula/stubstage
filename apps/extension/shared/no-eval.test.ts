@@ -50,3 +50,17 @@ describe('built extension has no eval or new Function', () => {
     });
   }
 });
+
+describe('built extension holds only English and no ICU parser (AC-8)', () => {
+  for (const out of ['chrome-mv3', 'chrome-mv3-e2e']) {
+    const dir = fileURLToPath(new URL(`../.output/${out}`, import.meta.url));
+    it.skipIf(!existsSync(dir))(out, () => {
+      const code = scripts(dir).map((f) => readFileSync(f, 'utf8'));
+      // The parser names its errors (EXPECT_ARGUMENT_CLOSING_BRACE ...); messages arrive compiled, so none ships.
+      expect(code.filter((c) => c.includes('EXPECT_ARGUMENT_CLOSING_BRACE'))).toHaveLength(0);
+      // Only English is in the build: test-only fixtures (Polish, German, broken files) are not.
+      for (const fixtureWord of ['Zapisz', 'Anfragen', 'Ustawienia']) expect(code.filter((c) => c.includes(fixtureWord)), fixtureWord).toHaveLength(0);
+      expect(code.some((c) => c.includes('No mocks on'))).toBe(true);
+    });
+  }
+});

@@ -7,11 +7,12 @@ import { hostFor, chromeAvailability, chromeState, detectOs, methodsFor, ollamaH
 import { serveAiPort, type AiPort, type AiPortDeps } from './ai-port';
 import { afterAccess, connectionOf, errorText, modelView, parsePrefs, withModel, withProvider } from './ai-settings-view';
 import { manifestFor } from './manifest';
-import { en } from './text/en';
+import { text as ui } from './text/text';
+import { aiErrors } from './text/compose';
 import { AI_ORIGINS, hostOf, isAiHost, siteGrants, type AiProviderId } from './ai/types';
 
 // #32b: settings for Ollama and Chrome's built-in model (AC-6..13). No test calls Ollama or the network.
-const t = en.ai;
+const t = ui.ai;
 const here = dirname(fileURLToPath(import.meta.url));
 const tags = (name: string) => {
   const text = readFileSync(join(here, 'ai/fixtures/ollama', `${name}.http`), 'utf8');
@@ -68,7 +69,7 @@ describe('#32 AC-6: the Chrome model option follows availability()', () => {
       const r = await makeAdapters({ fetch, languageModel: chromeApi(a) }).chrome.listModels('', new AbortController().signal);
       expect(r, a).toEqual({ ok: false, error: { kind } });
     }
-    expect(errorText({ kind: 'download' }, 'Chrome').text).toBe(t.errors.download('Chrome').text);
+    expect(errorText({ kind: 'download' }, 'Chrome').text).toBe(aiErrors.download('Chrome').text);
   });
 });
 
@@ -208,14 +209,14 @@ describe('#32 AC-12: error words come from en.ts only, Ollama offline is not "yo
       expect(title + text).not.toMatch(/SENTINEL/);
     }
     const off = errorText({ kind: 'offline' }, 'Ollama', true);
-    expect(off).toEqual(t.errors.localOffline('Ollama'));
+    expect(off).toEqual(aiErrors.localOffline('Ollama'));
     expect(off.title).toBe('Ollama is not reachable.');
     expect(JSON.stringify(off)).not.toMatch(/connection|offline/i);
-    expect(errorText({ kind: 'noAccess' }, 'Ollama', true)).toEqual(t.errors.localNoAccess('Ollama'));
+    expect(errorText({ kind: 'noAccess' }, 'Ollama', true)).toEqual(aiErrors.localNoAccess('Ollama'));
     expect(errorText({ kind: 'noAccess' }, 'Ollama', true).title).toBe('Something answers at this address but refuses Stubstage.');
-    expect(errorText({ kind: 'noAccess' }, 'OpenAI')).toEqual(t.errors.noAccess('OpenAI'));
-    expect(errorText({ kind: 'addressInvalid' }, 'Ollama', true)).toEqual(t.errors.addressInvalid('Ollama'));
-    expect(errorText({ kind: 'offline' }, 'OpenAI')).toEqual(t.errors.offline('OpenAI'));
+    expect(errorText({ kind: 'noAccess' }, 'OpenAI')).toEqual(aiErrors.noAccess('OpenAI'));
+    expect(errorText({ kind: 'addressInvalid' }, 'Ollama', true)).toEqual(aiErrors.addressInvalid('Ollama'));
+    expect(errorText({ kind: 'offline' }, 'OpenAI')).toEqual(aiErrors.offline('OpenAI'));
   });
 });
 

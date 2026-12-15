@@ -284,6 +284,7 @@ describe('config (AC-2, AC-7, AC-9, AC-12)', () => {
       'pnpm install --frozen-lockfile',
       'pnpm lint',
       'pnpm typecheck',
+      'git diff --exit-code -- apps/extension/shared/text/messages.generated.ts',
       'pnpm test',
       'pnpm --filter @stubstage/website build',
       'node apps/website/scripts/check-dist.mjs',

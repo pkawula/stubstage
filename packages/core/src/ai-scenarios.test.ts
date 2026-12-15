@@ -41,24 +41,24 @@ import {
 
 const text: CheckText = {
   statusNotListed: (s) => `status ${s} not listed`,
-  typeMessage: (e) => `must be ${e.join(' or ')}`,
+  typeMessage: (e, f) => `${f} must be ${e.join(' or ')}`,
   typeDetail: () => 'detail',
-  notNull: 'must not be null',
-  enumMessage: () => 'must be one of the allowed values',
+  notNull: (f) => `${f} must not be null`,
+  enumMessage: (_a, f) => `${f} must be one of the allowed values`,
   enumDetail: () => 'detail',
-  required: 'is missing',
-  extra: 'is not in the API file',
-  min: (n) => `must be at least ${n}`,
-  max: (n) => `must be at most ${n}`,
-  minLength: (n) => `min length ${n}`,
-  maxLength: (n) => `max length ${n}`,
-  minItems: (n) => `min items ${n}`,
-  maxItems: (n) => `max items ${n}`,
-  pattern: 'pattern',
-  format: (f) => `format ${f}`,
-  constant: (s) => `must be ${s}`,
-  oneOf: 'one of',
-  other: (r) => `rule ${r}`,
+  required: (f) => `${f} is missing`,
+  extra: (f) => `${f} is not in the API file`,
+  min: (n, _x, f) => `${f} must be at least ${n}`,
+  max: (n, _x, f) => `${f} must be at most ${n}`,
+  minLength: (n, f) => `${f} min length ${n}`,
+  maxLength: (n, f) => `${f} max length ${n}`,
+  minItems: (n, f) => `${f} min items ${n}`,
+  maxItems: (n, f) => `${f} max items ${n}`,
+  pattern: (f) => `${f} pattern`,
+  format: (n, f) => `${f} format ${n}`,
+  constant: (s, f) => `${f} must be ${s}`,
+  oneOf: (f) => `${f} one of`,
+  other: (r, f) => `${f} rule ${r}`,
   fixEnum: (s) => s,
   fixNumber: (s) => s,
   fixString: (s) => s,
@@ -272,7 +272,7 @@ describe('AC-8: valid / broken marks', () => {
   it('valid with zero problems is kept; valid with a problem fails with that field and rule and message', () => {
     expect(tryCheck(answer(S('normal')), S('normal'), ctx()).ok).toBe(true);
     const r = tryCheck(answer(S('normal'), { cues: [cue(200, '{"id":1,"name":"Ann","total":-1}')] }), S('normal'), ctx());
-    expect(r).toMatchObject({ ok: false, failure: { field: 'total', rule: 'min', message: 'must be at least 0' } });
+    expect(r).toMatchObject({ ok: false, failure: { field: 'total', rule: 'min', message: 'total must be at least 0', sentence: true } });
   });
   it('broken is kept only for exactly one problem equal to the named field and rule', () => {
     const body = '{"id":1}';
@@ -393,7 +393,7 @@ describe('AC-10: retries and drops', () => {
   it('a dropped entry carries the rule text with its limit (D-5)', async () => {
     const bad = answer(S('normal'), { cues: [cue(200, '{"id":1,"name":"a","total":-5}')] });
     const r = await run(['normal'], 1, [reply(bad)]).out;
-    expect(r.pack.dropped[0]).toMatchObject({ field: 'total', rule: 'min', message: 'must be at least 0', tries: 3 });
+    expect(r.pack.dropped[0]).toMatchObject({ field: 'total', rule: 'min', message: 'total must be at least 0', sentence: true, tries: 3 });
   });
   it('a parse failure and a status failure get their own text', async () => {
     const r = await run(['normal'], 1, [{ nothing: true }]).out;

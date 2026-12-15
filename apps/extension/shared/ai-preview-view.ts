@@ -1,5 +1,6 @@
 import type { AiBuild } from '@stubstage/core/ai-payload';
-import { en } from './text/en';
+import { text } from './text/text';
+import { aiSend, aiTypeWord, previewFor, removedBy } from './text/compose';
 
 /** A scenario run (#34): the removed count is split by kind and the estimate is the first call's, with the instructions. */
 export interface RunPreview {
@@ -52,24 +53,24 @@ export interface PreviewSite {
 
 export function previewView(build: AiBuild, state: PreviewState, site: PreviewSite | undefined, provider?: string, run?: RunPreview): PreviewView {
   const { method, path } = build.payload;
-  const chip = site ? en.ai.leftOutOn(site.host) : en.ai.leftOutRun;
+  const chip = site ? text.ai.leftOutOn({ host: site.host }) : text.ai.leftOutRun;
   const view: PreviewView = {
-    heading: en.ai.previewTitle,
-    forLine: en.ai.previewFor(provider, `${method} ${path}`),
+    heading: text.ai.previewTitle,
+    forLine: previewFor(provider, `${method} ${path}`),
     showPayload: state.kind === 'ready' || state.kind === 'save-error',
-    fields: build.fields.map((f) => ({ path: f.path, type: en.ai.typeWord(f.type), checked: !f.leftOut, disabled: f.leftOut && !f.chosen, ...(f.chosen ? { chip } : {}) })),
-    removed: run ? en.ai.gen.removedBy(build.removedBy) : en.ai.removed(build.removed),
-    leftOut: en.ai.leftOut(build.leftOut),
-    tokens: run ? en.ai.gen.tokensWith(run.instructionsTokens) : en.ai.tokens(build.tokenEstimate),
-    text: run?.note ? `${build.text}\n\n${en.ai.gen.reviewScreen.noteInPreview}: ${run.note}` : build.text,
+    fields: build.fields.map((f) => ({ path: f.path, type: aiTypeWord(f.type), checked: !f.leftOut, disabled: f.leftOut && !f.chosen, ...(f.chosen ? { chip } : {}) })),
+    removed: run ? removedBy(build.removedBy) : text.ai.removed({ n: build.removed }),
+    leftOut: text.ai.leftOut({ n: build.leftOut }),
+    tokens: run ? text.ai.gen.tokensWith({ n: run.instructionsTokens }) : text.ai.tokens({ n: build.tokenEstimate }),
+    text: run?.note ? `${build.text}\n\n${text.ai.gen.reviewScreen.noteInPreview}: ${run.note}` : build.text,
     canSend: state.kind === 'ready',
-    sendLabel: en.ai.send(provider),
+    sendLabel: aiSend(provider),
   };
-  if (build.fields.length === 0) view.noFields = en.ai.noFields;
-  if (state.kind === 'loading') view.loading = en.ai.loading;
-  if (state.kind === 'read-error') view.error = en.ai.readError;
+  if (build.fields.length === 0) view.noFields = text.ai.noFields;
+  if (state.kind === 'loading') view.loading = text.ai.loading;
+  if (state.kind === 'read-error') view.error = text.ai.readError;
   if (state.kind === 'save-error') view.error = state.error;
-  if (!site) view.note = en.ai.runOnly;
+  if (!site) view.note = text.ai.runOnly;
   return view;
 }
 
