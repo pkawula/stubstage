@@ -105,6 +105,10 @@ describe('AC-5: forOrigin keeps a mock whenever urlMatches could pass', () => {
     expect(kept('http://127.0.0.1*', 'https://127.0.0.1')).toBe(false);
     expect(kept('*://app.test*', 'https://app.test')).toBe(true);
     expect(kept('*://app.test*', 'http://two.localhost:4321')).toBe(false);
+    // a page at https://b.test/x://app.test has origin https://b.test: the path cannot make it reach
+    expect(kept('https://app.test*', new URL('https://b.test/x://app.test').origin)).toBe(false);
+    expect(kept('https://app.test*', 'https://app.test')).toBe(true);
+    expect(urlMatches({ type: 'wildcard', value: 'https://app.test*' }, 'https://b.test/x://app.test').pass).toBe(false);
   });
   it('what it cannot judge stays', () => {
     for (const v of ['*', '/*', 'http://*', 'http://*.test/*', '*://*', 'http*://a.test*']) expect(kept(v, 'http://two.localhost:4321'), v).toBe(true);

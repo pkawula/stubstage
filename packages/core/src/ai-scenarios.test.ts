@@ -515,6 +515,9 @@ describe('AC-16: pack -> scenes', () => {
   });
   it('AC-4: each mock gets the page URL of the pack site; none when the site is empty', async () => {
     const p = await pack();
+    const withScheme = scenesFromPack({ ...p, site: 'https://app.test' }, ['s1']);
+    expect(withScheme.mocks[0]!.match.pageUrl).toEqual({ type: 'wildcard', value: 'https://app.test*' });
+    // a pack saved before the scheme was stored: host only
     const withSite = scenesFromPack({ ...p, site: 'app.test' }, ['s1', 's2']);
     expect(withSite.mocks.map((m) => m.match.pageUrl)).toEqual([{ type: 'wildcard', value: '*://app.test*' }, { type: 'wildcard', value: '*://app.test*' }]);
     expect(withSite.mocks[0]!.match.methods).toEqual(p.scenarios[0]!.mock.match.methods);

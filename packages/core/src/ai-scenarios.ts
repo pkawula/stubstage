@@ -481,6 +481,7 @@ export interface FailedSlot {
 export interface PendingPack {
   v: 1;
   packId: string;
+  /** Scheme and host of the site the scenarios are for (`https://app.test`, #150). A pack saved earlier holds the host only. */
   site: string;
   /** `GET /users/:id`. */
   endpoint: string;

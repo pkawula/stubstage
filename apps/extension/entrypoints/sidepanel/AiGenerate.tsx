@@ -151,7 +151,7 @@ function AiHome({ flow, endpoints, api, site, conn, focus, onSettings }: { flow:
           onCancel={flow.closePreview}
           onConfirm={(payload) =>
             flow.start(
-              { endpoint, kinds: view.chosen, count: view.count!, model: conn.model, provider: conn.provider, site: site?.host ?? '', apiName: api.name, payloadText: stableJson(payload), text: checkText, words: scenarioWords },
+              { endpoint, kinds: view.chosen, count: view.count!, model: conn.model, provider: conn.provider, site: site ? site.pattern.replace(/\/\*$/, '') : '', apiName: api.name, payloadText: stableJson(payload), text: checkText, words: scenarioWords },
               conn.provider,
             )
           }
