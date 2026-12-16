@@ -606,3 +606,23 @@ describe('gh-21 AC-10 step notes', () => {
     expect(b.logs.filter((l): l is LogNote => 'note' in l).map((l) => l.note)).toEqual(['Step 1: error', 'Ended: error']);
   });
 });
+
+describe('gh-147 send during open', () => {
+  it('a message sent in the open handler reaches a receive step', async () => {
+    const { WebSocket: W } = setup([cues(ws([{ do: 'receive', match: { equals: 'ping' }, reply: { text: 'pong' } }]))]);
+    const s = new W(WS);
+    const seen: string[] = [];
+    s.onopen = () => s.send('ping');
+    s.onmessage = (e) => seen.push(String(e.data));
+    await vi.waitFor(() => expect(seen).toEqual(['pong']));
+  });
+  it('a send while CONNECTING throws and is never matched', async () => {
+    const { WebSocket: W } = setup([cues(ws([{ do: 'receive', match: { equals: 'ping' }, reply: { text: 'pong' } }]))]);
+    const s = new W(WS);
+    expect(() => s.send('ping')).toThrow(expect.objectContaining({ name: 'InvalidStateError' }));
+    const seen: string[] = [];
+    s.onmessage = (e) => seen.push(String(e.data));
+    await new Promise((r) => setTimeout(r, 30));
+    expect(seen).toEqual([]);
+  });
+});

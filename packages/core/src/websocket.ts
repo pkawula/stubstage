@@ -117,6 +117,7 @@ export function patchWebSocket(target: Page, engine: Engine): void {
           await this.tk();
           this.readyState = 1;
           this.protocol = this.asked[0] ?? '';
+          this.l = cue.steps.some((s) => s.do === 'receive');
           this.say(new Event('open'));
           await this.run(cue);
         }
@@ -141,6 +142,7 @@ export function patchWebSocket(target: Page, engine: Engine): void {
         this.readyState = 1;
         this.protocol = n.protocol;
         this.extensions = n.extensions;
+        if (this.cue) this.l = this.cue.steps.some((s) => s.do === 'receive');
         this.say(new Event('open'));
         if (this.cue) void this.run(this.cue);
       });
@@ -162,7 +164,6 @@ export function patchWebSocket(target: Page, engine: Engine): void {
 
     /** The steps of a cue, then its `end`. */
     private async run(cue: Stream): Promise<void> {
-      this.l = cue.steps.some((s) => s.do === 'receive');
       const nt = stepNotes(this.track, this.ac.signal);
       try {
         for (const s of cue.steps) {
