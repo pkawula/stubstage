@@ -5,7 +5,7 @@ Harness: `apps/extension/e2e/real-apps/README.md`.
 
 ## Result
 
-- **One page-breaking bug: #147.** A mocked WebSocket drops a message the page sends inside `onopen`, so the page waits forever. Found by the manual lab cases. No data loss found. Nothing else found on any target.
+- **No known data loss or page-breaking bug.** One page-breaking bug was found by the manual lab cases and fixed: #147 (a mocked WebSocket dropped a message sent in `onopen`), merged in #148. Nothing else found on any target.
 - **Speed: PASS on the store build.** A site with no mocks loads within 5% (worst: plain, +4.3%). The machine was busy during the run, so the numbers are indicative (see Speed).
 
 ## What ran
@@ -42,23 +42,27 @@ Lab: stubstage-lab `79aed18` (v0.0.2), 68 cases: 55 automatic (pass on Chromium,
 
 ## Manual lab cases
 
-The 13 cases the lab marks manual, run on 2026-12-16 with a one-off Playwright script (not in the repo) on the e2e build in Chromium, lab served on port 4321. 10 pass, 3 fail (#147).
+The 13 cases the lab marks manual, run with a one-off Playwright script (not in the repo) on the e2e build in Chromium, lab served by `wrangler dev` on port 4321.
+
+Final run, 2026-12-16: batch at `637a2c0` (with #148), lab `main` at `ad81fb1` (with stubstage-lab#50). **12 pass; redirect-other-site passes for the extension, its host check fails for a lab reason.**
 
 | case | result | how |
 |---|---|---|
 | headers/redirect | pass | lab on port 4321 |
+| streams/chat-binary | pass | Run (failed before #148) |
+| streams/chat-close-code | pass | Run (failed before #148) |
+| streams/chat-scripted-reply | pass | Run (failed before #148) |
 | streams/chat-real-plus-mock | pass | Run |
 | streams/chat-socketio | pass | Run |
 | streams/order-status-events | pass | Run |
 | streams/order-status-reconnect | pass | Run |
+| streams/order-status-retry-close | pass | Run (lab case fixed in stubstage-lab#50) |
 | sequences/count-tab | pass | Run, then Run again in the second tab the page opens |
 | sequences/edit-restarts-counters | pass | Run pass, Run fail, rename the mock in the panel (opened as a tab), Run pass |
-| headers/redirect-other-site | pass\* | the browser gets `200` from `two.localhost:4321`; the `$.host` check can't pass under `wrangler dev` (it rewrites Host), stubstage-lab#50 |
 | limits/hidden-tab-timers | pass\* | hidden state simulated on the page (Playwright keeps pages visible); real timer slowing not measured |
-| streams/order-status-retry-close | pass\* | lab case bug: it does not listen for the `status` event (stubstage-lab#50); passes with that listener added |
-| streams/chat-binary | FAIL | #147 |
-| streams/chat-close-code | FAIL | #147 |
-| streams/chat-scripted-reply | FAIL | #147 |
+| headers/redirect-other-site | pass\* (extension) | the browser gets `200` from `http://two.localhost:4321/api/cors/simple`. The lab's `$.host` check still reads `lab.stubstage.com`: stubstage-lab#50 fixed the host for `pnpm dev` only, and `wrangler dev` (the e2e harness) rewrites the host |
+
+First run (before #148, lab `79aed18`): 10 pass, 3 fail (#147).
 
 ## Speed
 
