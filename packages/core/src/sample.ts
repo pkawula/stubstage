@@ -1,6 +1,8 @@
 // Sample data from a JSON Schema (issue 27). Seeded, offline, no dependency: the same schema + mode + seed gives the same data.
 // Pure: no I/O, no clock, no `Math.random`, no validator (tests check the output with `checkMock`). A separate entry (`@stubstage/core/sample`).
 
+import { schemaPatternTest } from './regex';
+
 type Obj = Record<string, unknown>;
 const isObj = (x: unknown): x is Obj => typeof x === 'object' && x !== null && !Array.isArray(x);
 const own = (o: Obj, k: string): unknown => (Object.hasOwn(o, k) ? o[k] : undefined);
@@ -588,12 +590,7 @@ const lengthOk = (e: Obj, s: string): boolean => s.length >= (num(e.minLength) ?
 
 /** Tests a given example against a pattern: a check of a candidate, never used to make one. */
 function patternOk(pattern: string, s: string): boolean {
-  if (pattern.length > MAX_PATTERN) return false;
-  try {
-    return new RegExp(pattern, 'u').test(s);
-  } catch {
-    return false;
-  }
+  return pattern.length <= MAX_PATTERN && schemaPatternTest(pattern, s);
 }
 
 function genPattern(ctx: Ctx, e: Obj, pattern: string): string {
