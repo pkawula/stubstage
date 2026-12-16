@@ -390,6 +390,7 @@ describe('privacy page: data that leaves the browser (#149)', () => {
     expect(a).toMatch(/sign in with OpenRouter/);
     expect(a).toMatch(/Ollama and Chrome's built-in model run on this computer/);
     expect(a).toMatch(/nothing goes to a provider/);
+    expect(a).toMatch(/Setting up AI \(loading the model list, checking a key, signing in with OpenRouter\) sends your key, and no mock data, to the provider you chose/);
     expect(a).toMatch(/the method, the path, field names and types, cue types and statuses/);
     expect(a).toMatch(/matching shapes from your kept API file/);
     expect(a).toMatch(/Headers, cookies and query values are never sent/);
@@ -412,6 +413,10 @@ describe('privacy page: data that leaves the browser (#149)', () => {
     expect(s2).toMatch(/Your API file/);
     expect(s2).toMatch(/endpoints and schemas, not the file text/);
     expect(s2).toMatch(/Your settings/);
+    expect(s2).toMatch(/Scenarios from AI waiting for review/);
+    expect(s2).toMatch(/Ollama address/);
+    expect(s2).not.toMatch(/only ways data leaves/);
+    expect(s2).toMatch(/described in this section and in sections 3 and 4/);
     expect(s2).toMatch(/language, AI provider and model, and fields you left out/);
   });
   it('AC-4: remote files are loaded only after "Load them", without cookies', () => {
@@ -424,7 +429,9 @@ describe('privacy page: data that leaves the browser (#149)', () => {
     const t = page();
     expect(t).toMatch(/page on a site you allowed can read the mocks that apply to it/);
     expect(t).toMatch(/Mocks without a page address apply to every site you allowed/);
-    expect(t).toMatch(/Mocks made by Record or HAR import apply only to the site they came from/);
+    expect(t).toMatch(/By default, mocks made by Record or HAR import apply only to the site they came from/);
+    expect(t).toMatch(/change or clear the page address/);
+    expect(t).toMatch(/HAR file with no known site makes mocks for every site you allowed/);
   });
   it('AC-6: dated 16 December 2026, same text and date in coming-soon', () => {
     expect(page()).toContain('Last updated: 16 December 2026');
