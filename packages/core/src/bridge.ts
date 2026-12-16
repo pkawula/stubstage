@@ -182,6 +182,22 @@ export function connectPage(doc: Document, on: { mocks(detail: unknown): void; r
   };
 }
 
+/**
+ * A wildcard whose origin part has a `*` (`http://127.0.0.1*`, `*://app.test*`): it is anchored at the start, so the text before the
+ * first `*` must be the start of the page address `origin + path`. Left out only when that text and the origin cannot both be the
+ * start of one address (the path starts with `/`, so a longer text is judged no further: unsure, kept). A `*` that opens the pattern
+ * (`*://`) is passed, and the host part after it is judged the same way against the origin's host.
+ */
+function wildcardReaches(value: string, origin: string): boolean {
+  const lead = (s: string) => s.slice(0, s.indexOf('*') === -1 ? s.length : s.indexOf('*'));
+  const compatible = (text: string, against: string) => against.startsWith(text) || text.startsWith(against);
+  if (value.startsWith('*://')) {
+    const at = origin.indexOf('://');
+    return at === -1 || compatible(lead(value.slice(4)), origin.slice(at + 3));
+  }
+  return compatible(lead(value), origin);
+}
+
 /** Whether a mock's page URL condition can hold for a frame of this origin. When unsure: true. Mirrors `urlMatches` in match.ts. */
 function reaches(pattern: { type: string; value: string } | undefined, origin: string): boolean {
   if (!pattern || origin === 'null' || !['exact', 'wildcard', 'param'].includes(pattern.type)) return true;
@@ -191,7 +207,7 @@ function reaches(pattern: { type: string; value: string } | undefined, origin: s
   const at = value.indexOf('/', value.indexOf('//') + 2);
   const named = at === -1 ? value : value.slice(0, at);
   if (pattern.type === 'param') return named.toLowerCase() === origin;
-  if (pattern.type === 'wildcard') return named.includes('*') || named === origin;
+  if (pattern.type === 'wildcard') return named.includes('*') ? wildcardReaches(value, origin) : named === origin;
   try {
     return new URL(value).origin === origin;
   } catch {

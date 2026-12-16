@@ -33,8 +33,8 @@ export interface HarImport {
   failure?: string;
   busy: boolean;
   openFile(f: File | undefined): void;
-  /** A recording of the panel (#22), read in the same worker; every group starts picked. The caller drops its copy. */
-  openCalls(calls: RecordedCall[], name: string): void;
+  /** A recording of the panel (#22), read in the same worker; every group starts picked. The caller drops its copy. `site`: where it was recorded (#150). */
+  openCalls(calls: RecordedCall[], name: string, site?: string): void;
   /** Stops a read, or drops the read file: back to the start. */
   clear(): void;
   setFilter(s: string): void;
@@ -54,10 +54,13 @@ export interface HarEvents {
   onDone?(status: string): void;
 }
 
-export function useHarImport(events: HarEvents = {}): HarImport {
+/** `site`: the panel's allowed site (a match pattern), the page URL of a file's mocks when the file does not say better (#150). */
+export function useHarImport(events: HarEvents = {}, site?: string): HarImport {
   const on = useRef(events);
+  const siteRef = useRef(site);
   useEffect(() => {
     on.current = events;
+    siteRef.current = site;
   });
   const [phase, setPhase] = useState<HarPhase>(EMPTY);
   const [picked, setPicked] = useState<ReadonlySet<string>>(new Set());
@@ -108,13 +111,13 @@ export function useHarImport(events: HarEvents = {}): HarImport {
       setPhase({ kind: 'failed', errors });
       return on.current.onFailed?.(errors);
     }
-    start({ name: f.name, size: f.size }, { type: 'read', file: f }, false);
+    start({ name: f.name, size: f.size }, { type: 'read', file: f, ...(siteRef.current ? { site: siteRef.current } : {}) }, false);
   };
 
-  const openCalls = (calls: RecordedCall[], name: string) => {
+  const openCalls = (calls: RecordedCall[], name: string, where?: string) => {
     stop();
     reset();
-    start({ name, size: 0 }, { type: 'record', calls }, true);
+    start({ name, size: 0 }, { type: 'record', calls, ...(where ? { site: where } : {}) }, true);
   };
 
   /** A new worker reads `first`; `pickAll` picks every group once read (a recording). */

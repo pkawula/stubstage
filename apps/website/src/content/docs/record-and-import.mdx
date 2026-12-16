@@ -16,7 +16,7 @@ You do not have to write every mock by hand. Record a page, import a HAR file, o
 5. Pick the requests to mock. Calls to the same address, seen more than once, become one mock with a cue for each call. A streamed reply keeps its steps and timing.
 6. Name the scene in <Ui>Save as scene</Ui> and press <Ui>Make 3 mocks</Ui> (the number is how many you picked).
 
-Mocks made this way are switched off, in a new scene. Switch them on when you are ready. They match the path of each request, on any site.
+Mocks made this way are switched off, in a new scene. Switch them on when you are ready. They match the path of each request, and work only on the site you recorded (their page URL is that site, for example `http://127.0.0.1*`). The pick screen names the site. To widen a mock, open it, choose <Ui>Edit as JSON</Ui> and change or remove `pageUrl`.
 
 Cookies, sign-in tokens and Authorization headers are removed as the recording is read. Request header values are never recorded. A body over 1 MB is cut at 1 MB, and the recording stops by itself when it reaches its limit of requests or size.
 
@@ -30,7 +30,7 @@ A HAR file is a network log. Chrome and Firefox can save one from the Network pa
 4. Pick the requests to mock. <Ui>Filter by path</Ui> narrows the list. Each call becomes a cue, in the order it happened. <Ui>Merge same calls</Ui> turns neighbouring equal calls into one cue that repeats.
 5. Press <Ui>Import 3 requests</Ui> (the number is how many you picked).
 
-The mocks are switched off, in a new scene. Cookies, sign-in tokens and Authorization headers never reach your mocks. Open a request to see what was removed from it.
+The mocks are switched off, in a new scene. They work only on one site: the site of the tab you have open, or else the site the file names (the page it was saved on). The pick screen names it; with no site found, the mocks work on every allowed site. To widen or change it, open a mock, choose <Ui>Edit as JSON</Ui> and change or remove `pageUrl`. Cookies, sign-in tokens and Authorization headers never reach your mocks. Open a request to see what was removed from it.
 
 ## Import a mock file
 

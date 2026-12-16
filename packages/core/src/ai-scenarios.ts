@@ -1,6 +1,7 @@
 import { checkMock, type ApiEndpoint, type CheckText, type Rule } from './check';
 import type { CueDef, MockDef, MockFile } from './format';
 import { buildAiPayload, stableJson } from './ai-payload';
+import { sitePageUrl } from './site-url';
 
 // Test scenarios written by an AI (issue 34): prompt, output schema, the check of each answer, retries, the pending pack and
 // the conversion of a pack into scenes. A separate entry (`@stubstage/core/ai-scenarios`): only the side panel / worker import it,
@@ -742,6 +743,7 @@ export function mergeRound(pack: PendingPack, round: PendingPack, retried: reado
 export function scenesFromPack(pack: PendingPack, ids: readonly string[], newId: () => string = () => globalThis.crypto.randomUUID()): MockFile {
   const chosen = pack.scenarios.filter((s) => ids.includes(s.id));
   const file: MockFile = { version: 1, mocks: [], scenes: [] };
+  const page = sitePageUrl(pack.site);
   chosen.forEach((s, i) => {
     const sceneId = newId();
     file.scenes.push({
@@ -750,7 +752,10 @@ export function scenesFromPack(pack: PendingPack, ids: readonly string[], newId:
       enabled: i === 0,
       generated: { packId: pack.packId, model: pack.model, promptHash: pack.promptHash, seed: pack.seed, at: pack.at },
     });
-    file.mocks.push({ ...structuredClone(s.mock), id: newId(), sceneId, enabled: true });
+    const mock = { ...structuredClone(s.mock), id: newId(), sceneId, enabled: true };
+    // The mock belongs to the site it was made for (#150).
+    if (page && !mock.match.pageUrl) mock.match = { ...mock.match, pageUrl: { type: 'wildcard', value: page } };
+    file.mocks.push(mock);
   });
   return file;
 }

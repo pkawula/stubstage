@@ -513,6 +513,15 @@ describe('AC-16: pack -> scenes', () => {
     expect(loadMockFile(JSON.parse(JSON.stringify(file))).ok).toBe(true);
     expect(scenesFromPack(await pack(), [])).toEqual({ version: 1, mocks: [], scenes: [] });
   });
+  it('AC-4: each mock gets the page URL of the pack site; none when the site is empty', async () => {
+    const p = await pack();
+    const withSite = scenesFromPack({ ...p, site: 'app.test' }, ['s1', 's2']);
+    expect(withSite.mocks.map((m) => m.match.pageUrl)).toEqual([{ type: 'wildcard', value: '*://app.test*' }, { type: 'wildcard', value: '*://app.test*' }]);
+    expect(withSite.mocks[0]!.match.methods).toEqual(p.scenarios[0]!.mock.match.methods);
+    expect(scenesFromPack({ ...p, site: 'https://App.Test:8080/x?y' }, ['s1']).mocks[0]!.match.pageUrl).toEqual({ type: 'wildcard', value: 'https://app.test*' });
+    expect(scenesFromPack({ ...p, site: '' }, ['s1']).mocks[0]!.match).not.toHaveProperty('pageUrl');
+    expect(p.scenarios[0]!.mock.match).not.toHaveProperty('pageUrl'); // the pack is untouched
+  });
   it('does not share objects with the pack', async () => {
     const p = await pack();
     const file = scenesFromPack(p, ['s1']);
