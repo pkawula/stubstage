@@ -64,7 +64,8 @@ export interface Importer {
 
 const isText = (o: Origin | undefined) => o?.source === 'text';
 
-export function useImport(confirmed: string[]): Importer {
+/** `site`: the panel's allowed site (a match pattern); a network log's mocks work on it (#150). */
+export function useImport(confirmed: string[], site?: string): Importer {
   const [view, setView] = useState<ImportView>('start');
   const [origin, setOrigin] = useState<Origin>();
   const [shown, setShown] = useState<Shown>();
@@ -111,7 +112,7 @@ export function useImport(confirmed: string[]): Importer {
       failWith(errors, 'har');
     },
     onDone: (status) => finish(status),
-  });
+  }, site);
   const api = useOpenApiImport();
   const asyncApi = useAsyncApiImport();
   const mocks = useMockImport(confirmed);

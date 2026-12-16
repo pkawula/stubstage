@@ -3,6 +3,7 @@ import { MAX_ERRORS } from './load';
 import { problem, type LoadError, type PlainCode, type ProblemCode, type ProblemParams } from './problem';
 import { MAX_DEPTH, jsonParseError } from './json-text';
 import { isSensitiveHeader } from './network';
+import { sitePageUrl, siteHost } from './site-url';
 
 // Reads a HAR 1.2 file (Chrome, Firefox) into requests grouped by method + path. Secrets are removed here, while reading,
 // so the UI and the mocks only ever see the cleaned calls. The originals of keepable removals stay in `call.restore`.
@@ -101,6 +102,8 @@ export interface HarFile {
   creator: { name: string; version: string };
   /** `Chrome`, `Firefox`, … when known. */
   browser?: string;
+  /** The site the file was made on, as `scheme://host` (no port, path or query): the first page title that is an http(s) URL, else the Referer/Origin of the earliest request (#150). */
+  origin?: string;
   groups: HarGroup[];
   /** Number of entries in the file. */
   entries: number;
@@ -659,14 +662,51 @@ function readText(raw: string, options: HarReadOptions): HarResult {
   const creator = { name: (isObj(creatorRaw) && str(own(creatorRaw, 'name'))) || '', version: (isObj(creatorRaw) && str(own(creatorRaw, 'version'))) || '' };
   const browserRaw = own(log, 'browser');
   const browser = (isObj(browserRaw) && str(own(browserRaw, 'name'))) || (creator.name === 'WebInspector' ? 'Chrome' : creator.name) || undefined;
-  return groupEntries(entries, { creator, ...(browser ? { browser } : {}) }, options);
+  const origin = fileOrigin(log, entries);
+  return groupEntries(entries, { creator, ...(browser ? { browser } : {}), ...(origin ? { origin } : {}) }, options);
+}
+
+/** `scheme://host` of an http(s) URL, or undefined. */
+function originOf(url: unknown): string | undefined {
+  const s = str(url);
+  if (!s || !/^https?:\/\//i.test(s)) return undefined;
+  const page = sitePageUrl(s);
+  return page ? `${s.slice(0, s.indexOf('://')).toLowerCase()}://${siteHost(page)}` : undefined;
+}
+
+/** The site a file was made on (#150): the first page title that is an http(s) URL, else the Referer/Origin header of the earliest request that has one. */
+function fileOrigin(log: Obj, entries: readonly unknown[]): string | undefined {
+  const pages = own(log, 'pages');
+  if (Array.isArray(pages)) {
+    for (const p of pages) {
+      const o = isObj(p) ? originOf(own(p, 'title')) : undefined;
+      if (o) return o;
+    }
+  }
+  let best: { time: number; at: number; origin: string } | undefined;
+  entries.forEach((e, at) => {
+    const req = isObj(e) ? own(e, 'request') : undefined;
+    const headers = isObj(req) ? own(req, 'headers') : undefined;
+    if (!Array.isArray(headers)) return;
+    let origin: string | undefined;
+    for (const h of headers) {
+      if (!isObj(h)) continue;
+      const name = str(own(h, 'name'))?.toLowerCase();
+      if (name === 'referer' || name === 'origin') origin ??= originOf(own(h, 'value'));
+    }
+    if (!origin) return;
+    const t = Date.parse(str(isObj(e) ? own(e, 'startedDateTime') : undefined) ?? '');
+    const time = Number.isFinite(t) ? t : Infinity;
+    if (!best || time < best.time) best = { time, at, origin };
+  });
+  return best?.origin;
 }
 
 /**
  * Reads HAR-shaped entries (a file's, or recorded calls made into entries) into groups. `extras[i]` belongs to `entries[i]`.
  * Never throws on odd entries: they are skipped.
  */
-export function groupEntries(entries: readonly unknown[], head: Pick<HarFile, 'creator' | 'browser'>, options: HarReadOptions = {}, extras: readonly (EntryExtra | undefined)[] = []): HarResult {
+export function groupEntries(entries: readonly unknown[], head: Pick<HarFile, 'creator' | 'browser' | 'origin'>, options: HarReadOptions = {}, extras: readonly (EntryExtra | undefined)[] = []): HarResult {
   const total = entries.length;
   const step = Math.max(1, Math.ceil(total / 100));
   options.onProgress?.(0, total);

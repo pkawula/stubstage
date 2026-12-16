@@ -1040,6 +1040,8 @@
     "noMatch": "Żadna ścieżka żądania nie zawiera „{q}”.",
     "see": "Zobacz wywołania {method} {path}",
     "pickerHelp": "Każde wywołanie staje się odsłoną, w kolejności, w jakiej wystąpiło. Otwórz żądanie, aby zobaczyć jego odsłonę i to, co usunięto.",
+    "mocksSite": "Mocki będą działać na stronach {host}.",
+    "mocksAnySite": "Mocki będą działać na każdej dozwolonej stronie.",
     "create": "Importuj {n, plural, one {{n, number, ::group-off} żądanie} few {{n, number, ::group-off} żądania} many {{n, number, ::group-off} żądań} other {{n, number, ::group-off} żądania}}",
     "pickOne": "Wybierz co najmniej jedno żądanie do zaimportowania.",
     "back": "‹ Wróć do {name}",

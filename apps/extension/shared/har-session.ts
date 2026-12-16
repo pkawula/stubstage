@@ -1,4 +1,4 @@
-import { canMerge, harCues, harToMockFile, readHar, readRecording, type HarBody, type HarFile, type HarGroup, type HarRemoval, type HarResult, type RecordedCall } from '@stubstage/core/har';
+import { canMerge, harCues, harSite, harToMockFile, readHar, readRecording, siteHost, type HarBody, type HarFile, type HarGroup, type HarRemoval, type HarResult, type RecordedCall } from '@stubstage/core/har';
 import type { MockFile } from '@stubstage/core/format';
 import { panelText, type Problem } from './problem-text';
 import { text } from './text/text';
@@ -9,9 +9,9 @@ import { text } from './text/text';
 
 /** Panel → worker. */
 export type HarIn =
-  | { type: 'read'; file: Blob }
+  | { type: 'read'; file: Blob; site?: string }
   /** A recording of the panel (#22): read the same way, from calls instead of a file. */
-  | { type: 'record'; calls: RecordedCall[] }
+  | { type: 'record'; calls: RecordedCall[]; site?: string }
   | { type: 'preview'; id: number; group: string; keep: string[]; merge: boolean }
   | { type: 'build'; id: number; picked: string[]; keep: Record<string, string[]>; merge: string[]; sceneName: string };
 
@@ -36,6 +36,8 @@ export interface HarGroupSummary {
 }
 export interface HarSummary {
   browser?: string;
+  /** The host the mocks will work on (their page URL, #150); none: every allowed site. */
+  site?: string;
   entries: number;
   skipped: number;
   dropped: number;
@@ -124,6 +126,8 @@ function previewOf(g: HarGroup, keep: readonly string[], merge: boolean): HarPre
 /** Handles the messages of one worker. `post` sends to the panel. */
 export function createHarSession(post: (m: HarOut) => void) {
   let file: HarFile | undefined;
+  /** The site given with the read (the panel's allowed site or the recorded one, #150): a URL, origin or match pattern. */
+  let site: string | undefined;
   return {
     /** Never rejects: a message that throws (the file can no longer be read, a bug) posts `failed`, so the next one still runs. */
     async handle(m: HarIn): Promise<void> {
@@ -139,6 +143,7 @@ export function createHarSession(post: (m: HarOut) => void) {
   async function run(m: HarIn): Promise<void> {
     if (m.type === 'read' || m.type === 'record') {
       file = undefined;
+      site = m.site;
       let r: HarResult;
       if (m.type === 'record') r = readRecording(m.calls);
       else {
@@ -147,7 +152,8 @@ export function createHarSession(post: (m: HarOut) => void) {
       }
       if (!r.ok) return post({ type: 'failed', errors: r.errors });
       file = r.file;
-      return post({ type: 'read', summary: { ...(r.file.browser ? { browser: r.file.browser } : {}), entries: r.file.entries, skipped: r.file.skipped, dropped: r.file.dropped, groups: r.file.groups.map(summaryOf) } });
+      const host = siteHost(harSite(r.file, site));
+      return post({ type: 'read', summary: { ...(r.file.browser ? { browser: r.file.browser } : {}), ...(host ? { site: host } : {}), entries: r.file.entries, skipped: r.file.skipped, dropped: r.file.dropped, groups: r.file.groups.map(summaryOf) } });
     }
     if (!file) return;
     if (m.type === 'preview') {
@@ -158,6 +164,6 @@ export function createHarSession(post: (m: HarOut) => void) {
     // Kept items only for picked groups; the converter puts back nothing that is not keepable.
     const picked = new Set(m.picked);
     const keep = Object.fromEntries(Object.entries(m.keep).filter(([g]) => picked.has(g)));
-    post({ type: 'built', id: m.id, file: harToMockFile(file, m.picked, { keep, merge: m.merge, sceneName: m.sceneName }) });
+    post({ type: 'built', id: m.id, file: harToMockFile(file, m.picked, { keep, merge: m.merge, sceneName: m.sceneName, ...(site ? { site } : {}) }) });
   }
 }

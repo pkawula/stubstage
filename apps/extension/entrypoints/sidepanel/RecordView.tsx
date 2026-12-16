@@ -175,6 +175,9 @@ function Pick({ rec, phase, head, onBack }: { rec: Recorder; phase: Extract<Reco
           )}
           {ready && (
             <>
+              <p className="muted hint">
+                {ready.summary.site ? text.har.mocksSite({ host: ready.summary.site }) : text.har.mocksAnySite}
+              </p>
               <div className="field">
                 <label htmlFor="rec-filter">{text.har.filter}</label>
                 <input id="rec-filter" type="search" dir="auto" value={har.filter} onChange={(e) => har.setFilter(e.target.value)} />

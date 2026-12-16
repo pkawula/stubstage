@@ -61,7 +61,8 @@ function Panel() {
     requestAnimationFrame(() => opener.current?.focus());
   };
   // The import (a network log read in a worker, an API file, a mock file) stays here, so it goes on while another tab is shown.
-  const imp = useImport(confirmed);
+  const importSite = site.state?.kind === 'allowed' || site.state?.kind === 'wider' ? site.state.site.pattern : undefined;
+  const imp = useImport(confirmed, importSite);
   // An AI scenario run (#34) stays here too: it goes on while another tab is shown, and closing the panel cancels it.
   const ai = useAiRun();
   // A recording of this panel's tab (#22): only in this panel's memory.
@@ -78,7 +79,7 @@ function Panel() {
     onStart: () => {
       const s = site.state;
       if (blocked || target.tabId === undefined || (s?.kind !== 'allowed' && s?.kind !== 'wider')) return;
-      rec.start(target.tabId, s.site.host);
+      rec.start(target.tabId, s.site.host, s.site.pattern);
     },
   };
   // A recording left (discarded, made into mocks, its tab closed): focus goes back to New mock.

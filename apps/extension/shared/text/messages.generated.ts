@@ -1043,6 +1043,8 @@ export type Text = {
     noMatch: (params: { q: string | number }) => string;
     see: (params: { method: string | number; path: string | number }) => string;
     pickerHelp: string;
+    mocksSite: (params: { host: string | number }) => string;
+    mocksAnySite: string;
     create: (params: { n: number }) => string;
     pickOne: string;
     back: (params: { name: string | number }) => string;

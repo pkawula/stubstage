@@ -1040,6 +1040,8 @@
     "noMatch": "Kein Anfragepfad enthält „{q}“.",
     "see": "Aufrufe von {method} {path} ansehen",
     "pickerHelp": "Jeder Aufruf wird ein Cue, in der Reihenfolge, in der er geschah. Öffne eine Anfrage, um ihre Cues und das Entfernte zu sehen.",
+    "mocksSite": "Mocks gelten für Seiten von {host}.",
+    "mocksAnySite": "Mocks gelten für jede erlaubte Website.",
     "create": "{n, plural, one {{n, number, ::group-off} Anfrage} other {{n, number, ::group-off} Anfragen}} importieren",
     "pickOne": "Wähle mindestens eine Anfrage zum Importieren.",
     "back": "‹ Zurück zu {name}",

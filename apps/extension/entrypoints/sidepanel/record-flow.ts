@@ -23,7 +23,7 @@ export interface Recorder {
   /** What happened last (mocks made, the tab closed), shown in the Mocks tab. */
   note?: string;
   clearNote(): void;
-  start(tabId: number, host: string): void;
+  start(tabId: number, host: string, site?: string): void;
   stop(): void;
   /** Drops the recording, caught calls and all. */
   discard(): void;
@@ -44,7 +44,7 @@ export function useRecording(onAutoStop?: () => void): Recorder {
   useEffect(() => {
     autoStop.current = onAutoStop;
   });
-  const about = useRef<{ tabId: number; host: string; startedAt: number; title?: string }>(undefined);
+  const about = useRef<{ tabId: number; host: string; site?: string; startedAt: number; title?: string }>(undefined);
   const har = useHarImport({
     onDone: (status) => {
       setPhase({ kind: 'off' });
@@ -69,7 +69,7 @@ export function useRecording(onAutoStop?: () => void): Recorder {
     drop();
     focus.current = true;
     if (calls.length === 0) return setPhase({ kind: 'empty', host: a.host });
-    openCalls(calls, a.host);
+    openCalls(calls, a.host, a.site);
     setPhase({ kind: 'pick', host: a.host, title: a.title, took: Date.now() - a.startedAt, count: calls.length, ...(full ? { full } : {}) });
   }, [drop, openCalls]);
   // The recording calls the newest `stop` when it reaches a cap.
@@ -79,13 +79,13 @@ export function useRecording(onAutoStop?: () => void): Recorder {
   }, [stop]);
 
   const start = useCallback(
-    (tabId: number, host: string) => {
+    (tabId: number, host: string, site?: string) => {
       drop();
       clear();
       setNote(undefined);
       focus.current = true;
       const startedAt = Date.now();
-      about.current = { tabId, host, startedAt };
+      about.current = { tabId, host, startedAt, ...(site ? { site } : {}) };
       const r = recordTab(browserRecordApi(), tabId, () => {
         if (rec.current !== r) return;
         if (r.full) {
@@ -117,7 +117,7 @@ export function useRecording(onAutoStop?: () => void): Recorder {
 
   const again = useCallback(() => {
     const a = about.current;
-    if (a) start(a.tabId, a.host);
+    if (a) start(a.tabId, a.host, a.site);
   }, [start]);
 
   // The recorded tab closed: the recording ends and is dropped.
