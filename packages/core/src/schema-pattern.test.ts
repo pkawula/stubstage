@@ -142,6 +142,25 @@ describe('AC-7 invalid in both engines', () => {
   });
 });
 
+describe('R-1 data keywords are not schemas', () => {
+  it('const / enum objects with a pattern key stay data', () => {
+    expect(check({ type: 'object', const: { pattern: '^a' } }, { pattern: '^a' }).problems).toEqual([]);
+    expect(check({ type: 'object', const: { pattern: '^a' } }, { pattern: '^b' }).problems).toHaveLength(1);
+    const e: Obj = { type: 'object', properties: { x: { enum: [{ pattern: '^a' }, { patternProperties: { a: {} } }] } } };
+    expect(check(e, { x: { pattern: '^a' } }).problems).toEqual([]);
+    expect(check(e, { x: { pattern: '^b' } }).problems).toHaveLength(1);
+  });
+});
+
+describe('N-2 other RE2 rejections are listed, not dropped', () => {
+  it('valid-in-JS patterns RE2 cannot run', () => {
+    for (const p of ['a{1001}', '\\d{2000}', '[]', '[^]']) {
+      expect(schemaPattern(p), p).toEqual({ skip: 'refused' });
+      expect(check({ type: 'object', properties: { a: { type: 'string', pattern: p } } }, { a: 'x' }).notChecked, p).not.toEqual([]);
+    }
+  });
+});
+
 describe('AC-8 branches stay accurate', () => {
   it('oneOf / anyOf', () => {
     for (const kw of ['oneOf', 'anyOf']) {

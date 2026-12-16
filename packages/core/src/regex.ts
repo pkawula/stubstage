@@ -70,8 +70,18 @@ function rewriteUnicode(p: string): string | undefined | null {
   return out;
 }
 
-/** RE2 error texts for things valid in JS but outside the linear-time syntax (lookaround, backreferences, `\p{Script=..}`, ...). */
-const REFUSED = /unsupported Perl syntax|invalid named capture|invalid escape sequence|invalid character class range: `\\[pP]/;
+/**
+ * RE2 error texts that are broken in JS too (the native engine is off limits, so this is judged from the text).
+ * Any other rejection (lookaround, backreferences, `\\p{Script=..}`, repeat counts over 1000, `[]`, ...) may be valid JS: it is "refused" and listed as not checked.
+ */
+function brokenInJs(msg: string): boolean {
+  if (/missing closing \)|missing argument to repetition|nested repetition|unexpected \)|trailing backslash/.test(msg)) return true;
+  if (/missing closing \]: `\[\^?\]/.test(msg)) return false; // `[]` and `[^]` are valid JS (empty class)
+  if (/missing closing \]/.test(msg)) return true;
+  const rep = /invalid repeat count: `\{(\d+),(\d+)\}`/.exec(msg);
+  if (rep) return Number(rep[1]) > Number(rep[2]);
+  return /invalid character class range: `(?!\\[pP])/.test(msg);
+}
 
 export type SchemaPattern = { re: RE2JS } | { skip: 'refused' | 'invalid' };
 const schemaCache = new Map<string, SchemaPattern>();
@@ -91,7 +101,7 @@ export function schemaPattern(pattern: string): SchemaPattern {
     try {
       r = { re: RE2JS.compile(src) };
     } catch (e) {
-      r = { skip: REFUSED.test(e instanceof Error ? e.message : '') ? 'refused' : 'invalid' };
+      r = { skip: brokenInJs(e instanceof Error ? e.message : '') ? 'invalid' : 'refused' };
     }
   }
   if (schemaCache.size > 500) schemaCache.clear();

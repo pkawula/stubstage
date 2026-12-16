@@ -223,6 +223,9 @@ interface SanitizeFlags {
 /** Maps whose keys are names, not keywords. */
 const NAME_MAPS = new Set(['properties', '$defs', 'definitions', 'dependentSchemas']);
 
+/** Keywords whose value is data, not a schema: copied as-is so a `pattern` key in it stays data. */
+const DATA_KEYWORDS = new Set(['const', 'enum', 'default', 'example', 'examples']);
+
 /** A placeholder the stand-in RegExp recognises: the API pattern itself never reaches the validator. */
 function placeholder(re: RE2JS, flags: SanitizeFlags): string {
   const res = flags.res!;
@@ -256,6 +259,10 @@ function sanitize(node: unknown, root: Obj, mode: 'keep-short' | 'none', flags: 
         if (mode === 'keep-short' && p && 're' in p) m[placeholder(p.re, flags)] = sanitize(pv, root, mode, flags, depth + 1);
       }
       out[k] = m;
+      continue;
+    }
+    if (DATA_KEYWORDS.has(k)) {
+      out[k] = v;
       continue;
     }
     if (NAME_MAPS.has(k) && isObj(v)) {
