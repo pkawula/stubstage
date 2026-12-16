@@ -23,11 +23,11 @@ Stubstage works for `fetch` and `XMLHttpRequest`, also on the very first request
 
 ## Private by design
 
-No account, no tracking, no analytics, no remote code. Mocks stay on your computer; Stubstage has no server. See the [privacy policy](https://stubstage.com/privacy).
+No account, no tracking, no analytics, no remote code. Mocks stay on your computer. There is no server of ours and nothing is sent to us. The optional AI feature sends data to the provider you choose, and only when you press Send. See the [privacy policy](https://stubstage.com/privacy).
 
 ## Status
 
-Early development, not yet in the Chrome Web Store. Streams, WebSocket mocks, recording, HAR import, API file checks and AI scenarios are planned. See [docs/ROADMAP.md](docs/ROADMAP.md) and the [project board](https://github.com/users/pkawula/projects/2).
+Early development, not yet in the Chrome Web Store. See [docs/ROADMAP.md](docs/ROADMAP.md) and the [project board](https://github.com/users/pkawula/projects/2).
 
 ## Development
 

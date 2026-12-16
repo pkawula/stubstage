@@ -46,7 +46,7 @@ Never ask for votes. Both sites forbid it.
 
 ## How we know it works
 
-The extension collects nothing, so we use only:
+The extension sends us nothing, so we use only:
 
 - Store: installs, uninstalls, ratings
 - Website: cookie-free visit counts, clicks on "Add to Chrome"
