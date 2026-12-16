@@ -1,13 +1,13 @@
 ---
 import Layout from '../layouts/Layout.astro';
 ---
-<Layout title="Privacy policy · Stubstage" description="How Stubstage handles your data: the extension collects nothing and has no server.">
+<Layout title="Privacy policy · Stubstage" description="How Stubstage handles your data: no account, no tracking and no server of ours. Nothing is sent to us.">
 <div class="policy">
   <h1>Privacy policy</h1>
-  <p class="updated">Last updated: 14 December 2026</p>
+  <p class="updated">Last updated: 16 December 2026</p>
 
   <div class="short">
-    <p><strong>In short:</strong> the Stubstage extension collects nothing. It has no account, no tracking and no server. Your mocks stay on your computer.</p>
+    <p><strong>In short:</strong> the Stubstage extension has no account, no tracking and no server of ours. Your mocks are kept on your computer and nothing is sent to us. Data goes to an AI provider only if you turn on AI and press Send.</p>
     <p>This policy covers the Stubstage browser extension and the stubstage.com website.</p>
   </div>
 
@@ -15,16 +15,27 @@ import Layout from '../layouts/Layout.astro';
   <p>Stubstage is made by Frontwave Piotr Kawula, ul. Akacjowa 11a, 63-645 Łęka Opatowska, Poland, NIP 6192028226 (EU VAT: PL6192028226). This is the data controller. For anything about your data, write to <a href="mailto:hello@stubstage.com">hello@stubstage.com</a>.</p>
 
   <h2>2. The extension</h2>
-  <p>Stubstage answers or changes a web page's requests with the responses you define. To do that, it works with the following data. All of it stays in your browser, on your computer:</p>
+  <p>Stubstage answers or changes a web page's requests with the responses you define. To do that, it works with the following data. It is kept in your browser, on your computer:</p>
   <ul>
     <li><strong>Your mocks and scenes:</strong> addresses, headers and bodies you type or import. They are saved in your browser's extension storage until you delete them or remove the extension.</li>
     <li><strong>The sites you allowed or turned off:</strong> Chrome keeps the list of sites you allowed. Stubstage saves only the sites you turned off.</li>
     <li><strong>The request log:</strong> the address, method and time of requests on sites you allowed, and which mock answered. It is kept in memory only and deleted when you close the browser, close the tab or click Clear.</li>
+    <li><strong>Recorded responses:</strong> Record this page and HAR import save real response bodies as mocks, without cookies, sign-in tokens and Authorization headers.</li>
+    <li><strong>Your API file:</strong> if you keep one for checks, Stubstage saves its endpoints and schemas, not the file text.</li>
+    <li><strong>Your settings:</strong> language, AI provider and model, and fields you left out.</li>
     <li><strong>Unsaved changes in the editor:</strong> kept in memory only, until the browser closes.</li>
   </ul>
-  <p>Stubstage does not send any of this to us or to anyone else. It has no analytics, no error reporting and no remote code. It works only on sites you allow one by one, and Chrome asks you first.</p>
+  <p>Stubstage does not send any of this to us. It has no analytics, no error reporting and no remote code. The only ways data leaves your computer are the ones described in this section. The extension works only on sites you allow one by one, and Chrome asks you first.</p>
+  <p>A page on a site you allowed can read the mocks that apply to it. Mocks without a page address apply to every site you allowed. Mocks made by Record or HAR import apply only to the site they came from.</p>
   <p>If you export mocks to a file, the file contains what you put in your mocks, including header values. You decide where that file goes.</p>
   <p>Redirects that you set up in a mock send requests to the address you chose. Stubstage does not control what that server does with them.</p>
+  <p>If an API file points to files on other sites, Stubstage loads them only after you press "Load them". It loads them without cookies, and those sites see your IP address.</p>
+
+  <h3>AI (optional)</h3>
+  <p>AI is off until you set it up, and it only runs when you press Send. You use your own key for Anthropic, OpenAI or OpenRouter, or you sign in with OpenRouter, which gives a key. Ollama and Chrome's built-in model run on this computer. With them nothing goes to a provider.</p>
+  <p>What is sent: the method, the path, field names and types, cue types and statuses, and the matching shapes from your kept API file. Headers, cookies and query values are never sent. Example values are sent only if you tick "Also send example values from this mock", and values that look like tokens are removed anyway. A note you type for the AI is sent too. You see exactly what will be sent before it is sent.</p>
+  <p>Keys are kept in memory until the browser closes, or encrypted on your computer with your passphrase. They are never sent to us, only to the provider you chose. Once the data is sent, the provider's own privacy policy and terms apply.</p>
+  <p>More in <a href="/docs/ai-scenarios">AI scenarios</a> and <a href="/docs/where-keys-are-kept">Where keys are kept</a>.</p>
 
   <h2>3. The website</h2>
   <p>stubstage.com is served by Cloudflare. Like any website host, Cloudflare processes your IP address and technical request data to deliver the pages and protect them from attacks. The website sets no cookies, stores nothing in your browser and has no ads.</p>
