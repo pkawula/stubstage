@@ -1,4 +1,6 @@
 import { Validator } from '@cfworker/json-schema';
+import type { RE2JS } from 're2js';
+import { schemaPattern } from './regex';
 import type { MockDef } from './format';
 import type { OpenApiFile, OpenApiResponse } from './openapi-read';
 import type { AsyncApiFile } from './asyncapi-read';
@@ -190,6 +192,8 @@ interface Prepared {
   longPattern: boolean;
   /** Validator with long and invalid patterns removed. */
   validator: Validator;
+  /** Placeholder source -> linear-time pattern, for `withLinearRegExp`. */
+  res: Map<string, RE2JS>;
   /** Validator with no patterns at all (used when a value is too long to run them on). */
   bare?: Validator;
 }
@@ -209,7 +213,25 @@ function lookupRef(root: Obj, ref: string): unknown {
   return node;
 }
 
-function sanitize(node: unknown, root: Obj, mode: 'keep-short' | 'none', flags: { long: boolean }, depth: number): unknown {
+interface SanitizeFlags {
+  /** A pattern was left out of the check (too long, or valid in JS but not runnable here). */
+  long: boolean;
+  /** Placeholder source -> linear-time pattern. Present only when patterns are kept. */
+  res?: Map<string, RE2JS>;
+}
+
+/** Maps whose keys are names, not keywords. */
+const NAME_MAPS = new Set(['properties', '$defs', 'definitions', 'dependentSchemas']);
+
+/** A placeholder the stand-in RegExp recognises: the API pattern itself never reaches the validator. */
+function placeholder(re: RE2JS, flags: SanitizeFlags): string {
+  const res = flags.res!;
+  const key = `\u0000re2:${res.size}`;
+  res.set(key, re);
+  return key;
+}
+
+function sanitize(node: unknown, root: Obj, mode: 'keep-short' | 'none', flags: SanitizeFlags, depth: number): unknown {
   if (depth > MAX_DEPTH) return {};
   if (Array.isArray(node)) return node.map((x) => sanitize(x, root, mode, flags, depth + 1));
   if (!isObj(node)) return node;
@@ -218,7 +240,28 @@ function sanitize(node: unknown, root: Obj, mode: 'keep-short' | 'none', flags: 
     if (k === '__proto__') continue;
     if (k === 'pattern' && typeof v === 'string') {
       if (v.length > MAX_PATTERN_LENGTH) flags.long = true;
-      else if (mode === 'keep-short' && regexOk(v)) out[k] = v;
+      else {
+        const p = schemaPattern(v);
+        if ('re' in p) {
+          if (mode === 'keep-short') out[k] = placeholder(p.re, flags);
+        } else if (p.skip === 'refused') flags.long = true;
+      }
+      continue;
+    }
+    if (k === 'patternProperties' && isObj(v)) {
+      const m: Obj = {};
+      for (const [pk, pv] of Object.entries(v)) {
+        if (pk === '__proto__') continue;
+        const p = pk.length > MAX_PATTERN_LENGTH ? undefined : schemaPattern(pk);
+        if (mode === 'keep-short' && p && 're' in p) m[placeholder(p.re, flags)] = sanitize(pv, root, mode, flags, depth + 1);
+      }
+      out[k] = m;
+      continue;
+    }
+    if (NAME_MAPS.has(k) && isObj(v)) {
+      const m: Obj = {};
+      for (const [mk, mv] of Object.entries(v)) if (mk !== '__proto__') m[mk] = sanitize(mv, root, mode, flags, depth + 1);
+      out[k] = m;
       continue;
     }
     if (k === '$ref' && typeof v === 'string') {
@@ -231,12 +274,24 @@ function sanitize(node: unknown, root: Obj, mode: 'keep-short' | 'none', flags: 
   return out;
 }
 
-function regexOk(p: string): boolean {
+/**
+ * Runs `fn` with a RegExp that answers the placeholders on the linear-time engine.
+ * The validator builds `new RegExp(pattern, 'u')` itself and has no engine hook. Synchronous, so the swap cannot leak into other work.
+ */
+function withLinearRegExp<T>(res: Map<string, RE2JS>, fn: () => T): T {
+  if (res.size === 0) return fn();
+  const Native = globalThis.RegExp;
+  globalThis.RegExp = new Proxy(Native, {
+    construct(target, args, newTarget) {
+      const re = typeof args[0] === 'string' ? res.get(args[0]) : undefined;
+      if (re) return { test: (s: string) => re.matcher(s).find() };
+      return Reflect.construct(target, args, newTarget);
+    },
+  });
   try {
-    new RegExp(p, 'u');
-    return true;
-  } catch {
-    return false;
+    return fn();
+  } finally {
+    globalThis.RegExp = Native;
   }
 }
 
@@ -245,9 +300,9 @@ const build = (schema: unknown): Validator => new Validator(schema as Constructo
 function prepare(schema: Obj): Prepared {
   const hit = cache.get(schema);
   if (hit) return hit;
-  const flags = { long: false };
+  const flags: SanitizeFlags = { long: false, res: new Map() };
   const clean = sanitize(schema, schema, 'keep-short', flags, 0) as Obj;
-  const p: Prepared = { root: clean, longPattern: flags.long, validator: build(clean) };
+  const p: Prepared = { root: clean, longPattern: flags.long, validator: build(clean), res: flags.res! };
   cache.set(schema, p);
   return p;
 }
@@ -446,7 +501,8 @@ function skippedFields(node: unknown, root: Obj, value: unknown, path: (string |
     n = t;
   }
   if (typeof value === 'string' && typeof n.pattern === 'string') {
-    if ((n.pattern.length > MAX_PATTERN_LENGTH || value.length > MAX_PATTERN_VALUE) && (n.pattern.length > MAX_PATTERN_LENGTH || regexOk(n.pattern))) out.push(fieldOf(path));
+    const pat = n.pattern.length > MAX_PATTERN_LENGTH ? undefined : schemaPattern(n.pattern);
+    if (!pat || ('skip' in pat ? pat.skip === 'refused' : value.length > MAX_PATTERN_VALUE)) out.push(fieldOf(path));
   }
   if (Array.isArray(n.allOf)) for (const s of n.allOf) skippedFields(s, root, value, path, out, depth + 1);
   if (Array.isArray(value)) {
@@ -466,7 +522,7 @@ function checkBody(schema: Obj, body: unknown, example: unknown, text: CheckText
   if (long || p.longPattern) skippedFields(schema, schema, body, [], skipped, 0);
   let errors: RawError[];
   try {
-    errors = (long ? bareOf(schema, p) : p.validator).validate(body).errors as RawError[];
+    errors = (long ? bareOf(schema, p).validate(body) : withLinearRegExp(p.res, () => p.validator.validate(body))).errors as RawError[];
   } catch {
     return { problems: [], skipped };
   }
