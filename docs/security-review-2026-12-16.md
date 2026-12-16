@@ -108,6 +108,6 @@ None. Every permission in `shared/manifest.ts` has a use:
 
 ## Follow-up
 
-- F-01: its own issue in milestone 6.
-- F-02 to F-08: one grouped issue in milestone 6.
+- F-01: [#149](https://github.com/pkawula/stubstage/issues/149) (milestone 6).
+- F-02 to F-08: [#150](https://github.com/pkawula/stubstage/issues/150) (milestone 6).
 - F-09 to F-12: no action for v1 (reasons in the table).
