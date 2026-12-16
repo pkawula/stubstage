@@ -1040,6 +1040,8 @@
     "noMatch": "Ninguna ruta de solicitud contiene \"{q}\".",
     "see": "Ver las llamadas de {method} {path}",
     "pickerHelp": "Cada llamada se convierte en una señal, en el orden en que ocurrió. Abre una solicitud para ver sus señales y lo que se quitó.",
+    "mocksSite": "Los mocks funcionarán en las páginas de {host}.",
+    "mocksAnySite": "Los mocks funcionarán en todos los sitios permitidos.",
     "create": "Importar {n, plural, one {{n, number, ::group-off} solicitud} many {{n, number, ::group-off} de solicitudes} other {{n, number, ::group-off} solicitudes}}",
     "pickOne": "Elige al menos una solicitud para importar.",
     "back": "‹ Volver a {name}",

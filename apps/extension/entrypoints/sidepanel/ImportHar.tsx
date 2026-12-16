@@ -130,6 +130,9 @@ export function ImportHar({ har, onClear }: { har: HarImport; onClear: () => voi
       {ready && !group && (
         <>
           {left && <p className="muted hint">{left}</p>}
+          <p className="muted hint">
+            {ready.summary.site ? text.har.mocksSite({ host: ready.summary.site }) : text.har.mocksAnySite}
+          </p>
           <div className="field">
             <label htmlFor="har-filter">{text.har.filter}</label>
             <input id="har-filter" type="search" dir="auto" value={har.filter} onChange={(e) => har.setFilter(e.target.value)} />

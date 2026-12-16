@@ -1040,6 +1040,8 @@
     "noMatch": "No request path contains \"{q}\".",
     "see": "See the calls of {method} {path}",
     "pickerHelp": "Each call becomes a cue, in the order it happened. Open a request to see its cues and what was removed.",
+    "mocksSite": "Mocks will work on pages of {host}.",
+    "mocksAnySite": "Mocks will work on every allowed site.",
     "create": "Import {n, plural, one {{n, number, ::group-off} request} other {{n, number, ::group-off} requests}}",
     "pickOne": "Pick at least one request to import.",
     "back": "‹ Back to {name}",
