@@ -14,7 +14,7 @@ export function sitePageUrl(site: string | undefined): string | undefined {
   const scheme = m ? m[1]!.toLowerCase() : '*';
   let host = m ? m[2]! : s.split(/[/?#]/, 1)[0]!;
   host = host.slice(host.lastIndexOf('@') + 1);
-  // Not an IPv6 literal: its colons are no port.
+  // Drops a port. An IPv6 literal (`[::1]`) is no host this accepts, so it gets no page URL (the mocks then reach every allowed site).
   host = host.replace(/:\d*$/, '').toLowerCase();
   if (scheme !== '*' && scheme !== 'http' && scheme !== 'https') return undefined;
   return HOST.test(host) ? `${scheme}://${host}*` : undefined;
