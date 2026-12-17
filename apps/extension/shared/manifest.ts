@@ -1,7 +1,9 @@
 import { AI_HOSTS } from './ai/types';
 
 /** The manifest parts that depend on the build (kept apart from wxt.config.ts so tests can read them). */
-export const LAB_ORIGINS = ['https://lab.stubstage.com/*', 'http://127.0.0.1/*', 'http://two.localhost/*'];
+export const LAB_ORIGINS = ['https://lab.stubstage.com/*'];
+/** The e2e build's two test sites (F-04: never in a store or dev manifest). */
+export const TEST_ORIGINS = ['http://127.0.0.1/*', 'http://two.localhost/*'];
 
 /**
  * The Chrome Web Store public key (issue 29). With it, dev, test and store builds share the ID `lcbebgocohhmkefplkbcjjfaghdekncp`,
@@ -33,9 +35,9 @@ export function manifestFor({ mode, browser }: { mode: string; browser: string }
     // AI providers (#30): asked for one at a time in AI settings, never required, never treated as sites.
     optional_host_permissions: ['http://*/*', 'https://*/*', ...AI_HOSTS],
     // Browser tests cannot answer Chrome's permission question, so the test build has two sites allowed (127.0.0.1 and two.localhost; localhost stays not allowed).
-    ...(mode === 'e2e' ? { host_permissions: ['http://127.0.0.1/*', 'http://two.localhost/*'] } : {}),
+    ...(mode === 'e2e' ? { host_permissions: TEST_ORIGINS } : {}),
     // The lab pings the worker to learn Stubstage is installed (gh-68), and the fixed ID (issue 29). Chromium only: Firefox has no such keys.
     ...(EXTENSION_PAGES_CSP === undefined ? {} : { content_security_policy: { extension_pages: EXTENSION_PAGES_CSP } }),
-    ...(browser === 'firefox' ? {} : { externally_connectable: { matches: LAB_ORIGINS }, key: EXTENSION_KEY }),
+    ...(browser === 'firefox' ? {} : { externally_connectable: { matches: mode === 'e2e' ? [...LAB_ORIGINS, ...TEST_ORIGINS] : LAB_ORIGINS }, key: EXTENSION_KEY }),
   };
 }

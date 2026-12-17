@@ -1,7 +1,7 @@
 import { encode } from '@stubstage/core';
 import { API_KEY, CONFIRM_KEY, DATA_KEY, LIVE_KEY } from './keys';
 import { kindOfMock, keptSize, MAX_API_BYTES, parseKeptFiles, pruneMarks, type ApiKind, type KeptApi, type KeptFiles, type Mark } from './api-check';
-import { entryOf, neededEntry, parseConfirmed, pruned } from './confirmations';
+import { entryOf, neededEntries, parseConfirmed, pruned } from './confirmations';
 import { text } from './text/text';
 import { couldNotSave, storeInvalid } from './text/compose';
 import { lineOf, wordsOf, type ProblemLine } from './problem-text';
@@ -64,10 +64,12 @@ export function deepEqual(a: unknown, b: unknown): boolean {
 /** Mocks an import brings in (new, replaced or copied) that may send requests to another site and are not confirmed (gh-55, D3). */
 export const heldAfterImport = (base: MockFile, next: MockFile, confirmed: readonly string[]): MockDef[] =>
   next.mocks.filter((m) => {
-    const need = neededEntry(m);
     const before = base.mocks.find((x) => x.id === m.id);
-    return need !== undefined && !confirmed.includes(need) && !(before && deepEqual(before, m));
+    return neededEntries(m).some((e) => !confirmed.includes(e)) && !(before && deepEqual(before, m));
   });
+
+/** The keys the caller saw are exactly what the mock needs now. */
+const sameEntries = (need: readonly string[], id: string, keys: readonly string[]): boolean => need.length === keys.length && keys.every((k) => need.includes(entryOf(id, k)));
 
 /** The marks one save sets for its mock. */
 type MarksOf = { id: string; list: readonly Mark[] };
@@ -112,7 +114,7 @@ export function createStore(api: StoreApi) {
    */
   function change<T>(
     edit: (file: MockFile, confirmed: readonly string[]) => StoreResult<{ file: MockFile; value: T; touched?: readonly string[] }>,
-    add?: string,
+    add?: string | readonly string[],
     marks?: MarksOf | readonly MarksOf[],
   ): Promise<StoreResult<T>> {
     return lock(async (): Promise<StoreResult<T>> => {
@@ -258,32 +260,32 @@ export function createStore(api: StoreApi) {
       }),
 
     /**
-     * Confirms where saved mock `id` sends requests now (`key`: its destination origin, or `unknown:` and a hash) and switches it
+     * Confirms where saved mock `id` sends requests now (`keys`: its destination origin or `unknown:` and a hash, and its header key `headers:` and a hash, as the warning lists them) and switches it
      * on, in one write: a failure changes nothing. Refused as changed elsewhere when the mock now goes somewhere else.
      */
-    confirm: (id: string, key: string) =>
+    confirm: (id: string, keys: readonly string[]) =>
       change<MockDef>((file) => {
         const at = file.mocks.findIndex((m) => m.id === id);
         const saved = file.mocks[at];
         if (!saved) return missing(text.common.mock);
-        if (neededEntry(saved) !== entryOf(id, key)) return conflict();
+        if (!sameEntries(neededEntries(saved), id, keys)) return conflict();
         const mocks = [...file.mocks];
         mocks[at] = { ...saved, enabled: true };
         return ok({ ...file, mocks }, mocks[at]!, [id]);
-      }, entryOf(id, key)),
+      }, keys.map((k) => entryOf(id, k))),
 
     /**
      * The editor's "Save and confirm" (gh-55, A2): saves the draft switched on (a new mock when `base` is undefined, else like
      * `updateMock`) and confirms where it goes, in one write.
      */
-    saveAndConfirm: (base: MockDef | undefined, next: MockDef, key: string, marks?: readonly Mark[]) =>
+    saveAndConfirm: (base: MockDef | undefined, next: MockDef, keys: readonly string[], marks?: readonly Mark[]) =>
       change<MockDef>(
         (file) => {
           const mock = { ...next, enabled: true };
-          if (neededEntry(mock) !== entryOf(mock.id, key)) return conflict();
+          if (!sameEntries(neededEntries(mock), mock.id, keys)) return conflict();
           return base === undefined ? add(file, mock) : update(file, base, mock);
         },
-        entryOf(next.id, key),
+        keys.map((k) => entryOf(next.id, k)),
         marks && { id: next.id, list: marks },
       ),
 

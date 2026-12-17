@@ -1,4 +1,5 @@
 import type { MockDef } from './format';
+import { isSensitiveHeader } from './network';
 
 // Where a mock sends real requests after its `request.redirect` or `request.replaceUrl` (gh-55), compared with the original
 // request (`match.url`) and the page (`match.pageUrl`). Pure TypeScript, no extension APIs. Never part of the page script or the bridge.
@@ -146,4 +147,37 @@ export function offSiteOf(m: Pick<MockDef, 'match' | 'request'>): OffSite | unde
     local: to !== undefined && LOCAL_HOSTS.has(to.host),
     unknown: !to || !from || pageSite === undefined,
   };
+}
+
+/** The start of the confirmation key of header changes (150c, F-05); a hash of the sensitive ops follows. */
+export const HEADERS = 'headers:';
+
+export interface SensitiveHeaders {
+  /** What a confirmation is for: `headers:` and a hash of the sorted (section, op, lower-cased name) of the sensitive ops. Never header values. */
+  key: string;
+  /** The sensitive header names (lower case, once each, in order of first use). */
+  names: string[];
+}
+
+/**
+ * The sensitive header ops of a mock (`isSensitiveHeader`, request and response), or undefined when it has none. The key depends on
+ * the set of (section, op, name) only, so changing values or non-sensitive headers never makes a mock wait again. Never throws, also on a half-typed draft.
+ */
+export function sensitiveHeadersOf(m: Pick<MockDef, 'request' | 'response'>): SensitiveHeaders | undefined {
+  if (!isObj(m)) return undefined;
+  const set = new Set<string>();
+  const names: string[] = [];
+  for (const section of ['request', 'response'] as const) {
+    const part = (m as Record<string, unknown>)[section];
+    const list = isObj(part) ? part.headers : undefined;
+    if (!Array.isArray(list)) continue;
+    for (const h of list as unknown[]) {
+      if (!isObj(h) || typeof h.name !== 'string' || typeof h.op !== 'string' || !isSensitiveHeader(h.name)) continue;
+      const name = h.name.toLowerCase();
+      set.add(`${section}|${h.op}|${name}`);
+      if (!names.includes(name)) names.push(name);
+    }
+  }
+  if (set.size === 0) return undefined;
+  return { key: HEADERS + sha256(JSON.stringify([...set].sort())), names };
 }

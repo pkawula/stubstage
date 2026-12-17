@@ -1,4 +1,5 @@
 import { AI_HOSTS } from './ai/types';
+import { existsSync, readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { pingReply } from './ping';
 import { manifestFor } from './manifest';
@@ -24,10 +25,11 @@ describe('gh-68 AC-4: only the exact ping is answered', () => {
 });
 
 describe('gh-68 AC-1, AC-7: manifest', () => {
-  it('chrome: exactly the three lab origins, no new permissions', () => {
-    for (const mode of ['production', 'e2e']) {
+  it('chrome: lab origin (plus test sites in e2e), no new permissions', () => {
+    for (const mode of ['production', 'development', 'e2e']) {
       const m = manifestFor({ mode, browser: 'chrome' });
-      expect(m.externally_connectable).toEqual({ matches: ['https://lab.stubstage.com/*', 'http://127.0.0.1/*', 'http://two.localhost/*'] });
+      // 150c AC-1, AC-2: test origins only in the e2e build
+      expect(m.externally_connectable).toEqual({ matches: mode === 'e2e' ? ['https://lab.stubstage.com/*', 'http://127.0.0.1/*', 'http://two.localhost/*'] : ['https://lab.stubstage.com/*'] });
       expect(m.permissions).toEqual(['storage', 'scripting', 'sidePanel', 'activeTab', 'declarativeNetRequestWithHostAccess', 'offscreen']); // + offscreen (#32 D-1, no install warning)
       expect(m.optional_host_permissions).toEqual(['http://*/*', 'https://*/*', ...AI_HOSTS]); // + AI providers (#30)
       expect('host_permissions' in m).toBe(mode === 'e2e');
@@ -35,5 +37,15 @@ describe('gh-68 AC-1, AC-7: manifest', () => {
   });
   it('firefox: no externally_connectable key', () => {
     expect('externally_connectable' in manifestFor({ mode: 'production', browser: 'firefox' })).toBe(false);
+  });
+});
+
+describe('150c AC-3: the built production manifest has no test origins', () => {
+  const built = new URL('../.output/chrome-mv3/manifest.json', import.meta.url);
+  // Only after `pnpm build` (the e2e build goes to another folder); CI's gate builds first.
+  it.skipIf(!existsSync(built))('has neither 127.0.0.1 nor two.localhost', () => {
+    const text = readFileSync(built, 'utf8');
+    expect(text).not.toContain('127.0.0.1');
+    expect(text).not.toContain('two.localhost');
   });
 });

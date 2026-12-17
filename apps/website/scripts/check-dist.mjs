@@ -15,11 +15,13 @@
 //   placeholder text ([CHECK, [DATE], [N], TODO, TBD).
 // - Articles (gh-40b AC-7): /articles and the four /articles/<slug> pages have their titles, no script, no cookie-setting code, no image or embed, and every
 //   link of their Related list is a page of the build.
+// - Security headers (150c F-08): dist/client/_headers has the CSP and the three plain headers for /*; no page has an inline script or an inline event handler (the CSP has no 'unsafe-inline' for scripts).
 // - The sitemap lists /, /playground, /privacy, the docs pages, the compare pages and the articles but not the 404 page, robots.txt allows all (AC-5, AC-9).
 import { readdirSync, readFileSync } from 'node:fs';
 import { gzipSync } from 'node:zlib';
 import { extname, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { headersFileProblems } from './security-headers.mjs';
 
 const root = fileURLToPath(new URL('../dist/client', import.meta.url));
 const sourceOfDist = (/** @type {string} */ p) => fileURLToPath(new URL(`../dist/${p}`, import.meta.url));
@@ -606,6 +608,15 @@ function walk(/** @type {string} */ dir) {
   return readdirSync(dir, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? walk(join(dir, e.name)) : [join(dir, e.name)]));
 }
 
+/** Problems of scripts the CSP (no 'unsafe-inline' in script-src) would block: a script without a file, an inline event handler, a javascript: link. */
+export function inlineScriptProblems(/** @type {string} */ html, /** @type {string} */ file) {
+  const problems = [];
+  if ([...html.matchAll(/<script\b([^>]*)>/gi)].some((m) => !/\ssrc="/i.test(m[1] ?? ''))) problems.push(`${file}: has an inline script (the CSP allows script files only)`);
+  if (/<[a-z][^>]*\son[a-z]+\s*=/i.test(html)) problems.push(`${file}: has an inline event handler`);
+  if (/href\s*=\s*["']\s*javascript:/i.test(html)) problems.push(`${file}: has a javascript: link`);
+  return problems;
+}
+
 function main() {
   /** @type {string[]} */
   let files;
@@ -630,6 +641,7 @@ function main() {
       }
       problems.push(...headProblems(raw, name));
       problems.push(...scriptProblems(raw, name));
+      problems.push(...inlineScriptProblems(raw, name));
       problems.push(...placeholderProblems(raw, name));
       if (name in COMPARE_FILES) problems.push(...compareProblems(raw, name));
       if (name in ARTICLE_FILES) problems.push(...articleProblems(raw, name, (f) => files.includes(join(root, f))));
@@ -687,6 +699,11 @@ function main() {
     problems.push(...wranglerProblems(JSON.parse(readFileSync(sourceOfDist('server/wrangler.json'), 'utf8'))));
   } catch (err) {
     problems.push(`dist/server/wrangler.json: ${err instanceof Error ? err.message : String(err)}`);
+  }
+  try {
+    problems.push(...headersFileProblems(readFileSync(join(root, '_headers'), 'utf8')));
+  } catch {
+    problems.push(...headersFileProblems(undefined));
   }
   try {
     problems.push(...seoProblems(read('sitemap-index.xml'), read('sitemap-0.xml'), read('robots.txt')));
