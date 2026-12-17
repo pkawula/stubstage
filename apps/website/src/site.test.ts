@@ -198,7 +198,7 @@ describe('privacy page: feedback from the extension (#59 AC-16)', () => {
     const t = page();
     const s4 = t.slice(t.indexOf('4. When you contact us'), t.indexOf('5. Chrome Web Store'));
     expect(s4).toContain('Feedback from the extension is a GitHub issue or an email that you review and send yourself. Stubstage sends nothing.');
-    expect(t).toContain('Last updated: 16 December 2026');
+    expect(t).toContain('Last updated: 17 December 2026');
   });
 });
 
@@ -368,7 +368,7 @@ describe('privacy page: data that leaves the browser (#149)', () => {
   it('AC-1: no "collects nothing" claims, and the In short box is honest', () => {
     const t = page();
     const meta = /description="([^"]*)"/.exec(read('./pages/privacy.astro'))?.[1] ?? '';
-    for (const bad of ['collects nothing', 'All of it stays in your browser', 'does not send any of this to us or to anyone else']) {
+    for (const bad of ['collects nothing', 'All of it stays in your browser', 'does not send any of this to us or to anyone else', 'or to anyone else']) {
       expect(t).not.toContain(bad);
       expect(meta).not.toContain(bad);
     }
@@ -378,7 +378,9 @@ describe('privacy page: data that leaves the browser (#149)', () => {
     expect(short).toMatch(/no server of ours/);
     expect(short).toMatch(/mocks (are kept|stay) on your computer/i);
     expect(short).toMatch(/nothing is sent to us/i);
-    expect(short).toMatch(/AI provider only if you turn on AI and press Send/);
+    expect(short).toMatch(/AI provider if you turn on AI and press Send/);
+    expect(short).toMatch(/files you ask it to load/);
+    expect(short).toMatch(/redirect/);
   });
   it('AC-2: section 2 has an "AI (optional)" sub-heading that says what is sent', () => {
     expect(html()).toMatch(/<h3>AI \(optional\)<\/h3>/);
@@ -416,7 +418,7 @@ describe('privacy page: data that leaves the browser (#149)', () => {
     expect(s2).toMatch(/Scenarios from AI waiting for review/);
     expect(s2).toMatch(/Ollama address/);
     expect(s2).not.toMatch(/only ways data leaves/);
-    expect(s2).toMatch(/described in this section and in sections 3 and 4/);
+    expect(s2).toMatch(/only data that leaves your computer is what you choose to send/);
     expect(s2).toMatch(/language, AI provider and model, and fields you left out/);
   });
   it('AC-4: remote files are loaded only after "Load them", without cookies', () => {
@@ -424,6 +426,19 @@ describe('privacy page: data that leaves the browser (#149)', () => {
     expect(t).toMatch(/only after you press "Load them"/);
     expect(t).toMatch(/without cookies/);
     expect(t).toMatch(/see your IP address/);
+  });
+  it('gh-149: sign-in, remote files and redirects are disclosed; section 6 names the AI provider', () => {
+    const t = page();
+    expect(t).toMatch(/opens OpenRouter's website, which handles the sign-in under its own privacy policy/);
+    expect(t).toMatch(/sends requests to the addresses written in the file/);
+    expect(t).toMatch(/Stubstage does not send any of this to us\. The only data that leaves your computer is what you choose to send/);
+    const s6 = t.slice(t.indexOf('6. Legal basis'), t.indexOf('7. Your rights'));
+    expect(s6).toMatch(/We receive no data from the extension/);
+    expect(s6).toMatch(/AI provider you choose processes what you send under its own terms/);
+    const listing = read('../../../store-screenshots/LISTING.md');
+    const du = listing.slice(listing.indexOf('### Data usage'));
+    expect(du).toMatch(/Website content/);
+    expect(du).toMatch(/Authentication information[^\n]*NOT/);
   });
   it('AC-5: which sites can read the mocks', () => {
     const t = page();
@@ -434,9 +449,9 @@ describe('privacy page: data that leaves the browser (#149)', () => {
     expect(t).toMatch(/HAR file with no known site makes mocks for every site you allowed/);
   });
   it('AC-6: dated 16 December 2026, same text and date in coming-soon', () => {
-    expect(page()).toContain('Last updated: 16 December 2026');
+    expect(page()).toContain('Last updated: 17 December 2026');
     const old = repo('coming-soon/privacy.html');
-    if (existsSync(old)) expect(readFileSync(old, 'utf8')).toContain('Last updated: 16 December 2026');
+    if (existsSync(old)) expect(readFileSync(old, 'utf8')).toContain('Last updated: 17 December 2026');
   });
   it('AC-7..10: README, MARKETING, LISTING and the home page say the same', () => {
     const readme = read('../../../README.md');
