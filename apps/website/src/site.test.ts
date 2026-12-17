@@ -233,9 +233,9 @@ describe('config (AC-2, AC-7, AC-9, AC-12)', () => {
     expect(w).toContain('"analytics_engine_datasets": [{ "binding": "INSTALLS", "dataset": "stubstage_installs" }]');
     expect(w).not.toMatch(/"(?:kv_namespaces|durable_objects|d1_databases|r2_buckets|queues|services|secrets)"/);
   });
-  it('INSTALL_TARGET is "/" until the store listing exists, and the only var (gh-41 AC-4)', () => {
+  it('INSTALL_TARGET is the store listing, and the only var (gh-41 AC-4)', () => {
     const w = read('../wrangler.jsonc');
-    expect(/"vars":\s*\{([^}]*)\}/.exec(w)?.[1]?.trim()).toBe('"INSTALL_TARGET": "/"');
+    expect(/"vars":\s*\{([^}]*)\}/.exec(w)?.[1]?.trim()).toBe('"INSTALL_TARGET": "https://chromewebstore.google.com/detail/lcbebgocohhmkefplkbcjjfaghdekncp"');
   });
   it('/install has no rule in public/_redirects: it is the Worker route (gh-41 AC-5)', () => {
     const r = read('../public/_redirects');

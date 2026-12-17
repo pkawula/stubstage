@@ -12,6 +12,6 @@
   "routes": [{ "pattern": "stubstage.com", "custom_domain": true }],
   // Counts "Add to Chrome" clicks: one data point per click (time, and the page or site it came from). Dataset is created on first write.
   "analytics_engine_datasets": [{ "binding": "INSTALLS", "dataset": "stubstage_installs" }],
-  // Where /install goes. "/" until the store listing exists; then its https://chromewebstore.google.com/detail/... URL (nothing else is accepted).
-  "vars": { "INSTALL_TARGET": "/" }
+  // Where /install goes: "/" or an https://chromewebstore.google.com/detail/... URL (nothing else is accepted). ID from the manifest key (apps/extension/shared/manifest.ts).
+  "vars": { "INSTALL_TARGET": "https://chromewebstore.google.com/detail/lcbebgocohhmkefplkbcjjfaghdekncp" }
 }
