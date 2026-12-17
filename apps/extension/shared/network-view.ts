@@ -1,4 +1,4 @@
-import { isGranted, offSiteOf, planNetwork, type Access, type MockDef, type MockFile, type OffSite } from '@stubstage/core/format';
+import { isGranted, offSiteOf, planNetwork, sensitiveHeadersOf, type Access, type MockDef, type MockFile, type OffSite } from '@stubstage/core/format';
 import { entryOf, heldIds } from './confirmations';
 import type { NetStatus } from './net-sync';
 import { text } from './text/text';
@@ -9,8 +9,8 @@ export interface WarnView {
   /** The destination, as the warning names it. */
   to: string;
   chip: string;
-  /** What a confirmation is for (origin or `unknown`). */
-  key: string;
+  /** What the confirmation is for: the destination key (origin or `unknown:`) and the header key (`headers:`), as the mock needs them now. */
+  keys: string[];
   confirmed: boolean;
   confirm: { text: string; label: string };
   /** The editor's button for an unsaved draft (Amendment A2). */
@@ -24,20 +24,27 @@ function textOf(o: OffSite): string {
   return o.unknown ? text.offsite.unknownSide({ to: o.origin }) : text.offsite.offSite({ to: o.origin });
 }
 
-/** The warning of a mock that may send requests to another site, as plain data. Undefined for any other mock. */
+/** The warning of a mock that may send requests to another site or changes sensitive headers, as plain data. Undefined for any other mock. */
 export function warnView(m: MockDef, confirmed: readonly string[]): WarnView | undefined {
   const o = offSiteOf(m);
-  if (!o) return undefined;
-  const to = destinationOf(o);
+  const h = sensitiveHeadersOf(m);
+  if (!o && !h) return undefined;
+  const names = h?.names.join(', ') ?? '';
+  const dest = o ? destinationOf(o) : undefined;
+  // What the buttons and the waiting line name: the site, the header changes, or both.
+  const to = dest === undefined ? text.offsite.headersTo : h ? text.offsite.toAndHeaders({ to: dest }) : dest;
+  const keys = [...(o ? [o.key] : []), ...(h ? [h.key] : [])];
+  const name = typeof m.name === 'string' ? m.name : '';
+  const chip = [...(dest !== undefined ? [text.offsite.chip({ to: dest })] : []), ...(h ? [text.offsite.chipHeaders({ names })] : [])].join(' · ');
   return {
     title: text.offsite.title,
-    text: textOf(o),
+    text: [...(o ? [textOf(o)] : []), ...(h ? [text.offsite.headersWarn({ names })] : [])].join(' '),
     to,
-    chip: text.offsite.chip({ to }),
-    key: o.key,
-    confirmed: confirmed.includes(entryOf(m.id, o.key)),
-    confirm: { text: text.offsite.confirm({ to }), label: text.offsite.confirmLabel({ to, name: typeof m.name === 'string' ? m.name : '' }) },
-    saveConfirm: { text: text.offsite.saveConfirm({ to }), label: text.offsite.saveConfirmLabel({ to, name: typeof m.name === 'string' ? m.name : '' }) },
+    chip,
+    keys,
+    confirmed: keys.every((k) => confirmed.includes(entryOf(m.id, k))),
+    confirm: { text: text.offsite.confirm({ to }), label: text.offsite.confirmLabel({ to, name }) },
+    saveConfirm: { text: text.offsite.saveConfirm({ to }), label: text.offsite.saveConfirmLabel({ to, name }) },
   };
 }
 
@@ -49,8 +56,8 @@ export interface NetRow {
   clashes: string[];
   /** Sites the rule needs and does not have. */
   needs: { pattern: string; host: string; text: string; label: string }[];
-  /** The mock waits for a confirm of its destination (gh-55). */
-  confirm?: { key: string; text: string; label: string };
+  /** The mock waits for a confirm of its destination or header changes (gh-55, 150c). */
+  confirm?: { keys: string[]; text: string; label: string };
 }
 export interface NetView {
   error?: string;
@@ -89,7 +96,7 @@ export function networkView(file: MockFile, access: Access, status: NetStatus, c
             const host = new URL(pattern.slice(0, -1)).hostname;
             return { pattern, host, text: text.network.needs({ host }), label: text.network.allow({ host }) };
           }),
-        ...(warn && m.reasons.length === 0 ? { confirm: { key: warn.key, ...warn.confirm } } : {}),
+        ...(warn && m.reasons.length === 0 ? { confirm: { keys: warn.keys, ...warn.confirm } } : {}),
       };
     }),
   };

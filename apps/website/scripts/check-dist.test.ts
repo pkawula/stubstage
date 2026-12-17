@@ -2,7 +2,8 @@ import { readFileSync } from 'node:fs';
 import { gzipSync } from 'node:zlib';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
-import { ARTICLE_FILES, articleProblems, builtFile, compareProblems, placeholderProblems, clipProblems, CLIP_SLUGS, DOCS_FILES, docsPageProblems, pagefindCodeProblems, pagefindProblems, pageGraph, mp4Info, videoProblems, webmInfo, fontProblems, jsBudgetProblems, jsGraph, pageJsProblems, scriptProblems, socialProblems, webpSize, foreignCssRefs, foreignHtmlRefs, headProblems, seoProblems, storageProblems, wranglerProblems } from './check-dist.mjs';
+import { headerProblems, headersFileProblems, headersOfRule } from './security-headers.mjs';
+import { inlineScriptProblems, ARTICLE_FILES, articleProblems, builtFile, compareProblems, placeholderProblems, clipProblems, CLIP_SLUGS, DOCS_FILES, docsPageProblems, pagefindCodeProblems, pagefindProblems, pageGraph, mp4Info, videoProblems, webmInfo, fontProblems, jsBudgetProblems, jsGraph, pageJsProblems, scriptProblems, socialProblems, webpSize, foreignCssRefs, foreignHtmlRefs, headProblems, seoProblems, storageProblems, wranglerProblems } from './check-dist.mjs';
 
 const OG = `<meta property="og:title" content="T"><meta property="og:description" content="d"><meta property="og:url" content="https://stubstage.com/x">
 <meta property="og:type" content="website"><meta property="og:image" content="https://stubstage.com/og.png"><meta property="og:image:width" content="1200">
@@ -423,5 +424,46 @@ describe('check-dist: article pages (gh-40b AC-7)', () => {
   it('gives an article page no script, like every page outside the script pages', () => {
     expect(scriptProblems(page, file)).toEqual([]);
     expect(scriptProblems(page.replace('<h1>', '<script>1</script><h1>'), file)).toHaveLength(1);
+  });
+});
+
+// 150c AC-13: the security headers.
+const GOOD_HEADERS = readFileSync(fileURLToPath(new URL('../public/_headers', import.meta.url)), 'utf8')
+  .split('\n')
+  .filter((l) => !l.startsWith('#'))
+  .join('\n');
+describe('check-dist: security headers (150c AC-13)', () => {
+  it('passes on public/_headers', () => {
+    expect(headersFileProblems(GOOD_HEADERS)).toEqual([]);
+    const rule = headersOfRule(GOOD_HEADERS)!;
+    expect(rule['content-security-policy']).toContain("default-src 'self'");
+    expect(rule['x-frame-options']).toBe('DENY');
+  });
+  it('fails when the file is missing, has no /* rule, or lacks a header or a directive', () => {
+    expect(headersFileProblems(undefined).join()).toContain('missing');
+    expect(headersFileProblems('/_astro/*\n  Cache-Control: x\n').join()).toContain('no rule for /*');
+    for (const header of ['Content-Security-Policy', 'X-Content-Type-Options', 'Referrer-Policy', 'X-Frame-Options']) {
+      const without = GOOD_HEADERS.split('\n').filter((l) => !l.trim().startsWith(`${header}:`)).join('\n');
+      expect(headersFileProblems(without).join().toLowerCase(), header).toContain(header.toLowerCase());
+    }
+    for (const part of ["object-src 'none'", "base-uri 'self'", "form-action 'self'", "frame-ancestors 'none'", "style-src 'self' 'unsafe-inline'", "'wasm-unsafe-eval'", 'https://static.cloudflareinsights.com', 'https://cloudflareinsights.com']) {
+      expect(headersFileProblems(GOOD_HEADERS.replace(part, '')).length, part).toBeGreaterThan(0);
+    }
+  });
+  it('fails on a wrong plain value, an unsafe script-src, or a rule for another path', () => {
+    expect(headersFileProblems(GOOD_HEADERS.replace('DENY', 'SAMEORIGIN')).join()).toContain('x-frame-options');
+    expect(headersFileProblems(GOOD_HEADERS.replace("script-src 'self'", "script-src 'unsafe-inline' 'self'")).join()).toContain("'unsafe-inline'");
+    expect(headersFileProblems(GOOD_HEADERS.replace(/^\/\*/m, '/docs/*')).join()).toContain('no rule for /*');
+  });
+  it('headerProblems reads a response the same way', () => {
+    const rule = headersOfRule(GOOD_HEADERS)!;
+    expect(headerProblems((n) => rule[n] ?? null, 'x')).toEqual([]);
+    expect(headerProblems(() => null, 'x').length).toBe(4);
+  });
+  it('no inline script, inline handler or javascript: link in a page', () => {
+    expect(inlineScriptProblems('<script type="module" src="/_astro/a.js"></script><a href="/x">x</a>', 'p')).toEqual([]);
+    expect(inlineScriptProblems('<script>alert(1)</script>', 'p').join()).toContain('inline script');
+    expect(inlineScriptProblems('<a onclick="x()">x</a>', 'p').join()).toContain('inline event handler');
+    expect(inlineScriptProblems('<a href="javascript:x()">x</a>', 'p').join()).toContain('javascript:');
   });
 });

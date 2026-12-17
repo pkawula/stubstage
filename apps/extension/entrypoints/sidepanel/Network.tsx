@@ -52,7 +52,7 @@ export function Network({ save, locked }: { save(run: () => Promise<StoreResult<
             ))}
             {row.confirm && (
               <p>
-                <button className="secondary small" aria-label={row.confirm.label} disabled={locked} onClick={() => void save(() => store().confirm(row.id, row.confirm!.key))}>
+                <button className="secondary small" aria-label={row.confirm.label} disabled={locked} onClick={() => void save(() => store().confirm(row.id, row.confirm!.keys))}>
                   {row.confirm.text}
                 </button>
               </p>

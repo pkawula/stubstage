@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { AddressInfo } from 'node:net';
 import type { BrowserContext } from '@playwright/test';
-import { offSiteOf, type MockDef } from '@stubstage/core/format';
+import { offSiteOf, sensitiveHeadersOf, type MockDef } from '@stubstage/core/format';
 import { expect, test, type Page, type Worker } from './fixtures';
 import { readIndex, resolveLab } from './lab-prepare.mjs';
 
@@ -128,8 +128,8 @@ async function importMock(context: BrowserContext, worker: Worker, mockFile: str
   // Import switches a mock off when it may send requests to another site, or cannot tell (a `contains` url with `replaceUrl`)
   // until the person confirms where it goes (gh-55). The rig confirms the mocks the file has switched on, as a person would.
   const wanted = (JSON.parse(mockFile) as { mocks: MockDef[] }).mocks.filter((m) => m.enabled).flatMap((m) => {
-    const key = offSiteOf(m)?.key;
-    return key === undefined ? [] : [{ id: m.id, key }];
+    const keys = [offSiteOf(m)?.key, sensitiveHeadersOf(m)?.key].filter((k): k is string => k !== undefined);
+    return keys.length === 0 ? [] : [{ id: m.id, keys }];
   });
   const bed = await context.newPage();
   await bed.goto(`chrome-extension://${extensionId(worker)}/testbed.html`);
@@ -137,7 +137,7 @@ async function importMock(context: BrowserContext, worker: Worker, mockFile: str
   const error = await bed.evaluate(async ({ text, confirm }) => {
     type R = { ok: boolean; value?: unknown; error?: unknown };
     const g = globalThis as unknown as {
-      stubstage: { read(): Promise<R>; importFile(base: unknown, incoming: unknown, choices: unknown): Promise<R>; confirm(id: string, key: string): Promise<R> };
+      stubstage: { read(): Promise<R>; importFile(base: unknown, incoming: unknown, choices: unknown): Promise<R>; confirm(id: string, keys: string[]): Promise<R> };
       stubstageShare: { parseImport(t: string): { ok: boolean; file?: unknown; error?: unknown; errors?: unknown } };
     };
     const parsed = g.stubstageShare.parseImport(text);
@@ -145,8 +145,8 @@ async function importMock(context: BrowserContext, worker: Worker, mockFile: str
     const base = (await g.stubstage.read()).value;
     const done = await g.stubstage.importFile(base, parsed.file, {});
     if (!done.ok) return `importFile failed: ${JSON.stringify(done.error)}`;
-    for (const { id, key } of confirm) {
-      const sure = await g.stubstage.confirm(id, key);
+    for (const { id, keys } of confirm) {
+      const sure = await g.stubstage.confirm(id, keys);
       if (!sure.ok) return `confirm of ${id} failed: ${JSON.stringify(sure.error)}`;
     }
     return null;

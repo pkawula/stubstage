@@ -704,6 +704,10 @@ export type Text = {
     offSite: (params: { to: string | number }) => string;
     unknownSide: (params: { to: string | number }) => string;
     unknownTo: string;
+    headersTo: string;
+    toAndHeaders: (params: { to: string | number }) => string;
+    headersWarn: (params: { names: string | number }) => string;
+    chipHeaders: (params: { names: string | number }) => string;
     local: (params: { to: string | number }) => string;
     chip: (params: { to: string | number }) => string;
     waiting: (params: { to: string | number }) => string;

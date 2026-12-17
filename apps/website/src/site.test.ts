@@ -282,11 +282,11 @@ describe('config (AC-2, AC-7, AC-9, AC-12)', () => {
     expect(ci).toMatch(/on:\n {2}push:\n {4}branches: \['batch\/\*\*'\]\n {2}workflow_dispatch:/);
     expect(ci).not.toMatch(/pull_request|main|secrets|playwright|e2e/i);
     expect(ci).toContain('cancel-in-progress: true');
-    const steps = [...ci.matchAll(/^ {6}- (?:uses|run): (.+)$/gm)].map((m) => m[1]);
+    const steps = [...ci.matchAll(/^ {6}- (?:uses|run): (.+)$/gm)].map((m) => m[1]?.replace(/@[0-9a-f]{40} # v[\d.]+$/, '@pinned'));
     expect(steps).toEqual([
-      'actions/checkout@v4',
-      'pnpm/action-setup@v4',
-      'actions/setup-node@v4',
+      'actions/checkout@pinned',
+      'pnpm/action-setup@pinned',
+      'actions/setup-node@pinned',
       'pnpm install --frozen-lockfile',
       'pnpm lint',
       'pnpm typecheck',

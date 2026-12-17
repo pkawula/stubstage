@@ -63,7 +63,7 @@ const RowView = memo(function RowView({ row, locked, save, flip, onOpen, ask }: 
           {row.sceneOff && <span className="chip bad">{text.mocks.sceneOff}</span>}
         </div>
       )}
-      {warn && <OffSiteWarning id={warnId} warn={warn} short onConfirm={locked ? undefined : () => void save(() => store().confirm(row.id, warn.key))} />}
+      {warn && <OffSiteWarning id={warnId} warn={warn} short onConfirm={locked ? undefined : () => void save(() => store().confirm(row.id, warn.keys))} />}
       <div className="mock-actions">
         <button className="secondary small" data-open={row.id} aria-label={text.mocks.openLabel({ name: row.name })} onClick={() => onOpen(row.id)}>
           {text.common.open}

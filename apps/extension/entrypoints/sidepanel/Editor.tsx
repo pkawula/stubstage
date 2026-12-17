@@ -62,7 +62,7 @@ export function Editor({ draft, setDraft, file, locked, tabId, played, save, onL
 
   // Checks against the kept API file (issue 26). Marks made here are kept with the mock on save only (AC-14).
   // `confirm`: the box came from "Save and confirm" (gh-55), so its Save anyway also confirms that destination.
-  const [check, setCheck] = useState<{ mode: CheckMode; mock: MockDef; result: MockCheck; confirm?: string }>();
+  const [check, setCheck] = useState<{ mode: CheckMode; mock: MockDef; result: MockCheck; confirm?: string[] }>();
   const [pending, setPending] = useState<Mark[]>();
   const [checkTick, setCheckTick] = useState(0);
   const checkRef = useRef<HTMLDivElement>(null);
@@ -271,13 +271,13 @@ export function Editor({ draft, setDraft, file, locked, tabId, played, save, onL
   const unsaved = dirty || draft.isNew;
   const confirmProblems = warn && unsaved ? (jsonProblem ? [jsonProblem] : saveErrors(draft.mock, scenes, draft.id).map((e) => `${describe(e.path)}: ${e.message}`)) : [];
   /** `anyway`: saves with problems against the API file left, like Save anyway (AC-13). */
-  const confirmTo = async (key: string, anyway = false) => {
+  const confirmTo = async (keys: string[], anyway = false) => {
     const mock = { ...draft.mock, enabled: true } as unknown as MockDef;
     const start = draft.start as unknown as MockDef;
     // Saving here runs the same API check as Save: open problems show the box first (AC-13).
     const result = unsaved ? run(mock) : undefined;
     if (result && !anyway && openProblems(mock, result, marks).length > 0) {
-      setCheck({ mode: 'save', mock, result, confirm: key });
+      setCheck({ mode: 'save', mock, result, confirm: keys });
       setCheckTick((n) => n + 1);
       return;
     }
@@ -285,7 +285,7 @@ export function Editor({ draft, setDraft, file, locked, tabId, played, save, onL
     let next: MockDef | undefined;
     setSaving(mock as unknown as J);
     const ok = await save(async () => {
-      const r = unsaved ? await store().saveAndConfirm(draft.isNew ? undefined : start, mock, key, keep) : await store().confirm(draft.id, key);
+      const r = unsaved ? await store().saveAndConfirm(draft.isNew ? undefined : start, mock, keys, keep) : await store().confirm(draft.id, keys);
       if (r.ok) next = r.value;
       return r;
     });
@@ -379,7 +379,7 @@ export function Editor({ draft, setDraft, file, locked, tabId, played, save, onL
           <OffSiteWarning
             id="editor-warn"
             warn={warn}
-            onConfirm={locked || conflict !== 'none' ? undefined : () => void confirmTo(warn.key)}
+            onConfirm={locked || conflict !== 'none' ? undefined : () => void confirmTo(warn.keys)}
             {...(unsaved ? { button: warn.saveConfirm, problems: confirmProblems } : {})}
           />
         )}

@@ -1,7 +1,7 @@
 import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import type { BrowserContext, Page, Worker } from '@playwright/test';
-import { offSiteOf, type MockDef } from '@stubstage/core/format';
+import { offSiteOf, sensitiveHeadersOf, type MockDef } from '@stubstage/core/format';
 import { expect, file, launch, registered, seed, test as base, type MockData } from './fixtures';
 
 // Redirects and header changes (issue 12), with local servers and real Chrome rules only.
@@ -34,8 +34,8 @@ const rules = (worker: Worker) => worker.evaluate(() => chrome.declarativeNetReq
 /** Saves the mocks and waits until Chrome has their rules. Every destination on another site is confirmed first (gh-55). */
 async function use(worker: Worker, mocks: MockData[], count: number, limit = 5000) {
   const confirmed = mocks.flatMap((m) => {
-    const o = offSiteOf(m as unknown as MockDef);
-    return o ? [`${m.id}|${o.key}`] : [];
+    const d = m as unknown as MockDef;
+    return [offSiteOf(d)?.key, sensitiveHeadersOf(d)?.key].flatMap((k) => (k === undefined ? [] : [`${m.id}|${k}`]));
   });
   await worker.evaluate((c) => chrome.storage.local.set({ 'stubstage:confirmed': c }), confirmed);
   await seed(worker, file(mocks));

@@ -6,6 +6,7 @@ import { readFileSync } from 'node:fs';
 import { createServer } from 'node:net';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { checkDocs, checkFooter } from './footer-check.mjs';
+import { headerProblems } from './security-headers.mjs';
 
 /** Visible text of an HTML string: tags dropped, common entities decoded, whitespace collapsed. */
 export function textOf(/** @type {string} */ html) {
@@ -361,6 +362,9 @@ export function articleIndexProblems(/** @type {string} */ html) {
   return problems;
 }
 
+/** Pages whose security headers the smoke check reads (the 404 page is `/does-not-exist`). */
+export const HEADER_PATHS = ['/', '/docs', '/playground', '/privacy', '/does-not-exist'];
+
 /** The Set-Cookie lines of a response. */
 const cookiesOf = (/** @type {Response} */ res) => res.headers.getSetCookie();
 
@@ -389,6 +393,11 @@ export async function smoke(baseUrl, opts = {}) {
     if (/speculationrules/i.test(body)) fail(path, 'has speculation rules (a prefetch of /install would be counted as a click)');
     if (/<link\b[^>]*rel=["']?(?:prefetch|prerender)/i.test(body)) fail(path, 'has a rel=prefetch/prerender link');
     bodies.set(path, body);
+    // 150c AC-14: the security headers (`_headers`) on these pages.
+    if (HEADER_PATHS.includes(path)) {
+      const problem = headerProblems((n) => res.headers.get(n), path);
+      if (problem.length) fail(path, problem.join('; '));
+    }
     return { res, body };
   };
 
@@ -441,6 +450,9 @@ export async function smoke(baseUrl, opts = {}) {
   if (!/<h1[^>]*>\s*Privacy policy\s*<\/h1>/.test(privacy.body)) fail('/privacy', 'no h1 "Privacy policy"');
   if (!textOf(privacy.body).includes('Cloudflare Web Analytics') || !textOf(privacy.body).includes('/install')) fail('/privacy', 'does not name Cloudflare Web Analytics and /install');
   log('ok /privacy is 200 and names the visit counting');
+  // 150c AC-10: a private way to report a vulnerability, a mail link that works while the repo is private.
+  if (!textOf(privacy.body).includes('security problem') || !/<a\b[^>]*href="mailto:hello@stubstage\.com"/.test(privacy.body)) fail('/privacy', 'no "security problem" statement with a mailto:hello@stubstage.com link');
+  log('ok /privacy has the security contact');
 
   // AC-7: install redirect.
   const install = await get('/install');

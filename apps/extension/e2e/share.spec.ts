@@ -1,4 +1,4 @@
-import { offSiteOf, type MockDef } from '@stubstage/core/format';
+import { offSiteOf, sensitiveHeadersOf, type MockDef } from '@stubstage/core/format';
 import { FULL } from '../../../packages/core/src/share.fixture';
 import { expect, seed, stored, test, type Page, type Worker } from './fixtures';
 
@@ -8,8 +8,7 @@ const extensionId = (worker: Worker) => new URL(worker.url()).host;
 test('AC-3: export, import into empty storage and export again gives the same file, for a mock, a scene and everything', async ({ context, worker }) => {
   // gh-55: a mock that sends requests to another site comes in switched off unless its destination is confirmed.
   const confirmed = (FULL() as { mocks: MockDef[] }).mocks.flatMap((m) => {
-    const o = offSiteOf(m);
-    return o ? [`${m.id}|${o.key}`] : [];
+    return [offSiteOf(m)?.key, sensitiveHeadersOf(m)?.key].flatMap((k) => (k === undefined ? [] : [`${m.id}|${k}`]));
   });
   expect(confirmed.length).toBeGreaterThan(0);
   await seed(worker, FULL());

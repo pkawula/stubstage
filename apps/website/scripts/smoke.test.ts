@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import labCases from '../src/data/lab-cases.json';
 import { describe, expect, it } from 'vitest';
 import { ARTICLE_PAGES, articleIndexProblems, articlePageProblems, COMPARE_PAGES, compareIndexProblems, comparePageProblems, DOCS_MENU, DOCS_PAGES, docsProblems, homeProblems, labLinkProblems, playgroundProblems, smoke, textOf, TABS } from './smoke.mjs';
@@ -69,7 +71,7 @@ const articleIndexHtml = () =>
 const PAGES: Record<string, { status: number; body: string; headers?: Record<string, string> }> = {
   '/': { status: 200, body: HOME },
   '/playground': { status: 200, body: PLAYGROUND },
-  '/privacy': { status: 200, body: layout('Privacy', '<h1>Privacy policy</h1><p>We count visits with Cloudflare Web Analytics. The Add to Chrome button goes through stubstage.com/install.</p>') },
+  '/privacy': { status: 200, body: layout('Privacy', '<h1>Privacy policy</h1><p>We count visits with Cloudflare Web Analytics. The Add to Chrome button goes through stubstage.com/install.</p><p>Found a security problem? Write to <a href="mailto:hello@stubstage.com">hello@stubstage.com</a>.</p>') },
   ...Object.fromEntries(DOCS_PAGES.map((p) => [p.path, { status: 200, body: docsHtml(p) }])),
   '/compare': { status: 200, body: compareIndexHtml() },
   ...Object.fromEntries(COMPARE_PAGES.map((c) => [c.path, { status: 200, body: compareHtml(c) }])),
@@ -90,10 +92,17 @@ const PAGES: Record<string, { status: number; body: string; headers?: Record<str
   '/robots.txt': { status: 200, body: 'Sitemap: https://stubstage.com/sitemap-index.xml' },
 };
 
+const SECURITY: Record<string, string> = Object.fromEntries(
+  readFileSync(fileURLToPath(new URL('../public/_headers', import.meta.url)), 'utf8')
+    .split('\n')
+    .filter((l) => /^\s+[A-Za-z-]+:/.test(l))
+    .map((l) => [l.slice(0, l.indexOf(':')).trim(), l.slice(l.indexOf(':') + 1).trim()]),
+);
+
 function fakeFetch(pages: typeof PAGES): typeof fetch {
   return (async (url: string) => {
     const page = pages[new URL(url).pathname] ?? { status: 404, body: 'nope' };
-    return new Response(page.body, { status: page.status, headers: page.headers });
+    return new Response(page.body, { status: page.status, headers: { ...SECURITY, ...page.headers } });
   }) as unknown as typeof fetch;
 }
 
@@ -131,12 +140,27 @@ describe('smoke (AC-5..8)', () => {
     await expect(run({ ...PAGES, '/privacy': { status: 200, body: PAGES['/privacy']!.body + '<script>document.cookie="a=b"</script>' } })).rejects.toThrow('document.cookie');
   });
   it('fails when two pages share a title', async () => {
-    await expect(run({ ...PAGES, '/privacy': { status: 200, body: layout('Home', '<h1>Privacy policy</h1><p>Cloudflare Web Analytics /install</p>') } })).rejects.toThrow('unique');
+    await expect(run({ ...PAGES, '/privacy': { status: 200, body: layout('Home', '<h1>Privacy policy</h1><p>Cloudflare Web Analytics /install security problem <a href="mailto:hello@stubstage.com">m</a></p>') } })).rejects.toThrow('unique');
   });
   it('fails when the 404 page lacks the heading or a link', async () => {
     const nf = PAGES['/does-not-exist']!;
     await expect(run({ ...PAGES, '/does-not-exist': { ...nf, body: nf.body.replace('Nobody mocked this page', 'Oops') } })).rejects.toThrow('h1');
     await expect(run({ ...PAGES, '/does-not-exist': { ...nf, body: nf.body.replace('/playground', '/play') } })).rejects.toThrow('Try the playground');
+  });
+});
+
+describe('150c AC-10, AC-14: security contact and headers', () => {
+  it('fails when /privacy has no security statement or no mailto link', async () => {
+    const body = PAGES['/privacy']!.body;
+    await expect(run({ ...PAGES, '/privacy': { status: 200, body: body.replace('security problem', 'problem') } })).rejects.toThrow('security problem');
+    await expect(run({ ...PAGES, '/privacy': { status: 200, body: body.replace('mailto:', 'https://') } })).rejects.toThrow('mailto:hello@stubstage.com');
+  });
+  it('fails when a header is missing or weak on /, /docs, /playground, /privacy or the 404 page', async () => {
+    for (const path of ['/', '/docs', '/playground', '/privacy', '/does-not-exist']) {
+      const page = PAGES[path]!;
+      await expect(run({ ...PAGES, [path]: { ...page, headers: { 'Content-Security-Policy': "default-src *" } } }), path).rejects.toThrow(`${path} failed`);
+      await expect(run({ ...PAGES, [path]: { ...page, headers: { 'X-Frame-Options': 'SAMEORIGIN' } } }), path).rejects.toThrow('x-frame-options');
+    }
   });
 });
 
