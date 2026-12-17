@@ -58,19 +58,31 @@ export const labCaseUrl = (id: string): string => `https://lab.stubstage.com/cas
 /** The case at `<section>/<id>`, or undefined when the lab list has none. */
 export const labCase = (list: LabCases, id: string) => list.cases.find((c) => c.path === `/cases/${id}/`);
 
-/** Every string the extension shows, read from the source of `en.ts`: `'…'`, `"…"` and template literals. A `${…}` part matches any text. */
+/** Every string the extension shows, read from `en.json` (`shared/text/locales`). A value of a message (`{host}`, a plural) matches any text. */
 export function uiPatterns(source: string): RegExp[] {
-  const out: RegExp[] = [];
   const esc = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-  for (const m of source.matchAll(/'((?:[^'\\\n]|\\.)*)'|"((?:[^"\\\n]|\\.)*)"|`((?:[^`\\]|\\.)*)`/g)) {
-    const raw = m[1] ?? m[2] ?? m[3] ?? '';
-    const text = raw.replace(/\\(.)/g, '$1');
-    if (m[3] !== undefined && raw.includes('${')) {
-      const fixed = raw.split(/\$\{[^}]*\}/).map((p) => p.replace(/\\(.)/g, '$1'));
-      if (fixed.join('').trim().length < 3) continue; // `${a}` or `${a}${b}` would match any text
-      const parts = fixed.map(esc);
-      out.push(new RegExp(`^${parts.join('.+')}$`));
-    } else out.push(new RegExp(`^${esc(text)}$`));
+  const strings = (tree: unknown): string[] => (typeof tree === 'string' ? [tree] : tree && typeof tree === 'object' ? Object.values(tree).flatMap(strings) : []);
+  const out: RegExp[] = [];
+  for (const message of strings(JSON.parse(source))) {
+    if (message.includes('{')) {
+      // the text between the `{…}` parts of an ICU message; each part stands for any text
+      const fixed: string[] = [];
+      let depth = 0;
+      let here = '';
+      for (const c of message) {
+        if (c === '{') {
+          if (depth === 0) {
+            fixed.push(here);
+            here = '';
+          }
+          depth++;
+        } else if (c === '}') depth--;
+        else if (depth === 0) here += c;
+      }
+      fixed.push(here);
+      if (fixed.join('').trim().length < 3) continue; // `{a}` or `{a}{b}` would match any text
+      out.push(new RegExp(`^${fixed.map(esc).join('.+')}$`));
+    } else out.push(new RegExp(`^${esc(message)}$`));
   }
   return out;
 }

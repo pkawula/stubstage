@@ -159,7 +159,7 @@ export function lmProxy(connect: () => LmPort, ensure: () => Promise<void>): Lan
             resolve(r.value);
             stop();
           },
-          () => void (!done && ((done = true), reject(new Error('offscreen closed')))),
+          () => void (!done && ((done = true), reject(new Error('offscreen-closed')))),
         );
       });
     },
@@ -185,9 +185,9 @@ export function lmProxy(connect: () => LmPort, ensure: () => Promise<void>): Lan
                 (r) => {
                   if (r.type === 'chunk' && typeof r.text === 'string') end(() => c.enqueue(r.text));
                   else if (r.type === 'done') end(() => ((over = true), c.close()));
-                  else if (r.type === 'error') end(() => ((over = true), c.error(new Error('model failed'))));
+                  else if (r.type === 'error') end(() => ((over = true), c.error(new Error('model-failed'))));
                 },
-                () => void (!over && end(() => c.error(new Error('offscreen closed')))),
+                () => void (!over && end(() => c.error(new Error('offscreen-closed')))),
               );
               o?.signal?.addEventListener('abort', () => (stop?.(), end(() => c.error(new Error('aborted')))), { once: true });
             },

@@ -3,6 +3,7 @@ import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { fileURLToPath } from 'node:url';
 import { test as base, chromium, expect, type BrowserContext, type Page, type Worker } from '@playwright/test';
+import { launchTarget } from './real-apps/targets';
 
 export const EXTENSION = fileURLToPath(new URL('../.output/chrome-mv3-e2e', import.meta.url));
 export const API = '/api/stubstage-proof';
@@ -24,16 +25,23 @@ window.result = fetch('${API}').then(async (r) => (await r.json()).cue ?? 'real'
 
 export interface Site { url: string; otherUrl: string; apiHits: number }
 
-export const launch = (profile: string) =>
-  chromium.launchPersistentContext(profile, {
-    channel: 'chromium',
-    args: [`--disable-extensions-except=${EXTENSION}`, `--load-extension=${EXTENSION}`],
-  });
+/** `TARGET` unset or `chromium`: Playwright Chromium. Other targets (`brave`, `edge`, `chrome-store`) are for `test:real-apps` and keep their own language. */
+export const launch = (profile: string, locale = 'en-US') =>
+  process.env.TARGET && process.env.TARGET !== 'chromium'
+    ? launchTarget(process.env.TARGET, profile, EXTENSION)
+    : chromium.launchPersistentContext(profile, {
+        channel: 'chromium',
+        // The browser's language is fixed, so the language and the dates do not depend on the machine that runs the tests.
+        locale,
+        args: [`--disable-extensions-except=${EXTENSION}`, `--load-extension=${EXTENSION}`],
+      });
 export const registered = (worker: Worker) =>
   worker.evaluate(async () => (await chrome.scripting.getRegisteredContentScripts()).length);
 
 export const test = base.extend<{ context: BrowserContext; worker: Worker; site: Site }>({
   context: async ({}, provide) => {
+    // test:real-apps found that this browser does not load the unpacked build: skip with the reason.
+    if (process.env.STUBSTAGE_UNSUPPORTED) base.skip(true, process.env.STUBSTAGE_UNSUPPORTED);
     const context = await launch('');
     await provide(context);
     await context.close();

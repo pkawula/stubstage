@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { liveRows, type RecordRow } from '../../shared/record-view';
 import { browserRecordApi, MAX_RECORD_BYTES, MAX_RECORD_CALLS, recordTab, type Recording } from '../../shared/recording';
-import { en } from '../../shared/text/en';
+import { text } from '../../shared/text/text';
 import { useHarImport, type HarImport } from './har-import';
 
 // "Record this page" (#22). The recording lives in this panel only: while recording in `recordTab`, after Stop in the panel's
@@ -23,7 +23,7 @@ export interface Recorder {
   /** What happened last (mocks made, the tab closed), shown in the Mocks tab. */
   note?: string;
   clearNote(): void;
-  start(tabId: number, host: string): void;
+  start(tabId: number, host: string, site?: string): void;
   stop(): void;
   /** Drops the recording, caught calls and all. */
   discard(): void;
@@ -44,7 +44,7 @@ export function useRecording(onAutoStop?: () => void): Recorder {
   useEffect(() => {
     autoStop.current = onAutoStop;
   });
-  const about = useRef<{ tabId: number; host: string; startedAt: number; title?: string }>(undefined);
+  const about = useRef<{ tabId: number; host: string; site?: string; startedAt: number; title?: string }>(undefined);
   const har = useHarImport({
     onDone: (status) => {
       setPhase({ kind: 'off' });
@@ -63,13 +63,13 @@ export function useRecording(onAutoStop?: () => void): Recorder {
     const r = rec.current;
     const a = about.current;
     if (!r || !a) return;
-    const full = r.full === 'calls' ? en.record.fullCalls(MAX_RECORD_CALLS) : r.full === 'bytes' ? en.record.fullBytes(MAX_RECORD_BYTES / 1024 / 1024) : undefined;
+    const full = r.full === 'calls' ? text.record.fullCalls({ n: MAX_RECORD_CALLS }) : r.full === 'bytes' ? text.record.fullBytes({ mb: MAX_RECORD_BYTES / 1024 / 1024 }) : undefined;
     const calls = r.stop();
     // The calls now live in the worker only.
     drop();
     focus.current = true;
     if (calls.length === 0) return setPhase({ kind: 'empty', host: a.host });
-    openCalls(calls, a.host);
+    openCalls(calls, a.host, a.site);
     setPhase({ kind: 'pick', host: a.host, title: a.title, took: Date.now() - a.startedAt, count: calls.length, ...(full ? { full } : {}) });
   }, [drop, openCalls]);
   // The recording calls the newest `stop` when it reaches a cap.
@@ -79,13 +79,13 @@ export function useRecording(onAutoStop?: () => void): Recorder {
   }, [stop]);
 
   const start = useCallback(
-    (tabId: number, host: string) => {
+    (tabId: number, host: string, site?: string) => {
       drop();
       clear();
       setNote(undefined);
       focus.current = true;
       const startedAt = Date.now();
-      about.current = { tabId, host, startedAt };
+      about.current = { tabId, host, startedAt, ...(site ? { site } : {}) };
       const r = recordTab(browserRecordApi(), tabId, () => {
         if (rec.current !== r) return;
         if (r.full) {
@@ -117,7 +117,7 @@ export function useRecording(onAutoStop?: () => void): Recorder {
 
   const again = useCallback(() => {
     const a = about.current;
-    if (a) start(a.tabId, a.host);
+    if (a) start(a.tabId, a.host, a.site);
   }, [start]);
 
   // The recorded tab closed: the recording ends and is dropped.
@@ -128,7 +128,7 @@ export function useRecording(onAutoStop?: () => void): Recorder {
     const gone = (tabId: number) => {
       if (tabId !== about.current?.tabId) return;
       discard();
-      setNote(en.record.tabClosed);
+      setNote(text.record.tabClosed);
     };
     browser.tabs.onRemoved.addListener(gone);
     return () => browser.tabs.onRemoved.removeListener(gone);

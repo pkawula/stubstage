@@ -9,7 +9,8 @@ import type { KeptApi } from './api-check';
 import { createStore, DATA_KEY, type StoreApi } from './store';
 import { API_KEY } from './keys';
 import { discardPending, savePending } from './ai-pending';
-import { en } from './text/en';
+import { text } from './text/text';
+import { checkText, scenarioWords } from './text/compose';
 
 // #35 AC-1..4, 6, 8..12, 14: the review of a pending pack built from the #34 recorded fixtures, without the DOM.
 
@@ -20,13 +21,12 @@ async function packOf(fx: ScenarioFixture): Promise<PendingPack> {
   let n = 0;
   const ask = async (): Promise<AskResult> => askResultOf(fx.replies[Math.min(n++, fx.replies.length - 1)]!);
   const r = await runScenarios(
-    { endpoint, kinds: fx.kinds, count: fx.count, model: fx.model, provider: 'ollama', site: 'localhost', apiName: 'orders-api.yaml', payloadText: standInPayload(endpoint).text, text: en.check, words: en.scenarioCheck },
+    { endpoint, kinds: fx.kinds, count: fx.count, model: fx.model, provider: 'ollama', site: 'localhost', apiName: 'orders-api.yaml', payloadText: standInPayload(endpoint).text, text: checkText, words: scenarioWords },
     { ask, now: () => new Date('2026-12-09T12:00:00Z'), uuid: () => 'pack-fixture', seed: () => 7 },
   );
   return r.pack;
 }
 const api = (key: keyof typeof ENDPOINTS = 'users', over: Partial<KeptApi> = {}): KeptApi => ({ name: 'orders-api.yaml', format: 'OpenAPI 3.1', updated: 1, endpoints: [ENDPOINTS[key]!], notLoaded: 0, marks: [], newly: [], ...over });
-const t = en.ai.gen.reviewScreen;
 
 describe('AC-1, AC-2: rows and chips', () => {
   it('title, one row per kept scenario in pack order, chips by kind', async () => {
@@ -62,8 +62,8 @@ describe('AC-3, AC-4: dropped', () => {
     expect(v.rows).toEqual([]);
     expect(v.dropped).toHaveLength(1);
     expect(v.dropped[0]!.field).toBe(pack.dropped[0]!.field);
-    expect(`${v.dropped[0]!.field} ${v.dropped[0]!.words}`).toBe(`${pack.dropped[0]!.message.startsWith(pack.dropped[0]!.field + ' ') ? pack.dropped[0]!.message : pack.dropped[0]!.field + ' ' + pack.dropped[0]!.message}.`);
-    expect(v.dropped[0]!.words.endsWith('.')).toBe(true);
+    expect(`${v.dropped[0]!.before}${v.dropped[0]!.field}${v.dropped[0]!.after}`).toBe(`${pack.dropped[0]!.message.startsWith(pack.dropped[0]!.field + ' ') ? pack.dropped[0]!.message : pack.dropped[0]!.field + ' ' + pack.dropped[0]!.message}.`);
+    expect(v.dropped[0]!.after.endsWith('.')).toBe(true);
   });
   it('the recorded users-missing run keeps two and drops two', async () => {
     const pack = await packOf(named('users-missing.json'));
@@ -107,12 +107,12 @@ describe('AC-6: an edit is checked again and replaces the scenario', () => {
     expect(some.edit).toEqual({ marked: [{ field: 'email', rule: 'required' }], open: [{ field: 'role', rule: 'enum' }] });
     const view = reviewView(editedPack(pack, s.id, mock, marks, result), api());
     const row = view.rows.find((r) => r.id === s.id)!;
-    expect(row.chip).toEqual({ text: en.check.chipBad, tone: 'bad' });
+    expect(row.chip).toEqual({ text: text.check.chipBad, tone: 'bad' });
     expect(row.drift).toBe(false);
     const both = editedPack(pack, s.id, mock, [...marks, { mock: mock.id, status: 200, field: 'role' }], result).scenarios.find((x) => x.id === s.id)!;
     expect(both.edit).toEqual({ marked: [{ field: 'email', rule: 'required' }, { field: 'role', rule: 'enum' }], open: [] });
     const chip = reviewView(editedPack(pack, s.id, mock, [...marks, { mock: mock.id, status: 200, field: 'role' }], result), api()).rows.find((r) => r.id === s.id)!.chip;
-    expect(chip.text).toBe(t.chipBroken);
+    expect(chip.text).toBe(text.ai.gen.chip.broken);
   });
   it('without an API file the expected result stays; the name still changes', async () => {
     const pack = await packOf(named('users-default.json'));
@@ -135,7 +135,7 @@ describe('AC-12: the API file changed', () => {
     const pack = await packOf(named('users-default.json'));
     const looser = { ...ENDPOINTS.users!, responses: ENDPOINTS.users!.responses.map((r) => (r.status === 200 ? { ...r, schema: { ...(r.schema as object), required: ['id', 'email', 'role'] } } : r)) };
     const v = reviewView(pack, api('users', { endpoints: [looser] }));
-    const bad = v.rows.filter((r) => r.chip.text === en.check.chipBad);
+    const bad = v.rows.filter((r) => r.chip.text === text.check.chipBad);
     expect(bad.length).toBeGreaterThan(0);
     expect(bad.every((r) => r.drift)).toBe(true);
     expect(defaultTicks(v)).toEqual(v.rows.filter((r) => !r.drift).map((r) => r.id));
@@ -144,7 +144,7 @@ describe('AC-12: the API file changed', () => {
   it('an endpoint the file no longer lists: every row differs', async () => {
     const pack = await packOf(named('users-default.json'));
     const v = reviewView(pack, api('feed'));
-    expect(v.rows.every((r) => r.drift && r.chip.text === en.check.chipBad)).toBe(true);
+    expect(v.rows.every((r) => r.drift && r.chip.text === text.check.chipBad)).toBe(true);
     expect(defaultTicks(v)).toEqual([]);
   });
   it('no API file: "Not checked", all ticked', async () => {
@@ -196,7 +196,7 @@ describe('AC-8, AC-9, AC-10: Add writes in one go', () => {
     expect(loadMockFile(JSON.parse(JSON.stringify(saved.value))).ok).toBe(true);
     // every added scenario checks as the pack said
     for (const mm of file.mocks) {
-      const c = checkMock(mm, [ENDPOINTS.users!], en.check);
+      const c = checkMock(mm, [ENDPOINTS.users!], checkText);
       expect(c.state).toBe('checked');
     }
   });

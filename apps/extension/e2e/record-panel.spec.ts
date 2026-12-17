@@ -178,7 +178,7 @@ test.describe('AC-10, AC-11: live rows, then the pick view', () => {
     await expect(picker(panel).locator('.ep-name')).toHaveText(['Same call 3 times, becomes a sequence', '3 steps, timing kept', '1 call', 'Body was 2.4 MB, first 1 MB kept']);
     expect(await texts(picker(panel).locator('.ep-chips'))).toEqual(['3 cues', 'Stream', '', 'Cut']);
     for (const c of await picker(panel).getByRole('checkbox').all()) await expect(c).toBeChecked();
-    const when = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short' }).format(new Date());
+    const when = new Intl.DateTimeFormat('en-US', { day: 'numeric', month: 'short' }).format(new Date());
     await expect(panel.getByLabel('Save as scene')).toHaveValue(`Checkout, recorded ${when}`);
     await expect(panel.getByRole('button', { name: 'Make 4 mocks' })).toBeEnabled();
 

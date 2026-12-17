@@ -1,30 +1,44 @@
 ---
 import Layout from '../layouts/Layout.astro';
 ---
-<Layout title="Privacy policy · Stubstage" description="How Stubstage handles your data: the extension collects nothing and has no server.">
+<Layout title="Privacy policy · Stubstage" description="How Stubstage handles your data: no account, no tracking and no server of ours. Nothing is sent to us.">
 <div class="policy">
   <h1>Privacy policy</h1>
-  <p class="updated">Last updated: 10 December 2026</p>
+  <p class="updated">Last updated: 17 December 2026</p>
 
   <div class="short">
-    <p><strong>In short:</strong> the Stubstage extension collects nothing. It has no account, no tracking and no server. Your mocks stay on your computer.</p>
+    <p><strong>In short:</strong> the Stubstage extension has no account, no tracking and no server of ours. Your mocks are kept on your computer and nothing is sent to us. Data leaves your computer only when you choose it: to an AI provider if you turn on AI and press Send, to the sites of files you ask it to load, and to redirect targets you set.</p>
     <p>This policy covers the Stubstage browser extension and the stubstage.com website.</p>
+    <p>Found a security problem in Stubstage? Please write privately to <a href="mailto:hello@stubstage.com">hello@stubstage.com</a>, and do not post it publicly.</p>
   </div>
 
   <h2>1. Who is responsible</h2>
   <p>Stubstage is made by Frontwave Piotr Kawula, ul. Akacjowa 11a, 63-645 Łęka Opatowska, Poland, NIP 6192028226 (EU VAT: PL6192028226). This is the data controller. For anything about your data, write to <a href="mailto:hello@stubstage.com">hello@stubstage.com</a>.</p>
 
   <h2>2. The extension</h2>
-  <p>Stubstage answers or changes a web page's requests with the responses you define. To do that, it works with the following data. All of it stays in your browser, on your computer:</p>
+  <p>Stubstage answers or changes a web page's requests with the responses you define. To do that, it works with the following data. It is kept in your browser, on your computer:</p>
   <ul>
     <li><strong>Your mocks and scenes:</strong> addresses, headers and bodies you type or import. They are saved in your browser's extension storage until you delete them or remove the extension.</li>
     <li><strong>The sites you allowed or turned off:</strong> Chrome keeps the list of sites you allowed. Stubstage saves only the sites you turned off.</li>
     <li><strong>The request log:</strong> the address, method and time of requests on sites you allowed, and which mock answered. It is kept in memory only and deleted when you close the browser, close the tab or click Clear.</li>
+    <li><strong>Recorded responses:</strong> Record this page and HAR import save real response bodies as mocks, without cookies, sign-in tokens and Authorization headers.</li>
+    <li><strong>Your API file:</strong> if you keep one for checks, Stubstage saves its endpoints and schemas, not the file text.</li>
+    <li><strong>Your settings:</strong> language, AI provider and model, and fields you left out. The Ollama address is saved with them.</li>
+    <li><strong>Scenarios from AI waiting for review:</strong> scenarios the AI returned are kept here until you accept or discard them.</li>
     <li><strong>Unsaved changes in the editor:</strong> kept in memory only, until the browser closes.</li>
   </ul>
-  <p>Stubstage does not send any of this to us or to anyone else. It has no analytics, no error reporting and no remote code. It works only on sites you allow one by one, and Chrome asks you first.</p>
+  <p>Stubstage does not send any of this to us. The only data that leaves your computer is what you choose to send, as described in this section. It has no analytics, no error reporting and no remote code. Sections 3 and 4 cover the website and contacting us. The extension works only on sites you allow one by one, and Chrome asks you first.</p>
+  <p>A page on a site you allowed can read the mocks that apply to it. Mocks without a page address apply to every site you allowed. By default, mocks made by Record or HAR import apply only to the site they came from. You can change or clear the page address in a mock, and a HAR file with no known site makes mocks for every site you allowed.</p>
   <p>If you export mocks to a file, the file contains what you put in your mocks, including header values. You decide where that file goes.</p>
   <p>Redirects that you set up in a mock send requests to the address you chose. Stubstage does not control what that server does with them.</p>
+  <p>If an API file points to files on other sites, Stubstage loads them only after you press "Load them". It sends requests to the addresses written in the file, without cookies, and those sites see your IP address.</p>
+
+  <h3>AI (optional)</h3>
+  <p>AI is off until you set it up, and it only runs when you press Send. You use your own key for Anthropic, OpenAI or OpenRouter, or you sign in with OpenRouter, which gives a key. Signing in opens OpenRouter's website, which handles the sign-in under its own privacy policy. Ollama and Chrome's built-in model run on this computer. With them nothing goes to a provider.</p>
+  <p>Setting up AI (loading the model list, checking a key, signing in with OpenRouter) sends your key, and no mock data, to the provider you chose, before you press Send.</p>
+  <p>What is sent: the method, the path, field names and types, cue types and statuses, and the matching shapes from your kept API file. Headers, cookies and query values are never sent. Example values are sent only if you tick "Also send example values from this mock", and values that look like tokens are removed anyway. A note you type for the AI is sent too. You see exactly what will be sent before it is sent.</p>
+  <p>Keys are kept in memory until the browser closes, or encrypted on your computer with your passphrase. They are never sent to us, only to the provider you chose. Once the data is sent, the provider's own privacy policy and terms apply.</p>
+  <p>More in <a href="/docs/ai-scenarios">AI scenarios</a> and <a href="/docs/where-keys-are-kept">Where keys are kept</a>.</p>
 
   <h2>3. The website</h2>
   <p>stubstage.com is served by Cloudflare. Like any website host, Cloudflare processes your IP address and technical request data to deliver the pages and protect them from attacks. The website sets no cookies, stores nothing in your browser and has no ads.</p>
@@ -33,12 +47,13 @@ import Layout from '../layouts/Layout.astro';
 
   <h2>4. When you contact us</h2>
   <p>If you email us or open an issue on GitHub, we receive what you send, such as your email address, your name and your message. We use it only to answer you. Emails are kept as long as needed to handle your question, and GitHub issues are public and follow GitHub's own privacy policy.</p>
+  <p>Feedback from the extension is a GitHub issue or an email that you review and send yourself. Stubstage sends nothing.</p>
 
   <h2>5. Chrome Web Store</h2>
   <p>When you install Stubstage, Google runs the Chrome Web Store under its own privacy policy. We see only total numbers from it, such as installs and ratings, never who you are.</p>
 
   <h2>6. Legal basis</h2>
-  <p>The extension processes no personal data on our behalf. For the website and for answering your messages, we rely on our legitimate interest in running a secure website, counting visits to see which pages and links help people, and replying to you (Art. 6(1)(f) GDPR).</p>
+  <p>We receive no data from the extension. The AI provider you choose processes what you send under its own terms. For the website and for answering your messages, we rely on our legitimate interest in running a secure website, counting visits to see which pages and links help people, and replying to you (Art. 6(1)(f) GDPR).</p>
 
   <h2>7. Your rights</h2>
   <p>You have the right to access, correct and delete your data, to restrict or object to its processing, and to data portability. Data in the extension is under your control: delete mocks in the side panel, or remove the extension to delete everything. For anything else, write to <a href="mailto:hello@stubstage.com">hello@stubstage.com</a>. You can also complain to the Polish data protection authority, Prezes Urzędu Ochrony Danych Osobowych, ul. Stawki 2, 00-193 Warszawa.</p>

@@ -6,9 +6,9 @@ import { keyStore, type KeyStatus, type SessionArea } from '../../shared/key-sto
 import { idbVault } from '../../shared/key-vault';
 import { AI_KEY } from '../../shared/keys';
 import { watchGrants } from '../../shared/site';
-import { en } from '../../shared/text/en';
+import { text as ui } from '../../shared/text/text';
 
-const t = en.ai;
+const t = ui.ai;
 
 /** The worker's AI port (#30): pages call providers only through it. */
 export const connectAi = (): AiPort => browser.runtime.connect({ name: AI_PORT }) as unknown as AiPort;
@@ -76,7 +76,7 @@ export function AiConnection({ provider, model, state, onSettings }: { provider:
       </span>
       {onSettings && (
         <button type="button" className="secondary" onClick={onSettings}>
-          {t.settings}
+          {ui.popup.settings}
         </button>
       )}
     </div>

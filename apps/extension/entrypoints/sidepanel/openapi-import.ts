@@ -4,7 +4,7 @@ import { fetchRemote } from '../../shared/openapi-remote';
 import { keptFrom } from '../../shared/api-keep';
 import { uniqueScenes } from '../../shared/import-view';
 import { store } from '../../shared/store';
-import { en } from '../../shared/text/en';
+import { text as ui } from '../../shared/text/text';
 import type { Problem } from './import-parts';
 
 // The state of an API file import (#24). It lives in the panel (#28 Decision 4), so a picker survives a tab switch.
@@ -101,13 +101,13 @@ export function useOpenApiImport(): OpenApiImport {
     if (!loaded) return undefined;
     setFailure(undefined);
     const current = await store().read();
-    if (!current.ok) return void setFailure(en.openapi.saved);
+    if (!current.ok) return void setFailure(ui.openapi.saved);
     // The file is kept first (replacing any kept one): a failure there creates nothing, so a retry never makes mocks twice.
     if (check) {
       const kept = await store().keepApi((old, saved) => keptFrom(loaded.name, loaded.file, Date.now(), saved ?? current.value.mocks, old));
       if (!kept.ok) return void setFailure(kept.error.message);
     }
-    const keptLine = check ? en.check.keptFor(loaded.name) : '';
+    const keptLine = check ? ui.check.keptFor({ name: loaded.name }) : '';
     if (picked.size === 0) {
       clear();
       return keptLine;
@@ -117,7 +117,7 @@ export function useOpenApiImport(): OpenApiImport {
     const r = await store().importFile(current.value, incoming, {});
     if (!r.ok) return void setFailure(r.error.message);
     clear();
-    return `${en.openapi.created(incoming.mocks.length, incoming.scenes[0]?.name ?? loaded.file.title)} ${keptLine}`.trim();
+    return `${ui.openapi.created({ n: incoming.mocks.length, scene: incoming.scenes[0]?.name ?? loaded.file.title })} ${keptLine}`.trim();
   };
 
   return { loaded, picked, busy, failure, check, setCheck, start, skip, load, toggle, create, clear };

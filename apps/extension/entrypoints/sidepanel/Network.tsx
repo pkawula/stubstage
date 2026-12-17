@@ -7,7 +7,7 @@ import { allowTarget, networkView, parseStatus, type NetView } from '../../share
 import { parseOff } from '../../shared/off';
 import { watchGrants } from '../../shared/site';
 import { store, type StoreResult } from '../../shared/store';
-import { en } from '../../shared/text/en';
+import { text } from '../../shared/text/text';
 
 /** Redirects and header changes: mocks without a rule, clashes, missing access and destinations to confirm. */
 export function Network({ save, locked }: { save(run: () => Promise<StoreResult<unknown>>): Promise<boolean>; locked: boolean }) {
@@ -39,9 +39,9 @@ export function Network({ save, locked }: { save(run: () => Promise<StoreResult<
   if (!view || (view.rows.length === 0 && view.error === undefined)) return null;
   return (
     <section aria-labelledby="network-title" className="stack">
-      <h2 id="network-title">{en.network.heading}</h2>
-      <p className="muted">{en.network.help}</p>
-      <p className="notice">{en.network.warning}</p>
+      <h2 id="network-title">{text.network.heading}</h2>
+      <p className="muted">{text.network.help}</p>
+      <p className="notice">{text.network.warning}</p>
       {view.error !== undefined && <p role="alert" className="notice bad">{view.error}</p>}
       <ul className="plain">
         {view.rows.map((row) => (
@@ -52,7 +52,7 @@ export function Network({ save, locked }: { save(run: () => Promise<StoreResult<
             ))}
             {row.confirm && (
               <p>
-                <button className="secondary small" aria-label={row.confirm.label} disabled={locked} onClick={() => void save(() => store().confirm(row.id, row.confirm!.key))}>
+                <button className="secondary small" aria-label={row.confirm.label} disabled={locked} onClick={() => void save(() => store().confirm(row.id, row.confirm!.keys))}>
                   {row.confirm.text}
                 </button>
               </p>
@@ -65,7 +65,7 @@ export function Network({ save, locked }: { save(run: () => Promise<StoreResult<
             {row.needs.map((n) => (
               <p key={n.pattern}>
                 {n.text} <button className="secondary" onClick={() => void allow(n.pattern)}>{n.label}</button>
-                {refused === n.pattern && <span role="alert"> {en.site.accessNotGiven}</span>}
+                {refused === n.pattern && <span role="alert"> {text.site.accessNotGiven}</span>}
               </p>
             ))}
           </li>

@@ -1,7 +1,8 @@
 import { parseDocument } from 'yaml';
-import { MAX_ERRORS, type LoadError } from './load';
-import { MAX_DEPTH, TOO_DEEP, jsonParseError, lineCol } from './json-text';
-import { MAX_IMPORT_BYTES, NOTHING_TO_IMPORT, TOO_BIG_MESSAGE } from './share';
+import { MAX_ERRORS } from './load';
+import { problem, type LoadError, type ProblemCode, type ProblemParams, type PlainCode } from './problem';
+import { MAX_DEPTH, jsonParseError, lineCol } from './json-text';
+import { MAX_IMPORT_BYTES } from './share';
 
 // Parsing, `$ref` and schema helpers shared by the OpenAPI and AsyncAPI readers. Pure TypeScript: no network, no extension APIs.
 
@@ -13,7 +14,14 @@ export const SCHEMA_DIALECT = 'https://json-schema.org/draft/2020-12/schema';
 const MAX_NODES = 3_000_000;
 const MAX_ALIASES = 50;
 
-export const fail = (message: string, path = '(file)'): { ok: false; errors: LoadError[] } => ({ ok: false, errors: [{ path, message }] });
+/** A refusal with this one problem (at `path`, default the whole file). */
+export function fail<C extends PlainCode>(code: C, path?: string): { ok: false; errors: LoadError[] };
+export function fail<C extends ProblemCode>(code: C, path: string, params: ProblemParams[C]): { ok: false; errors: LoadError[] };
+export function fail(code: ProblemCode, path = '(file)', params: object = {}): { ok: false; errors: LoadError[] } {
+  return { ok: false, errors: [{ path, code, params } as LoadError] };
+}
+/** A refusal with a problem that already exists (a reader passes on what a parser found). */
+export const failWith = (error: LoadError): { ok: false; errors: LoadError[] } => ({ ok: false, errors: [error] });
 
 // --- Text to data ---
 
@@ -35,9 +43,9 @@ function checkShape(root: unknown): LoadError[] {
     }
     const { x, at, depth } = top;
     if (typeof x !== 'object' || x === null) continue;
-    if (++nodes > MAX_NODES) return [{ path: '(file)', message: 'The file is too large to read' }];
-    if (depth > MAX_DEPTH) return [{ path: at || '(file)', message: TOO_DEEP }];
-    if (onPath.has(x)) return [{ path: at || '(file)', message: 'The file refers to itself in a loop (YAML anchors)' }];
+    if (++nodes > MAX_NODES) return [problem('(file)', 'TOO_LARGE_TO_READ')];
+    if (depth > MAX_DEPTH) return [problem(at || '(file)', 'TOO_DEEP')];
+    if (onPath.has(x)) return [problem(at || '(file)', 'YAML_LOOP')];
     onPath.add(x);
     work.push({ close: x });
     if (Array.isArray(x)) x.forEach((item, i) => work.push({ x: item, at: `${at}[${i}]`, depth: depth + 1 }));
@@ -45,7 +53,7 @@ function checkShape(root: unknown): LoadError[] {
       for (const k of Object.keys(x as Obj)) {
         const path = at === '' ? k : `${at}.${k}`;
         if (k === '__proto__') {
-          if (errors.length < MAX_ERRORS) errors.push({ path, message: 'A __proto__ key is not allowed' });
+          if (errors.length < MAX_ERRORS) errors.push(problem(path, 'PROTO_KEY'));
         }
         work.push({ x: (x as Obj)[k], at: path, depth: depth + 1 });
       }
@@ -56,10 +64,10 @@ function checkShape(root: unknown): LoadError[] {
 
 export function parseText(raw: string): Parsed {
   const text = raw.charCodeAt(0) === 0xfeff ? raw.slice(1) : raw;
-  if (text.trim() === '') return fail(NOTHING_TO_IMPORT);
+  if (text.trim() === '') return fail('NOTHING_TO_IMPORT');
   // A UTF-8 byte count is never below the character count and never above three times it.
   if (text.length > MAX_IMPORT_BYTES || (text.length * 3 > MAX_IMPORT_BYTES && new TextEncoder().encode(text).length > MAX_IMPORT_BYTES)) {
-    return fail(TOO_BIG_MESSAGE);
+    return fail('TOO_BIG', '(file)', { mb: MAX_IMPORT_BYTES / 1024 / 1024 });
   }
   let data: unknown;
   let syntax: 'JSON' | 'YAML';
@@ -71,7 +79,7 @@ export function parseText(raw: string): Parsed {
         data = JSON.parse(text);
       } catch (e) {
         const err = jsonParseError(text, e);
-        return fail(err.message, err.path);
+        return failWith(err);
       }
     } else {
       syntax = 'YAML';
@@ -80,15 +88,19 @@ export function parseText(raw: string): Parsed {
       if (bad) {
         const pos = bad.linePos?.[0] ?? (bad.pos ? lineCol(text, bad.pos[0]) : undefined);
         const reason = bad.message.split('\n')[0] ?? 'Not valid YAML';
-        if (/call stack/i.test(reason)) return fail(TOO_DEEP);
-        return fail(pos ? `Not valid YAML at line ${pos.line}, column ${pos.col}: ${reason}` : `Not valid YAML: ${reason}`, pos ? `line ${pos.line}, column ${pos.col}` : '(file)');
+        if (/call stack/i.test(reason)) return fail('TOO_DEEP');
+        return failWith(
+          pos
+            ? problem(`line ${pos.line}, column ${pos.col}`, 'SYNTAX_AT', { syntax: 'YAML', line: pos.line, col: pos.col, detail: reason })
+            : problem('(file)', 'SYNTAX', { syntax: 'YAML', detail: reason }),
+        );
       }
       data = doc.toJS({ maxAliasCount: MAX_ALIASES });
     }
   } catch (e) {
-    if (e instanceof RangeError) return fail(TOO_DEEP);
-    if (e instanceof ReferenceError || (e instanceof Error && /alias/i.test(e.message))) return fail('The file uses too many YAML aliases (anchors) to read safely');
-    return fail('The file cannot be read');
+    if (e instanceof RangeError) return fail('TOO_DEEP');
+    if (e instanceof ReferenceError || (e instanceof Error && /alias/i.test(e.message))) return fail('YAML_ALIASES');
+    return fail('UNREADABLE');
   }
   const shape = checkShape(data);
   if (shape.length > 0) return { ok: false, errors: shape };
@@ -96,7 +108,7 @@ export function parseText(raw: string): Parsed {
   try {
     data = JSON.parse(JSON.stringify(data));
   } catch {
-    return fail(TOO_DEEP);
+    return fail('TOO_DEEP');
   }
   return { ok: true, data, syntax };
 }
@@ -176,10 +188,10 @@ export function target(ref: string, scope: Scope, ctx: Ctx): Target {
   return got.found ? { kind: 'ok', scope: rs, pointer, value: got.value } : { kind: 'missing' };
 }
 
-export const addError = (ctx: Ctx, path: string, message: string) => {
-  if (ctx.errors.length < MAX_ERRORS) ctx.errors.push({ path, message });
+export const addError = (ctx: Ctx, error: LoadError) => {
+  if (ctx.errors.length < MAX_ERRORS) ctx.errors.push(error);
 };
-export const missing = (ctx: Ctx, ref: string, path: string) => addError(ctx, path, `The reference ${ref} points to something that does not exist`);
+export const missing = (ctx: Ctx, ref: string, path: string) => addError(ctx, problem(path, 'REF_MISSING', { ref }));
 export const join = (path: string, key: string | number) => (path === '' ? String(key) : `${path}.${key}`);
 
 /** Follows `$ref`s of a non-schema object (path item, response, example). Undefined when it cannot be followed. */
@@ -199,7 +211,7 @@ export function deref(value: unknown, scope: Scope, path: string, ctx: Ctx): { v
     cur = t.value;
     sc = t.scope;
   }
-  addError(ctx, path, 'The references loop and never reach a value');
+  addError(ctx, problem(path, 'REF_LOOP'));
   return undefined;
 }
 

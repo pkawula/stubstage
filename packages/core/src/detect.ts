@@ -1,6 +1,7 @@
 // Works out what an import text is, from its top-level keys. A separate entry (`@stubstage/core/detect`): pure, no parsing of big files.
 import { parseDocument } from 'yaml';
 import { jsonParseError, lineCol } from './json-text';
+import { problem, type LoadError } from './problem';
 
 /** How much of the start of a text is looked at. A big file is never walked to its end. */
 export const SNIFF_CHARS = 256 * 1024;
@@ -13,13 +14,11 @@ export type Detected =
   | { kind: 'har'; syntax: Syntax }
   | { kind: 'openapi'; syntax: Syntax; swagger: boolean; version: string }
   | { kind: 'asyncapi'; syntax: Syntax; version: string }
-  /** Part of an API file. `message` says what is missing and what was found. */
-  | { kind: 'fragment'; syntax: Syntax; found: string[]; missing: ('openapi' | 'paths')[]; message: string }
-  | { kind: 'unknown'; message: string }
-  /** Small text with no known key that does not parse. `where` is `line N, column M` when known. */
-  | { kind: 'invalid'; syntax: Syntax; message: string; where?: string };
-
-export const UNKNOWN_MESSAGE = 'Not a file Stubstage knows: no openapi, swagger, asyncapi or log key at the top';
+  /** Part of an API file: what was found (`found` top-level keys, a schema `name`) and what is missing. */
+  | { kind: 'fragment'; syntax: Syntax; found: string[]; missing: ('openapi' | 'paths')[]; name?: string }
+  | { kind: 'unknown' }
+  /** Small text with no known key that does not parse. `error` is the syntax problem; `where` is `line N, column M` when known. */
+  | { kind: 'invalid'; syntax: Syntax; error: LoadError; where?: string };
 
 interface Top {
   /** Top-level keys in order, with the plain value when it is a short scalar. */
@@ -164,13 +163,8 @@ function schemaName(data: Record<string, unknown>): string | undefined {
   return undefined;
 }
 
-const joinWords = (w: string[]): string => (w.length < 2 ? (w[0] ?? '') : `${w.slice(0, -1).join(', ')} and ${w[w.length - 1]}`);
 
-function fragmentMessage(found: string[], missing: ('openapi' | 'paths')[], name: string | undefined): string {
-  const has = name ? `a schema called ${name}` : found.length > 0 ? `${joinWords(found)} at the top` : 'some text';
-  const none = missing.length === 2 ? 'no openapi line and no paths' : missing[0] === 'paths' ? 'no paths' : 'no openapi line';
-  return missing.length === 2 && !name && found.length === 0 ? `It has ${none}, so there are no endpoints to mock.` : `It has ${has}, but ${none}, so there are no endpoints to mock.`;
-}
+const withName = (name: string | undefined): { name?: string } => (name === undefined ? {} : { name });
 
 function fragmentOrUnknown(text: string, syntax: Syntax): Detected {
   let data: unknown;
@@ -180,7 +174,7 @@ function fragmentOrUnknown(text: string, syntax: Syntax): Detected {
         data = JSON.parse(text);
       } catch (e) {
         const err = jsonParseError(text, e);
-        return { kind: 'invalid', syntax, message: err.message, where: err.path === '(file)' ? undefined : err.path };
+        return { kind: 'invalid', syntax, error: err, where: err.path === '(file)' ? undefined : err.path };
       }
       return classify(data, syntax);
     }
@@ -190,23 +184,23 @@ function fragmentOrUnknown(text: string, syntax: Syntax): Detected {
       const pos = bad.linePos?.[0] ?? (bad.pos ? lineCol(text, bad.pos[0]) : undefined);
       const reason = bad.message.split('\n')[0] ?? 'Not valid YAML';
       return pos
-        ? { kind: 'invalid', syntax, message: `Not valid YAML at line ${pos.line}, column ${pos.col}: ${reason}`, where: `line ${pos.line}, column ${pos.col}` }
-        : { kind: 'invalid', syntax, message: `Not valid YAML: ${reason}` };
+        ? { kind: 'invalid', syntax, error: problem(`line ${pos.line}, column ${pos.col}`, 'SYNTAX_AT', { syntax, line: pos.line, col: pos.col, detail: reason }), where: `line ${pos.line}, column ${pos.col}` }
+        : { kind: 'invalid', syntax, error: problem('(file)', 'SYNTAX', { syntax, detail: reason }) };
     }
     data = doc.toJS({ maxAliasCount: 50 });
   } catch {
-    return { kind: 'unknown', message: UNKNOWN_MESSAGE };
+    return { kind: 'unknown' };
   }
   return classify(data, syntax);
 }
 
 function classify(data: unknown, syntax: Syntax): Detected {
-  if (typeof data !== 'object' || data === null || Array.isArray(data)) return { kind: 'unknown', message: UNKNOWN_MESSAGE };
+  if (typeof data !== 'object' || data === null || Array.isArray(data)) return { kind: 'unknown' };
   const obj = data as Record<string, unknown>;
   const keys = Object.keys(obj);
-  if (!keys.some((k) => SCHEMA_KEYS.includes(k) || k === 'paths') && !keys.some((k) => looksLikeSchema(obj[k]))) return { kind: 'unknown', message: UNKNOWN_MESSAGE };
+  if (!keys.some((k) => SCHEMA_KEYS.includes(k) || k === 'paths') && !keys.some((k) => looksLikeSchema(obj[k]))) return { kind: 'unknown' };
   const missing: ('openapi' | 'paths')[] = ['openapi', 'paths'];
-  return { kind: 'fragment', syntax, found: keys, missing, message: fragmentMessage(keys, missing, schemaName(obj)) };
+  return { kind: 'fragment', syntax, found: keys, missing, ...withName(schemaName(obj)) };
 }
 
 /** What a text is. Same answer for a file and for the same text pasted. Never throws. */
@@ -216,9 +210,9 @@ export function detectImport(raw: string): Detected {
   const cap = Math.min(text.length, SNIFF_CHARS);
   while (start < cap && WS.test(text[start]!)) start++;
   if (start === text.length) return { kind: 'empty' };
-  if (start === cap) return { kind: 'unknown', message: UNKNOWN_MESSAGE }; // a huge blank prefix: nothing to sniff
+  if (start === cap) return { kind: 'unknown' }; // a huge blank prefix: nothing to sniff
   const first = text[start];
-  if (first === '[') return { kind: 'unknown', message: UNKNOWN_MESSAGE };
+  if (first === '[') return { kind: 'unknown' };
   let syntax: Syntax = first === '{' ? 'JSON' : 'YAML';
   let top: Top;
   const flow = first === '{' ? yamlFlowTop(text) : undefined;
@@ -239,9 +233,9 @@ export function detectImport(raw: string): Detected {
   if (hasApi || k.has('paths')) {
     const missing: ('openapi' | 'paths')[] = hasApi ? ['paths'] : ['openapi'];
     const found = [...k.keys()];
-    return { kind: 'fragment', syntax, found, missing, message: fragmentMessage(found, missing, undefined) };
+    return { kind: 'fragment', syntax, found, missing };
   }
   if (k.has('version') && !top.complete) return { kind: 'stubstage', syntax };
-  if (!top.complete) return { kind: 'unknown', message: UNKNOWN_MESSAGE };
+  if (!top.complete) return { kind: 'unknown' };
   return fragmentOrUnknown(text, syntax);
 }

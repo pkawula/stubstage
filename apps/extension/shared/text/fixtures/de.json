@@ -1,0 +1,13 @@
+{
+  "common": {
+    "fileSize": "{unit, select, KB {{value, number, ::group-off} KB} MB {{value, number, ::.0 group-off} MB} other {{value, number, ::group-off} B}}",
+    "clock": "{minutes, number}:{seconds, number, ::integer-width/*00}",
+    "requests": "{n, plural, one {# Anfrage} other {# Anfragen}}"
+  },
+  "har": {
+    "progress": "{done, number} von etwa {total, number}"
+  },
+  "check": {
+    "updated": "{unit, select, minute {vor {n, plural, one {# Minute} other {# Minuten}}} hour {vor {n, plural, one {# Stunde} other {# Stunden}}} day {vor {n, plural, one {# Tag} other {# Tagen}}} other {gerade eben}}"
+  }
+}

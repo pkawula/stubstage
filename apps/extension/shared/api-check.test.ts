@@ -5,7 +5,7 @@ import { readAsyncApi, type AsyncApiFile } from '@stubstage/core/asyncapi';
 import { cardView, isMarked, keptSize, kindOfMock, markOf, MAX_API_BYTES, parseKept, parseKeptFiles, pruneMarks, verdictOf, type KeptApi } from './api-check';
 import { checkOne, checksOf, checksOfFiles, keptFrom, keptFromAsync } from './api-keep';
 import { listView } from './panel-view';
-import { en } from './text/en';
+import { text as ui } from './text/text';
 
 // Issue 26 chunk b: the kept API file as data, the row labels and the card (AC-10 to AC-12, AC-15, AC-17).
 
@@ -108,7 +108,7 @@ describe('row labels (AC-12)', () => {
     expect(plain.onPurpose).toBe(false);
     const marks = [markOf(lost, { cue: 0, field: 'status' })];
     const view = listView(data, '', [], { checks, marks });
-    expect(view.groups[0]!.rows.map((r) => r.check?.text)).toEqual([undefined, en.check.chipPurpose, en.check.chipMissing, undefined]);
+    expect(view.groups[0]!.rows.map((r) => r.check?.text)).toEqual([undefined, ui.check.chipPurpose, ui.check.chipMissing, undefined]);
     expect(view.onPurpose).toBe(true);
     const bad = listView(data, '', [], { checks, marks: [] });
     expect(bad.groups[0]!.rows[1]!.check).toEqual({ text: "Doesn't match", kind: 'bad' });

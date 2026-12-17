@@ -1,0 +1,8 @@
+# Security headers for every page (F-08, #150). Workers static assets read this file; it ends up in dist/client/_headers (scripts/check-dist.mjs checks it).
+# Every page script is a file of the site, so script-src has no 'unsafe-inline' and no hashes. Styles are inline (Astro), hence 'unsafe-inline' there.
+# static.cloudflareinsights.com and cloudflareinsights.com: the Web Analytics beacon Cloudflare adds. 'wasm-unsafe-eval': Pagefind's search engine.
+/*
+  Content-Security-Policy: default-src 'self'; script-src 'self' 'wasm-unsafe-eval' https://static.cloudflareinsights.com; style-src 'self' 'unsafe-inline'; connect-src 'self' https://cloudflareinsights.com; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'
+  X-Content-Type-Options: nosniff
+  Referrer-Policy: strict-origin-when-cross-origin
+  X-Frame-Options: DENY

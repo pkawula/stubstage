@@ -4,7 +4,8 @@ import { groupEndpoints } from '../../shared/openapi-remote';
 import { extraName, remoteUsers } from '../../shared/openapi-view';
 import { chipClass, CloseIcon, ExplainedBox, FileIcon, PathText, type Problem } from './import-parts';
 import type { OpenApiImport } from './openapi-import';
-import { en } from '../../shared/text/en';
+import { text } from '../../shared/text/text';
+import { openapiAbout, openapiFacts } from '../../shared/text/compose';
 
 function Row({ e, picked, onToggle }: { e: OpenApiEndpoint; picked: boolean; onToggle: (on: boolean) => void }) {
   const extra = extraName(e);
@@ -13,14 +14,14 @@ function Row({ e, picked, onToggle }: { e: OpenApiEndpoint; picked: boolean; onT
   return (
     <li>
       <label className="ep">
-        <input type="checkbox" checked={picked} onChange={(ev) => onToggle(ev.target.checked)} aria-label={en.openapi.pick(e.method, e.path)} />
+        <input type="checkbox" checked={picked} onChange={(ev) => onToggle(ev.target.checked)} aria-label={text.openapi.pick({ method: e.method, path: e.path })} />
         <span className="ep-main">
           <PathText method={e.method} path={e.path} />
           {extra && <span className="muted ep-name">{extra}</span>}
         </span>
         {(e.statuses.length > 0 || stream) && (
           <span className="ep-chips">
-            {stream && <span className="chip cue">{en.openapi.stream(stream.format)}</span>}
+            {stream && <span className="chip cue">{text.openapi.stream({ format: stream.format })}</span>}
             {e.statuses.map((s) => (
               <span key={s} className={chipClass(s)}>
                 {s}
@@ -85,18 +86,18 @@ export function ImportOpenApi({
           <h3 className="card-title" tabIndex={-1}>
             {loaded.name}
           </h3>
-          <span className="muted">{en.openapi.about(file.title, file.version)}</span>
-          <span className="muted">{en.openapi.facts(file.format, file.syntax, asking ? undefined : file.endpoints.length)}</span>
+          <span className="muted">{openapiAbout(file.title, file.version)}</span>
+          <span className="muted">{openapiFacts(file.format, file.syntax, asking ? undefined : file.endpoints.length)}</span>
         </div>
-        <button className="icon ghost" aria-label={en.openapi.remove} onClick={clear}>
+        <button className="icon ghost" aria-label={text.openapi.remove} onClick={clear}>
           <CloseIcon />
         </button>
       </div>
       {asking && (
         <>
           <div className="notice bad problem" role="group" aria-labelledby="openapi-remote">
-            <strong id="openapi-remote">{en.openapi.remoteTitle(file.remoteRefs.length)}</strong>
-            <span>{en.openapi.remoteHelp}</span>
+            <strong id="openapi-remote">{text.openapi.remoteTitle({ n: file.remoteRefs.length })}</strong>
+            <span>{text.openapi.remoteHelp}</span>
             <ul className="plain urls">
               {file.remoteRefs.map((u) => (
                 <li key={u} className="mono">
@@ -107,9 +108,9 @@ export function ImportOpenApi({
           </div>
           {users.length > 0 && (
             <div className="stack tight-s">
-              <h3>{en.openapi.ifSkip}</h3>
-              <p className="muted">{en.openapi.ifSkipHelp(users.length)}</p>
-              <ul className="plain" aria-label={en.openapi.ifSkip}>
+              <h3>{text.openapi.ifSkip}</h3>
+              <p className="muted">{text.openapi.ifSkipHelp({ n: users.length })}</p>
+              <ul className="plain" aria-label={text.openapi.ifSkip}>
                 {users.map((u) => (
                   <li key={u.endpoint.id} className="ep">
                     <span className="ep-main">
@@ -118,7 +119,7 @@ export function ImportOpenApi({
                     <span className="ep-chips">
                       {u.files.map((f) => (
                         <span key={f} className="chip">
-                          {en.openapi.uses(f)}
+                          {text.openapi.uses({ file: f })}
                         </span>
                       ))}
                     </span>
@@ -133,7 +134,7 @@ export function ImportOpenApi({
         <>
           {loaded.failed.length > 0 && (
             <div className="notice">
-              <h3>{en.openapi.failedTitle}</h3>
+              <h3>{text.openapi.failedTitle}</h3>
               <ul>
                 {loaded.failed.map((f) => (
                   <li key={f.url}>
@@ -145,7 +146,7 @@ export function ImportOpenApi({
           )}
           {file.skippedRemote.length > 0 && (
             <div className="notice">
-              <h3>{en.openapi.skippedTitle}</h3>
+              <h3>{text.openapi.skippedTitle}</h3>
               <ul>
                 {file.skippedRemote.map((u) => (
                   <li key={u} className="mono">
@@ -156,13 +157,13 @@ export function ImportOpenApi({
             </div>
           )}
           <div className="pick-head">
-            <strong>{en.openapi.pickTitle}</strong>
+            <strong>{text.openapi.pickTitle}</strong>
             <button className="link" onClick={() => toggle(allIds(file), !allOn)}>
-              {allOn ? en.openapi.none : en.openapi.all}
+              {allOn ? text.openapi.none : text.openapi.all}
             </button>
           </div>
           {groupEndpoints(file.endpoints).map((g, i) => {
-            const name = g.tag ?? en.openapi.groupNone;
+            const name = g.tag ?? text.openapi.groupNone;
             const ids = g.endpoints.map((e) => e.id);
             const on = ids.every((id) => picked.has(id));
             const head = `openapi-group-${i}`;
@@ -170,8 +171,8 @@ export function ImportOpenApi({
               <div key={name} role="group" aria-labelledby={head} className="pgroup">
                 <div className="pick-head">
                   <h3 id={head}>{name}</h3>
-                  <button className="link" aria-label={on ? en.openapi.selectNone(name) : en.openapi.selectAll(name)} onClick={() => toggle(ids, !on)}>
-                    {on ? en.openapi.none : en.openapi.all}
+                  <button className="link" aria-label={on ? text.openapi.selectNone({ g: name }) : text.openapi.selectAll({ g: name })} onClick={() => toggle(ids, !on)}>
+                    {on ? text.openapi.none : text.openapi.all}
                   </button>
                 </div>
                 <ul className="plain">
@@ -182,34 +183,34 @@ export function ImportOpenApi({
               </div>
             );
           })}
-          <p className="muted hint">{en.openapi.pickerHelp}</p>
+          <p className="muted hint">{text.openapi.pickerHelp}</p>
           <label className="ep check-mine">
             <input type="checkbox" checked={api.check} onChange={(ev) => api.setCheck(ev.target.checked)} />
-            <span className="ep-main">{en.check.checkMine}</span>
+            <span className="ep-main">{text.check.checkMine}</span>
           </label>
         </>
       )}
       {/* Saving failed: the file itself is fine. */}
-      {api.failure && <ExplainedBox x={{ title: en.openapi.notSavedTitle, lines: [api.failure], list: [], fix: en.openapi.notSavedFix }} />}
+      {api.failure && <ExplainedBox x={{ title: text.openapi.notSavedTitle, lines: [api.failure], list: [], fix: text.openapi.notSavedFix }} />}
       {asking ? (
         <div className="p-foot sheet-foot">
           <button className="secondary" disabled={busy} onClick={skip}>
-            {en.openapi.skip}
+            {text.openapi.skip}
           </button>
           <button disabled={busy} onClick={() => void load()}>
-            {busy ? en.openapi.loading : en.openapi.load}
+            {busy ? text.openapi.loading : text.openapi.load}
           </button>
         </div>
       ) : (
         <div className="p-foot sheet-foot">
           {none && (
             <p id="openapi-pick-one" className="muted hint">
-              {en.openapi.pickOne}
+              {text.openapi.pickOne}
             </p>
           )}
           {/* No endpoint but "Check my mocks" on: the file is only kept for checks. */}
           <button disabled={none || busy} aria-describedby={none ? 'openapi-pick-one' : undefined} onClick={() => void create()}>
-            {picked.size === 0 && api.check ? en.check.keepForChecks : en.openapi.create(picked.size)}
+            {picked.size === 0 && api.check ? text.check.keepForChecks : text.openapi.create({ n: picked.size })}
           </button>
         </div>
       )}

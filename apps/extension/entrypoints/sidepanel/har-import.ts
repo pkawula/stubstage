@@ -1,11 +1,13 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { HAR_TOO_BIG_MESSAGE, harTooBig } from '@stubstage/core/har';
+import { harTooBig, MAX_HAR_BYTES } from '@stubstage/core/har';
 import type { RecordedCall } from '@stubstage/core/har';
-import type { LoadError, MockFile } from '@stubstage/core/format';
+import type { MockFile } from '@stubstage/core/format';
+import { problem } from '@stubstage/core/format';
 import type { HarIn, HarOut, HarPreview, HarSummary } from '../../shared/har-session';
 import { uniqueScenes } from '../../shared/import-view';
+import { panelText, type Problem } from '../../shared/problem-text';
 import { store } from '../../shared/store';
-import { en } from '../../shared/text/en';
+import { text } from '../../shared/text/text';
 
 // The state of "Import a network log" (#23). It lives in the panel, not the Import tab, so a read goes on while another tab is shown.
 // The worker holds the read file; this side only ever gets summaries (see shared/har-session.ts).
@@ -13,7 +15,7 @@ import { en } from '../../shared/text/en';
 export type HarPhase =
   | { kind: 'empty' }
   | { kind: 'reading'; name: string; size: number; browser?: string; done: number; total?: number }
-  | { kind: 'failed'; errors: LoadError[] }
+  | { kind: 'failed'; errors: Problem[] }
   | { kind: 'ready'; name: string; size: number; summary: HarSummary };
 
 export interface HarImport {
@@ -31,8 +33,8 @@ export interface HarImport {
   failure?: string;
   busy: boolean;
   openFile(f: File | undefined): void;
-  /** A recording of the panel (#22), read in the same worker; every group starts picked. The caller drops its copy. */
-  openCalls(calls: RecordedCall[], name: string): void;
+  /** A recording of the panel (#22), read in the same worker; every group starts picked. The caller drops its copy. `site`: where it was recorded (#150). */
+  openCalls(calls: RecordedCall[], name: string, site?: string): void;
   /** Stops a read, or drops the read file: back to the start. */
   clear(): void;
   setFilter(s: string): void;
@@ -48,14 +50,17 @@ const EMPTY: HarPhase = { kind: 'empty' };
 
 /** Told when a read fails or a create is done (the import screen shows both, #28). */
 export interface HarEvents {
-  onFailed?(errors: LoadError[]): void;
+  onFailed?(errors: Problem[]): void;
   onDone?(status: string): void;
 }
 
-export function useHarImport(events: HarEvents = {}): HarImport {
+/** `site`: the panel's allowed site (a match pattern), the page URL of a file's mocks when the file does not say better (#150). */
+export function useHarImport(events: HarEvents = {}, site?: string): HarImport {
   const on = useRef(events);
+  const siteRef = useRef(site);
   useEffect(() => {
     on.current = events;
+    siteRef.current = site;
   });
   const [phase, setPhase] = useState<HarPhase>(EMPTY);
   const [picked, setPicked] = useState<ReadonlySet<string>>(new Set());
@@ -102,17 +107,17 @@ export function useHarImport(events: HarEvents = {}): HarImport {
     reset();
     if (!f) return setPhase(EMPTY);
     if (harTooBig(f.size)) {
-      const errors = [{ path: '(file)', message: HAR_TOO_BIG_MESSAGE }];
+      const errors = [problem('(file)', 'TOO_BIG', { mb: MAX_HAR_BYTES / 1024 / 1024 })];
       setPhase({ kind: 'failed', errors });
       return on.current.onFailed?.(errors);
     }
-    start({ name: f.name, size: f.size }, { type: 'read', file: f }, false);
+    start({ name: f.name, size: f.size }, { type: 'read', file: f, ...(siteRef.current ? { site: siteRef.current } : {}) }, false);
   };
 
-  const openCalls = (calls: RecordedCall[], name: string) => {
+  const openCalls = (calls: RecordedCall[], name: string, where?: string) => {
     stop();
     reset();
-    start({ name, size: 0 }, { type: 'record', calls }, true);
+    start({ name, size: 0 }, { type: 'record', calls, ...(where ? { site: where } : {}) }, true);
   };
 
   /** A new worker reads `first`; `pickAll` picks every group once read (a recording). */
@@ -144,7 +149,7 @@ export function useHarImport(events: HarEvents = {}): HarImport {
       e.preventDefault();
       if (worker.current !== w) return;
       stop();
-      const errors = [{ path: '(file)', message: en.har.workerFailed }];
+      const errors = [panelText(text.har.workerFailed)];
       setPhase({ kind: 'failed', errors });
       on.current.onFailed?.(errors);
     };
@@ -204,13 +209,13 @@ export function useHarImport(events: HarEvents = {}): HarImport {
       });
       if (!built) return;
       const current = await store().read();
-      if (!current.ok) return setFailure(en.openapi.saved);
+      if (!current.ok) return setFailure(text.openapi.saved);
       // A new scene, never one with a name already taken (#92).
       const incoming = uniqueScenes(built, current.value.scenes);
       const r = await store().importFile(current.value, incoming, {});
       if (!r.ok) return setFailure(r.error.message);
       clear();
-      const status = en.har.created(incoming.mocks.length, incoming.scenes[0]?.name ?? scene);
+      const status = text.openapi.created({ n: incoming.mocks.length, scene: incoming.scenes[0]?.name ?? scene });
       on.current.onDone?.(status);
     } finally {
       setBusy(false);

@@ -10,3 +10,9 @@ playwright-report
 dist
 .astro
 .wrangler
+
+# Compiled language assets (scripts/i18n.mjs)
+apps/extension/shared/text/compiled/
+
+# Translation work files (scripts/i18n-translate.mjs)
+apps/extension/.i18n-work/

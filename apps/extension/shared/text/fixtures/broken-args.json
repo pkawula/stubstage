@@ -1,0 +1,9 @@
+{
+  "common": {
+    "requests": "{count, plural, one {# Anfrage} other {# Anfragen}}"
+  },
+  "popup": {
+    "useOn": "Stubstage auf {host} nutzen?",
+    "mocking": "Mocking {site}"
+  }
+}

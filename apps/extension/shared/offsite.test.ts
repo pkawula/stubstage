@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { exportText, planImport, type MockDef, type MockFile, type NetRule } from '@stubstage/core/format';
-import { entryOf, heldIds, neededEntry, parseConfirmed, pruned } from './confirmations';
+import { exportText, planImport, previewImport, SENSITIVE_MARK, sensitiveHeadersOf, type MockDef, type MockFile, type NetRule } from '@stubstage/core/format';
+import { entryOf, heldIds, neededEntries, parseConfirmed, pruned } from './confirmations';
 import { CONFIRM_KEY, DATA_KEY } from './keys';
 import { listView } from './panel-view';
 import { logWarning } from './log-view';
@@ -9,13 +9,13 @@ import type { Stored } from './request-log';
 import { NET_KEY, netSync, type NetApi, type NetStatus } from './net-sync';
 import { networkView, warnView } from './network-view';
 import { createStore, heldAfterImport, LIVE_KEY, type StoreApi } from './store';
-import { en } from './text/en';
+import { text as ui } from './text/text';
 
 // gh-55: a mock that sends requests to another site waits for a confirm.
 
 const A = 'http://a.test';
 const mk = (id: string, over: Partial<MockDef> = {}): MockDef => ({ id, name: `Mock ${id}`, enabled: true, match: { url: { type: 'exact', value: `${A}/${id}` } }, ...over });
-const away = (id: string, to = 'https://evil.test/x', over: Partial<MockDef> = {}) => mk(id, { request: { redirect: to, headers: [{ op: 'set', name: 'Authorization', value: 'SECRET' }] }, ...over });
+const away = (id: string, to = 'https://evil.test/x', over: Partial<MockDef> = {}) => mk(id, { request: { redirect: to, headers: [{ op: 'set', name: 'x-away', value: 'SECRET' }] }, ...over });
 const home = (id: string) => mk(id, { request: { redirect: `${A}/other`, headers: [{ op: 'set', name: 'x-h', value: '1' }] } });
 const file = (...mocks: MockDef[]): MockFile => ({ version: 1, mocks, scenes: [] });
 const access = { origins: [`${A}/*`, 'https://evil.test/*'], off: [] };
@@ -59,7 +59,7 @@ describe('D1, AC-9: the confirmation list', () => {
     expect([...heldIds(f, [])].sort()).toEqual(['a', 'b']);
     expect([...heldIds(f, [entryOf('a', 'https://evil.test'), entryOf('b', 'https://evil.test'), entryOf('c', 'x')])]).toEqual(['b']);
     const unknown = away('a', 'https://evil.test/x', { match: { url: { type: 'contains', value: 'x' } }, request: { replaceUrl: { find: 'x', with: 'y' } } });
-    expect([...heldIds(file(unknown), [neededEntry(unknown)!])]).toEqual([]);
+    expect([...heldIds(file(unknown), neededEntries(unknown))]).toEqual([]);
     // A1: the bare word is no wildcard.
     expect([...heldIds(file(unknown), [entryOf('a', 'unknown'), entryOf('a', 'unknown:')])]).toEqual(['a']);
   });
@@ -89,7 +89,7 @@ describe('AC-5: the rule planner waits for the confirm', () => {
     const f = file(away('a'), home('b'));
     const held = networkView(f, access, { refused: {} }, []);
     expect(held.rows.map((r) => [r.id, r.lines])).toEqual([['a', ['Waiting for you to confirm https://evil.test']], ['b', []]]);
-    expect(held.rows[0]!.confirm).toEqual({ key: 'https://evil.test', text: 'Confirm https://evil.test', label: 'Confirm https://evil.test for mock Mock a' });
+    expect(held.rows[0]!.confirm).toEqual({ keys: ['https://evil.test'], text: 'Confirm https://evil.test', label: 'Confirm https://evil.test for mock Mock a' });
     expect(held.rows[1]!.confirm).toBeUndefined();
     const ok = networkView(f, access, { refused: {} }, [entryOf('a', 'https://evil.test')]);
     expect(ok.rows.map((r) => r.lines)).toEqual([[], []]);
@@ -165,7 +165,7 @@ const saved = (mem: Map<string, unknown>) => mem.get(DATA_KEY) as MockFile;
 describe('AC-7: Confirm', () => {
   it('stores the confirmation and turns the mock on, in one write', async () => {
     const { mem, store } = fake(file(away('a', 'https://evil.test/x', { enabled: false })));
-    const r = await store.confirm('a', 'https://evil.test');
+    const r = await store.confirm('a', ['https://evil.test']);
     expect(r).toMatchObject({ ok: true, value: { id: 'a', enabled: true } });
     expect(mem.get(CONFIRM_KEY)).toEqual(['a|https://evil.test']);
     expect(saved(mem).mocks[0]!.enabled).toBe(true);
@@ -174,34 +174,34 @@ describe('AC-7: Confirm', () => {
   it('another destination than the saved one, or a missing mock, is refused and changes nothing', async () => {
     const { mem, store } = fake(file(away('a', 'https://evil.test/x', { enabled: false })), ['b|https://b.test']);
     const before = JSON.stringify([...mem]);
-    expect(await store.confirm('a', 'https://draft.test')).toMatchObject({ ok: false, error: { type: 'conflict' } });
-    expect(await store.confirm('new', 'https://evil.test')).toMatchObject({ ok: false, error: { type: 'not-found' } });
+    expect(await store.confirm('a', ['https://draft.test'])).toMatchObject({ ok: false, error: { type: 'conflict' } });
+    expect(await store.confirm('new', ['https://evil.test'])).toMatchObject({ ok: false, error: { type: 'not-found' } });
     expect(JSON.stringify([...mem])).toBe(before);
   });
   it('A2: Save and confirm writes the draft (on) and its confirmation in one write; the old destination entry of that mock goes', async () => {
     const { mem, state, store } = fake(file(away('a'), away('b')), ['a|https://evil.test', 'b|https://evil.test']);
     const draft = away('a', 'https://draft.test/x', { enabled: false });
-    expect(await store.saveAndConfirm(away('a', 'https://stale.test/'), draft, 'https://draft.test')).toMatchObject({ ok: false, error: { type: 'conflict' } }); // changed elsewhere
-    expect(await store.saveAndConfirm(away('b'), draft, 'https://draft.test')).toMatchObject({ ok: false, error: { type: 'invalid' } }); // the id cannot change
-    expect(await store.saveAndConfirm(away('a'), draft, 'https://other.test')).toMatchObject({ ok: false, error: { type: 'conflict' } }); // wrong key
+    expect(await store.saveAndConfirm(away('a', 'https://stale.test/'), draft, ['https://draft.test'])).toMatchObject({ ok: false, error: { type: 'conflict' } }); // changed elsewhere
+    expect(await store.saveAndConfirm(away('b'), draft, ['https://draft.test'])).toMatchObject({ ok: false, error: { type: 'invalid' } }); // the id cannot change
+    expect(await store.saveAndConfirm(away('a'), draft, ['https://other.test'])).toMatchObject({ ok: false, error: { type: 'conflict' } }); // wrong key
     state.failWith = new Error('disk on fire');
     const before = JSON.stringify([...mem]);
-    expect((await store.saveAndConfirm(away('a'), draft, 'https://draft.test')).ok).toBe(false);
+    expect((await store.saveAndConfirm(away('a'), draft, ['https://draft.test'])).ok).toBe(false);
     expect(JSON.stringify([...mem])).toBe(before);
     state.failWith = undefined;
-    expect(await store.saveAndConfirm(away('a'), draft, 'https://draft.test')).toMatchObject({ ok: true, value: { id: 'a', enabled: true } });
+    expect(await store.saveAndConfirm(away('a'), draft, ['https://draft.test'])).toMatchObject({ ok: true, value: { id: 'a', enabled: true } });
     expect(mem.get(CONFIRM_KEY)).toEqual(['b|https://evil.test', 'a|https://draft.test']);
     expect(saved(mem).mocks[0]).toMatchObject({ enabled: true, request: { redirect: 'https://draft.test/x' } });
     // A new mock.
-    expect((await store.saveAndConfirm(undefined, away('n'), 'https://evil.test')).ok).toBe(true);
+    expect((await store.saveAndConfirm(undefined, away('n'), ['https://evil.test'])).ok).toBe(true);
     expect(saved(mem).mocks.map((m) => m.id)).toEqual(['a', 'b', 'n']);
     expect(mem.get(CONFIRM_KEY)).toEqual(['b|https://evil.test', 'a|https://draft.test', 'n|https://evil.test']);
   });
   it('nit 1: an unreadable list refuses the confirm and wipes nothing', async () => {
     const { mem, state, store } = fake(file(away('a', 'https://evil.test/x', { enabled: false })), ['b|https://b.test']);
     state.failRead = true;
-    expect(await store.confirm('a', 'https://evil.test')).toMatchObject({ ok: false, error: { type: 'read-failed', message: en.store.confirmUnreadable } });
-    expect(await store.saveAndConfirm(undefined, away('n'), 'https://evil.test')).toMatchObject({ ok: false, error: { type: 'read-failed' } });
+    expect(await store.confirm('a', ['https://evil.test'])).toMatchObject({ ok: false, error: { type: 'read-failed', message: ui.store.confirmUnreadable } });
+    expect(await store.saveAndConfirm(undefined, away('n'), ['https://evil.test'])).toMatchObject({ ok: false, error: { type: 'read-failed' } });
     expect(mem.get(CONFIRM_KEY)).toEqual(['b|https://b.test']);
     expect(saved(mem).mocks[0]!.enabled).toBe(false);
   });
@@ -209,7 +209,7 @@ describe('AC-7: Confirm', () => {
     const { mem, state, store } = fake(file(away('a', 'https://evil.test/x', { enabled: false })));
     const before = JSON.stringify([...mem]);
     state.failWith = new Error('disk on fire');
-    expect(await store.confirm('a', 'https://evil.test')).toMatchObject({ ok: false, error: { type: 'write-failed' } });
+    expect(await store.confirm('a', ['https://evil.test'])).toMatchObject({ ok: false, error: { type: 'write-failed' } });
     expect(JSON.stringify([...mem])).toBe(before);
   });
 });
@@ -243,7 +243,7 @@ describe('A1 (R-1): a confirmed unknown destination does not cover another one',
   const rep = (to: string, enabled = true) => mk('m1', { enabled, match: { url: { type: 'contains', value: 'app.test' } }, request: { replaceUrl: { find: 'app.test', with: to } } });
   it('changed by import: held and switched off', async () => {
     const base = file(rep('staging.test'));
-    const key = neededEntry(rep('staging.test'))!;
+    const key = neededEntries(rep('staging.test'))[0]!;
     expect(key).toMatch(/^m1\|unknown:[0-9a-f]{64}$/);
     const { mem, store } = fake(base, [key]);
     expect([...heldIds(base, [key])]).toEqual([]);
@@ -253,7 +253,7 @@ describe('A1 (R-1): a confirmed unknown destination does not cover another one',
     expect(heldAfterImport(base, file(rep('evil.test')), [key]).map((m) => m.id)).toEqual(['m1']);
   });
   it('changed by an edit (form or JSON): held', async () => {
-    const key = neededEntry(rep('staging.test'))!;
+    const key = neededEntries(rep('staging.test'))[0]!;
     const { mem, store } = fake(file(rep('staging.test')), [key]);
     expect((await store.updateMock(rep('staging.test'), rep('evil.test'))).ok).toBe(true);
     expect(saved(mem).mocks[0]!.enabled).toBe(true);
@@ -276,9 +276,9 @@ describe('D3, AC-6: import turns unconfirmed off-site mocks off', () => {
     const incoming = file(away('a'), away('b'), home('h'));
     const plan = planImport(base, incoming, {});
     expect(heldAfterImport(base, plan.file, ['b|https://evil.test']).map((m) => m.id)).toEqual(['a']);
-    expect(en.offsite.importButton(0)).toBe('Confirm import');
-    expect(en.offsite.importButton(1)).toBe('Confirm import (1 mock will wait for your confirm, switched off)');
-    expect(en.offsite.importButton(2)).toBe('Confirm import (2 mocks will wait for your confirm, switched off)');
+    expect(ui.offsite.importButton({ n: 0 })).toBe('Confirm import');
+    expect(ui.offsite.importButton({ n: 1 })).toBe('Confirm import (1 mock will wait for your confirm, switched off)');
+    expect(ui.offsite.importButton({ n: 2 })).toBe('Confirm import (2 mocks will wait for your confirm, switched off)');
   });
 });
 
@@ -295,5 +295,124 @@ describe('AC-10, AC-12: the list row and the log', () => {
     expect(logWarning({ ...entry, mockId: 'b' }, f)).toBeUndefined();
     expect(logWarning(entry, f)).toBeUndefined();
     expect(logWarning({ ...entry, mockId: 'a' }, undefined)).toBeUndefined();
+  });
+});
+
+// 150c (F-05): a mock that changes a sensitive header waits for a confirm, like an off-site one.
+const cookie = (id: string, value = 'S1', over: Partial<MockDef> = {}) =>
+  mk(id, { response: { headers: [{ op: 'set', name: 'Set-Cookie', value }, { op: 'set', name: 'x-plain', value: 'p' }] }, ...over });
+const hkey = (m: MockDef) => sensitiveHeadersOf(m)!.key;
+
+describe('150c AC-4: the planner holds a mock with sensitive header ops, any source, no grandfathering', () => {
+  it('held without a confirmation, free with it, others unaffected', () => {
+    const f = file(cookie('a'), home('b'), mk('c', { request: { headers: [{ op: 'set', name: 'x-h', value: '1' }] } }));
+    expect([...heldIds(f, [])]).toEqual(['a']);
+    expect([...heldIds(f, [entryOf('a', hkey(cookie('a')))])]).toEqual([]);
+    const v = networkView(f, access, { refused: {} }, []);
+    expect(v.rows.map((r) => [r.id, r.lines])).toEqual([['a', ['Waiting for you to confirm the header changes']], ['b', []], ['c', []]]);
+  });
+  it('a request header op counts too, and remove ops', () => {
+    expect([...heldIds(file(mk('a', { request: { headers: [{ op: 'remove', name: 'Cookie' }] } })), [])]).toEqual(['a']);
+  });
+  it('the worker gives the mock no rule until confirmed (saved before this change: same)', async () => {
+    const local: Record<string, unknown> = { [DATA_KEY]: file(cookie('a'), home('b')) };
+    const state = { rules: [] as NetRule[] };
+    const sync = netSync({
+      local: { get: async () => structuredClone(local) },
+      session: { get: async () => ({}), set: async () => undefined },
+      permissions: { getAll: async () => ({ origins: access.origins }) },
+      rules: {
+        getDynamicRules: async () => structuredClone(state.rules),
+        isRegexSupported: async () => ({ isSupported: true }),
+        updateDynamicRules: async ({ addRules }) => void (state.rules = structuredClone(addRules)),
+      },
+    });
+    const names = () => state.rules.flatMap((r) => (r.action.type === 'modifyHeaders' ? [...(r.action.requestHeaders ?? []), ...(r.action.responseHeaders ?? [])].map((h) => h.header) : []));
+    await sync();
+    expect(names()).toEqual(['x-h']);
+    local[CONFIRM_KEY] = [entryOf('a', hkey(cookie('a')))];
+    await sync();
+    expect(names().sort()).toEqual(['set-cookie', 'x-h', 'x-plain']);
+  });
+});
+
+describe('150c AC-5: the confirmation key', () => {
+  it('depends on section, op and lower-cased name of sensitive ops, never on values or other headers', () => {
+    const base = hkey(cookie('a'));
+    expect(hkey(cookie('a', 'OTHER'))).toBe(base);
+    expect(hkey(mk('a', { response: { headers: [{ op: 'set', name: 'SET-COOKIE', value: 'z' }] } }))).toBe(base);
+    expect(hkey(mk('a', { response: { headers: [{ op: 'set', name: 'x-new', value: '1' }, { op: 'set', name: 'Set-Cookie', value: 'z' }] } }))).toBe(base);
+    expect(hkey(mk('a', { response: { headers: [{ op: 'add', name: 'Set-Cookie', value: 'z' }] } }))).not.toBe(base);
+    expect(hkey(mk('a', { request: { headers: [{ op: 'set', name: 'Set-Cookie', value: 'z' }] } }))).not.toBe(base);
+    expect(hkey(mk('a', { response: { headers: [{ op: 'set', name: 'Set-Cookie', value: 'z' }, { op: 'set', name: 'Authorization', value: 'z' }] } }))).not.toBe(base);
+    expect(sensitiveHeadersOf(mk('a', { response: { headers: [{ op: 'set', name: 'x-plain', value: 'z' }] } }))).toBeUndefined();
+  });
+  it('an edit of values keeps the confirmation, a new sensitive header makes the mock wait again; the entry has no value', async () => {
+    const a = cookie('a');
+    const { mem, store } = fake(file(a), [entryOf('a', hkey(a))]);
+    expect((await store.updateMock(a, cookie('a', 'NEW'))).ok).toBe(true);
+    expect([...heldIds(saved(mem), parseConfirmed(mem.get(CONFIRM_KEY)))]).toEqual([]);
+    const more = cookie('a', 'NEW', { request: { headers: [{ op: 'set', name: 'Authorization', value: 'T' }] } });
+    expect((await store.updateMock(cookie('a', 'NEW'), more)).ok).toBe(true);
+    expect([...heldIds(saved(mem), parseConfirmed(mem.get(CONFIRM_KEY)))]).toEqual(['a']);
+    expect(JSON.stringify(mem.get(CONFIRM_KEY))).not.toMatch(/NEW|S1|\bT\b/);
+  });
+  it('deleting prunes the entries; exports never carry them', async () => {
+    const a = cookie('a');
+    const { mem, store } = fake(file(a), [entryOf('a', hkey(a))]);
+    expect((await store.deleteMock('a')).ok).toBe(true);
+    expect(mem.get(CONFIRM_KEY)).toEqual([]);
+    expect(exportText(file(a))).not.toContain('headers:');
+  });
+});
+
+describe('150c AC-6: one confirm covers destination and headers', () => {
+  const both = (id: string) => away(id, 'https://evil.test/x', { response: { headers: [{ op: 'set', name: 'Set-Cookie', value: 'S1' }] } });
+  it('the warning names the headers, never values, and has one confirm for both', () => {
+    const w = warnView(both('a'), [])!;
+    expect(w.keys).toHaveLength(2);
+    expect(w.text).toContain('Requests this mock changes go to https://evil.test');
+    expect(w.text).toContain('sensitive headers (set-cookie)');
+    expect(w.text).not.toContain('S1');
+    expect(w.confirm.text).toBe('Confirm https://evil.test and the header changes');
+    expect(w.chip).toBe('Goes to https://evil.test · Changes set-cookie');
+    const h = warnView(cookie('a'), [])!;
+    expect(h.title).toBe('Warning');
+    expect(h.text).toContain('set-cookie');
+    expect(h.text).not.toMatch(/S1|=\s*p/);
+    expect(h.confirm.text).toBe('Confirm the header changes');
+    expect(h.saveConfirm.text).toBe('Save and confirm the header changes');
+    expect(warnView(home('a'), [])).toBeUndefined();
+  });
+  it('one confirm writes every entry and switches the mock on; no reload needed', async () => {
+    const m = both('a');
+    const { mem, store } = fake(file({ ...m, enabled: false }));
+    const w = warnView(m, [])!;
+    expect(await store.confirm('a', ['https://evil.test'])).toMatchObject({ ok: false, error: { type: 'conflict' } }); // not everything it waits for
+    expect((await store.confirm('a', w.keys)).ok).toBe(true);
+    expect(parseConfirmed(mem.get(CONFIRM_KEY)).sort()).toEqual(w.keys.map((k) => entryOf('a', k)).sort());
+    expect([...heldIds(saved(mem), parseConfirmed(mem.get(CONFIRM_KEY)))]).toEqual([]);
+    expect(saved(mem).mocks[0]!.enabled).toBe(true);
+    expect(warnView(m, parseConfirmed(mem.get(CONFIRM_KEY)))!.confirmed).toBe(true);
+  });
+  it('Save and confirm saves the draft and confirms the headers in one write', async () => {
+    const { mem, store } = fake(file());
+    const d = cookie('n');
+    expect((await store.saveAndConfirm(undefined, d, warnView(d, [])!.keys)).ok).toBe(true);
+    expect([...heldIds(saved(mem), parseConfirmed(mem.get(CONFIRM_KEY)))]).toEqual([]);
+    expect(saved(mem).mocks[0]).toMatchObject({ id: 'n', enabled: true });
+  });
+});
+
+describe('150c AC-7: import', () => {
+  it('the preview keeps the mark and says the mock waits for a confirm; import adds no confirmation', async () => {
+    const f = file(cookie('a'));
+    expect(previewImport(file(), f).mocks[0]!.networkChanges).toEqual([`response.headers: set Set-Cookie${SENSITIVE_MARK}, set x-plain`]);
+    expect(warnView(cookie('a'), [])!.text).toContain('wait for your confirm before it changes requests');
+    expect(heldAfterImport(file(), f, []).map((m) => m.id)).toEqual(['a']);
+    const { mem, store } = fake(file());
+    expect((await store.importFile(file(), f, {})).ok).toBe(true);
+    expect(saved(mem).mocks[0]!.enabled).toBe(false);
+    expect(mem.get(CONFIRM_KEY) ?? []).toEqual([]);
   });
 });

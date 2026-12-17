@@ -1,10 +1,11 @@
 import type { BrowserContext, Page, Worker } from '@playwright/test';
 import { expect } from './fixtures';
 import { test } from './rig';
-import { en } from '../shared/text/en';
+import { text } from '../shared/text/text';
+import { aiErrors } from '../shared/text/compose';
 
 // Issue 32 fix: the local-model setup screen. Ollama is stubbed inside the worker (its `fetch`), so the real Ollama on this computer is never called.
-const t = en.ai;
+const t = text.ai;
 const l = t.local;
 const idOf = (worker: Worker) => new URL(worker.url()).host;
 const prefs = (worker: Worker) => worker.evaluate(async () => (await chrome.storage.local.get('stubstage:ai'))['stubstage:ai']);
@@ -40,7 +41,7 @@ async function localScreen(context: BrowserContext, worker: Worker): Promise<Pag
   await worker.evaluate(() => chrome.storage.local.set({ 'stubstage:ai': { provider: 'ollama', models: {} } }));
   const page = await context.newPage();
   await page.goto(`chrome-extension://${idOf(worker)}/testbed.html?ai`);
-  await expect(page.getByRole('heading', { name: l.title, exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { name: text.ai.local.open, exact: true })).toBeVisible();
   return page;
 }
 const chip = (page: Page) => page.getByRole('status').first();
@@ -56,7 +57,7 @@ test('Ollama not running: says so, shows the steps with this extension origin an
   await expect(page.getByText(l.steps.manQuit.text)).toBeVisible();
   await page.getByRole('tab', { name: l.methods.mac }).click();
   await expect(page.getByText(`launchctl setenv OLLAMA_ORIGINS "${origin}"`)).toBeVisible();
-  await expect(page.getByRole('button', { name: l.copyLabel(l.steps.macSet.what!) })).toBeVisible();
+  await expect(page.getByRole('button', { name: l.copyLabel({ what: l.steps.macSet.what! }) })).toBeVisible();
   await page.getByRole('tab', { name: l.methods.linux }).click();
   await expect(page.getByText('sudo systemctl edit ollama.service')).toBeVisible();
   // The first tab is this computer's own system.
@@ -119,7 +120,7 @@ test('a stored address that is not this computer is refused by the worker before
   await worker.evaluate(() => chrome.storage.local.set({ 'stubstage:ai': { provider: 'ollama', models: {}, ollama: 'http://evil.com' } }));
   const page = await context.newPage();
   await page.goto(`chrome-extension://${idOf(worker)}/testbed.html?ai`);
-  await expect(page.getByRole('heading', { name: l.title, exact: true })).toBeVisible();
-  await expect(page.getByRole('alert').filter({ hasText: t.errors.addressInvalid('Ollama').title })).toBeVisible();
+  await expect(page.getByRole('heading', { name: text.ai.local.open, exact: true })).toBeVisible();
+  await expect(page.getByRole('alert').filter({ hasText: aiErrors.addressInvalid('Ollama').title })).toBeVisible();
   expect(await calls(worker)).toEqual([]);
 });

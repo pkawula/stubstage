@@ -1,5 +1,5 @@
-import { type LoadError } from './load';
-import { MAX_DEPTH, TOO_DEEP } from './json-text';
+import { problem, type LoadError } from './problem';
+import { MAX_DEPTH } from './json-text';
 import { type Ctx, type Obj, type Scope, SCHEMA_DIALECT, convertSchema, deref, fail, isObj, join, own, parseText, sampleOf, target } from './spec-read';
 import { sample } from './sample';
 
@@ -221,7 +221,7 @@ export function readOpenApi(text: string, options: ReadOptions = {}): OpenApiRes
   try {
     return read(text, options);
   } catch (e) {
-    return fail(e instanceof RangeError ? TOO_DEEP : 'The file cannot be read');
+    return fail(e instanceof RangeError ? 'TOO_DEEP' : 'UNREADABLE');
   }
 }
 
@@ -229,12 +229,12 @@ function read(text: string, options: ReadOptions): OpenApiResult {
   const parsed = parseText(text);
   if (!parsed.ok) return parsed;
   const doc = parsed.data;
-  if (!isObj(doc)) return fail('Expected an API description (an object), found something else');
+  if (!isObj(doc)) return fail('NOT_API_OBJECT');
 
   const hasVersion = Object.hasOwn(doc, 'openapi') || Object.hasOwn(doc, 'swagger');
   const missingNow: LoadError[] = [];
-  if (!hasVersion) missingNow.push({ path: '(file)', message: "Missing the 'openapi' (or 'swagger') field. This may be a schema fragment, not a whole API file" });
-  if (!isObj(doc.paths)) missingNow.push({ path: '(file)', message: "Missing the 'paths' field" });
+  if (!hasVersion) missingNow.push(problem('(file)', 'MISSING_OPENAPI'));
+  if (!isObj(doc.paths)) missingNow.push(problem('(file)', 'MISSING_PATHS'));
   let dialect: Ctx['dialect'];
   let format: OpenApiFile['format'];
   let streams = false;
@@ -244,7 +244,7 @@ function read(text: string, options: ReadOptions): OpenApiResult {
     // Unquoted YAML `3.0` is the number 3: keep its trailing .0.
     const ver = typeof rawVer === 'number' && Number.isInteger(rawVer) ? rawVer.toFixed(1) : String(rawVer);
     const m = isSwagger ? /^2(\.0)?$/.exec(ver) : /^3\.([012])(\.\d+.*)?$/.exec(ver);
-    if (!m) return fail(`${isSwagger ? 'Swagger' : 'OpenAPI'} version ${ver} is not supported. Use OpenAPI 3.0, 3.1, 3.2 or Swagger 2.0`, isSwagger ? 'swagger' : 'openapi');
+    if (!m) return fail('UNSUPPORTED_API_VERSION', isSwagger ? 'swagger' : 'openapi', { swagger: isSwagger, version: ver });
     streams = !isSwagger && m[1] === '2';
     dialect = isSwagger ? 'swagger2' : m[1] === '0' ? 'oas30' : 'oas31';
     format = isSwagger ? 'Swagger 2.0' : (`OpenAPI 3.${m[1]}` as OpenApiFile['format']);
@@ -317,7 +317,7 @@ function read(text: string, options: ReadOptions): OpenApiResult {
   }
 
   if (ctx.errors.length > 0) return { ok: false, errors: ctx.errors };
-  if (endpoints.length === 0) return fail('No endpoints in this file', 'paths');
+  if (endpoints.length === 0) return fail('NO_ENDPOINTS', 'paths');
   const info = isObj(doc.info) ? doc.info : {};
   return {
     ok: true,

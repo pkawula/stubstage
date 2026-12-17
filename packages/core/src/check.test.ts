@@ -1,12 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
-import { en } from '../../../apps/extension/shared/text/en';
+import { checkText } from '../../../apps/extension/shared/text/compose';
+import { text as words } from '../../../apps/extension/shared/text/text';
 import { apiChannels, apiEndpoints, applyFix, checkMock, checkMocks, linkChannel, linkMock, type ApiChannel, type ApiEndpoint } from './check';
 import { readOpenApi, toMockFile } from './openapi';
 import { asyncToMockFile, readAsyncApi } from './asyncapi';
 import type { MockDef } from './format';
 
-const text = en.check;
+const text = checkText;
 type Obj = Record<string, unknown>;
 
 const ep = (method: string, path: string, responses: Obj[] = [], extra: Obj = {}): ApiEndpoint =>
@@ -131,31 +132,31 @@ describe('AC-6 messages', () => {
     return r.problems[0]!;
   };
   it('type with detail', () => {
-    expect(one({ type: 'object', properties: { total: { type: 'number' } } }, { total: '49.90' })).toMatchObject({ message: 'must be a number', detail: 'This mock sends text: "49.90".' });
+    expect(one({ type: 'object', properties: { total: { type: 'number' } } }, { total: '49.90' })).toMatchObject({ message: 'total must be a number', detail: 'This mock sends text: "49.90".' });
   });
   it('enum', () => {
-    expect(one(order, { id: 1, total: 1, status: 'lost' })).toMatchObject({ message: 'must be one of preparing, shipped, delivered', detail: 'This mock sends “lost”. The real API never does.' });
+    expect(one(order, { id: 1, total: 1, status: 'lost' })).toMatchObject({ message: 'status must be one of preparing, shipped, delivered', detail: 'This mock sends “lost”. The real API never does.' });
   });
   it('required and extra', () => {
-    expect(one({ type: 'object', required: ['id'] }, {})).toMatchObject({ field: 'id', message: 'is missing' });
-    expect(one({ type: 'object', additionalProperties: false }, { z: 1 })).toMatchObject({ field: 'z', message: 'is not in the API file' });
+    expect(one({ type: 'object', required: ['id'] }, {})).toMatchObject({ field: 'id', message: 'id is missing' });
+    expect(one({ type: 'object', additionalProperties: false }, { z: 1 })).toMatchObject({ field: 'z', message: 'z is not in the API file' });
   });
   it.each([
-    ['min', { type: 'number', minimum: 3 }, 1, 'must be at least 3'],
-    ['exclusive min', { type: 'number', exclusiveMinimum: 3 }, 3, 'must be more than 3'],
-    ['max', { type: 'number', maximum: 3 }, 9, 'must be at most 3'],
-    ['exclusive max', { type: 'number', exclusiveMaximum: 3 }, 3, 'must be less than 3'],
-    ['minLength', { type: 'string', minLength: 3 }, 'a', 'must be at least 3 characters long'],
-    ['maxLength', { type: 'string', maxLength: 1 }, 'abc', 'must be at most 1 character long'],
-    ['minItems', { type: 'array', minItems: 2 }, [1], 'must have at least 2 items'],
-    ['maxItems', { type: 'array', maxItems: 1 }, [1, 2], 'must have at most 1 item'],
-    ['pattern', { type: 'string', pattern: '^a' }, 'b', 'does not match the pattern the API file requires'],
-    ['format', { type: 'string', format: 'email' }, 'b', 'must be a valid email'],
-    ['const', { const: 3 }, 4, 'must be 3'],
-    ['null', { type: 'string' }, null, 'must not be null'],
-    ['oneOf', { oneOf: [{ type: 'string' }, { type: 'number' }] }, true, 'matches none of the allowed shapes'],
-    ['anyOf', { anyOf: [{ type: 'string' }, { type: 'number' }] }, true, 'matches none of the allowed shapes'],
-    ['fallback', { type: 'array', uniqueItems: true }, [1, 1], 'breaks the rule “uniqueItems” in the API file'],
+    ['min', { type: 'number', minimum: 3 }, 1, 'body must be at least 3'],
+    ['exclusive min', { type: 'number', exclusiveMinimum: 3 }, 3, 'body must be more than 3'],
+    ['max', { type: 'number', maximum: 3 }, 9, 'body must be at most 3'],
+    ['exclusive max', { type: 'number', exclusiveMaximum: 3 }, 3, 'body must be less than 3'],
+    ['minLength', { type: 'string', minLength: 3 }, 'a', 'body must be at least 3 characters long'],
+    ['maxLength', { type: 'string', maxLength: 1 }, 'abc', 'body must be at most 1 character long'],
+    ['minItems', { type: 'array', minItems: 2 }, [1], 'body must have at least 2 items'],
+    ['maxItems', { type: 'array', maxItems: 1 }, [1, 2], 'body must have at most 1 item'],
+    ['pattern', { type: 'string', pattern: '^a' }, 'b', 'body does not match the pattern the API file requires'],
+    ['format', { type: 'string', format: 'email' }, 'b', 'body must be a valid email'],
+    ['const', { const: 3 }, 4, 'body must be 3'],
+    ['null', { type: 'string' }, null, 'body must not be null'],
+    ['oneOf', { oneOf: [{ type: 'string' }, { type: 'number' }] }, true, 'body matches none of the allowed shapes'],
+    ['anyOf', { anyOf: [{ type: 'string' }, { type: 'number' }] }, true, 'body matches none of the allowed shapes'],
+    ['fallback', { type: 'array', uniqueItems: true }, [1, 1], 'body breaks the rule “uniqueItems” in the API file'],
   ])('%s', (_n, schema, json, message) => {
     expect(one(schema, json)).toMatchObject({ field: 'body', message });
   });
@@ -206,7 +207,7 @@ describe('AC-8 never throws', () => {
     const r = run(ok({ a: 'zzz', b: 'x' }), eps({ type: 'object', properties: { a: { type: 'string', pattern: long }, b: { type: 'number' } } }));
     expect(r.problems.map((p) => p.field)).toEqual(['b']);
     expect(r.notChecked).toEqual([{ cue: 0, field: 'a', rule: 'pattern' }]);
-    expect(text.notCheckedPattern).toBe('not checked: pattern');
+    expect(words.check.notCheckedPattern).toBe('not checked: pattern');
   });
   it('long value skips pattern, listed; other rules still run', () => {
     const big = 'x'.repeat(10_001);
@@ -401,8 +402,8 @@ describe('issue 25 AC-13: WebSocket steps against "Server sends" shapes', () => 
   it('a bad step names the field under steps[i], with #26 words, no fix', () => {
     const r = wsRun(ws('/v2/quotes/:s', [send({ symbol: 'A', price: 1 }), send({ symbol: 'A', price: '9', side: 'hold' })]));
     expect(r.problems).toEqual([
-      { cue: 0, field: 'steps[1].price', rule: 'type', message: text.typeMessage(['number']), detail: text.typeDetail('text', '"9"') },
-      { cue: 0, field: 'steps[1].side', rule: 'enum', message: text.enumMessage(['buy', 'sell']), detail: text.enumDetail('“hold”') },
+      { cue: 0, field: 'steps[1].price', rule: 'type', message: text.typeMessage(['number'], 'steps[1].price'), detail: text.typeDetail('text', '"9"') },
+      { cue: 0, field: 'steps[1].side', rule: 'enum', message: text.enumMessage(['buy', 'sell'], 'steps[1].side'), detail: text.enumDetail('“hold”') },
     ]);
   });
   it('missing field and root problems; raw text when not JSON; reply text is checked', () => {

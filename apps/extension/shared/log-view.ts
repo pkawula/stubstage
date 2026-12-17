@@ -3,7 +3,8 @@ import { warnView, type WarnView } from './network-view';
 import type { Who } from '@stubstage/core';
 import type { StoreResult } from './store';
 import { type LogRecord, type Stored } from './request-log';
-import { en } from './text/en';
+import { text as ui } from './text/text';
+import { notMocked, summaryMock, whoText } from './text/compose';
 
 /** The most rows the panel draws at once. */
 export const MAX_ROWS = 200;
@@ -64,12 +65,12 @@ export function viewOf(record: LogRecord, filter: LogFilter): LogView {
 
 /** One line for a row. */
 export function summary(e: Stored): string {
-  const who = e.who === 'mock' ? en.log.summaryMock(e.mockName ?? e.mockId, e.cue, e.status) : e.who === 'real' && e.mockId ? en.log.summaryReal(e.mockName ?? e.mockId) : en.log.who[e.who];
+  const who = e.who === 'mock' ? summaryMock(e.mockName ?? e.mockId, e.cue, e.status) : e.who === 'real' && e.mockId ? ui.log.summaryReal({ name: e.mockName ?? e.mockId }) : whoText(e.who);
   return `${e.method} ${e.url}: ${who}`;
 }
 
 /** The warning of a missed request, with the reason. */
-export const warning = (e: Stored): string | undefined => (e.who === 'missed' ? en.log.notMocked(e.reason) : undefined);
+export const warning = (e: Stored): string | undefined => (e.who === 'missed' ? notMocked(e.reason) : undefined);
 
 /** The warning of an entry whose mock may send requests to another site (gh-55), as that mock is saved now. Claims nothing about the request. */
 export function logWarning(e: Stored, file: MockFile | undefined): WarnView | undefined {
@@ -80,19 +81,19 @@ export function logWarning(e: Stored, file: MockFile | undefined): WarnView | un
 /** The details of an entry, as label and value pairs. Nothing the log does not keep. */
 export function details(e: Stored): [string, string][] {
   const rows: [string, string][] = [
-    [en.log.detail.time, new Date(e.time).toISOString()],
-    [en.common.method, e.method],
-    [en.common.address, e.url],
-    [en.log.detail.frame, e.origin],
-    [en.log.detail.kind, e.kind === 'xhr' ? en.log.detail.xhr : e.kind === 'eventsource' ? en.log.detail.eventsource : e.kind === 'websocket' ? en.log.detail.websocket : en.log.detail.fetch],
-    [en.common.answeredBy, en.log.who[e.who]],
+    [ui.log.detail.time, new Date(e.time).toISOString()],
+    [ui.common.method, e.method],
+    [ui.common.address, e.url],
+    [ui.log.detail.frame, e.origin],
+    [ui.log.detail.kind, e.kind === 'xhr' ? ui.log.detail.xhr : e.kind === 'eventsource' ? ui.common.eventSource : e.kind === 'websocket' ? ui.common.webSocket : ui.log.detail.fetch],
+    [ui.common.answeredBy, whoText(e.who)],
   ];
-  if (e.mockId !== undefined) rows.push([en.common.mock, `${e.mockName ?? ''} (${e.mockId})`]);
-  if (e.cue !== undefined) rows.push([en.common.cue, `${e.cue}${e.cueType ? ` (${e.cueType})` : ''}`]);
-  else if (e.cueType) rows.push([en.common.cue, e.cueType]);
-  if (e.status !== undefined) rows.push([en.log.detail.mockedStatus, String(e.status)]);
-  if (e.reason !== undefined) rows.push([en.log.detail.reason, e.reason]);
-  for (const note of e.notes ?? []) rows.push([en.log.detail.note, note]);
+  if (e.mockId !== undefined) rows.push([ui.common.mock, `${e.mockName ?? ''} (${e.mockId})`]);
+  if (e.cue !== undefined) rows.push([ui.common.cue, `${e.cue}${e.cueType ? ` (${e.cueType})` : ''}`]);
+  else if (e.cueType) rows.push([ui.common.cue, e.cueType]);
+  if (e.status !== undefined) rows.push([ui.log.detail.mockedStatus, String(e.status)]);
+  if (e.reason !== undefined) rows.push([ui.common.reason, e.reason]);
+  for (const note of e.notes ?? []) rows.push([ui.log.detail.note, note]);
   return rows;
 }
 
@@ -124,9 +125,9 @@ export async function createFromEntry(
   id: string,
 ): Promise<{ ok: true; message: string } | { ok: false; errors: string[] }> {
   const mock = mockFromEntry(entry, id);
-  if (!mock) return { ok: false, errors: [en.log.cannotUseAddress] };
+  if (!mock) return { ok: false, errors: [ui.log.cannotUseAddress] };
   const saved = await save(mock);
-  if (saved.ok) return { ok: true, message: en.log.created(mock.name) };
+  if (saved.ok) return { ok: true, message: ui.log.created({ name: mock.name }) };
   const more = 'errors' in saved.error ? saved.error.errors.map((e) => `${e.path} ${e.message}`.trim()) : [];
   return { ok: false, errors: [saved.error.message, ...more] };
 }

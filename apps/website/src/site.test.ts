@@ -2,6 +2,7 @@ import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { contrast } from './lib/contrast';
+import { requestLanguageUrl } from '@stubstage/core/issue-link';
 import { canonicalUrl, isCurrent, DOCS_LAB_URL, DOCS_URL, FOOTER_LINKS, FOOTER_NOTE, INSTALL_URL, NAV, OG_IMAGE } from './lib/site';
 import { textOf } from '../scripts/smoke.mjs';
 
@@ -24,7 +25,10 @@ describe('shared layout (AC-3)', () => {
       ['Articles', '/articles'],
       ['Privacy', '/privacy'],
       ['Source code', 'https://github.com/pkawula/stubstage'],
+      ['Request a language', requestLanguageUrl()],
     ]);
+    expect(FOOTER_LINKS.filter((l) => l.external).map((l) => l.label)).toEqual(['Request a language']);
+    expect(new URL(requestLanguageUrl()).searchParams.get('body')).not.toMatch(/Extension (version|language)/);
   });
   it('has no open-source switch left in the site code', () => {
     expect(read('./lib/site.ts')).not.toMatch(/OPEN_SOURCE|footerNote|footerLinks/);
@@ -36,6 +40,8 @@ describe('shared layout (AC-3)', () => {
     expect(header).toMatch(/href="\/"/);
     const footer = read('./components/Footer.astro');
     expect(footer).toContain('FOOTER_NOTE');
+    expect(footer).toContain("target={l.external ? '_blank' : undefined}");
+    expect(footer).toContain("rel={l.external ? 'noopener noreferrer' : undefined}");
     expect(footer).toContain('background: var(--velvet)');
     const layout = read('./layouts/Layout.astro');
     for (const part of ['lang="en"', 'name="viewport"', '<title>', 'name="description"', 'rel="canonical"', 'image/svg+xml']) expect(layout).toContain(part);
@@ -186,6 +192,16 @@ describe('privacy page: counting visits (gh-41 AC-8)', () => {
   });
 });
 
+describe('privacy page: feedback from the extension (#59 AC-16)', () => {
+  const page = () => textOf(/<div class="policy">([\s\S]*?)\n<\/div>\n<\/Layout>/.exec(read('./pages/privacy.astro'))?.[1] ?? '');
+  it('section 4 says feedback is a GitHub issue or email you review and send yourself, and the date changed', () => {
+    const t = page();
+    const s4 = t.slice(t.indexOf('4. When you contact us'), t.indexOf('5. Chrome Web Store'));
+    expect(s4).toContain('Feedback from the extension is a GitHub issue or an email that you review and send yourself. Stubstage sends nothing.');
+    expect(t).toContain('Last updated: 17 December 2026');
+  });
+});
+
 describe('README (gh-41 AC-11)', () => {
   const readme = () => read('../README.md');
   it('names the one Worker route, the binding, the var and the Web Analytics step, in the right order', () => {
@@ -266,14 +282,15 @@ describe('config (AC-2, AC-7, AC-9, AC-12)', () => {
     expect(ci).toMatch(/on:\n {2}push:\n {4}branches: \['batch\/\*\*'\]\n {2}workflow_dispatch:/);
     expect(ci).not.toMatch(/pull_request|main|secrets|playwright|e2e/i);
     expect(ci).toContain('cancel-in-progress: true');
-    const steps = [...ci.matchAll(/^ {6}- (?:uses|run): (.+)$/gm)].map((m) => m[1]);
+    const steps = [...ci.matchAll(/^ {6}- (?:uses|run): (.+)$/gm)].map((m) => m[1]?.replace(/@[0-9a-f]{40} # v[\d.]+$/, '@pinned'));
     expect(steps).toEqual([
-      'actions/checkout@v4',
-      'pnpm/action-setup@v4',
-      'actions/setup-node@v4',
+      'actions/checkout@pinned',
+      'pnpm/action-setup@pinned',
+      'actions/setup-node@pinned',
       'pnpm install --frozen-lockfile',
       'pnpm lint',
       'pnpm typecheck',
+      'git diff --exit-code -- apps/extension/shared/text/messages.generated.ts',
       'pnpm test',
       'pnpm --filter @stubstage/website build',
       'node apps/website/scripts/check-dist.mjs',
@@ -338,5 +355,123 @@ describe('sticky footer', () => {
     expect(body).toMatch(/display:\s*flex/);
     expect(body).toMatch(/flex-direction:\s*column/);
     expect(css).toMatch(/body > main\s*\{[^}]*flex:\s*1/);
+  });
+});
+
+describe('privacy page: data that leaves the browser (#149)', () => {
+  const html = () => /<div class="policy">([\s\S]*?)\n<\/div>\n<\/Layout>/.exec(read('./pages/privacy.astro'))?.[1] ?? '';
+  const page = () => textOf(html());
+  const ai = () => {
+    const t = page();
+    return t.slice(t.indexOf('AI (optional)'), t.indexOf('3. The website'));
+  };
+  it('AC-1: no "collects nothing" claims, and the In short box is honest', () => {
+    const t = page();
+    const meta = /description="([^"]*)"/.exec(read('./pages/privacy.astro'))?.[1] ?? '';
+    for (const bad of ['collects nothing', 'All of it stays in your browser', 'does not send any of this to us or to anyone else', 'or to anyone else']) {
+      expect(t).not.toContain(bad);
+      expect(meta).not.toContain(bad);
+    }
+    const short = t.slice(t.indexOf('In short:'), t.indexOf('This policy covers'));
+    expect(short).toMatch(/no account/);
+    expect(short).toMatch(/no tracking/);
+    expect(short).toMatch(/no server of ours/);
+    expect(short).toMatch(/mocks (are kept|stay) on your computer/i);
+    expect(short).toMatch(/nothing is sent to us/i);
+    expect(short).toMatch(/AI provider if you turn on AI and press Send/);
+    expect(short).toMatch(/files you ask it to load/);
+    expect(short).toMatch(/redirect/);
+  });
+  it('AC-2: section 2 has an "AI (optional)" sub-heading that says what is sent', () => {
+    expect(html()).toMatch(/<h3>AI \(optional\)<\/h3>/);
+    const a = ai();
+    expect(a).toMatch(/off until you set it up/);
+    expect(a).toMatch(/only runs when you press Send/);
+    expect(a).toMatch(/your own key/);
+    for (const n of ['Anthropic', 'OpenAI', 'OpenRouter']) expect(a).toContain(n);
+    expect(a).toMatch(/sign in with OpenRouter/);
+    expect(a).toMatch(/Ollama and Chrome's built-in model run on this computer/);
+    expect(a).toMatch(/nothing goes to a provider/);
+    expect(a).toMatch(/Setting up AI \(loading the model list, checking a key, signing in with OpenRouter\) sends your key, and no mock data, to the provider you chose/);
+    expect(a).toMatch(/the method, the path, field names and types, cue types and statuses/);
+    expect(a).toMatch(/matching shapes from your kept API file/);
+    expect(a).toMatch(/Headers, cookies and query values are never sent/);
+    expect(a).toContain('Also send example values from this mock');
+    expect(a).toMatch(/look like tokens are removed/);
+    expect(a).toMatch(/note you type for the AI is sent too/);
+    expect(a).toMatch(/see exactly what will be sent before it is sent/);
+    expect(a).toMatch(/in memory until the browser closes/);
+    expect(a).toMatch(/encrypted on your computer with your passphrase/);
+    expect(a).toMatch(/never sent to us/);
+    expect(a).toMatch(/provider's own privacy policy and terms apply/);
+    expect(html()).toContain('href="/docs/ai-scenarios"');
+    expect(html()).toContain('href="/docs/where-keys-are-kept"');
+  });
+  it('AC-3: the data list names recordings, the kept API file and settings', () => {
+    const t = page();
+    const s2 = t.slice(t.indexOf('2. The extension'), t.indexOf('AI (optional)'));
+    expect(s2).toMatch(/Recorded responses/);
+    expect(s2).toMatch(/without cookies, sign-in tokens and Authorization headers/);
+    expect(s2).toMatch(/Your API file/);
+    expect(s2).toMatch(/endpoints and schemas, not the file text/);
+    expect(s2).toMatch(/Your settings/);
+    expect(s2).toMatch(/Scenarios from AI waiting for review/);
+    expect(s2).toMatch(/Ollama address/);
+    expect(s2).not.toMatch(/only ways data leaves/);
+    expect(s2).toMatch(/only data that leaves your computer is what you choose to send/);
+    expect(s2).toMatch(/language, AI provider and model, and fields you left out/);
+  });
+  it('AC-4: remote files are loaded only after "Load them", without cookies', () => {
+    const t = page();
+    expect(t).toMatch(/only after you press "Load them"/);
+    expect(t).toMatch(/without cookies/);
+    expect(t).toMatch(/see your IP address/);
+  });
+  it('gh-149: sign-in, remote files and redirects are disclosed; section 6 names the AI provider', () => {
+    const t = page();
+    expect(t).toMatch(/opens OpenRouter's website, which handles the sign-in under its own privacy policy/);
+    expect(t).toMatch(/sends requests to the addresses written in the file/);
+    expect(t).toMatch(/Stubstage does not send any of this to us\. The only data that leaves your computer is what you choose to send/);
+    const s6 = t.slice(t.indexOf('6. Legal basis'), t.indexOf('7. Your rights'));
+    expect(s6).toMatch(/We receive no data from the extension/);
+    expect(s6).toMatch(/AI provider you choose processes what you send under its own terms/);
+    const listing = read('../../../store-screenshots/LISTING.md');
+    const du = listing.slice(listing.indexOf('### Data usage'));
+    expect(du).toMatch(/Website content/);
+    expect(du).toMatch(/Authentication information[^\n]*NOT/);
+  });
+  it('AC-5: which sites can read the mocks', () => {
+    const t = page();
+    expect(t).toMatch(/page on a site you allowed can read the mocks that apply to it/);
+    expect(t).toMatch(/Mocks without a page address apply to every site you allowed/);
+    expect(t).toMatch(/By default, mocks made by Record or HAR import apply only to the site they came from/);
+    expect(t).toMatch(/change or clear the page address/);
+    expect(t).toMatch(/HAR file with no known site makes mocks for every site you allowed/);
+  });
+  it('AC-6: dated 16 December 2026, same text and date in coming-soon', () => {
+    expect(page()).toContain('Last updated: 17 December 2026');
+    const old = repo('coming-soon/privacy.html');
+    if (existsSync(old)) expect(readFileSync(old, 'utf8')).toContain('Last updated: 17 December 2026');
+  });
+  it('AC-7..10: README, MARKETING, LISTING and the home page say the same', () => {
+    const readme = read('../../../README.md');
+    const priv = readme.slice(readme.indexOf('## Private by design'), readme.indexOf('## Status'));
+    expect(priv).not.toMatch(/Mocks stay on your computer; Stubstage has no server\./);
+    expect(priv).toMatch(/no server of ours/);
+    expect(priv).toMatch(/nothing is sent to us/i);
+    expect(priv).toMatch(/AI[^.]*provider you choose/);
+    expect(priv).toContain('https://stubstage.com/privacy');
+    const status = readme.slice(readme.indexOf('## Status'), readme.indexOf('## Development'));
+    expect(status).toContain('Early development, not yet in the Chrome Web Store');
+    expect(status).toContain('docs/ROADMAP.md');
+    expect(status).not.toMatch(/planned/);
+    expect(read('../../../docs/MARKETING.md')).not.toContain('collects nothing');
+    const listing = read('../../../store-screenshots/LISTING.md');
+    expect(listing).not.toContain('collects nothing');
+    expect(listing).not.toContain('nothing is sent to us or to anyone else');
+    expect(listing).toMatch(/optional[^\n]*provider/i);
+    const home = read('./components/home/Ai.astro');
+    expect(home).not.toContain('It stays on your computer');
+    expect(home).toContain('It goes only to the provider you chose. We have no server that could receive it.');
   });
 });

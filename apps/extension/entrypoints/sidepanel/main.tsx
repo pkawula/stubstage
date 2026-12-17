@@ -1,16 +1,17 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
-import { createRoot } from 'react-dom/client';
 import { ImportTab } from './ImportTab';
 import { AiPanel } from './AiGenerate';
 import { useAiRun } from './ai-run-flow';
 import { useImport } from './import-flow';
-import { en } from '../../shared/text/en';
+import { text } from '../../shared/text/text';
+import { couldNotSave } from '../../shared/text/compose';
 import { useConfirmed } from '../../shared/Warning';
 import { isDirty, startMock, type J, type StartKind } from '../../shared/editor';
 import { problemOf } from '../../shared/panel-view';
-import type { MockDef } from '@stubstage/core/format';
+import type { FeedbackType, MockDef } from '@stubstage/core/format';
 import type { StoreResult } from '../../shared/store';
 import { Editor } from './Editor';
+import { Feedback } from './Feedback';
 import { Header } from './Header';
 import { useApi, useData, useDraft, usePlayed, useSite, useTarget } from './hooks';
 import { checksOfFiles } from '../../shared/api-keep';
@@ -21,6 +22,7 @@ import { RecordBanner, RecordScreen } from './RecordView';
 import { useRecording } from './record-flow';
 import { recordBlocked } from '../../shared/record-view';
 import '../../shared/theme.css';
+import { mount } from '../../shared/language-react';
 
 type TabName = 'Mocks' | 'Log' | 'Import' | 'AI';
 const TABS: readonly TabName[] = ['Mocks', 'Log', 'Import', 'AI'];
@@ -39,8 +41,28 @@ function Panel() {
   const [failure, setFailure] = useState<string>();
   const [note, setNote] = useState<{ tab: number | undefined; text: string }>();
   const tabs = useRef<HTMLDivElement>(null);
+  // The feedback form (#59) shows over the tabs; they stay mounted (hidden), so an open editor and its draft are untouched.
+  const [feedback, setFeedback] = useState<FeedbackType>();
+  const opener = useRef<HTMLButtonElement | null>(null);
+  const reportButton = useRef<HTMLButtonElement>(null);
+  const feedbackButton = useRef<HTMLButtonElement>(null);
+  // Each press of the bug button while the form is open: the form switches to Bug report, what is typed there stays.
+  const [bugAsks, setBugAsks] = useState(0);
+  const openFeedback = (type: FeedbackType, from: HTMLButtonElement | null) => {
+    if (feedback) {
+      if (type === 'bug') setBugAsks((n) => n + 1);
+      return;
+    }
+    opener.current = from;
+    setFeedback(type);
+  };
+  const closeFeedback = () => {
+    setFeedback(undefined);
+    requestAnimationFrame(() => opener.current?.focus());
+  };
   // The import (a network log read in a worker, an API file, a mock file) stays here, so it goes on while another tab is shown.
-  const imp = useImport(confirmed);
+  const importSite = site.state?.kind === 'allowed' || site.state?.kind === 'wider' ? site.state.site.pattern : undefined;
+  const imp = useImport(confirmed, importSite);
   // An AI scenario run (#34) stays here too: it goes on while another tab is shown, and closing the panel cancels it.
   const ai = useAiRun();
   // A recording of this panel's tab (#22): only in this panel's memory.
@@ -57,7 +79,7 @@ function Panel() {
     onStart: () => {
       const s = site.state;
       if (blocked || target.tabId === undefined || (s?.kind !== 'allowed' && s?.kind !== 'wider')) return;
-      rec.start(target.tabId, s.site.host);
+      rec.start(target.tabId, s.site.host, s.site.pattern);
     },
   };
   // A recording left (discarded, made into mocks, its tab closed): focus goes back to New mock.
@@ -86,7 +108,7 @@ function Panel() {
         await reload();
         return r.ok;
       } catch (e) {
-        setFailure(en.common.couldNotSave(e instanceof Error ? e.message : String(e)));
+        setFailure(couldNotSave(e instanceof Error ? e.message : String(e)));
         return false;
       }
     },
@@ -137,7 +159,7 @@ function Panel() {
       setTab('Mocks');
       setBack(firstMock);
       setQuery('');
-      setAnnounce(en.ai.gen.reviewScreen.added(scenes));
+      setAnnounce(text.ai.gen.reviewScreen.added({ n: scenes }));
     },
     [reload],
   );
@@ -146,34 +168,42 @@ function Panel() {
     if (target.tabId === undefined) return;
     try {
       await browser.runtime.sendMessage({ type: 'restart', tabId: target.tabId });
-      setNote({ tab: target.tabId, text: en.panel.restartedAll });
+      setNote({ tab: target.tabId, text: text.panel.restartedAll });
     } catch {
-      setNote({ tab: target.tabId, text: en.panel.restartFailed });
+      setNote({ tab: target.tabId, text: text.panel.restartFailed });
     }
   };
 
   const keys = (e: KeyboardEvent, i: number) => {
-    const to = e.key === 'ArrowRight' ? i + 1 : e.key === 'ArrowLeft' ? i - 1 : e.key === 'Home' ? 0 : e.key === 'End' ? TABS.length - 1 : undefined;
+    // The arrow that points to the next tab follows the reading direction (right to left: ArrowLeft is next).
+    const next = document.documentElement.dir === 'rtl' ? 'ArrowLeft' : 'ArrowRight';
+    const back = document.documentElement.dir === 'rtl' ? 'ArrowRight' : 'ArrowLeft';
+    const to = e.key === next ? i + 1 : e.key === back ? i - 1 : e.key === 'Home' ? 0 : e.key === 'End' ? TABS.length - 1 : undefined;
     if (to === undefined) return;
     e.preventDefault();
-    const next = (to + TABS.length) % TABS.length;
-    setTab(TABS[next]!);
-    tabs.current?.querySelectorAll<HTMLElement>('[role=tab]')[next]?.focus();
+    const at = (to + TABS.length) % TABS.length;
+    setTab(TABS[at]!);
+    tabs.current?.querySelectorAll<HTMLElement>('[role=tab]')[at]?.focus();
   };
 
   const footer = tab === 'Mocks' && !draft && !recording && file && (file.mocks.length > 0 || file.scenes.length > 0);
 
   return (
     <div className="panel">
-      <Header target={target} state={site.state} refresh={site.refresh} />
-      <div role="tablist" aria-label={en.panel.label} className="tabs" ref={tabs}>
+      <Header target={target} state={site.state} refresh={site.refresh} onReport={() => openFeedback('bug', reportButton.current)} reportRef={reportButton} />
+      {feedback && (
+        <div className="p-body">
+          <Feedback start={feedback} bugAsks={bugAsks} file={file} tabId={target.tabId} onClose={closeFeedback} />
+        </div>
+      )}
+      <div role="tablist" aria-label={text.panel.label} className="tabs" ref={tabs} hidden={!!feedback}>
         {TABS.map((t, i) => (
           <button key={t} role="tab" id={`tab-${t}`} aria-selected={tab === t} aria-controls="tabpanel" tabIndex={tab === t ? 0 : -1} onClick={() => setTab(t)} onKeyDown={(e) => keys(e, i)}>
-            {en.panel.tabs[t]}
+            {text.panel.tabs[t]}
           </button>
         ))}
       </div>
-      {rec.phase.kind === 'on' && (
+      {rec.phase.kind === 'on' && !feedback && (
         <RecordBanner
           host={rec.phase.host}
           startedAt={rec.phase.startedAt}
@@ -186,12 +216,12 @@ function Panel() {
       <div aria-live="polite" className="sr-only">
         {announce && <p role="status">{announce}</p>}
       </div>
-      <div role="tabpanel" id="tabpanel" aria-labelledby={`tab-${tab}`} className="p-body">
+      <div role="tabpanel" id="tabpanel" aria-labelledby={`tab-${tab}`} className="p-body" hidden={!!feedback}>
         {tab === 'Mocks' && (
           <>
             {data.status === 'loading' && (
               <p role="status" className="muted">
-                {en.panel.loading}
+                {text.panel.loading}
               </p>
             )}
             {data.status === 'problem' && (
@@ -253,15 +283,20 @@ function Panel() {
         )}
       </div>
       {footer && (
-        <div className="p-foot">
+        <div className="p-foot" hidden={!!feedback}>
           <button className="secondary" disabled={target.tabId === undefined} onClick={() => void restart()}>
-            {en.panel.startAll}
+            {text.panel.startAll}
           </button>
           <NewMenu up disabled={locked} onPick={onNew} record={record} />
         </div>
       )}
+      <div className="p-more" hidden={!!feedback}>
+        <button ref={feedbackButton} className="link" onClick={() => openFeedback('feedback', feedbackButton.current)}>
+          {text.feedback.types.feedback}
+        </button>
+      </div>
     </div>
   );
 }
 
-createRoot(document.getElementById('root')!).render(<Panel />);
+mount(Panel);

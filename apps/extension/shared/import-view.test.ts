@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { detectImport } from '@stubstage/core/detect';
+import { problem } from '@stubstage/core/format';
 import { byteSize, chipOf, detectText, errorLine, excerpt, looksLike, shortVersion, uniqueScenes, PASTE_BOX_MAX } from './import-view';
 
 describe('detectText (AC-13: binary and empty)', () => {
@@ -44,11 +45,11 @@ describe('looks like and chips (AC-7, AC-11)', () => {
 });
 
 describe('error line and excerpt (AC-11)', () => {
-  it('finds the line in a path or a message', () => {
-    expect(errorLine([{ path: 'line 4, column 1', message: 'Not valid YAML at line 4, column 1: Tabs' }])).toBe(4);
-    expect(errorLine([{ path: '(file)', message: 'Not valid JSON at line 2, column 7: x' }])).toBe(2);
-    expect(errorLine([{ path: 'paths./a', message: 'The reference #/nope points to something that does not exist' }])).toBeUndefined();
-    expect(errorLine([{ path: 'a', message: 'x' }, { path: 'line 3', message: 'y' }])).toBeUndefined();
+  it('finds the line in a path or in the values of a syntax problem', () => {
+    expect(errorLine([problem('line 4, column 1', 'SYNTAX_AT', { syntax: 'YAML', line: 4, col: 1, detail: 'Tabs' })])).toBe(4);
+    expect(errorLine([problem('(file)', 'SYNTAX_AT', { syntax: 'JSON', line: 2, col: 7, detail: 'x' })])).toBe(2);
+    expect(errorLine([problem('paths./a', 'REF_MISSING', { ref: '#/nope' })])).toBeUndefined();
+    expect(errorLine([problem('a', 'UNREADABLE'), problem('line 3', 'UNREADABLE')])).toBeUndefined();
   });
   it('up to 3 lines around the line, the bad one marked; tabs shown', () => {
     const text = 'a\r\nb\r\n\tc\r\nd\r\ne';

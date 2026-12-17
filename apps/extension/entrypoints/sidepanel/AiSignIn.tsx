@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { DEFAULT_LIMIT, OPENROUTER_KEYS_PAGE, parseLimit, requestSignInAccess, signInPort, SIGNIN_PORT, type SignInPort, type SignInReply } from '../../shared/openrouter-signin';
-import { en } from '../../shared/text/en';
+import { text as ui } from '../../shared/text/text';
 
-const t = en.ai.signIn;
+const t = ui.ai.signIn;
 const connect = (): SignInPort => browser.runtime.connect({ name: SIGNIN_PORT }) as unknown as SignInPort;
 
 export type SignInPhase = 'form' | 'waiting' | 'failed';
@@ -114,6 +114,7 @@ function LimitField({ s, disabled, onStart }: { s: SignIn; disabled: boolean; on
       <input
         id="ai-limit"
         type="text"
+        dir="ltr"
         inputMode="decimal"
         autoComplete="off"
         spellCheck={false}
@@ -145,11 +146,11 @@ function LimitField({ s, disabled, onStart }: { s: SignIn; disabled: boolean; on
 export function KeepChoice(p: { name: string; saved: boolean; onChange: (saved: boolean) => void; disabled: boolean; error?: string }) {
   return (
     <fieldset className="ai-keep" disabled={p.disabled}>
-      <legend>{en.ai.keep}</legend>
+      <legend>{ui.ai.keep}</legend>
       {([false, true] as const).map((saved) => (
         <label key={String(saved)}>
           <input type="radio" name={p.name} checked={p.saved === saved} onChange={() => p.onChange(saved)} aria-describedby={p.error ? `${p.name}-err` : undefined} />
-          {saved ? en.ai.keepSaved : en.ai.keepSession}
+          {saved ? ui.ai.keepSaved : ui.ai.keepSession}
         </label>
       ))}
       {p.error && (
@@ -185,7 +186,7 @@ export function SignInWait({ s, title, onStart }: { s: SignIn; title: (text: str
   return (
     <>
       <div className="stack">
-        {title(t.title)}
+        {title(ui.ai.signIn.button)}
         <LimitField s={s} disabled />
         {s.refused && (
           <p role="alert" className="notice bad">
@@ -205,7 +206,7 @@ export function SignInWait({ s, title, onStart }: { s: SignIn; title: (text: str
             <strong>{t.failed}</strong>
             <span className="row">
               <button type="button" className="secondary" onClick={onStart}>
-                {en.ai.tryAgain}
+                {ui.ai.tryAgain}
               </button>
             </span>
           </div>
@@ -214,7 +215,7 @@ export function SignInWait({ s, title, onStart }: { s: SignIn; title: (text: str
       </div>
       <div className="p-foot sheet-foot">
         <button type="button" className="secondary" onClick={s.cancel}>
-          {t.cancel}
+          {ui.common.cancel}
         </button>
         {s.phase === 'waiting' && (
           <button type="button" onClick={s.again}>

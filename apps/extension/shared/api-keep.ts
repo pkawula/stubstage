@@ -3,20 +3,20 @@ import type { AsyncApiFile } from '@stubstage/core/asyncapi';
 import type { MockDef } from '@stubstage/core/format';
 import type { OpenApiFile } from '@stubstage/core/openapi';
 import { verdictOf, type KeptApi, type KeptFiles, type Mark } from './api-check';
-import { en } from './text/en';
+import { checkText } from './text/compose';
 
 // Runs the checks of issue 26 (the validator). Only the side panel imports this file.
 // Issue 25: HTTP mocks are checked against the kept OpenAPI file, WebSocket mocks against the kept AsyncAPI file.
 
 /** Every mock checked, by mock id. No `endpoints`: HTTP mocks are not checked; no `channels`: WebSocket mocks are not. */
 export const checksOf = (mocks: readonly MockDef[], endpoints: readonly ApiEndpoint[] | undefined, channels?: readonly ApiChannel[]): Map<string, MockCheck> =>
-  new Map(checkMocks(mocks, endpoints, en.check, channels).map((c) => [c.mockId, c]));
+  new Map(checkMocks(mocks, endpoints, checkText, channels).map((c) => [c.mockId, c]));
 
 /** Every mock checked against the kept files. */
 export const checksOfFiles = (mocks: readonly MockDef[], files: KeptFiles): Map<string, MockCheck> => checksOf(mocks, files.openapi?.endpoints, files.asyncapi?.channels);
 
 /** One mock checked against the kept files. */
-export const checkOne = (mock: MockDef, files: KeptFiles): MockCheck => checkMock(mock, files.openapi?.endpoints, en.check, files.asyncapi?.channels);
+export const checkOne = (mock: MockDef, files: KeptFiles): MockCheck => checkMock(mock, files.openapi?.endpoints, checkText, files.asyncapi?.channels);
 
 const failing = (mocks: readonly MockDef[], kept: Pick<KeptApi, 'endpoints' | 'channels'>, marks: readonly Mark[]): Set<string> => {
   const checks = kept.channels ? checksOf(mocks, undefined, kept.channels) : checksOf(mocks, kept.endpoints);

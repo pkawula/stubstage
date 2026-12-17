@@ -9,7 +9,7 @@ import type { MockFile } from '@stubstage/core/format';
 import { problemOf, type Problem } from '../../shared/panel-view';
 import { isDirty, keepDraft, readDraft, type Draft } from '../../shared/editor';
 import { readStats, statsKey } from '../../shared/tab-stats';
-import { en } from '../../shared/text/en';
+import { text } from '../../shared/text/text';
 
 const api = browser as unknown as SiteApi;
 const e2e = import.meta.env.MODE === 'e2e';
@@ -90,7 +90,7 @@ export function useData(): { data: Data; reload: () => Promise<void> } {
       .read()
       .then(
         (r) => setData(r.ok ? { status: 'ready', file: r.value } : { status: 'problem', problem: problemOf(r.error) }),
-        (e: unknown) => setData({ status: 'problem', problem: { text: en.common.couldNotRead(e instanceof Error ? e.message : String(e)), locked: false } }),
+        (e: unknown) => setData({ status: 'problem', problem: { text: text.common.couldNotRead({ message: e instanceof Error ? e.message : String(e) }), locked: false } }),
       );
   }, []);
   useEffect(() => {
@@ -176,7 +176,7 @@ export function useDraft(): { draft: Draft | undefined; setDraft: (next: DraftUp
       .then(() => keepDraft(browser.storage.session, value))
       .then(
         () => setKept(undefined),
-        (e: unknown) => setKept(value && isDirty(value) ? en.panel.draftNotKept(e instanceof Error ? e.message : String(e)) : undefined),
+        (e: unknown) => setKept(value && isDirty(value) ? text.panel.draftNotKept({ message: e instanceof Error ? e.message : String(e) }) : undefined),
       );
   }, []);
   return { draft, setDraft, kept };

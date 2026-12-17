@@ -1,24 +1,29 @@
 {
   "name": "@stubstage/extension",
-  "version": "0.0.1",
+  "version": "0.0.3",
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "wxt",
-    "build": "wxt build",
-    "zip": "wxt zip",
-    "typecheck": "wxt prepare && tsc --noEmit",
-    "test:e2e": "wxt build && wxt build --mode e2e && node e2e/lab-prepare.mjs && playwright test"
+    "dev": "node scripts/i18n.mjs compile && wxt",
+    "build": "node scripts/i18n.mjs compile && wxt build",
+    "zip": "node scripts/i18n.mjs compile && wxt zip",
+    "typecheck": "node scripts/i18n.mjs && wxt prepare && tsc --noEmit",
+    "i18n": "node scripts/i18n.mjs",
+    "test:e2e": "node scripts/i18n.mjs compile && wxt build && wxt build --mode e2e && node e2e/lab-prepare.mjs && playwright test",
+    "test:real-apps": "node scripts/i18n.mjs compile && wxt build && wxt build --mode e2e && node e2e/real-apps/prepare.mjs && node e2e/lab-prepare.mjs && playwright test -c playwright.real-apps.config.ts",
+    "speed:real-apps": "node scripts/i18n.mjs compile && wxt build && wxt build --mode e2e && node e2e/real-apps/prepare.mjs && node e2e/real-apps/speed.mjs"
   },
   "dependencies": {
     "@fontsource/figtree": "5.3.0",
     "@fontsource/martian-mono": "5.3.0",
     "@fontsource/rubik": "5.3.0",
     "@stubstage/core": "workspace:*",
+    "intl-messageformat": "12.2.1",
     "react": "^19.3.1",
     "react-dom": "^19.3.1"
   },
   "devDependencies": {
+    "@formatjs/cli": "6.23.4",
     "@playwright/test": "1.64.1",
     "@types/chrome": "^0.3.9",
     "@types/react": "^19.3.3",

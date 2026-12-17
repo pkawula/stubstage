@@ -4,7 +4,8 @@ import { readOpenApi } from '@stubstage/core/openapi';
 import { DropFile } from '../../shared/DropFile';
 import { chipOf, detectText, excerpt, isTextField, looksLike, PASTE_BOX_MAX, byteSize, type Chip } from '../../shared/import-view';
 import { ExportLinks, MockPreview } from '../../shared/Share';
-import { en } from '../../shared/text/en';
+import { text as ui } from '../../shared/text/text';
+import { importKinds, importOther, importerFacts } from '../../shared/text/compose';
 import { ImportHar } from './ImportHar';
 import { ImportOpenApi } from './ImportOpenApi';
 import { ImportAsyncApi } from './ImportAsyncApi';
@@ -30,7 +31,7 @@ function Card({ name, facts, label, onClear }: { name: string; facts: string; la
         </h3>
         <span className="muted">{facts}</span>
       </div>
-      <button className="icon ghost" aria-label={label ?? en.openapi.remove} onClick={onClear}>
+      <button className="icon ghost" aria-label={label ?? ui.openapi.remove} onClick={onClear}>
         <CloseIcon />
       </button>
     </div>
@@ -43,7 +44,7 @@ function HiddenInput({ input, disabled, onFile }: { input: RefObject<HTMLInputEl
   return (
     <>
       <label htmlFor={id} className="sr-only">
-        {en.importer.file}
+        {ui.importer.file}
       </label>
       <input
         ref={input}
@@ -71,12 +72,12 @@ function Start({ imp, blocked, onPaste }: { imp: Importer; blocked: boolean; onP
           {imp.done}
         </p>
       )}
-      <DropFile hideLabel label={en.importer.file} prompt={en.importer.drop} accept={ACCEPT} disabled={blocked} onFile={imp.openFile} />
+      <DropFile hideLabel label={ui.importer.file} prompt={ui.importer.drop} accept={ACCEPT} disabled={blocked} onFile={imp.openFile} />
       <h3 id="import-kinds" className="h-section">
-        {en.importer.kindsTitle}
+        {ui.importer.kindsTitle}
       </h3>
       <ul className="plain kinds-list" aria-labelledby="import-kinds">
-        {en.importer.kinds.map((k) => (
+        {importKinds().map((k) => (
           <li key={k.name}>
             <span className="kind-name">
               <strong>{k.name}</strong>
@@ -85,12 +86,12 @@ function Start({ imp, blocked, onPaste }: { imp: Importer; blocked: boolean; onP
           </li>
         ))}
       </ul>
-      <p className="notice">{en.importer.local}</p>
+      <p className="notice">{ui.importer.local}</p>
       <div className="stack tight-s">
         <button className="secondary wide" disabled={blocked} onClick={onPaste}>
-          {en.importer.pasteOpen}
+          {ui.importer.pasteOpen}
         </button>
-        <p className="muted hint">{en.importer.pasteHint(isMac())}</p>
+        <p className="muted hint">{ui.importer.pasteHint({ mac: isMac() })}</p>
       </div>
     </>
   );
@@ -142,18 +143,19 @@ function Paste({ imp, box, top, blocked, onChoose }: { imp: Importer; box: RefOb
   return (
     <>
       <h3 className="h-section" tabIndex={-1}>
-        {en.importer.pasteOpen}
+        {ui.importer.pasteOpen}
       </h3>
       {big ? (
         <>
-          <Card name={en.importer.pasted} facts={en.importer.facts(big.size, imp.origin?.d && looksLike(imp.origin.d))} label={en.importer.removePasted} onClear={imp.clear} />
-          <p className="muted hint">{en.importer.bigPaste}</p>
+          <Card name={ui.importer.pasted} facts={importerFacts(big.size, imp.origin?.d && looksLike(imp.origin.d))} label={ui.importer.removePasted} onClear={imp.clear} />
+          <p className="muted hint">{ui.importer.bigPaste}</p>
         </>
       ) : (
         <div className="field">
-          <label htmlFor="import-text">{en.importer.pasteLabel}</label>
+          <label htmlFor="import-text">{ui.importer.pasteLabel}</label>
           <textarea
             id="import-text"
+            dir="ltr"
             ref={box}
             className={shown ? 'paste-box short' : 'paste-box'}
             spellCheck={false}
@@ -166,32 +168,32 @@ function Paste({ imp, box, top, blocked, onChoose }: { imp: Importer; box: RefOb
           />
         </div>
       )}
-      <div role="status" aria-label={en.importer.detected} className="detect">
+      <div role="status" aria-label={ui.importer.detected} className="detect">
         {chip && <span className={chip.tone === 'plain' ? 'chip' : `chip ${chip.tone}`}>{chip.label}</span>}
-        {chip && settled.found !== undefined && <span className="muted hint">{en.importer.found(settled.found)}</span>}
+        {chip && settled.found !== undefined && <span className="muted hint">{ui.importer.found({ n: settled.found })}</span>}
       </div>
       {shown ? (
         <>
           <ExplainedBox x={shown.x} />
-          <p className="notice">{en.importer.pasteNever}</p>
+          <p className="notice">{ui.importer.pasteNever}</p>
         </>
       ) : (
         <>
-          <p className="notice">{en.importer.pasteHelp}</p>
-          <p className="notice ok">{en.importer.pasteSafe}</p>
+          <p className="notice">{ui.importer.pasteHelp}</p>
+          <p className="notice ok">{ui.importer.pasteSafe}</p>
         </>
       )}
       <div className="p-foot sheet-foot">
         <button className="secondary" onClick={imp.clear}>
-          {en.common.clear}
+          {ui.common.clear}
         </button>
         {shown ? (
           <button disabled={blocked} onClick={onChoose}>
-            {en.importer.chooseInstead}
+            {ui.importer.chooseInstead}
           </button>
         ) : (
           <button disabled={!canRead} onClick={read}>
-            {en.importer.read}
+            {ui.importer.read}
           </button>
         )}
       </div>
@@ -205,17 +207,17 @@ function Failed({ imp, blocked, onChoose }: { imp: Importer; blocked: boolean; o
   const lines = shown.line !== undefined && origin.text !== undefined ? excerpt(origin.text, shown.line) : [];
   return (
     <>
-      <Card name={origin.name} facts={en.importer.facts(origin.size, origin.d && looksLike(origin.d))} onClear={imp.clear} />
+      <Card name={origin.name} facts={importerFacts(origin.size, origin.d && looksLike(origin.d))} onClear={imp.clear} />
       <ExplainedBox x={shown.x} />
       {lines.length > 0 && (
-        <div role="group" aria-label={en.importer.excerpt} className="excerpt">
+        <div role="group" aria-label={ui.importer.excerpt} className="excerpt">
           {lines.map((l) => (
             <span key={l.n} className={l.bad ? 'ex-line bad' : 'ex-line'}>
               <span className="ex-n" aria-hidden="true">
                 {l.n}
               </span>
               <span className="ex-text">
-                {l.bad && <span className="sr-only">{en.importer.badLine}</span>}
+                {l.bad && <span className="sr-only">{ui.importer.badLine}</span>}
                 {l.text}
               </span>
             </span>
@@ -223,14 +225,14 @@ function Failed({ imp, blocked, onChoose }: { imp: Importer; blocked: boolean; o
         </div>
       )}
       <div className="notice problem">
-        <strong>{en.importer.otherTitle}</strong>
-        {en.importer.other.map((o) => (
+        <strong>{ui.importer.otherTitle}</strong>
+        {importOther().map((o) => (
           <span key={o}>{o}</span>
         ))}
       </div>
       <div className="p-foot sheet-foot">
         <button disabled={blocked} onClick={onChoose}>
-          {en.importer.chooseAnother}
+          {ui.importer.chooseAnother}
         </button>
       </div>
     </>
@@ -247,7 +249,7 @@ function Mocks({ imp }: { imp: Importer }) {
   };
   return (
     <div className="stack flow">
-      <Card name={imp.origin.name} facts={en.importer.stubFacts(incoming.mocks.length, incoming.scenes.length)} onClear={imp.clear} />
+      <Card name={imp.origin.name} facts={ui.importer.stubFacts({ m: incoming.mocks.length, s: incoming.scenes.length })} onClear={imp.clear} />
       <MockPreview m={m} />
       {m.failure && (
         <p role="alert" className="notice bad">
@@ -257,11 +259,11 @@ function Mocks({ imp }: { imp: Importer }) {
       <div className="p-foot sheet-foot">
         {m.waiting > 0 && (
           <p className="muted hint" aria-hidden="true">
-            {en.importer.waitNote(m.waiting)}
+            {ui.importer.waitNote({ n: m.waiting })}
           </p>
         )}
-        <button aria-label={en.offsite.importButton(m.waiting)} onClick={() => void confirm()}>
-          {en.importer.confirm}
+        <button aria-label={ui.offsite.importButton({ n: m.waiting })} onClick={() => void confirm()}>
+          {ui.importer.confirm}
         </button>
       </div>
     </div>
@@ -316,7 +318,7 @@ export function ImportTab({ imp, file, blocked }: { imp: Importer; file: MockFil
     <div className="import-tab">
       <section ref={section} aria-labelledby="import-title" className="stack importer" tabIndex={-1}>
         <h2 id="import-title" className="sr-only">
-          {en.importer.heading}
+          {ui.importer.heading}
         </h2>
         {blocked && (
           <p role="alert" className="notice bad">
@@ -340,7 +342,7 @@ export function ImportTab({ imp, file, blocked }: { imp: Importer; file: MockFil
       {/* Hidden only while a flow (API file, network log, Stubstage file) is open. */}
       {(view === 'start' || view === 'paste' || view === 'error') && (
         <section aria-labelledby="export-title" className="stack">
-          <h2 id="export-title">{en.importer.exportTitle}</h2>
+          <h2 id="export-title">{ui.importer.exportTitle}</h2>
           <ExportLinks file={file} />
         </section>
       )}

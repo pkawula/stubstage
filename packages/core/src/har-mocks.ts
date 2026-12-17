@@ -1,5 +1,6 @@
 import type { CueDef, MockDef, MockFile } from './format';
 import { FORMAT_VERSION } from './format';
+import { sitePageUrl } from './site-url';
 import { base64ToUtf8, utf8ToBase64, type HarBody, type HarCall, type HarFile, type HarGroup, type HarStream } from './har-read';
 
 // Turns picked HAR groups into a Stubstage mock file. Pure: ids come from `newId` (random by default).
@@ -19,6 +20,8 @@ export interface HarToMocksOptions {
   keep?: Readonly<Record<string, readonly string[]>>;
   /** Group ids to merge. */
   merge?: readonly string[];
+  /** The site the mocks belong to (a URL, origin or match pattern; #150): each gets its page URL `<scheme>://<host>*`. Wins over the site the file itself names (`HarFile.origin`). */
+  site?: string;
 }
 
 type Obj = Record<string, unknown>;
@@ -129,12 +132,13 @@ export function harCues(group: HarGroup, options: HarCueOptions = {}): CueDef[] 
 /** True when two neighbouring calls give equal cues. */
 export const canMerge = (group: HarGroup, keep?: readonly string[]): boolean => harCues(group, { keep, merge: true }).length < group.calls.length;
 
-/** One mock per picked group (by `id`), switched off, in one new enabled scene. Matches the path on any origin. */
+/** One mock per picked group (by `id`), switched off, in one new enabled scene. Its page URL is the site page URL (`options.site`, else the file's), or none. */
 export function harToMockFile(file: HarFile, picked: readonly string[], options: HarToMocksOptions = {}): MockFile {
   const newId = options.newId ?? (() => crypto.randomUUID());
   const want = new Set(picked);
   const merge = new Set(options.merge ?? []);
   const sceneId = newId();
+  const pageUrl = harSite(file, options.site);
   const mocks: MockDef[] = file.groups
     .filter((g) => want.has(g.id))
     .map((g) => ({
@@ -142,8 +146,11 @@ export function harToMockFile(file: HarFile, picked: readonly string[], options:
       name: g.id,
       enabled: false,
       sceneId,
-      match: { methods: [g.method], url: { type: 'param' as const, value: g.path } },
+      match: { methods: [g.method], url: { type: 'param' as const, value: g.path }, ...(pageUrl ? { pageUrl: { type: 'wildcard' as const, value: pageUrl } } : {}) },
       sequence: { pick: 'order' as const, after: 'last' as const, cues: harCues(g, { keep: options.keep?.[g.id], merge: merge.has(g.id) }) },
     }));
   return { version: FORMAT_VERSION, mocks, scenes: [{ id: sceneId, name: options.sceneName ?? 'HAR import', enabled: true }] };
 }
+
+/** The page URL value the mocks of a file get: the given site, else the file's own, else none (#150). */
+export const harSite = (file: Pick<HarFile, 'origin'>, site?: string): string | undefined => sitePageUrl(site) ?? sitePageUrl(file.origin);

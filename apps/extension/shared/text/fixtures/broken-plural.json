@@ -1,0 +1,5 @@
+{
+  "common": {
+    "requests": "{n, plural, one {{n, number, ::group-off} zapytanie} other {{n, number, ::group-off} zapytania}}"
+  }
+}

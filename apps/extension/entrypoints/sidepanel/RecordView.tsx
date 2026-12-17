@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type RefObject } from 'react';
 import { pickRow, recordSceneName, type Chip } from '../../shared/record-view';
-import { en } from '../../shared/text/en';
+import { text } from '../../shared/text/text';
+import { clock, recordFacts } from '../../shared/text/compose';
 import { Confirm } from './Confirm';
 import { HarGroupFoot, HarGroupView, HarRow, useHarFocus } from './ImportHar';
 import type { Recorder, RecordPhase } from './record-flow';
@@ -21,11 +22,11 @@ function useNow(): number {
 export function RecordBanner({ host, startedAt, onStop }: { host: string; startedAt: number; onStop: () => void }) {
   const now = useNow();
   return (
-    <div className="rec-bar" role="region" aria-label={en.record.bannerLabel}>
+    <div className="rec-bar" role="region" aria-label={text.record.bannerLabel}>
       <span className="rec-dot" aria-hidden="true" />
-      <strong className="rec-what">{en.record.banner(host, en.record.clock(now - startedAt))}</strong>
-      <button aria-label={en.record.stopLabel} onClick={onStop}>
-        {en.record.stop}
+      <strong className="rec-what">{text.record.banner({ host, time: clock(now - startedAt) })}</strong>
+      <button aria-label={text.record.stopLabel} onClick={onStop}>
+        {text.ai.gen.stop}
       </button>
     </div>
   );
@@ -64,15 +65,15 @@ export function RecordScreen({ rec }: { rec: Recorder }) {
       {phase.kind === 'empty' && (
         <>
           <h2 ref={head} tabIndex={-1}>
-            {en.record.recorded(phase.host)}
+            {text.record.recorded({ host: phase.host })}
           </h2>
           <div className="empty">
-            <p>{en.record.nothing}</p>
-            <button onClick={rec.again}>{en.record.again}</button>
+            <p>{text.record.nothing}</p>
+            <button onClick={rec.again}>{text.record.again}</button>
           </div>
           <div className="p-foot sheet-foot">
             <button className="secondary" onClick={leave}>
-              {en.record.back}
+              {text.ai.back}
             </button>
           </div>
         </>
@@ -80,9 +81,9 @@ export function RecordScreen({ rec }: { rec: Recorder }) {
       {phase.kind === 'pick' && <Pick rec={rec} phase={phase} head={head} onBack={askDrop} />}
       {asking && (
         <Confirm
-          title={en.record.discardTitle}
-          text={en.record.discardText(count)}
-          action={en.record.discard}
+          title={text.record.discardTitle}
+          text={text.record.discardText({ n: count })}
+          action={text.ai.gen.reviewScreen.discardYes}
           onYes={() => {
             setAsking(false);
             leave();
@@ -99,14 +100,14 @@ function Live({ phase, head, onDiscard, onStop }: { phase: Extract<RecordPhase, 
     <>
       <div className="rec-head">
         <h2 ref={head} tabIndex={-1}>
-          {en.record.caught}
+          {text.record.caught}
         </h2>
-        <span className="muted">{en.record.requests(phase.count)}</span>
+        <span className="muted">{text.common.requests({ n: phase.count })}</span>
       </div>
       {phase.rows.length === 0 ? (
-        <p className="muted">{en.record.waiting}</p>
+        <p className="muted">{text.record.waiting}</p>
       ) : (
-        <ul className="plain" aria-label={en.record.caughtLabel}>
+        <ul className="plain" aria-label={text.record.caughtLabel}>
           {phase.rows.map((r) => (
             <li key={r.key} className="ep">
               <span className="ep-main">
@@ -118,13 +119,13 @@ function Live({ phase, head, onDiscard, onStop }: { phase: Extract<RecordPhase, 
           ))}
         </ul>
       )}
-      <p className="notice">{en.record.worksNormal}</p>
-      <p className="notice ok">{en.record.secrets}</p>
+      <p className="notice">{text.record.worksNormal}</p>
+      <p className="notice ok">{text.record.secrets}</p>
       <div className="p-foot sheet-foot">
         <button className="secondary" onClick={onDiscard}>
-          {en.record.discard}
+          {text.ai.gen.reviewScreen.discardYes}
         </button>
-        <button onClick={onStop}>{en.record.stopPick}</button>
+        <button onClick={onStop}>{text.record.stopPick}</button>
       </div>
     </>
   );
@@ -147,14 +148,14 @@ function Pick({ rec, phase, head, onBack }: { rec: Recorder; phase: Extract<Reco
   return (
     <div ref={section} className="stack flow">
       {group ? (
-        <HarGroupView har={har} group={group} backLabel={en.har.back(en.record.recording)} backRef={back} neverKept={en.record.neverKept} />
+        <HarGroupView har={har} group={group} backLabel={text.har.back({ name: text.record.recording })} backRef={back} neverKept={text.record.neverKept} />
       ) : (
         <>
           <div className="stack tight-s">
             <h2 ref={head} tabIndex={-1}>
-              {en.record.recorded(phase.host)}
+              {text.record.recorded({ host: phase.host })}
             </h2>
-            <span className="muted">{en.record.facts(phase.took, phase.count, ready?.summary.groups.length ?? 0)}</span>
+            <span className="muted">{recordFacts(phase.took, phase.count, ready?.summary.groups.length ?? 0)}</span>
           </div>
           {phase.full && (
             <p role="status" className="notice cue">
@@ -163,33 +164,36 @@ function Pick({ rec, phase, head, onBack }: { rec: Recorder; phase: Extract<Reco
           )}
           {har.phase.kind === 'reading' && (
             <p role="status" className="muted">
-              {en.record.reading}
+              {text.record.reading}
             </p>
           )}
           {har.phase.kind === 'failed' && (
             <div role="alert" className="notice bad problem">
-              <span>{en.record.unreadable}</span>
-              <button onClick={rec.again}>{en.record.again}</button>
+              <span>{text.record.unreadable}</span>
+              <button onClick={rec.again}>{text.record.again}</button>
             </div>
           )}
           {ready && (
             <>
+              <p className="muted hint">
+                {ready.summary.site ? text.har.mocksSite({ host: ready.summary.site }) : text.har.mocksAnySite}
+              </p>
               <div className="field">
-                <label htmlFor="rec-filter">{en.har.filter}</label>
-                <input id="rec-filter" type="search" value={har.filter} onChange={(e) => har.setFilter(e.target.value)} />
+                <label htmlFor="rec-filter">{text.har.filter}</label>
+                <input id="rec-filter" type="search" dir="auto" value={har.filter} onChange={(e) => har.setFilter(e.target.value)} />
               </div>
               <div className="pick-head">
-                <strong>{en.har.pickTitle}</strong>
+                <strong>{text.har.pickTitle}</strong>
                 {visible.length > 0 && (
-                  <button className="link" aria-label={q ? (allOn ? en.har.noneShown : en.har.allShown) : undefined} onClick={() => har.toggle(visible.map((g) => g.id), !allOn)}>
-                    {allOn ? en.openapi.none : en.openapi.all}
+                  <button className="link" aria-label={q ? (allOn ? text.har.noneShown : text.har.allShown) : undefined} onClick={() => har.toggle(visible.map((g) => g.id), !allOn)}>
+                    {allOn ? text.openapi.none : text.openapi.all}
                   </button>
                 )}
               </div>
               {visible.length === 0 ? (
-                <p className="muted">{en.har.noMatch(har.filter.trim())}</p>
+                <p className="muted">{text.har.noMatch({ q: har.filter.trim() })}</p>
               ) : (
-                <ul className="plain" aria-label={en.har.pickTitle}>
+                <ul className="plain" aria-label={text.har.pickTitle}>
                   {visible.map((g) => {
                     const row = pickRow(g);
                     return <HarRow key={g.id} g={g} picked={har.picked.has(g.id)} onToggle={(on) => har.toggle([g.id], on)} onOpen={() => har.openGroup(g.id)} sub={row.sub} chips={<Chips chips={row.chips} />} />;
@@ -197,8 +201,8 @@ function Pick({ rec, phase, head, onBack }: { rec: Recorder; phase: Extract<Reco
                 </ul>
               )}
               <div className="field">
-                <label htmlFor="rec-scene">{en.record.sceneLabel}</label>
-                <input id="rec-scene" value={scene} onChange={(e) => setScene(e.target.value)} />
+                <label htmlFor="rec-scene">{text.record.sceneLabel}</label>
+                <input id="rec-scene" dir="auto" value={scene} onChange={(e) => setScene(e.target.value)} />
               </div>
             </>
           )}
@@ -217,15 +221,15 @@ function Pick({ rec, phase, head, onBack }: { rec: Recorder; phase: Extract<Reco
         <div className="p-foot sheet-foot">
           {ready && none && (
             <p id="rec-pick-one" className="muted hint">
-              {en.record.pickOne}
+              {text.record.pickOne}
             </p>
           )}
           <div className="row">
             <button className="secondary" onClick={onBack}>
-              {en.record.back}
+              {text.ai.back}
             </button>
             <button disabled={!ready || none || har.busy} aria-describedby={ready && none ? 'rec-pick-one' : undefined} onClick={() => void rec.create(scene)}>
-              {en.record.make(ready ? har.picked.size : 0)}
+              {text.record.make({ n: ready ? har.picked.size : 0 })}
             </button>
           </div>
         </div>

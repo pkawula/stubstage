@@ -1,8 +1,9 @@
 import type { CueDef } from './format';
-import { MAX_ERRORS, type LoadError } from './load';
-import { MAX_DEPTH, TOO_DEEP, jsonParseError } from './json-text';
+import { MAX_ERRORS } from './load';
+import { problem, type LoadError, type PlainCode, type ProblemCode, type ProblemParams } from './problem';
+import { MAX_DEPTH, jsonParseError } from './json-text';
 import { isSensitiveHeader } from './network';
-import { NOTHING_TO_IMPORT } from './share';
+import { sitePageUrl, siteHost } from './site-url';
 
 // Reads a HAR 1.2 file (Chrome, Firefox) into requests grouped by method + path. Secrets are removed here, while reading,
 // so the UI and the mocks only ever see the cleaned calls. The originals of keepable removals stay in `call.restore`.
@@ -14,8 +15,6 @@ const own = (o: Obj, k: string): unknown => (Object.hasOwn(o, k) ? o[k] : undefi
 const str = (x: unknown): string | undefined => (typeof x === 'string' ? x : undefined);
 
 export const MAX_HAR_BYTES = 100 * 1024 * 1024;
-export const HAR_TOO_BIG_MESSAGE = 'The file is larger than 100 MB';
-export const NOT_HAR_MESSAGE = 'This is not a HAR file: no log.entries';
 /** What a removed secret becomes. */
 export const REMOVED = '[removed]';
 
@@ -103,6 +102,8 @@ export interface HarFile {
   creator: { name: string; version: string };
   /** `Chrome`, `Firefox`, … when known. */
   browser?: string;
+  /** The site the file was made on, as `scheme://host` (no port, path or query): the first page title that is an http(s) URL, else the Referer/Origin of the earliest request (#150). */
+  origin?: string;
   groups: HarGroup[];
   /** Number of entries in the file. */
   entries: number;
@@ -118,7 +119,11 @@ export interface HarReadOptions {
   onProgress?: (done: number, total: number) => void;
 }
 
-const fail = (message: string, path = '(file)'): { ok: false; errors: LoadError[] } => ({ ok: false, errors: [{ path, message }] });
+function fail<C extends PlainCode>(code: C): { ok: false; errors: LoadError[] };
+function fail<C extends ProblemCode>(code: C, params: ProblemParams[C]): { ok: false; errors: LoadError[] };
+function fail(code: ProblemCode, params: object = {}): { ok: false; errors: LoadError[] } {
+  return { ok: false, errors: [{ path: '(file)', code, params } as LoadError] };
+}
 
 /** `__proto__` keys and nesting over MAX_DEPTH, with a stack of its own so deep data cannot overflow the call stack. */
 function shapeErrors(root: unknown, max: number): LoadError[] {
@@ -127,13 +132,13 @@ function shapeErrors(root: unknown, max: number): LoadError[] {
   while (work.length > 0) {
     const [x, at, depth] = work.pop()!;
     if (typeof x !== 'object' || x === null) continue;
-    if (depth > max) return [{ path: at || '(file)', message: TOO_DEEP }];
+    if (depth > max) return [problem(at || '(file)', 'TOO_DEEP')];
     if (Array.isArray(x)) x.forEach((item, i) => work.push([item, `${at}[${i}]`, depth + 1]));
     else
       for (const k of Object.keys(x)) {
         const path = at === '' ? k : `${at}.${k}`;
         if (k === '__proto__') {
-          errors.push({ path, message: 'A __proto__ key is not allowed' });
+          errors.push(problem(path, 'PROTO_KEY'));
           if (errors.length >= MAX_ERRORS) return errors;
         }
         work.push([(x as Obj)[k], path, depth + 1]);
@@ -145,13 +150,13 @@ function shapeErrors(root: unknown, max: number): LoadError[] {
 // --- Secrets ---
 
 /** JSON keys and header names that hold secrets. `auth` but not `author`. */
-const SECRET_KEY = /token|secret|passw(?:or)?d|pwd|api[-_ ]?key|private[-_ ]?key|credential|session|auth(?!or)|cookie|csrf|xsrf|signature/i;
+export const SECRET_KEY = /token|secret|passw(?:or)?d|pwd|api[-_ ]?key|private[-_ ]?key|credential|session|auth(?!or)|cookie|csrf|xsrf|signature/i;
 /**
  * Query or fragment parameters in header values (`location`, `link`, …) that hold secrets: OAuth codes and tokens.
  * The value runs to the next `&`, `#`, `>` (end of a `<url>` in `link`) or the end, so `token=a,b` or `token=a;b` is removed whole.
  */
-const URL_PARAM = /([?&#])([^=&#\s"'<>,;]+)=([^&#>]+)/g;
-const isSecretParam = (name: string) => SECRET_KEY.test(name) || /^(code|otp)$/i.test(name);
+export const URL_PARAM = /([?&#])([^=&#\s"'<>,;]+)=([^&#>]+)/g;
+export const isSecretParam = (name: string) => SECRET_KEY.test(name) || /^(code|otp)$/i.test(name);
 const JWT = /eyJ[A-Za-z0-9_-]{2,}\.[A-Za-z0-9_-]{2,}\.[A-Za-z0-9_-]*/g;
 const hasJwt = (s: string) => s.search(JWT) >= 0;
 const REQUEST_SECRETS = ['cookie', 'authorization', 'proxy-authorization'];
@@ -524,7 +529,7 @@ function readHeaders(response: Obj, rm: Removals, keepable = true): Record<strin
   return out;
 }
 
-function safeDecode(s: string): string {
+export function safeDecode(s: string): string {
   try {
     return decodeURIComponent(s.replace(/\+/g, ' '));
   } catch {
@@ -631,40 +636,77 @@ export function readHar(raw: string, options: HarReadOptions = {}): HarResult {
   try {
     return readText(raw, options);
   } catch (e) {
-    return fail(e instanceof RangeError ? TOO_DEEP : 'The file cannot be read');
+    return fail(e instanceof RangeError ? 'TOO_DEEP' : 'UNREADABLE');
   }
 }
 
 function readText(raw: string, options: HarReadOptions): HarResult {
   const text = raw.charCodeAt(0) === 0xfeff ? raw.slice(1) : raw;
   // A UTF-8 byte count is never below the character count and never above three times it.
-  if (text.length > MAX_HAR_BYTES || (text.length * 3 > MAX_HAR_BYTES && new TextEncoder().encode(text).length > MAX_HAR_BYTES)) return fail(HAR_TOO_BIG_MESSAGE);
-  if (text.trim() === '') return fail(NOTHING_TO_IMPORT);
+  if (text.length > MAX_HAR_BYTES || (text.length * 3 > MAX_HAR_BYTES && new TextEncoder().encode(text).length > MAX_HAR_BYTES)) return fail('TOO_BIG', { mb: MAX_HAR_BYTES / 1024 / 1024 });
+  if (text.trim() === '') return fail('NOTHING_TO_IMPORT');
   let data: unknown;
   try {
     data = JSON.parse(text);
   } catch (e) {
     const err = jsonParseError(text, e);
-    return fail(err.message, err.path);
+    return { ok: false, errors: [err] };
   }
   const shape = shapeErrors(data, MAX_DEPTH);
   if (shape.length > 0) return { ok: false, errors: shape };
   const log = isObj(data) ? own(data, 'log') : undefined;
   const entries = isObj(log) ? own(log, 'entries') : undefined;
-  if (!isObj(log) || !Array.isArray(entries)) return fail(NOT_HAR_MESSAGE);
+  if (!isObj(log) || !Array.isArray(entries)) return fail('NOT_HAR');
 
   const creatorRaw = own(log, 'creator');
   const creator = { name: (isObj(creatorRaw) && str(own(creatorRaw, 'name'))) || '', version: (isObj(creatorRaw) && str(own(creatorRaw, 'version'))) || '' };
   const browserRaw = own(log, 'browser');
   const browser = (isObj(browserRaw) && str(own(browserRaw, 'name'))) || (creator.name === 'WebInspector' ? 'Chrome' : creator.name) || undefined;
-  return groupEntries(entries, { creator, ...(browser ? { browser } : {}) }, options);
+  const origin = fileOrigin(log, entries);
+  return groupEntries(entries, { creator, ...(browser ? { browser } : {}), ...(origin ? { origin } : {}) }, options);
+}
+
+/** `scheme://host` of an http(s) URL, or undefined. */
+function originOf(url: unknown): string | undefined {
+  const s = str(url);
+  if (!s || !/^https?:\/\//i.test(s)) return undefined;
+  const page = sitePageUrl(s);
+  return page ? `${s.slice(0, s.indexOf('://')).toLowerCase()}://${siteHost(page)}` : undefined;
+}
+
+/** The site a file was made on (#150): the first page title that is an http(s) URL, else the Referer/Origin header of the earliest request that has one. */
+function fileOrigin(log: Obj, entries: readonly unknown[]): string | undefined {
+  const pages = own(log, 'pages');
+  if (Array.isArray(pages)) {
+    for (const p of pages) {
+      const o = isObj(p) ? originOf(own(p, 'title')) : undefined;
+      if (o) return o;
+    }
+  }
+  let best: { time: number; at: number; origin: string } | undefined;
+  entries.forEach((e, at) => {
+    const req = isObj(e) ? own(e, 'request') : undefined;
+    const headers = isObj(req) ? own(req, 'headers') : undefined;
+    if (!Array.isArray(headers)) return;
+    let origin: string | undefined;
+    for (const h of headers) {
+      if (!isObj(h)) continue;
+      const name = str(own(h, 'name'))?.toLowerCase();
+      if (name === 'referer' || name === 'origin') origin ??= originOf(own(h, 'value'));
+    }
+    if (!origin) return;
+    const t = Date.parse(str(isObj(e) ? own(e, 'startedDateTime') : undefined) ?? '');
+    const time = Number.isFinite(t) ? t : Infinity;
+    if (!best || time < best.time) best = { time, at, origin };
+  });
+  return best?.origin;
 }
 
 /**
  * Reads HAR-shaped entries (a file's, or recorded calls made into entries) into groups. `extras[i]` belongs to `entries[i]`.
  * Never throws on odd entries: they are skipped.
  */
-export function groupEntries(entries: readonly unknown[], head: Pick<HarFile, 'creator' | 'browser'>, options: HarReadOptions = {}, extras: readonly (EntryExtra | undefined)[] = []): HarResult {
+export function groupEntries(entries: readonly unknown[], head: Pick<HarFile, 'creator' | 'browser' | 'origin'>, options: HarReadOptions = {}, extras: readonly (EntryExtra | undefined)[] = []): HarResult {
   const total = entries.length;
   const step = Math.max(1, Math.ceil(total / 100));
   options.onProgress?.(0, total);
@@ -701,7 +743,7 @@ export function groupEntries(entries: readonly unknown[], head: Pick<HarFile, 'c
     for (const c of slot.calls) for (const r of c.removals) if (!removed.some((x) => x.id === r.id)) removed.push(r);
     groups.push({ group: { id, method: slot.method, path: slot.path, calls: slot.calls.map((c) => c.call), removed, dropped: slot.dropped }, first: slot.calls[0]! });
   }
-  if (groups.length === 0) return fail(NOTHING_TO_IMPORT);
+  if (groups.length === 0) return fail('NOTHING_TO_IMPORT');
   groups.sort((a, b) => byTime(a.first, b.first));
   return { ok: true, file: { ...head, groups: groups.map((g) => g.group), entries: total, skipped, dropped } };
 }

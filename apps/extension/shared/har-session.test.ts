@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { loadMockFile } from '@stubstage/core/format';
+import { wordsOf } from './problem-text';
 import { createHarSession, sniffBrowser, snippetOf, type HarOut } from './har-session';
 
 // #23 chunk b: the worker side of the HAR import. Only summaries cross to the panel; the originals of removed secrets stay here.
@@ -66,9 +67,11 @@ describe('read: what crosses to the panel', () => {
 
   it('a broken file posts the errors (AC-14)', async () => {
     const { out } = await session('{"log": {}}');
-    expect(last(out, 'failed').errors).toEqual([{ path: '(file)', message: 'This is not a HAR file: no log.entries' }]);
+    expect(last(out, 'failed').errors).toEqual([{ path: '(file)', code: 'NOT_HAR', params: {} }]);
+    expect(last(out, 'failed').errors.map(wordsOf)).toEqual(['This is not a HAR file: no log.entries']);
     const bad = await session('{"log": ');
-    expect(last(bad.out, 'failed').errors[0]!.message).toMatch(/^Not valid JSON at line 1, column \d+/);
+    expect(last(bad.out, 'failed').errors[0]).toMatchObject({ code: 'SYNTAX_AT', params: { syntax: 'JSON', line: 1 } });
+    expect(wordsOf(last(bad.out, 'failed').errors[0]!)).toMatch(/^Not valid JSON at line 1, column \d+/);
   });
 });
 
@@ -79,7 +82,7 @@ describe('a message that throws', () => {
     // The file moved after it was picked: reading it throws (NotReadableError in a browser).
     const gone = { slice: () => new Blob(['']), text: () => Promise.reject(new Error('NotReadableError')) } as unknown as Blob;
     await expect(s.handle({ type: 'read', file: gone })).resolves.toBeUndefined();
-    expect(last(out, 'failed').errors).toEqual([{ path: '(file)', message: 'The file could not be read in this panel' }]);
+    expect(last(out, 'failed').errors.map(wordsOf)).toEqual(['The file could not be read in this panel']);
     await s.handle({ type: 'read', file: new File([HAR], 'shop.har') });
     expect(last(out, 'read').summary.groups).toHaveLength(3);
   });

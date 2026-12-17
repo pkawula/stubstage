@@ -31,8 +31,9 @@ MADE TO STAY OUT OF YOUR WAY
 
 PRIVATE BY DESIGN
 • No account and no sign-up
-• No tracking and no analytics. Stubstage collects nothing
-• Your mocks stay on your computer. Stubstage has no server
+• No tracking and no analytics
+• Your mocks stay on your computer. Stubstage has no server of ours and sends us nothing
+• AI is optional. If you turn it on, data goes to the provider you pick, only when you press Send
 • No remote code
 
 GOOD TO KNOW
@@ -64,4 +65,8 @@ Stubstage lets web developers and testers mock API responses on sites they choos
 No, I am not using remote code. All code is included in the package.
 
 ### Data usage
-Tick nothing in the list. Stubstage collects no user data. Mocks stay on the user's computer and nothing is sent to us or to anyone else. Then tick all three statements.
+Stubstage has no server of ours and sends us nothing. Mocks stay on the user's computer. The AI feature is optional and sends data to the provider the user picks, only when the user presses Send.
+- Website content: tick. Mock and API-file data (method, path, field names and types) goes to the chosen AI provider on request.
+- Authentication information: do NOT tick. The user's AI key goes only to its own provider, never to us.
+- Leave the other items unticked. Then tick all three statements.
+Note: the owner confirms these ticks before #44 submits.

@@ -226,7 +226,7 @@ export default defineContentScript({
           testFault?: 'unreadable' | 'garbage';
           testDelayMs?: number;
         }>(['testFault', 'testDelayMs']);
-        if (testFault === 'unreadable') throw new Error('storage unreadable');
+        if (testFault === 'unreadable') throw new Error('storage-unreadable');
         if (testFault === 'garbage') return { live: '{"not":"mocks"}', off: false };
         if (testDelayMs > 0) await new Promise((resolve) => setTimeout(resolve, testDelayMs));
       }
@@ -235,7 +235,7 @@ export default defineContentScript({
       const value = ready(got[LIVE_KEY]);
       const off = isOff(got[OFF_KEY]);
       // A site that is off needs no copy: its page gets the empty list.
-      if (value === undefined && !off) throw new Error('no usable mocks in storage');
+      if (value === undefined && !off) throw new Error('no-usable-mocks');
       return { live: value, off };
     }
   },

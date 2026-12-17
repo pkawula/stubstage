@@ -1,4 +1,6 @@
 import { Validator } from '@cfworker/json-schema';
+import type { RE2JS } from 're2js';
+import { schemaPattern } from './regex';
 import type { MockDef } from './format';
 import type { OpenApiFile, OpenApiResponse } from './openapi-read';
 import type { AsyncApiFile } from './asyncapi-read';
@@ -113,27 +115,28 @@ export function apiChannels(file: AsyncApiFile): ApiChannel[] {
 
 export type JsonKind = 'text' | 'number' | 'whole' | 'boolean' | 'list' | 'object' | 'null';
 
+/** Words for a problem. Each rule's text takes the `field` too: a sentence with the field inside, so a language puts it where its word order needs it. */
 export interface CheckText {
   statusNotListed: (status: number, listed: readonly number[]) => string;
   /** `expected` are JSON type names ("string", "number", "integer", "boolean", "array", "object", "null"). */
-  typeMessage: (expected: readonly string[]) => string;
+  typeMessage: (expected: readonly string[], field: string) => string;
   typeDetail: (kind: JsonKind, shown: string) => string;
-  notNull: string;
-  enumMessage: (allowed: readonly string[]) => string;
+  notNull: (field: string) => string;
+  enumMessage: (allowed: readonly string[], field: string) => string;
   enumDetail: (shown: string) => string;
-  required: string;
-  extra: string;
-  min: (limit: number, exclusive: boolean) => string;
-  max: (limit: number, exclusive: boolean) => string;
-  minLength: (n: number) => string;
-  maxLength: (n: number) => string;
-  minItems: (n: number) => string;
-  maxItems: (n: number) => string;
-  pattern: string;
-  format: (name: string) => string;
-  constant: (shown: string) => string;
-  oneOf: string;
-  other: (rule: string) => string;
+  required: (field: string) => string;
+  extra: (field: string) => string;
+  min: (limit: number, exclusive: boolean, field: string) => string;
+  max: (limit: number, exclusive: boolean, field: string) => string;
+  minLength: (n: number, field: string) => string;
+  maxLength: (n: number, field: string) => string;
+  minItems: (n: number, field: string) => string;
+  maxItems: (n: number, field: string) => string;
+  pattern: (field: string) => string;
+  format: (name: string, field: string) => string;
+  constant: (shown: string, field: string) => string;
+  oneOf: (field: string) => string;
+  other: (rule: string, field: string) => string;
   fixEnum: (shown: string) => string;
   fixNumber: (shown: string) => string;
   fixString: (shown: string) => string;
@@ -189,6 +192,8 @@ interface Prepared {
   longPattern: boolean;
   /** Validator with long and invalid patterns removed. */
   validator: Validator;
+  /** Placeholder source -> linear-time pattern, for `withLinearRegExp`. */
+  res: Map<string, RE2JS>;
   /** Validator with no patterns at all (used when a value is too long to run them on). */
   bare?: Validator;
 }
@@ -208,7 +213,28 @@ function lookupRef(root: Obj, ref: string): unknown {
   return node;
 }
 
-function sanitize(node: unknown, root: Obj, mode: 'keep-short' | 'none', flags: { long: boolean }, depth: number): unknown {
+interface SanitizeFlags {
+  /** A pattern was left out of the check (too long, or valid in JS but not runnable here). */
+  long: boolean;
+  /** Placeholder source -> linear-time pattern. Present only when patterns are kept. */
+  res?: Map<string, RE2JS>;
+}
+
+/** Maps whose keys are names, not keywords. */
+const NAME_MAPS = new Set(['properties', '$defs', 'definitions', 'dependentSchemas']);
+
+/** Keywords whose value is data, not a schema: copied as-is so a `pattern` key in it stays data. */
+const DATA_KEYWORDS = new Set(['const', 'enum', 'default', 'example', 'examples']);
+
+/** A placeholder the stand-in RegExp recognises: the API pattern itself never reaches the validator. */
+function placeholder(re: RE2JS, flags: SanitizeFlags): string {
+  const res = flags.res!;
+  const key = `\u0000re2:${res.size}`;
+  res.set(key, re);
+  return key;
+}
+
+function sanitize(node: unknown, root: Obj, mode: 'keep-short' | 'none', flags: SanitizeFlags, depth: number): unknown {
   if (depth > MAX_DEPTH) return {};
   if (Array.isArray(node)) return node.map((x) => sanitize(x, root, mode, flags, depth + 1));
   if (!isObj(node)) return node;
@@ -217,7 +243,32 @@ function sanitize(node: unknown, root: Obj, mode: 'keep-short' | 'none', flags: 
     if (k === '__proto__') continue;
     if (k === 'pattern' && typeof v === 'string') {
       if (v.length > MAX_PATTERN_LENGTH) flags.long = true;
-      else if (mode === 'keep-short' && regexOk(v)) out[k] = v;
+      else {
+        const p = schemaPattern(v);
+        if ('re' in p) {
+          if (mode === 'keep-short') out[k] = placeholder(p.re, flags);
+        } else if (p.skip === 'refused') flags.long = true;
+      }
+      continue;
+    }
+    if (k === 'patternProperties' && isObj(v)) {
+      const m: Obj = {};
+      for (const [pk, pv] of Object.entries(v)) {
+        if (pk === '__proto__') continue;
+        const p = pk.length > MAX_PATTERN_LENGTH ? undefined : schemaPattern(pk);
+        if (mode === 'keep-short' && p && 're' in p) m[placeholder(p.re, flags)] = sanitize(pv, root, mode, flags, depth + 1);
+      }
+      out[k] = m;
+      continue;
+    }
+    if (DATA_KEYWORDS.has(k)) {
+      out[k] = v;
+      continue;
+    }
+    if (NAME_MAPS.has(k) && isObj(v)) {
+      const m: Obj = {};
+      for (const [mk, mv] of Object.entries(v)) if (mk !== '__proto__') m[mk] = sanitize(mv, root, mode, flags, depth + 1);
+      out[k] = m;
       continue;
     }
     if (k === '$ref' && typeof v === 'string') {
@@ -230,12 +281,24 @@ function sanitize(node: unknown, root: Obj, mode: 'keep-short' | 'none', flags: 
   return out;
 }
 
-function regexOk(p: string): boolean {
+/**
+ * Runs `fn` with a RegExp that answers the placeholders on the linear-time engine.
+ * The validator builds `new RegExp(pattern, 'u')` itself and has no engine hook. Synchronous, so the swap cannot leak into other work.
+ */
+function withLinearRegExp<T>(res: Map<string, RE2JS>, fn: () => T): T {
+  if (res.size === 0) return fn();
+  const Native = globalThis.RegExp;
+  globalThis.RegExp = new Proxy(Native, {
+    construct(target, args, newTarget) {
+      const re = typeof args[0] === 'string' ? res.get(args[0]) : undefined;
+      if (re) return { test: (s: string) => re.matcher(s).find() };
+      return Reflect.construct(target, args, newTarget);
+    },
+  });
   try {
-    new RegExp(p, 'u');
-    return true;
-  } catch {
-    return false;
+    return fn();
+  } finally {
+    globalThis.RegExp = Native;
   }
 }
 
@@ -244,9 +307,9 @@ const build = (schema: unknown): Validator => new Validator(schema as Constructo
 function prepare(schema: Obj): Prepared {
   const hit = cache.get(schema);
   if (hit) return hit;
-  const flags = { long: false };
+  const flags: SanitizeFlags = { long: false, res: new Map() };
   const clean = sanitize(schema, schema, 'keep-short', flags, 0) as Obj;
-  const p: Prepared = { root: clean, longPattern: flags.long, validator: build(clean) };
+  const p: Prepared = { root: clean, longPattern: flags.long, validator: build(clean), res: flags.res! };
   cache.set(schema, p);
   return p;
 }
@@ -361,12 +424,14 @@ function describe(e: RawError, p: Prepared, body: unknown, text: CheckText, endp
 
   if (e.keyword === 'false') {
     // An extra field where `additionalProperties: false`.
-    return { field: fieldOf(path), rule: 'extra', message: text.extra };
+    const at = fieldOf(path);
+    return { field: at, rule: 'extra', message: text.extra(at) };
   }
   if (e.keyword === 'required') {
     const name = /"([^"]*)"/.exec(e.error)?.[1];
     if (name === undefined) return undefined;
-    return { field: fieldOf([...path, name]), rule: 'required', message: text.required };
+    const at = fieldOf([...path, name]);
+    return { field: at, rule: 'required', message: text.required(at) };
   }
   const field = fieldOf(path);
   const value = valueAt(body, path);
@@ -376,9 +441,9 @@ function describe(e: RawError, p: Prepared, body: unknown, text: CheckText, endp
   switch (rule) {
     case 'type': {
       const expected = (Array.isArray(at) ? at : [at]).filter((t): t is string => typeof t === 'string');
-      if (expected.length === 0) return { field, rule: 'other', message: text.other('type') };
-      if (value === null) return { field, rule: 'null', message: text.notNull };
-      const out: Omit<Problem, 'cue' | 'status'> = { field, rule: 'type', message: text.typeMessage(expected), detail: text.typeDetail(kindOf(value), show(value)) };
+      if (expected.length === 0) return { field, rule: 'other', message: text.other('type', field) };
+      if (value === null) return { field, rule: 'null', message: text.notNull(field) };
+      const out: Omit<Problem, 'cue' | 'status'> = { field, rule: 'type', message: text.typeMessage(expected, field), detail: text.typeDetail(kindOf(value), show(value)) };
       const wantsNumber = expected.some((t) => t === 'number' || t === 'integer');
       if (typeof value === 'string' && wantsNumber && !expected.includes('string') && value.trim() !== '') {
         const n = Number(value);
@@ -390,7 +455,7 @@ function describe(e: RawError, p: Prepared, body: unknown, text: CheckText, endp
     }
     case 'enum': {
       const allowed = Array.isArray(at) ? at : [];
-      const out: Omit<Problem, 'cue' | 'status'> = { field, rule: 'enum', message: text.enumMessage(allowed.map(showEnum)), detail: text.enumDetail(quote(value)) };
+      const out: Omit<Problem, 'cue' | 'status'> = { field, rule: 'enum', message: text.enumMessage(allowed.map(showEnum), field), detail: text.enumDetail(quote(value)) };
       if (allowed.length > 0) {
         const example = valueAt(endpointExample, path);
         const pick = example !== undefined && allowed.some((a) => JSON.stringify(a) === JSON.stringify(example)) ? example : allowed[0];
@@ -399,28 +464,28 @@ function describe(e: RawError, p: Prepared, body: unknown, text: CheckText, endp
       return out;
     }
     case 'min':
-      return { field, rule, message: text.min(num(at), e.keyword === 'exclusiveMinimum') };
+      return { field, rule, message: text.min(num(at), e.keyword === 'exclusiveMinimum', field) };
     case 'max':
-      return { field, rule, message: text.max(num(at), e.keyword === 'exclusiveMaximum') };
+      return { field, rule, message: text.max(num(at), e.keyword === 'exclusiveMaximum', field) };
     case 'minLength':
-      return { field, rule, message: text.minLength(num(at)) };
+      return { field, rule, message: text.minLength(num(at), field) };
     case 'maxLength':
-      return { field, rule, message: text.maxLength(num(at)) };
+      return { field, rule, message: text.maxLength(num(at), field) };
     case 'minItems':
-      return { field, rule, message: text.minItems(num(at)) };
+      return { field, rule, message: text.minItems(num(at), field) };
     case 'maxItems':
-      return { field, rule, message: text.maxItems(num(at)) };
+      return { field, rule, message: text.maxItems(num(at), field) };
     case 'pattern':
-      return { field, rule, message: text.pattern };
+      return { field, rule, message: text.pattern(field) };
     case 'format':
-      return { field, rule, message: text.format(String(at)) };
+      return { field, rule, message: text.format(String(at), field) };
     case 'const':
-      return { field, rule, message: text.constant(show(at)) };
+      return { field, rule, message: text.constant(show(at), field) };
     case 'oneOf':
-      return { field, rule, message: text.oneOf };
+      return { field, rule, message: text.oneOf(field) };
     default:
       if (CONTAINERS.has(e.keyword)) return undefined;
-      return { field, rule: 'other', message: text.other(e.keyword) };
+      return { field, rule: 'other', message: text.other(e.keyword, field) };
   }
 }
 
@@ -443,7 +508,8 @@ function skippedFields(node: unknown, root: Obj, value: unknown, path: (string |
     n = t;
   }
   if (typeof value === 'string' && typeof n.pattern === 'string') {
-    if ((n.pattern.length > MAX_PATTERN_LENGTH || value.length > MAX_PATTERN_VALUE) && (n.pattern.length > MAX_PATTERN_LENGTH || regexOk(n.pattern))) out.push(fieldOf(path));
+    const pat = n.pattern.length > MAX_PATTERN_LENGTH ? undefined : schemaPattern(n.pattern);
+    if (!pat || ('skip' in pat ? pat.skip === 'refused' : value.length > MAX_PATTERN_VALUE)) out.push(fieldOf(path));
   }
   if (Array.isArray(n.allOf)) for (const s of n.allOf) skippedFields(s, root, value, path, out, depth + 1);
   if (Array.isArray(value)) {
@@ -463,7 +529,7 @@ function checkBody(schema: Obj, body: unknown, example: unknown, text: CheckText
   if (long || p.longPattern) skippedFields(schema, schema, body, [], skipped, 0);
   let errors: RawError[];
   try {
-    errors = (long ? bareOf(schema, p) : p.validator).validate(body).errors as RawError[];
+    errors = (long ? bareOf(schema, p).validate(body) : withLinearRegExp(p.res, () => p.validator.validate(body))).errors as RawError[];
   } catch {
     return { problems: [], skipped };
   }
@@ -497,6 +563,30 @@ const valueOfText = (t: string): unknown => {
     return t;
   }
 };
+
+/** The same words with every field put under `prefix`, so a sentence names the field a person sees (`steps[1].price`), not the one inside the step. */
+function withPrefix(text: CheckText, prefix: string): CheckText {
+  const f = (field: string) => under(prefix, field);
+  return {
+    ...text,
+    typeMessage: (e, field) => text.typeMessage(e, f(field)),
+    notNull: (field) => text.notNull(f(field)),
+    enumMessage: (a, field) => text.enumMessage(a, f(field)),
+    required: (field) => text.required(f(field)),
+    extra: (field) => text.extra(f(field)),
+    min: (n, x, field) => text.min(n, x, f(field)),
+    max: (n, x, field) => text.max(n, x, f(field)),
+    minLength: (n, field) => text.minLength(n, f(field)),
+    maxLength: (n, field) => text.maxLength(n, f(field)),
+    minItems: (n, field) => text.minItems(n, f(field)),
+    maxItems: (n, field) => text.maxItems(n, f(field)),
+    pattern: (field) => text.pattern(f(field)),
+    format: (n, field) => text.format(n, f(field)),
+    constant: (s, field) => text.constant(s, f(field)),
+    oneOf: (field) => text.oneOf(f(field)),
+    other: (r, field) => text.other(r, f(field)),
+  };
+}
 
 /** Stream problems carry no fix: fixes change a `json` body, and a step holds text. */
 function prefixed(found: Found, prefix: string): Found {
@@ -558,7 +648,7 @@ function checkStreamSteps(cue: StreamCue, stream: NonNullable<ApiResponse['strea
   if (!target.schema) return out;
   cue.steps.forEach((step, i) => {
     if (step.do !== 'send' || step.text === undefined) return;
-    const r = prefixed(checkBody(target.schema!, target.parse ? valueOfText(step.text) : step.text, undefined, text), `steps[${i}]`);
+    const r = prefixed(checkBody(target.schema!, target.parse ? valueOfText(step.text) : step.text, undefined, withPrefix(text, `steps[${i}]`)), `steps[${i}]`);
     out.problems.push(...r.problems);
     out.skipped.push(...r.skipped);
   });
@@ -572,7 +662,7 @@ function checkSocketSteps(cue: StreamCue, channel: ApiChannel, text: CheckText):
   if (schemas.length === 0) return out;
   const one = (t: string | undefined, prefix: string) => {
     if (t === undefined) return;
-    const r = prefixed(checkAny(schemas, valueOfText(t), text), prefix);
+    const r = prefixed(checkAny(schemas, valueOfText(t), withPrefix(text, prefix)), prefix);
     out.problems.push(...r.problems);
     out.skipped.push(...r.skipped);
   };

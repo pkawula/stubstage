@@ -74,3 +74,11 @@ export const AI_LEFT_OUT_KEY = 'stubstage:ai-left-out';
  * Read and written by the panel only (`shared/ai-pending.ts`). Missing or broken means no pack.
  */
 export const AI_PENDING_KEY = 'stubstage:ai-pending';
+
+/**
+ * The language the user picked in settings (gh-58c2): `auto` (follow the browser) or a language tag that has a file in
+ * `shared/text/locales` (`pl`, `pt-BR`). In `storage.local`; not part of the mock file, never exported, never read by the
+ * bridge or the page script. Read by every page and the worker, and followed live (`storage.onChanged`). Missing, broken or
+ * a tag with no file counts as `auto`.
+ */
+export const LANG_KEY = 'stubstage:lang';

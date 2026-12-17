@@ -10,6 +10,7 @@ import { syncWithRetry } from '../shared/sync-retry';
 import { netSync, type NetApi } from '../shared/net-sync';
 import { pingReply } from '../shared/ping';
 import { requestLog } from '../shared/request-log';
+import { getLanguage } from '../shared/language-browser';
 import { makeAdapters } from '../shared/ai';
 import { scripted } from '../shared/ai/fake';
 import type { LanguageModelApi } from '../shared/ai/types';
@@ -23,6 +24,9 @@ import { serveSignInPort, SIGNIN_GRANTS, usedCodes, type IdentityApi, type SignI
 export default defineBackground(() => {
   // The browser API, with the scripting calls spelled out as `chrome.scripting.*` (see register.ts).
   const siteApi = Object.assign(Object.create(browser), { scripting: chromeScripting }) as SiteApi;
+  // The language (the stored choice or the browser's) is loaded before any hover text is made; a change repaints every tab.
+  const language = getLanguage();
+  const ready = language.start();
   const counters = tabCounters(browser.storage.session);
   // Test build: how long each task of the log took (it must stay short), and switches to make the log fail.
   const logStats = { tasks: 0, maxMs: 0 };
@@ -34,6 +38,7 @@ export default defineBackground(() => {
   const MISS = '#CF1F40';
   /** Paints the badge and hover text of one tab: `!` for a miss, else the count; nothing when the site is off. */
   const paint = async (tabId: number, s: Stats, site: string | undefined = s.site) => {
+    await ready; // the hover text is in the stored language, also right after the worker woke up
     const off = site !== undefined && (await readOff(browser.storage.local)).includes(site);
     const { text, title } = badgeFor(s, off, site?.replace(/^https?:\/\//, '').replace(/\/\*$/, ''));
     await Promise.all([
@@ -48,6 +53,13 @@ export default defineBackground(() => {
     const tabs = await browser.tabs.query({}).catch(() => []);
     for (const tab of tabs) if (tab.id !== undefined) void stats.read(tab.id).then((s) => paint(tab.id!, s, siteOf(tab.url)?.pattern ?? s.site));
   };
+  let painted: string | undefined;
+  language.subscribe(() => {
+    // The first call is the load at startup; a later one with another language repaints.
+    const before = painted;
+    painted = language.language;
+    if (before !== undefined && before !== painted) void repaintAll();
+  });
   /** Start again: one mock's counters, or all, in every frame of this tab and in the tab counters. Nothing already answered changes. */
   const restart = async (tabId: number, mockId?: string) => {
     await counters.restart(tabId, mockId);
@@ -72,7 +84,7 @@ export default defineBackground(() => {
         const test = globalThis as unknown as { stubstageNetFaults?: number };
         if (import.meta.env.MODE === 'e2e' && test.stubstageNetFaults) {
           test.stubstageNetFaults--;
-          throw new Error('rules failed');
+          throw new Error('rules-failed');
         }
         await dnr.updateDynamicRules(change as Parameters<typeof dnr.updateDynamicRules>[0]);
       },
@@ -211,7 +223,7 @@ export default defineBackground(() => {
     // Test build only: make the log fail ('throw') or never answer ('hang'), to show requests do not depend on it.
     const fault = import.meta.env.MODE === 'e2e' ? (globalThis as unknown as { stubstageLogFault?: string }).stubstageLogFault : undefined;
     if (fault && (message as { type?: unknown } | null)?.type === 'log') {
-      if (fault === 'throw') throw new Error('log failed');
+      if (fault === 'throw') throw new Error('log-failed');
       return true;
     }
     const answer = handleMessage(message, sender, {

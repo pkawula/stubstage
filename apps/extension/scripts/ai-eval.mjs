@@ -18,6 +18,7 @@ import { fileURLToPath } from 'node:url';
 import { execFileSync } from 'node:child_process';
 import { parseArgs } from 'node:util';
 import { createViteServer } from 'vitest/node';
+import { compileAll } from './i18n.mjs';
 
 const APP = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 // Results go to `.ai/ai-eval` of the main checkout (git-ignored), also when run from a worktree.
@@ -61,13 +62,14 @@ if (PROVIDER === 'openrouter' && spendSoFar() >= SPEND_STOP) throw new Error(`Op
 // TypeScript modules through Vite's SSR loader (no build, no extra dependency). It needs WXT's generated tsconfig.
 if (!existsSync(join(APP, '.wxt/tsconfig.json'))) throw new Error('run `pnpm typecheck` (or `wxt prepare` in apps/extension) first');
 const server = await createViteServer({ root: APP, configFile: false, logLevel: 'error', server: { middlewareMode: true, hmr: false, ws: false }, appType: 'custom', optimizeDeps: { noDiscovery: true, include: [] } });
+compileAll(); // the words are compiled assets (shared/text/compiled)
 const stop = new AbortController();
 process.on('SIGINT', () => stop.abort());
 try {
   const core = await server.ssrLoadModule('@stubstage/core/ai-scenarios');
   const { stableJson } = await server.ssrLoadModule('@stubstage/core/ai-payload');
   const { makeAdapters } = await server.ssrLoadModule('/shared/ai/index.ts');
-  const { en } = await server.ssrLoadModule('/shared/text/en.ts');
+  const { checkText, scenarioWords } = await server.ssrLoadModule('/shared/text/compose.ts');
   const ENDPOINTS = JSON.parse(readFileSync(join(APP, 'shared/ai/fixtures/scenarios/endpoints.json'), 'utf8'));
 
   // --- Metering fetch: latency, tokens, cost of each call; eval-only body changes (usage accounting, Ollama options) ---
@@ -224,7 +226,7 @@ try {
         return out;
       };
       const res = await core.runScenarios(
-        { endpoint, kinds: c.kinds, count: c.count, model: MODEL, provider: PROVIDER, site: 'eval', apiName: 'eval', payloadText: core.standInPayload(endpoint).text, text: en.check, words: en.scenarioCheck, granularity: opt.granularity },
+        { endpoint, kinds: c.kinds, count: c.count, model: MODEL, provider: PROVIDER, site: 'eval', apiName: 'eval', payloadText: core.standInPayload(endpoint).text, text: checkText, words: scenarioWords, granularity: opt.granularity },
         { ask, signal: stop.signal, onSlot },
       );
       const p = res.pack;

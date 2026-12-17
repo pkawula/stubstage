@@ -1,8 +1,8 @@
 import type { OpenApiEndpoint } from '@stubstage/core/openapi';
 import type { Detected } from '@stubstage/core/detect';
-import { en } from './text/en';
-
-type Problem = { path: string; message: string };
+import { text as ui } from './text/text';
+import { fragmentLine, syntaxAt } from './text/compose';
+import { wordsOf, type Problem } from './problem-text';
 
 /** What the error box shows: a title, plain sentences, then (for several problems) a short list. */
 export interface Explained {
@@ -14,52 +14,39 @@ export interface Explained {
   fix: string;
 }
 
-const MISSING_VERSION = /^Missing the 'openapi'/;
-const MISSING_PATHS = /^Missing the 'paths'/;
-const SYNTAX = /^Not valid (JSON|YAML) at line (\d+), column (\d+): (.*)$/s;
-
 /** A path worth showing: not the whole file, not a line number (the sentence already has it). */
 const placeOf = (p: Problem): string | undefined => (p.path === '' || p.path.startsWith('(') || /^line \d/.test(p.path) ? undefined : p.path);
-const wordOf = (p: Problem): string => {
-  const m = SYNTAX.exec(p.message);
-  return m ? en.openapi.syntaxAt(m[1]!, m[2]!, m[3]!, m[4]!) : p.message;
-};
-
-const EMPTY = /^Nothing to import$/;
-const BIG = /^The file is larger than (\d+) MB$/;
-const NOT_HAR = /^This is not a HAR file/;
-const NO_ENDPOINTS = /^No endpoints in this file$/;
+const wordOf = (p: Problem): string => (p.code === 'SYNTAX_AT' ? syntaxAt(p.params) : wordsOf(p));
 
 /** Which reader gave the problems. "Nothing to import" means a blank text for every reader, but also a HAR with no usable request or a Stubstage file with no mocks. */
 export type ReadBy = 'har' | 'stubstage';
 
 /** Special single problems: empty, too big, not a HAR, no endpoints. */
 function special(p: Problem, text: boolean, by?: ReadBy): Explained | undefined {
-  const t = en.importErr;
-  if (EMPTY.test(p.message)) {
+  const t = ui.importErr;
+  if (p.code === 'NOTHING_TO_IMPORT') {
     if (by === 'har') return { title: t.noRequestsTitle, lines: [t.noRequestsLine], list: [], fix: t.noRequestsFix };
     if (by === 'stubstage') return { title: t.noMocksTitle, lines: [t.noMocksLine], list: [], fix: t.noMocksFix };
-    return { title: t.emptyTitle, lines: [t.emptyLine(text)], list: [], fix: t.emptyFix(text) };
+    return { title: t.emptyTitle, lines: [t.emptyLine({ text })], list: [], fix: t.emptyFix({ text }) };
   }
-  const big = BIG.exec(p.message);
-  if (big) return { title: t.bigTitle(text), lines: [t.bigLine(big[1]!, big[1] === '100' ? 'a network log' : 'an API or Stubstage file')], list: [], fix: t.bigFix(text) };
-  if (NOT_HAR.test(p.message)) return { title: t.notHarTitle, lines: [t.notHarLine], list: [], fix: t.notHarFix };
-  if (NO_ENDPOINTS.test(p.message)) return { title: t.noEndpointsTitle, lines: [t.noEndpointsLine], list: [], fix: t.noEndpointsFix };
+  if (p.code === 'TOO_BIG') return { title: t.bigTitle({ text }), lines: [t.bigLine(p.params)], list: [], fix: t.bigFix({ text }) };
+  if (p.code === 'NOT_HAR') return { title: t.notHarTitle, lines: [t.notHarLine], list: [], fix: t.notHarFix };
+  if (p.code === 'NO_ENDPOINTS') return { title: t.noEndpointsTitle, lines: [t.noEndpointsLine], list: [], fix: t.noEndpointsFix };
   return undefined;
 }
 
 /** What to show for a text detection could not send to a reader: unknown, fragment, empty, or not valid. Undefined when it can be read. */
 export function explainDetected(d: Detected, text: boolean): Explained | undefined {
-  const t = en.importErr;
+  const t = ui.importErr;
   switch (d.kind) {
     case 'empty':
-      return { title: t.emptyTitle, lines: [t.emptyLine(text)], list: [], fix: t.emptyFix(text) };
+      return { title: t.emptyTitle, lines: [t.emptyLine({ text })], list: [], fix: t.emptyFix({ text }) };
     case 'unknown':
-      return { title: t.unknownTitle(text), lines: [d.message], list: [], fix: t.unknownFix };
+      return { title: t.unknownTitle({ text }), lines: [t.unknownLine], list: [], fix: t.unknownFix };
     case 'fragment':
-      return { title: en.openapi.partTitle, lines: [d.message], list: [], fix: text ? en.openapi.partFix : en.openapi.partFixFile };
+      return { title: ui.openapi.partTitle, lines: [fragmentLine(d)], list: [], fix: text ? ui.openapi.partFix : ui.openapi.partFixFile };
     case 'invalid':
-      return explain([{ path: d.where ?? '(file)', message: d.message }], text);
+      return explain([d.error], text);
     default:
       return undefined;
   }
@@ -68,23 +55,23 @@ export function explainDetected(d: Detected, text: boolean): Explained | undefin
 /** Reader errors in plain words: no `(file):` prefixes; a pasted schema fragment says what is missing and what to copy instead.
  * `by`: the reader, when the text was not blank (detection catches blank text first). */
 export function explain(problems: readonly Problem[], text: boolean, by?: ReadBy): Explained {
-  const fix = text ? en.openapi.fixText : en.openapi.fixFile;
-  const noVersion = problems.some((p) => MISSING_VERSION.test(p.message));
-  const noPaths = problems.some((p) => MISSING_PATHS.test(p.message));
-  if (problems.length > 0 && problems.every((p) => MISSING_VERSION.test(p.message) || MISSING_PATHS.test(p.message))) {
-    const why = noVersion && noPaths ? en.openapi.partNoBoth : noVersion ? en.openapi.partNoVersion : en.openapi.partNoPaths;
-    return { title: en.openapi.partTitle, lines: [why], list: [], fix: en.openapi.partFix };
+  const fix = text ? ui.openapi.fixText : ui.openapi.fixFile;
+  const noVersion = problems.some((p) => p.code === 'MISSING_OPENAPI');
+  const noPaths = problems.some((p) => p.code === 'MISSING_PATHS');
+  if (problems.length > 0 && problems.every((p) => p.code === 'MISSING_OPENAPI' || p.code === 'MISSING_PATHS')) {
+    const why = noVersion && noPaths ? ui.openapi.partNoBoth : noVersion ? ui.openapi.partNoVersion : ui.openapi.partNoPaths;
+    return { title: ui.openapi.partTitle, lines: [why], list: [], fix: ui.openapi.partFix };
   }
   if (problems.length === 1) {
     const s = special(problems[0]!, text, by);
     if (s) return s;
   }
-  const title = text ? en.openapi.unreadText : en.openapi.unreadFile;
+  const title = text ? ui.openapi.unreadText : ui.openapi.unreadFile;
   if (problems.length === 1) {
     const p = problems[0]!;
     return { title, lines: [wordOf(p)], where: placeOf(p), list: [], fix };
   }
-  return { title: en.openapi.problems(problems.length, text), lines: [], list: problems.slice(0, 50).map((p) => ({ message: wordOf(p), where: placeOf(p) })), fix };
+  return { title: ui.openapi.problems({ n: problems.length, text }), lines: [], list: problems.slice(0, 50).map((p) => ({ message: wordOf(p), where: placeOf(p) })), fix };
 }
 
 /** The last part of a remote target: `https://x.dev/a/money.yaml` → `money.yaml`. */

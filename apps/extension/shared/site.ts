@@ -3,7 +3,7 @@ import { isAiHost, siteGrants } from './ai/types';
 import { setSiteOff, type LocalArea } from './off';
 import { syncScripts, type RegisterApi } from './register';
 import type { Latest } from './tab-stats';
-import { en } from './text/en';
+import { text } from './text/text';
 
 /** One allowed site: scheme + exact host, every port (`http://localhost/*` covers `localhost:3000`). */
 export interface Site { pattern: string; host: string }
@@ -170,11 +170,11 @@ export type RemoveResult = { ok: true } | { ok: false; error: string };
 /** Takes back one grant (only that one) and makes the scripts stop matching it. */
 export async function removeSite(api: SiteApi, origin: string): Promise<RemoveResult> {
   try {
-    if (!(await api.permissions.remove({ origins: [origin] }))) return { ok: false, error: en.site.notRemoved };
+    if (!(await api.permissions.remove({ origins: [origin] }))) return { ok: false, error: text.site.notRemoved };
     await syncScripts(api);
     return { ok: true };
   } catch (e) {
-    return { ok: false, error: e instanceof Error ? e.message : en.site.removeFailed };
+    return { ok: false, error: e instanceof Error ? e.message : text.site.removeFailed };
   }
 }
 
@@ -189,8 +189,20 @@ export async function listGrants(api: Pick<SiteApi, 'permissions'>): Promise<Gra
       const m = /^(\*|https?):\/\/([^/]*)\//.exec(origin);
       const host = all ? '*' : (m?.[2] ?? origin);
       const wide = all || host.includes('*') || !m || m[1] === '*' || !origin.endsWith('/*');
-      const label = all ? en.site.allSites : wide ? origin : en.site.grant(host, m![1]!);
-      return { origin, host, label, wide, removeLabel: en.site.removeGrant(label) };
+      const scheme = m?.[1] ?? '';
+      // The words are read when they are drawn, so they follow the language.
+      const label = () => (all ? text.site.allSites : wide ? origin : text.site.grant({ host, scheme }));
+      return {
+        origin,
+        host,
+        wide,
+        get label() {
+          return label();
+        },
+        get removeLabel() {
+          return text.site.removeGrant({ label: label() });
+        },
+      };
     })
     .sort((a, b) => a.host.localeCompare(b.host) || a.origin.localeCompare(b.origin));
 }
@@ -217,7 +229,7 @@ export function mocksOn(live: unknown, pageUrl: string | undefined): number {
 }
 
 /** The line about the next cue, or nothing. */
-export const cueLine = (latest: Latest | undefined): string | undefined => (latest ? en.popup.nextCue(latest.name, latest.next) : undefined);
+export const cueLine = (latest: Latest | undefined): string | undefined => (latest ? text.popup.nextCue({ name: latest.name, next: latest.next }) : undefined);
 
 export type ButtonKind = 'allow' | 'off' | 'on' | 'remove';
 export interface PopupView {
@@ -241,27 +253,27 @@ export type Outcome = 'refused' | 'failed' | 'removed' | { removeError: string }
 
 /** The popup as plain data, so it can be tested without a DOM. `outcome` is what happened after the last click. */
 export function popupView(state: PopupState, outcome?: Outcome, info: PopupInfo = { mocksOn: 0, answered: 0 }): PopupView {
-  if (state.kind === 'unsupported') return { heading: en.site.cannotRun };
+  if (state.kind === 'unsupported') return { heading: text.site.cannotRun };
   const { host } = state.site;
-  const error = outcome === 'refused' || outcome === 'failed' ? en.site.accessNotGiven : typeof outcome === 'object' ? ('removeError' in outcome ? outcome.removeError : outcome.error) : undefined;
+  const error = outcome === 'refused' || outcome === 'failed' ? text.site.accessNotGiven : typeof outcome === 'object' ? ('removeError' in outcome ? outcome.removeError : outcome.error) : undefined;
   if (state.kind === 'allow') {
     return {
-      heading: outcome === 'removed' ? en.popup.accessRemoved : en.popup.useOn(host),
+      heading: outcome === 'removed' ? text.popup.accessRemoved : text.popup.useOn({ host }),
       host,
-      ...(outcome === 'removed' ? { note: en.site.reloadNote } : { text: en.site.permission }),
-      button: { kind: 'allow', text: en.site.turnOnReload, label: en.site.turnOnReloadLabel(host) },
+      ...(outcome === 'removed' ? { note: text.site.reloadNote } : { text: text.site.permission }),
+      button: { kind: 'allow', text: text.site.turnOnReload, label: text.site.turnOnReloadLabel({ host }) },
       ...(error ? { error } : {}),
     };
   }
-  const own = state.kind === 'allowed' ? { remove: { kind: 'remove' as const, text: en.popup.removeAccess, label: en.popup.removeAccessLabel(host) } } : { settings: en.popup.manage };
-  if (state.off) return { heading: en.popup.offFor(host), host, text: en.popup.paused, button: { kind: 'on', text: en.popup.turnOn, label: en.popup.turnOnLabel(host) }, ...own, ...(error ? { error } : {}) };
+  const own = state.kind === 'allowed' ? { remove: { kind: 'remove' as const, text: text.popup.removeAccess, label: text.popup.removeAccessLabel({ host }) } } : { settings: text.popup.manage };
+  if (state.off) return { heading: text.popup.offFor({ host }), host, text: text.popup.paused, button: { kind: 'on', text: text.popup.turnOn, label: text.popup.turnOnLabel({ host }) }, ...own, ...(error ? { error } : {}) };
   const cue = cueLine(info.latest);
   return {
-    heading: en.popup.mocking(host),
+    heading: text.popup.mocking({ host }),
     host,
-    text: en.popup.counts(info.mocksOn, info.answered),
+    text: text.popup.counts({ mocksOn: info.mocksOn, answered: info.answered }),
     ...(cue ? { cue } : {}),
-    button: { kind: 'off', text: en.popup.turnOff, label: en.popup.turnOffLabel(host) },
+    button: { kind: 'off', text: text.popup.turnOff, label: text.popup.turnOffLabel({ host }) },
     ...own,
     ...(error ? { error } : {}),
   };
@@ -275,7 +287,7 @@ export interface PanelApi { sidePanel: { open(options: { windowId: number }): Pr
  * wants a user gesture), so the window id is read when the popup opens. A failure comes back as an error to show.
  */
 export function openPanel(api: PanelApi, windowId: number | undefined): Promise<{ ok: true } | { ok: false; error: string }> {
-  const fail = { ok: false as const, error: en.popup.panelNotOpened };
+  const fail = { ok: false as const, error: text.popup.panelNotOpened };
   if (windowId === undefined) return Promise.resolve(fail);
   let opened: Promise<unknown>;
   try {

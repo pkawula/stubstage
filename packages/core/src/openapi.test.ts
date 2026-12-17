@@ -2,7 +2,7 @@ import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { createRequire } from 'node:module';
 import { describe, expect, it } from 'vitest';
-import { MAX_ERRORS, MockFileSchema, TOO_BIG_MESSAGE, NOTHING_TO_IMPORT } from './format-entry';
+import { MAX_ERRORS, MockFileSchema } from './format-entry';
 import * as v from 'valibot';
 import { readOpenApi, toMockFile, type OpenApiFile } from './openapi';
 
@@ -237,31 +237,31 @@ describe('AC-5 remote refs', () => {
 describe('AC-6 errors', () => {
   it('words invalid JSON and YAML with where', () => {
     const j = errs('{\n  "openapi": "3.0.0",\n  "paths": }');
-    expect(j[0]!.message).toMatch(/Not valid JSON at line 3, column \d+/);
+    expect(j[0]).toMatchObject({ code: 'SYNTAX_AT', params: { syntax: 'JSON', line: 3, col: expect.any(Number) } });
     const y = errs('openapi: 3.0.0\npaths:\n  - a\n b: [');
-    expect(y[0]!.message).toMatch(/Not valid YAML at line \d+, column \d+/);
+    expect(y[0]).toMatchObject({ code: 'SYNTAX_AT', params: { syntax: 'YAML', line: expect.any(Number), col: expect.any(Number), detail: expect.any(String) } });
   });
   it('words V8 cut snippets of invalid JSON with line and column and a short reason', () => {
     // V8: `Unexpected token 'x', ..."aaaaaaa": xbbbbbbbbb"... is not valid JSON` (cut on both sides).
-    expect(errs('{\n  "openapi": "3.0.0",\n  "aaaaaaaaaaaa": xbbbbbbbbbbbbbbbbbbbbbbbbb}')[0]).toEqual({ path: 'line 3, column 19', message: "Not valid JSON at line 3, column 19: Unexpected token 'x'" });
+    expect(errs('{\n  "openapi": "3.0.0",\n  "aaaaaaaaaaaa": xbbbbbbbbbbbbbbbbbbbbbbbbb}')[0]).toEqual({ path: 'line 3, column 19', code: 'SYNTAX_AT', params: { syntax: 'JSON', line: 3, col: 19, detail: "Unexpected token 'x'" } });
     // Cut on the left only: `..."aaaaaaa": x}" is not valid JSON`.
-    expect(errs('{"aaaaaaaaaaaaaaaaaaa": x}')[0]).toEqual({ path: 'line 1, column 25', message: "Not valid JSON at line 1, column 25: Unexpected token 'x'" });
+    expect(errs('{"aaaaaaaaaaaaaaaaaaa": x}')[0]).toEqual({ path: 'line 1, column 25', code: 'SYNTAX_AT', params: { syntax: 'JSON', line: 1, col: 25, detail: "Unexpected token 'x'" } });
   });
   it('says empty, too big', () => {
-    expect(errs('  \n')).toEqual([{ path: '(file)', message: NOTHING_TO_IMPORT }]);
-    expect(errs('﻿')[0]!.message).toBe(NOTHING_TO_IMPORT);
-    expect(errs('x'.repeat(10 * 1024 * 1024 + 1))[0]!.message).toBe(TOO_BIG_MESSAGE);
+    expect(errs('  \n')).toEqual([{ path: '(file)', code: 'NOTHING_TO_IMPORT', params: {} }]);
+    expect(errs('﻿')[0]!.code).toBe('NOTHING_TO_IMPORT');
+    expect(errs('x'.repeat(10 * 1024 * 1024 + 1))[0]).toEqual({ path: '(file)', code: 'TOO_BIG', params: { mb: 10 } });
   });
   it('says which field is missing', () => {
-    expect(errs('{"type":"object","properties":{}}').map((e) => e.message)).toEqual([expect.stringContaining("'openapi'"), expect.stringContaining("'paths'")]);
-    expect(errs('{"openapi":"3.0.0"}').map((e) => e.message)).toEqual([expect.stringContaining("'paths'")]);
-    expect(errs('{"paths":{}}')[0]!.message).toContain("'openapi'");
-    expect(errs('[1]')[0]!.message).toMatch(/object/);
+    expect(errs('{"type":"object","properties":{}}').map((e) => e.code)).toEqual(['MISSING_OPENAPI', 'MISSING_PATHS']);
+    expect(errs('{"openapi":"3.0.0"}').map((e) => e.code)).toEqual(['MISSING_PATHS']);
+    expect(errs('{"paths":{}}')[0]!.code).toBe('MISSING_OPENAPI');
+    expect(errs('[1]')[0]!.code).toBe('NOT_API_OBJECT');
   });
   it('names unsupported versions', () => {
-    expect(errs('{"openapi":"3.3.0","paths":{}}')[0]!.message).toContain('3.3.0');
-    expect(errs('{"swagger":"1.2","paths":{}}')[0]!.message).toContain('1.2');
-    expect(errs('{"openapi":"1.0","paths":{}}')[0]!.message).toContain('1.0');
+    expect(errs('{"openapi":"3.3.0","paths":{}}')[0]).toEqual({ path: 'openapi', code: 'UNSUPPORTED_API_VERSION', params: { swagger: false, version: '3.3.0' } });
+    expect(errs('{"swagger":"1.2","paths":{}}')[0]).toEqual({ path: 'swagger', code: 'UNSUPPORTED_API_VERSION', params: { swagger: true, version: '1.2' } });
+    expect(errs('{"openapi":"1.0","paths":{}}')[0]).toEqual({ path: 'openapi', code: 'UNSUPPORTED_API_VERSION', params: { swagger: false, version: '1.0' } });
   });
   it('accepts unquoted YAML 3.0 and 3.1 versions', () => {
     const body = '\ninfo: {}\npaths:\n  /a:\n    get:\n      responses:\n        "200": {description: ok}\n';
@@ -275,14 +275,14 @@ describe('AC-6 errors', () => {
   });
   it('names a missing local $ref and where it sits', () => {
     const e = errs(JSON.stringify({ openapi: '3.0.0', info: {}, paths: { '/users': { get: { responses: { '200': { $ref: '#/components/responses/Nope' } } } } } }));
-    expect(e).toEqual([{ path: 'paths./users.get.responses.200', message: expect.stringContaining('#/components/responses/Nope') }]);
+    expect(e).toEqual([{ path: 'paths./users.get.responses.200', code: 'REF_MISSING', params: { ref: '#/components/responses/Nope' } }]);
     const s = errs(JSON.stringify({ openapi: '3.0.0', info: {}, paths: { '/u': { get: { responses: { '200': { description: '', content: { 'application/json': { schema: { properties: { a: { $ref: '#/components/schemas/Gone' } } } } } } } } } } }));
     expect(s[0]!.path).toBe('paths./u.get.responses.200.content.application/json.schema.properties.a');
-    expect(s[0]!.message).toContain('#/components/schemas/Gone');
+    expect(s[0]).toMatchObject({ code: 'REF_MISSING', params: { ref: '#/components/schemas/Gone' } });
   });
   it('says when there are no endpoints', () => {
-    expect(errs('{"openapi":"3.0.0","info":{},"paths":{}}')[0]!.message).toBe('No endpoints in this file');
-    expect(errs('{"openapi":"3.0.0","info":{},"paths":{"/a":{"parameters":[]}}}')[0]!.message).toBe('No endpoints in this file');
+    expect(errs('{"openapi":"3.0.0","info":{},"paths":{}}')[0]).toEqual({ path: 'paths', code: 'NO_ENDPOINTS', params: {} });
+    expect(errs('{"openapi":"3.0.0","info":{},"paths":{"/a":{"parameters":[]}}}')[0]!.code).toBe('NO_ENDPOINTS');
   });
   it('never throws', () => {
     for (const x of ['null', '"s"', '{', ':::', '{"openapi":3,"paths":1}', '\u0000', '{"swagger":2,"paths":{"/a":{"get":{"responses":{"200":{"schema":{"$ref":5}}}}}}}'])
@@ -296,20 +296,20 @@ describe('AC-7 hostile input', () => {
     for (let i = 1; i < 9; i++) lines.push(`a${i}: &a${i} [${Array(9).fill(`*a${i - 1}`).join(', ')}]`);
     const t = Date.now();
     const e = errs(`openapi: 3.0.0\n${lines.join('\n')}\npaths: {}\n`);
-    expect(e[0]!.message).toMatch(/alias/i);
+    expect(e[0]!.code).toBe('YAML_ALIASES');
     expect(Date.now() - t).toBeLessThan(3000);
   });
   it('rejects __proto__ keys and does not pollute', () => {
     const json = errs('{"openapi":"3.0.0","paths":{},"__proto__":{"polluted":true}}');
-    expect(json[0]).toEqual({ path: '__proto__', message: 'A __proto__ key is not allowed' });
+    expect(json[0]).toEqual({ path: '__proto__', code: 'PROTO_KEY', params: {} });
     const yaml = errs('openapi: 3.0.0\npaths: {}\n__proto__:\n  polluted: true\n');
-    expect(yaml[0]!.message).toBe('A __proto__ key is not allowed');
+    expect(yaml[0]!.code).toBe('PROTO_KEY');
     expect(({} as Record<string, unknown>).polluted).toBeUndefined();
   });
   it('stops very deep nesting, in JSON and YAML', () => {
-    expect(errs('{"openapi":"3.0.0","paths":' + '['.repeat(5000) + ']'.repeat(5000) + '}')[0]!.message).toMatch(/too deeply/);
-    expect(errs('{"openapi":"3.0.0","paths":' + '['.repeat(500000) + '}')[0]!.message).toBeTruthy();
-    expect(errs('openapi: 3.0.0\npaths: ' + '['.repeat(5000) + ']'.repeat(5000) + '\n')[0]!.message).toMatch(/too deeply/);
+    expect(errs('{"openapi":"3.0.0","paths":' + '['.repeat(5000) + ']'.repeat(5000) + '}')[0]!.code).toBe('TOO_DEEP');
+    expect(errs('{"openapi":"3.0.0","paths":' + '['.repeat(500000) + '}')[0]!.code).toBeTruthy();
+    expect(errs('openapi: 3.0.0\npaths: ' + '['.repeat(5000) + ']'.repeat(5000) + '\n')[0]!.code).toBe('TOO_DEEP');
   });
   it('stops a ref loop between non-schema objects', () => {
     const e = errs(JSON.stringify({ openapi: '3.0.0', info: {}, paths: { '/a': { get: { responses: { '200': { $ref: '#/components/responses/A' } } } } }, components: { responses: { A: { $ref: '#/components/responses/A' } } } }));
@@ -412,6 +412,6 @@ describe('issue 25: contentSchema is walked for OpenAPI 3.2 only', () => {
     }
   });
   it('3.2 walks it: a missing $ref there is an error', () => {
-    expect(errs(doc('3.2.0')).map((e) => e.message).join(' ')).toContain('#/components/schemas/Nope');
+    expect(errs(doc('3.2.0'))).toEqual([expect.objectContaining({ code: 'REF_MISSING', params: { ref: '#/components/schemas/Nope' } })]);
   });
 });
