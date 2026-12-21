@@ -18,13 +18,14 @@ export default {
   ],
   /** @param {any} ctx */
   flows(ctx) {
-    const { t, sleep, toLive, runCase, openTab, importMocks, pageTo, panelTo } = ctx;
+    const { compactTable, t, sleep, toLive, runCase, openTab, importMocks, pageTo, panelTo } = ctx;
     return {
       // The case's mock file is imported off camera; the page runs and the table shows the mock answering.
       run: {
         setup: async (/** @type {any} */ { page, panel }) => {
           await importMocks(panel, 'fetch-json.stubstage.json');
           await openTab(panel, 'Mocks');
+          await compactTable(page);
           await toLive(page, 55);
         },
         act: async (/** @type {any} */ { page }) => {

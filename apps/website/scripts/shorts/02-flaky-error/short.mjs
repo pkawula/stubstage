@@ -11,9 +11,6 @@ async function expectStatuses(page, want) {
   if (JSON.stringify(got.slice(0, want.length)) !== JSON.stringify(want)) throw new Error(`the table should start with ${want.join(', ')}, it has ${got.join(', ')}`);
 }
 
-// The lab table wraps the long URL into tall rows; in a 240 px window only one row would show. Shorten the URL cell (display only).
-const COMPACT = '[data-lab-requests] td:nth-child(2){max-width:70px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;word-break:normal} [data-lab-requests] td,[data-lab-requests] th{padding-top:2px!important;padding-bottom:2px!important}';
-
 /** @type {import('../../shorts-lib.mjs').Short} */
 export default {
   nn: '02',
@@ -29,7 +26,7 @@ export default {
   ],
   /** @param {any} ctx */
   flows(ctx) {
-    const { sleep, toLive, runCase, openTab, pageTo, panelTo, importMocks } = ctx;
+    const { compactTable, sleep, toLive, runCase, openTab, pageTo, panelTo, importMocks } = ctx;
     const run = async (/** @type {any} */ page) => {
       await toLive(page, 55);
       await sleep(700);
@@ -41,7 +38,7 @@ export default {
       // One mock: calls 1-2 answer 200, call 3 answers 500.
       mock: {
         setup: async (/** @type {any} */ { page }) => {
-          await page.addStyleTag({ content: COMPACT });
+          await compactTable(page);
           await toLive(page, 55);
         },
         act: async (/** @type {any} */ { panel }) => {

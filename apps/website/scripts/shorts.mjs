@@ -71,6 +71,7 @@ import {
   startCatchAll,
   tmpDirs,
   toLive,
+  compactTable,
   WEB,
 } from './stage.mjs';
 
@@ -191,6 +192,7 @@ function makeCtx({ lang, base, dir }) {
     t,
     sleep,
     toLive,
+    compactTable,
     runCase,
     /** Clicks a panel tab by its name in the extension's language. @param {import('@playwright/test').Page} panel @param {string} tab  Mocks, Log, Import, ... */
     openTab: (panel, tab) => panel.getByRole('tab', { name: t.rx(`panel.tabs.${tab}`) }).click(),

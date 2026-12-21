@@ -5,9 +5,6 @@
 /** @param {import('@playwright/test').Page} page */
 const rows = (page) => page.locator('[data-lab-requests] tbody tr:not([data-frames])');
 
-// The lab table wraps the long URL into tall rows; shorten the URL cell (display only).
-const COMPACT = '[data-lab-requests] td:nth-child(2){max-width:70px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;word-break:normal} [data-lab-requests] td,[data-lab-requests] th{padding-top:2px!important;padding-bottom:2px!important}';
-
 /** @type {import('../../shorts-lib.mjs').Short} */
 export default {
   nn: '03',
@@ -23,7 +20,7 @@ export default {
   ],
   /** @param {any} ctx */
   flows(ctx) {
-    const { sleep, toLive, runCase, pageTo, panelTo, importMocks, gotoCase, openTab } = ctx;
+    const { compactTable, sleep, toLive, runCase, pageTo, panelTo, importMocks, gotoCase, openTab } = ctx;
     return {
       // The mock waits 3 s: the first row stays pending ("..."), then shows the time.
       slow: {
@@ -32,7 +29,7 @@ export default {
           await openTab(panel, 'Mocks');
           await sleep(500);
           await panelTo(panel.locator('h3').first(), 60);
-          await page.addStyleTag({ content: COMPACT });
+          await compactTable(page);
           await toLive(page, 55);
         },
         act: async (/** @type {any} */ { page }) => {
@@ -52,7 +49,7 @@ export default {
       abort: {
         setup: async (/** @type {any} */ stage) => {
           await gotoCase(stage, '/cases/faults/timeout-abort');
-          await stage.page.addStyleTag({ content: COMPACT });
+          await compactTable(stage.page);
           await toLive(stage.page, 55);
         },
         act: async (/** @type {any} */ { page }) => {

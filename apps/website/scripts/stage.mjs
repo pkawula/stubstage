@@ -312,6 +312,11 @@ export async function openStage({ build, lang, base, rules, aiHosts, casePath, l
   return { context, worker, page, panel, frames, layout, casePath };
 }
 
+const COMPACT = '[data-lab-requests] td:nth-child(2){max-width:70px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;word-break:normal} [data-lab-requests] td,[data-lab-requests] th{padding-top:2px!important;padding-bottom:2px!important}';
+
+/** The lab table wraps the long URL into tall rows (one row fits in the short's window): shorten the URL cell. Display only; lost on navigation. @param {import('@playwright/test').Page} page */
+export const compactTable = (page) => page.addStyleTag({ content: COMPACT });
+
 /** @param {import('@playwright/test').Page} page @param {number} [top] */
 export async function toLive(page, top = 330) {
   await page.evaluate((t) => {

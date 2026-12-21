@@ -24,11 +24,14 @@ export default {
   ],
   /** @param {any} ctx */
   flows(ctx) {
-    const { t, sleep, toLive, runCase, openTab, panelTo, pageTo } = ctx;
+    const { compactTable, t, sleep, toLive, runCase, openTab, panelTo, pageTo } = ctx;
     return {
       // No route yet: the real server answers 404 and the case fails.
       fail: {
-        setup: async (/** @type {any} */ { page }) => toLive(page, 55),
+        setup: async (/** @type {any} */ { page }) => {
+          await compactTable(page);
+          await toLive(page, 55);
+        },
         act: async (/** @type {any} */ { page }) => {
           await sleep(1200);
           const verdict = await runCase(page);

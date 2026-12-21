@@ -18,13 +18,16 @@ export default {
   ],
   /** @param {any} ctx */
   flows(ctx) {
-    const { sleep, toLive, runCase, openTab, importMocks, pageTo, panelTo } = ctx;
+    const { compactTable, sleep, toLive, runCase, openTab, importMocks, pageTo, panelTo } = ctx;
     /** @param {any} page */
     const rows = (page) => page.locator('[data-lab-requests] tbody tr');
     return {
       // The mock file: the first /api/auth/me of a run is 401 expired.
       import: {
-        setup: async (/** @type {any} */ { page }) => toLive(page, 55),
+        setup: async (/** @type {any} */ { page }) => {
+          await compactTable(page);
+          await toLive(page, 55);
+        },
         act: async (/** @type {any} */ { panel }) => {
           await sleep(900);
           await importMocks(panel, 'mocks.json');

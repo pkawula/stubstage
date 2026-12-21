@@ -7,9 +7,6 @@ const SCENES = { happy: 'Happy path', empty: 'Empty list', error: 'Server error'
 /** @param {import('@playwright/test').Page} page */
 const first = (page) => page.locator('[data-lab-requests] tbody tr:not([data-frames])').first();
 
-// The lab table wraps the long URL into tall rows; shorten the URL cell (display only).
-const COMPACT = '[data-lab-requests] td:nth-child(2){max-width:70px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;word-break:normal} [data-lab-requests] td,[data-lab-requests] th{padding-top:2px!important;padding-bottom:2px!important}';
-
 /** @type {import('../../shorts-lib.mjs').Short} */
 export default {
   nn: '04',
@@ -25,7 +22,7 @@ export default {
   ],
   /** @param {any} ctx */
   flows(ctx) {
-    const { t, sleep, toLive, runCase, openTab, pageTo, panelTo, importMocks } = ctx;
+    const { compactTable, t, sleep, toLive, runCase, openTab, pageTo, panelTo, importMocks } = ctx;
     /** @param {any} stage @param {string|null} from @param {string} to @param {string} status @param {string} size */
     const step = async ({ page, panel }, from, to, status, size) => {
       await sleep(600);
@@ -50,7 +47,7 @@ export default {
           await openTab(panel, 'Mocks');
           await sleep(500);
           await panelTo(panel.locator('h3').first(), 60);
-          await page.addStyleTag({ content: COMPACT });
+          await compactTable(page);
           await toLive(page, 55);
         },
         act: async (/** @type {any} */ { page, panel }) => {

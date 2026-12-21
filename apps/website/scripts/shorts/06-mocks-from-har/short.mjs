@@ -20,11 +20,14 @@ export default {
   ],
   /** @param {any} ctx */
   flows(ctx) {
-    const { t, sleep, toLive, runCase, openTab, panelTo, pageTo } = ctx;
+    const { compactTable, t, sleep, toLive, runCase, openTab, panelTo, pageTo } = ctx;
     return {
       // The HAR is chosen on the Import tab: the picker lists the recorded request.
       file: {
-        setup: async (/** @type {any} */ { page }) => toLive(page, 55),
+        setup: async (/** @type {any} */ { page }) => {
+          await compactTable(page);
+          await toLive(page, 55);
+        },
         act: async (/** @type {any} */ { panel }) => {
           await sleep(700);
           await openTab(panel, 'Import');
