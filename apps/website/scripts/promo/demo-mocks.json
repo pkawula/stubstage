@@ -1,0 +1,25 @@
+{
+  "version": 1,
+  "scenes": [
+    { "id": "happy-path", "name": "Happy path", "enabled": true },
+    { "id": "server-error", "name": "Server error", "enabled": false }
+  ],
+  "mocks": [
+    {
+      "id": "greeting-ok",
+      "name": "Greeting, 200",
+      "enabled": true,
+      "sceneId": "happy-path",
+      "match": { "methods": ["GET"], "url": { "type": "contains", "value": "/api/sample/greeting" } },
+      "sequence": { "pick": "order", "cues": [{ "type": "response", "status": 200, "json": { "greeting": "Hello from Stubstage" } }] }
+    },
+    {
+      "id": "greeting-error",
+      "name": "Greeting, 500",
+      "enabled": true,
+      "sceneId": "server-error",
+      "match": { "methods": ["GET"], "url": { "type": "contains", "value": "/api/sample/greeting" } },
+      "sequence": { "pick": "order", "cues": [{ "type": "response", "status": 500, "json": { "error": "Internal Server Error" } }] }
+    }
+  ]
+}

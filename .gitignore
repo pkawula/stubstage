@@ -16,3 +16,6 @@ apps/extension/shared/text/compiled/
 
 # Translation work files (scripts/i18n-translate.mjs)
 apps/extension/.i18n-work/
+
+# Promo videos (apps/website/scripts/promo.mjs)
+apps/website/.promo/
