@@ -755,3 +755,129 @@ test.describe('AC-23 and AC-24: the editor looks right and is accessible', () =>
     expect(await box()).toBe('rgb(251, 241, 242)');
   });
 });
+
+// #167: typing in the JSON editor must not move the panel, and select-all stays in the textarea.
+test.describe('#167: JSON editor scroll and select-all', () => {
+  const long = m('long', { sequence: { pick: 'order', cues: Array.from({ length: 120 }, (_, i) => ({ type: 'response', status: 200 + (i % 50) })) } });
+  const WIDTHS = [320, 420];
+  type Input = 'keyboard' | 'agent';
+  /** Opens the long mock as JSON in a narrow panel, with the textarea taller than the panel so the page itself scrolls. */
+  async function setup(context: BrowserContext, worker: Worker, rig: { url: string }, width: number, tall: boolean) {
+    await open(context, worker, rig as never, [long]);
+    const p = await panelFor(context, worker, rig.url + '/');
+    await p.setViewportSize({ width, height: 800 });
+    await p.getByRole('button', { name: 'Open long' }).click();
+    await expect(editor(p)).toBeVisible();
+    await p.getByRole('button', { name: 'Edit as JSON' }).click();
+    const box = p.locator('#json-box');
+    await expect(box).toBeVisible();
+    if (tall) await box.evaluate((e) => { e.style.height = '1600px'; });
+    return { p, box };
+  }
+  /** Puts the caret at a line of the text and scrolls the page so that line is on screen. */
+  async function caretAt(p: Page, where: 'start' | 'middle' | 'end', tall: boolean) {
+    await p.locator('#json-box').evaluate((e: HTMLTextAreaElement, w) => {
+      e.focus();
+      const lines = e.value.split('\n');
+      const n = w === 'start' ? 1 : w === 'middle' ? Math.floor(lines.length / 2) : lines.length - 1;
+      const pos = lines.slice(0, n).join('\n').length + (n > 0 ? 1 : 0);
+      e.setSelectionRange(pos, pos);
+      const lh = parseFloat(getComputedStyle(e).lineHeight);
+      // The box scrolls to the line; when the box is taller than the panel, the page scrolls so the caret line is on screen.
+      e.scrollTop = Math.max(0, n * lh - e.clientHeight / 2);
+      if (e.style.height !== '') window.scrollTo(0, Math.max(0, e.getBoundingClientRect().top + window.scrollY + n * lh - e.scrollTop - 300));
+    }, where);
+    void tall;
+  }
+  const scrollTop = (p: Page) => p.evaluate(() => document.scrollingElement!.scrollTop);
+  const boxTop = (p: Page) => p.locator('#json-box').evaluate((e) => e.getBoundingClientRect().top);
+
+  for (const width of WIDTHS) {
+    for (const tall of [true, false]) {
+      for (const input of ['keyboard', 'agent'] as Input[]) {
+        test(`AC-2/3/6: typing does not move the panel (${width}px, ${tall ? 'page scrolls' : 'box scrolls'}, ${input})`, async ({ context, worker, rig }) => {
+          const { p, box } = await setup(context, worker, rig, width, tall);
+          for (const where of ['start', 'middle', 'end'] as const) {
+            // An agent clicks in first (Playwright scrolls the box into view for it), then the caret goes to the spot.
+            if (input === 'agent') await box.click({ position: { x: 20, y: 5 } });
+            await caretAt(p, where, tall);
+            const before = { s: await scrollTop(p), t: await boxTop(p) };
+            // Characters, then Enter and Backspace; the JSON goes invalid and valid again as it goes.
+            for (const step of ['x', 'Enter', 'Backspace', 'Backspace'] as const) {
+              if (step.length === 1) await (input === 'agent' ? p.keyboard.insertText(step) : p.keyboard.type(step));
+              else await p.keyboard.press(step);
+              if (step === 'x') await expect(editor(p).getByText('Unsaved')).toBeVisible();
+              // At the very end Enter moves the caret below what is on screen, and the browser follows it (allowed).
+              if (where === 'end' && step !== 'x') {
+                // The caret is at the foot of the page, under the Save bar: the browser may follow it there (allowed). Only focus is kept.
+                await expect(box).toBeFocused();
+                continue;
+              }
+              expect(await scrollTop(p), `${where} ${step} scroll`).toBe(before.s);
+              expect(Math.abs((await boxTop(p)) - before.t), `${where} ${step} box top`).toBeLessThanOrEqual(1);
+              await expect(box).toBeFocused();
+            }
+          }
+        });
+      }
+    }
+
+    test(`AC-4: select-all in the box selects only its text (${width}px)`, async ({ context, worker, rig }) => {
+      const { p, box } = await setup(context, worker, rig, width, false);
+      await box.click();
+      await p.keyboard.press('ControlOrMeta+A');
+      const r = await p.evaluate(() => {
+        const e = document.querySelector<HTMLTextAreaElement>('#json-box')!;
+        const sel = window.getSelection()!;
+        const outside = [...document.body.querySelectorAll('*')].filter((n) => n !== e && !e.contains(n) && sel.containsNode(n, true) && !n.contains(e)).map((n) => n.tagName);
+        return { s: e.selectionStart, e: e.selectionEnd, len: e.value.length, outside };
+      });
+      expect(r.s).toBe(0);
+      expect(r.e).toBe(r.len);
+      expect(r.outside).toEqual([]);
+    });
+
+    test(`AC-5: an agent clicks in, selects all and types new JSON (${width}px)`, async ({ context, worker, rig }) => {
+      const { p, box } = await setup(context, worker, rig, width, false);
+      const next = JSON.stringify({ ...long, name: 'agent' }, null, 2);
+      await box.click();
+      await p.keyboard.press('ControlOrMeta+A');
+      await p.keyboard.insertText(next);
+      await expect(box).toHaveValue(next);
+      await expect(editor(p).getByText('Unsaved')).toBeVisible();
+      const outside = await p.evaluate(() => {
+        const e = document.querySelector('#json-box')!;
+        const sel = window.getSelection()!;
+        return [...document.body.querySelectorAll('*')].filter((n) => n !== e && !e.contains(n) && sel.containsNode(n, true) && !n.contains(e)).map((n) => n.tagName);
+      });
+      expect(outside).toEqual([]);
+    });
+  }
+
+  for (const width of WIDTHS) {
+    test(`AC-3: the off-site warning and the JSON error coming and going do not move the box (${width}px)`, async ({ context, worker, rig }) => {
+      const { p, box } = await setup(context, worker, rig, width, false);
+      const text = await box.inputValue();
+      const away = JSON.stringify({ ...long, request: { redirect: `${(rig as unknown as { two: string }).two}/api/x` } }, null, 2);
+      const top0 = await boxTop(p);
+      const scroll0 = await scrollTop(p);
+      for (const next of [away, '{', text, away.replace('/api/x', '/api/y'), text]) {
+        await box.fill(next);
+        await expect(box).toBeFocused();
+        expect(Math.abs((await boxTop(p)) - top0), next.slice(0, 20)).toBeLessThanOrEqual(1);
+        expect(await scrollTop(p)).toBe(scroll0);
+      }
+      await box.fill(away);
+      await expect(editor(p).locator('#editor-warn')).toBeVisible();
+      expect(Math.abs((await boxTop(p)) - top0)).toBeLessThanOrEqual(1);
+    });
+  }
+
+  test('AC-7: outside a text field select-all still selects the page, and the box stays resizable', async ({ context, worker, rig }) => {
+    const { p, box } = await setup(context, worker, rig, 420, false);
+    await p.evaluate(() => (document.activeElement as HTMLElement).blur());
+    await p.keyboard.press('ControlOrMeta+A');
+    expect((await p.evaluate(() => window.getSelection()!.toString())).length).toBeGreaterThan(0);
+    expect(await box.evaluate((e) => getComputedStyle(e).resize)).toBe('vertical');
+  });
+});
