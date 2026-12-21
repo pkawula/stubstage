@@ -1,0 +1,10 @@
+{
+  "s1": "Backend not ready? API flaky?",
+  "s2": "Your app is stuck waiting on the server.",
+  "s3": "Mock the request in the side panel. No code changes.",
+  "s4": "Switch scenes to test every state.",
+  "s5": "The log shows who answered: mock or real server.",
+  "s6": "Generate mocks with AI, using your own key.",
+  "s7": "Install free: stubstage.com/install",
+  "endFree": "Free for Chrome"
+}

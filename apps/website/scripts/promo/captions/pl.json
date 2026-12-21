@@ -1,0 +1,10 @@
+{
+  "s1": "Backend nie jest gotowy? API zawodzi?",
+  "s2": "Aplikacja utknęła w oczekiwaniu na serwer.",
+  "s3": "Zamockuj żądanie w panelu bocznym. Bez zmian w kodzie.",
+  "s4": "Przełączaj sceny i testuj każdy stan.",
+  "s5": "Dziennik pokazuje, kto odpowiedział: mock czy prawdziwy serwer.",
+  "s6": "Generuj mocki z AI, na własnym kluczu.",
+  "s7": "Zainstaluj za darmo: stubstage.com/install",
+  "endFree": "Za darmo dla Chrome"
+}
