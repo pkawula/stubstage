@@ -11,6 +11,9 @@ export const IMAGES = [
 /** The keys a template binds its texts to: every `data-key="..."`. */
 export const keysOfTemplate = (html) => [...html.matchAll(/\sdata-key="([^"]+)"/g)].map((m) => m[1]);
 
+/** `--caption` overrides whose key no template binds (`captions`: `{ lang: { key: text } }`, `keys`: every key of every template): `lang:key` each. */
+export const unknownCaptionKeys = (captions, keys) => Object.entries(captions).flatMap(([lang, byKey]) => Object.keys(byKey).filter((k) => !keys.includes(k)).map((k) => `${lang}:${k}`));
+
 /** Texts of the template for one language. `missing`: keys the language lacks (no English fallback). `overrides`: `{ key: text }` for tests. */
 export function resolveCaptions({ flat, keys, overrides = {} }) {
   const values = {};

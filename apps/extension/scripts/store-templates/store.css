@@ -21,7 +21,9 @@ html, body { margin: 0; }
 .card img { display: block; }
 
 /* captions */
-.title, .sub, .tag { margin: 0; overflow-wrap: break-word; hyphens: manual; word-break: keep-all; }
+.title, .sub, .tag { margin: 0; overflow-wrap: break-word; hyphens: manual; }
+/* Japanese breaks between phrases (bunsetsu), not inside a word. */
+.title:lang(ja), .sub:lang(ja), .tag:lang(ja) { word-break: auto-phrase; line-break: strict; }
 .title { font-family: var(--display); font-weight: 800; line-height: 1.08; letter-spacing: -0.025em; text-wrap: balance; color: var(--cream); }
 .sub { font-family: var(--text); line-height: 1.4; text-wrap: pretty; color: var(--rose); }
 .word { font-family: Rubik, Arial, sans-serif; font-weight: 800; letter-spacing: -0.02em; color: var(--cream); }
@@ -34,12 +36,12 @@ html, body { margin: 0; }
 .shot .title { font-size: 60px; }
 :lang(ja) .shot .title { letter-spacing: 0; }
 .shot .sub { font-size: 28px; }
-.shot .card.panel { left: 800px; top: 60px; width: 357px; height: 680px; border-radius: 20px; }
-.shot .card.panel img { width: 357px; height: 680px; }
-.shot .card.popup { left: 760px; top: 162px; width: 476px; height: 476px; border-radius: 20px; }
-.shot .card.popup img { width: 476px; height: 476px; }
-.shot .card.settings { left: 760px; top: 100px; width: 440px; height: 600px; border-radius: 20px; background: var(--cream); }
-.shot .card.settings img { width: 440px; height: 600px; }
+.shot .card.panel { left: 800px; top: 50%; transform: translateY(-50%); width: 357px; border-radius: 20px; }
+.shot .card.panel img { width: 357px; height: auto; }
+.shot .card.popup { left: 760px; top: 50%; transform: translateY(-50%); width: 476px; border-radius: 20px; }
+.shot .card.popup img { width: 476px; height: auto; }
+.shot .card.settings { left: 760px; top: 50%; transform: translateY(-50%); width: 440px; border-radius: 20px; }
+.shot .card.settings img { width: 440px; height: auto; }
 
 /* small promo tile 440 x 280 */
 .small .stack { position: relative; height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; text-align: center; }

@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url';
 import { deflateSync } from 'node:zlib';
 import { afterAll, describe, expect, it } from 'vitest';
 import { flatten, localesDir } from '../scripts/i18n.mjs';
-import { findOverflows, IMAGES, keysOfTemplate, parseArgs, pngInfo, pngProblems, resolveCaptions, toRgbPng, uploadChecklist, type Box } from '../scripts/store-assets-lib.mjs';
+import { findOverflows, IMAGES, keysOfTemplate, parseArgs, pngInfo, pngProblems, resolveCaptions, toRgbPng, unknownCaptionKeys, uploadChecklist, type Box } from '../scripts/store-assets-lib.mjs';
 import { EXTENSION } from '../scripts/store-capture.mjs';
 import { fileFor, openRenderer, renderLanguage, TEMPLATES } from '../scripts/store-render.mjs';
 import { LANGS } from '../scripts/store-listing-lib.mjs';
@@ -53,6 +53,10 @@ describe('captions and keys (pure)', () => {
       captions: { en: { 'listing.caption.a.title': 'long = text' } },
     });
     expect(() => parseArgs(['--nope'])).toThrow();
+  });
+  it('a --caption key no template binds is listed as lang:key', () => {
+    expect(unknownCaptionKeys({ en: { a: 'x', zzz: 'y' }, de: { b: 'z' } }, ['a', 'b'])).toEqual(['en:zzz']);
+    expect(unknownCaptionKeys({}, ['a'])).toEqual([]);
   });
   it('the image list is the store sizes: five 1280x800, 440x280, 1400x560', () => {
     expect(IMAGES.map((i) => `${i.name} ${i.width}x${i.height}`)).toEqual(['screenshot-1 1280x800', 'screenshot-2 1280x800', 'screenshot-3 1280x800', 'screenshot-4 1280x800', 'screenshot-5 1280x800', 'promo-small 440x280', 'promo-marquee 1400x560']);
@@ -226,6 +230,13 @@ describe.skipIf(!renderer || !existsSync(EXTENSION))('the script (needs the test
     expect(readdirSync(join(r.out, 'en')).sort()).toEqual(['listing.md', 'promo-small.png', 'screenshot-1.png']);
     expect(strays()).toBe('');
   }, 150_000);
+
+  it('a --caption with an unknown key exits non-zero naming it, before anything starts', () => {
+    const r = run(['--langs', 'en', '--caption', 'en:listing.caption.mocks=oops']);
+    expect(r.code).not.toBe(0);
+    expect(r.stderr).toContain('en:listing.caption.mocks');
+    expect(strays()).toBe('');
+  });
 
   it('AC-1/AC-4/AC-12: a clean run exits 0, writes the files, and leaves no browser behind', () => {
     const r = run(['--langs', 'ja', '--images', 'screenshot-1']);

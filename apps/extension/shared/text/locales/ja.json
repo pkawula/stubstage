@@ -1490,7 +1490,8 @@
       "emptyCart": "空のカート",
       "slowSearch": "遅い検索",
       "rateLimited": "リクエスト制限",
-      "loginExpired": "ログインの期限切れ"
+      "loginExpired": "ログインの期限切れ",
+      "sceneCheckout": "チェックアウト"
     },
     "description": {
       "intro": "Stubstage は、ページのリクエストに、あなたが選んだ応答を返します。遅いサーバー、エラー、空のリスト、まれなケースを、プロキシもサーバーもコード変更も不要で、1 分もかからず試せます。",

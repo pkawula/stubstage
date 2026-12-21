@@ -1490,7 +1490,8 @@
       "emptyCart": "Empty cart",
       "slowSearch": "Slow search",
       "rateLimited": "Rate limited",
-      "loginExpired": "Login expired"
+      "loginExpired": "Login expired",
+      "sceneCheckout": "Checkout"
     },
     "description": {
       "intro": "Stubstage answers your page’s requests with the responses you choose. Test a slow server, an error, an empty list or a rare case in under a minute, with no proxy, no server and no code changes.",

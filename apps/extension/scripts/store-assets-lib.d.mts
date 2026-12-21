@@ -10,3 +10,4 @@ export function pngProblems(buf: Buffer, width: number, height: number): string[
 export function toRgbPng(buf: Buffer): Buffer;
 export function parseArgs(argv: string[]): { langs?: string[]; images?: string[]; out?: string; skipBuild: boolean; captions: Record<string, Record<string, string>> };
 export function uploadChecklist(langs: readonly string[], out?: string): string;
+export function unknownCaptionKeys(captions: Record<string, Record<string, string>>, keys: string[]): string[];

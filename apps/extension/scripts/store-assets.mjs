@@ -9,7 +9,7 @@ import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { flatten, localesDir } from './i18n.mjs';
-import { IMAGES, parseArgs, pngProblems, uploadChecklist } from './store-assets-lib.mjs';
+import { IMAGES, keysOfTemplate, parseArgs, pngProblems, unknownCaptionKeys, uploadChecklist } from './store-assets-lib.mjs';
 import { startCapture, removeDir } from './store-capture.mjs';
 import { openRenderer, renderLanguage } from './store-render.mjs';
 import { LANGS, runListing } from './store-listing-lib.mjs';
@@ -91,6 +91,9 @@ async function main() {
   if (unknown.length > 0) throw new Error(`unknown language ${unknown.join(', ')} (have ${LANGS.join(', ')})`);
   const images = opts.images ? IMAGES.filter((i) => opts.images.includes(i.name)) : IMAGES;
   if (images.length === 0) throw new Error(`no such image: ${opts.images?.join(', ')}`);
+  const known = IMAGES.flatMap((i) => keysOfTemplate(readFileSync(join(here, 'store-templates', i.template), 'utf8')));
+  const wrong = unknownCaptionKeys(opts.captions, known);
+  if (wrong.length > 0) throw new Error(`--caption names a key that no template uses: ${wrong.join(', ')}`);
   const out = opts.out ?? join(ROOT, 'store-assets');
   const problems = [];
 
@@ -126,8 +129,8 @@ async function main() {
           rmSync(file, { force: true });
           continue;
         }
-        const wrong = pngProblems(png, def.width, def.height);
-        if (wrong.length > 0) problems.push(`${lang}/${def.name}.png: ${wrong.join('; ')}`);
+        const bad2 = pngProblems(png, def.width, def.height);
+        if (bad2.length > 0) problems.push(`${lang}/${def.name}.png: ${bad2.join('; ')}`);
         writeFileSync(file, png);
       }
       for (const o of r.overflows) problems.push(`${o.lang}/${o.image}: caption ${o.key} overflows: ${o.reason}`);
