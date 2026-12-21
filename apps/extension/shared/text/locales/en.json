@@ -167,7 +167,7 @@
   },
   "manifest": {
     "name": "Stubstage",
-    "description": "Decide what your API says next.",
+    "description": "Decide what your API says next. Mock fetch and XHR responses on the sites you choose, in order, slow or failing.",
     "actionTitle": "Stubstage"
   },
   "options": {
@@ -1456,6 +1456,78 @@
       "range": "range",
       "unique": "unique items",
       "impossible": "no valid value"
+    }
+  },
+  "listing": {
+    "caption": {
+      "mocks": {
+        "title": "Your mocks, one list",
+        "sub": "Group them into scenes and switch a whole scene on or off."
+      },
+      "cues": {
+        "title": "Replies in order",
+        "sub": "Success first, an error second, success again after that."
+      },
+      "log": {
+        "title": "See who answered",
+        "sub": "The log shows which mock answered each request."
+      },
+      "popup": {
+        "title": "One click per site",
+        "sub": "Turn a site on or off. The icon counts mocked requests."
+      },
+      "settings": {
+        "title": "In your language",
+        "sub": "Pick the language of Stubstage in settings."
+      },
+      "promo": {
+        "tagline": "Decide what your API says next.",
+        "sub": "Mock fetch and XHR responses on the sites you choose."
+      }
+    },
+    "demo": {
+      "checkoutFails": "Checkout fails",
+      "emptyCart": "Empty cart",
+      "slowSearch": "Slow search",
+      "rateLimited": "Rate limited",
+      "loginExpired": "Login expired",
+      "sceneCheckout": "Checkout"
+    },
+    "description": {
+      "intro": "Stubstage answers your page’s requests with the responses you choose. Test a slow server, an error, an empty list or a rare case in under a minute, with no proxy, no server and no code changes.",
+      "can": {
+        "title": "WHAT YOU CAN DO",
+        "i1": "Answer a request with your own status, headers and body",
+        "i2": "Answer in order: success the first time, an error the second, success again after that. Or pick a reply at random",
+        "i3": "Slow a request down, or make it fail: a network error, a timeout or a cut-off reply",
+        "i4": "Change what is sent: edit the request body before it reaches the server, or the real response’s status and body before the page sees it",
+        "i5": "Redirect requests and add, change or remove headers",
+        "i6": "Group mocks into scenes, such as “Checkout fails”, and switch a whole scene on or off",
+        "i7": "See in the log which mock answered each request, and which went to the real server",
+        "i8": "Turn any request in the log into a mock with one click",
+        "i9": "Share mocks as plain JSON files, for example in git"
+      },
+      "stay": {
+        "title": "MADE TO STAY OUT OF YOUR WAY",
+        "i1": "Works for fetch and XMLHttpRequest, also on the first request of the page",
+        "i2": "Turned on one site at a time. Chrome asks you first, and other sites stay off",
+        "i3": "Turn a site off with one click. The icon shows how many requests were mocked",
+        "i4": "Works in a side panel next to your page, in light and dark"
+      },
+      "private": {
+        "title": "PRIVATE BY DESIGN",
+        "i1": "No account and no sign-up",
+        "i2": "No tracking and no analytics",
+        "i3": "Your mocks stay on your computer. Stubstage has no server of ours and sends us nothing",
+        "i4": "AI is optional. If you turn it on, data goes to the provider you pick, only when you press Send",
+        "i5": "No remote code"
+      },
+      "good": {
+        "title": "GOOD TO KNOW",
+        "i1": "Stubstage mocks requests made by the page. It does not mock whole HTML pages or requests from web workers.",
+        "i2": "Redirects and header changes use the rules Chrome itself provides, so Stubstage cannot always see whether Chrome applied them. They can also affect requests from workers, live event streams and server redirects."
+      },
+      "footer": "Free. Website and docs: https://stubstage.com"
     }
   }
 }

@@ -29,7 +29,7 @@ describe('58d AC-2: _locales/en is made from en.json', () => {
     expect(writeChromeLocales(localesDir, out).written).toEqual(['en', 'de', 'es', 'ja', 'pl']);
     expect(messagesOf(out, 'en')).toEqual({
       manifest_name: { message: 'Stubstage' },
-      manifest_description: { message: 'Decide what your API says next.' },
+      manifest_description: { message: 'Decide what your API says next. Mock fetch and XHR responses on the sites you choose, in order, slow or failing.' },
       manifest_actionTitle: { message: 'Stubstage' },
     });
   });
