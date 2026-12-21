@@ -1496,11 +1496,11 @@
       "intro": "Stubstage responde a las solicitudes de tu página con las respuestas que elijas. Prueba un servidor lento, un error, una lista vacía o un caso poco común en menos de un minuto, sin proxy, sin servidor y sin cambios en el código.",
       "can": {
         "title": "QUÉ PUEDES HACER",
-        "i1": "Responder a una solicitud con tu propio estado, encabezados y cuerpo",
+        "i1": "Responder a una solicitud con tu propio estado, cabeceras y cuerpo",
         "i2": "Responder en orden: éxito la primera vez, un error la segunda y éxito otra vez después. O elegir una respuesta al azar",
         "i3": "Ralentizar una solicitud o hacer que falle: un error de red, un tiempo de espera agotado o una respuesta cortada",
         "i4": "Cambiar lo que se envía: editar el cuerpo de la solicitud antes de que llegue al servidor, o el estado y el cuerpo de la respuesta real antes de que la página los vea",
-        "i5": "Redirigir solicitudes y añadir, cambiar o quitar encabezados",
+        "i5": "Redirigir solicitudes y añadir, cambiar o quitar cabeceras",
         "i6": "Agrupar mocks en escenas, como «El pago falla», y activar o desactivar una escena entera",
         "i7": "Ver en el registro qué mock respondió a cada solicitud y cuáles fueron al servidor real",
         "i8": "Convertir cualquier solicitud del registro en un mock con un clic",
@@ -1522,9 +1522,9 @@
         "i5": "Sin código remoto"
       },
       "good": {
-        "title": "BUENO SABER",
+        "title": "A TENER EN CUENTA",
         "i1": "Stubstage simula las solicitudes que hace la página. No simula páginas HTML completas ni solicitudes de web workers.",
-        "i2": "Las redirecciones y los cambios de encabezados usan las reglas del propio Chrome, así que Stubstage no siempre puede ver si Chrome las aplicó. También pueden afectar a solicitudes de workers, flujos de eventos en vivo y redirecciones del servidor."
+        "i2": "Las redirecciones y los cambios de cabeceras usan las reglas del propio Chrome, así que Stubstage no siempre puede ver si Chrome las aplicó. También pueden afectar a solicitudes de workers, streams de eventos en vivo y redirecciones del servidor."
       },
       "footer": "Gratis. Sitio web y documentación: https://stubstage.com"
     }

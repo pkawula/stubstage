@@ -1550,6 +1550,18 @@
     "check.saveAnyway": {
       "round": "retranslated",
       "reason": "Uses 'sichern' while Save is 'Speichern' everywhere else; use 'Trotzdem speichern'."
+    },
+    "listing.description.stay.i4": {
+      "round": "retranslated",
+      "reason": "\"side panel\" has the stored term choice \"Panel\" but this uses \"Seitenbereich\"; use the stored term, e.g. \"Arbeitet in einem Panel neben deiner Seite, in Hell und Dunkel\"."
+    },
+    "listing.description.private.i2": {
+      "round": "retranslated",
+      "reason": "\"keine Analyse\" reads as \"no analysis\", not \"no analytics\" (usage tracking); use a term for analytics such as \"keine Analysedienste\" or \"keine Analytics\"."
+    },
+    "listing.description.good.i2": {
+      "round": "retranslated",
+      "reason": "\"stream\" has the stored term choice \"Stream\" but this uses \"Ereignisströme\"; use the stored term, e.g. \"Live-Event-Streams\"."
     }
   },
   "stillFlagged": {},
@@ -1558,7 +1570,6 @@
     "common.couldNotSave",
     "problem.NOT_HASH64",
     "site.removeFailed",
-    "manifest.description",
     "options.noneHint",
     "options.languageRequest",
     "options.languageReport",
@@ -1700,49 +1711,9 @@
     "check.keptOnPurpose",
     "check.saveAnyway",
     "sample.modes.enum.hint",
-    "listing.caption.mocks.title",
-    "listing.caption.mocks.sub",
-    "listing.caption.cues.title",
-    "listing.caption.cues.sub",
-    "listing.caption.log.title",
-    "listing.caption.log.sub",
-    "listing.caption.popup.title",
-    "listing.caption.popup.sub",
-    "listing.caption.settings.title",
-    "listing.caption.settings.sub",
-    "listing.caption.promo.tagline",
-    "listing.caption.promo.sub",
-    "listing.demo.checkoutFails",
-    "listing.demo.emptyCart",
-    "listing.demo.slowSearch",
-    "listing.demo.rateLimited",
-    "listing.demo.loginExpired",
-    "listing.description.intro",
-    "listing.description.can.title",
-    "listing.description.can.i1",
-    "listing.description.can.i2",
-    "listing.description.can.i3",
-    "listing.description.can.i4",
-    "listing.description.can.i5",
-    "listing.description.can.i6",
-    "listing.description.can.i7",
-    "listing.description.can.i8",
-    "listing.description.can.i9",
-    "listing.description.stay.title",
-    "listing.description.stay.i1",
-    "listing.description.stay.i2",
-    "listing.description.stay.i3",
     "listing.description.stay.i4",
-    "listing.description.private.title",
-    "listing.description.private.i1",
     "listing.description.private.i2",
-    "listing.description.private.i3",
-    "listing.description.private.i4",
-    "listing.description.private.i5",
-    "listing.description.good.title",
-    "listing.description.good.i1",
-    "listing.description.good.i2",
-    "listing.description.footer"
+    "listing.description.good.i2"
   ],
   "machineSince": []
 }

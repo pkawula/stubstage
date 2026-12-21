@@ -167,7 +167,7 @@
   },
   "manifest": {
     "name": "Stubstage",
-    "description": "Zdecyduj, co twoje API odpowie następnym razem. Mockuj odpowiedzi fetch i XHR na wybranych stronach: po kolei, wolno lub z błędem.",
+    "description": "Zdecyduj, co twoje API odpowie następnym razem. Mockuj odpowiedzi fetch i XHR na wybranych witrynach: po kolei, wolno lub z błędem.",
     "actionTitle": "Stubstage"
   },
   "options": {
@@ -1481,8 +1481,8 @@
         "sub": "Język Stubstage wybierzesz w ustawieniach."
       },
       "promo": {
-        "tagline": "Zdecyduj, co twoje API powie dalej.",
-        "sub": "Mockuj odpowiedzi fetch i XHR na wybranych stronach."
+        "tagline": "Zdecyduj, co twoje API odpowie następnym razem.",
+        "sub": "Mockuj odpowiedzi fetch i XHR na wybranych witrynach."
       }
     },
     "demo": {
@@ -1517,7 +1517,7 @@
         "title": "PRYWATNOŚĆ OD PODSTAW",
         "i1": "Bez konta i bez rejestracji",
         "i2": "Bez śledzenia i bez analityki",
-        "i3": "Twoje mocki zostają na twoim komputerze. Stubstage nie ma naszego serwera i nic nam nie wysyła",
+        "i3": "Twoje mocki zostają na twoim komputerze. Stubstage nie korzysta z żadnego naszego serwera i nic nam nie wysyła",
         "i4": "AI jest opcjonalne. Jeśli je włączysz, dane trafiają do wybranego dostawcy, tylko po naciśnięciu Wyślij",
         "i5": "Bez zdalnego kodu"
       },
