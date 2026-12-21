@@ -1,0 +1,9 @@
+{
+  "s1": "AIチャットの返信はストリーム配信。そのストリームをモック。",
+  "s2": "チャンクが順にリアルタイムで届きます。",
+  "s3": "タイピング風の表示。サーバーもAPIキーも不要。",
+  "s4": "無料でインストール：stubstage.com/install",
+  "endFree": "Chrome向け・無料",
+  "title": "AIチャットのストリーミング返信（SSE）をChromeでモック",
+  "hashtags": ["#Shorts", "#WebDev", "#SSE"]
+}

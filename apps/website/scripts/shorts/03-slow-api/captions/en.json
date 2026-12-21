@@ -1,0 +1,12 @@
+{
+  "s1": "Make an API answer after 3 seconds.",
+  "s2": "Or never answer: the page gives up.",
+  "s3": "Install free: stubstage.com/install",
+  "endFree": "Free for Chrome",
+  "title": "Test a slow API and timeouts in Chrome without a backend",
+  "hashtags": [
+    "#Shorts",
+    "#WebDev",
+    "#APIMocking"
+  ]
+}

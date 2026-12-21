@@ -1,0 +1,9 @@
+{
+  "s1": "Tu página llama a un endpoint que aún no está listo.",
+  "s2": "Crea un mock en el panel lateral.",
+  "s3": "Ejecútalo de nuevo: la página funciona. Sin tocar el código.",
+  "s4": "Instala gratis: stubstage.com/install",
+  "endFree": "Gratis para Chrome",
+  "title": "Simula un endpoint de API que falta en Chrome en 20 segundos",
+  "hashtags": ["#Shorts", "#WebDev", "#MockDeAPI"]
+}

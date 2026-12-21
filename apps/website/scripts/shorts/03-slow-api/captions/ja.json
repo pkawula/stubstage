@@ -1,0 +1,12 @@
+{
+  "s1": "API の応答を 3 秒遅らせる。",
+  "s2": "または応答しない: ページが諦める。",
+  "s3": "無料でインストール: stubstage.com/install",
+  "endFree": "Chrome 向け・無料",
+  "title": "遅い API とタイムアウトを Chrome でバックエンドなしにテスト",
+  "hashtags": [
+    "#Shorts",
+    "#WebDev",
+    "#APIモック"
+  ]
+}

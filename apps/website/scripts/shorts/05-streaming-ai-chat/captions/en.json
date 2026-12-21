@@ -1,0 +1,9 @@
+{
+  "s1": "Your AI chat streams its reply. Mock that stream.",
+  "s2": "Chunks arrive one by one, live.",
+  "s3": "Typing effect, no server and no API key.",
+  "s4": "Install free: stubstage.com/install",
+  "endFree": "Free for Chrome",
+  "title": "Mock a streaming AI chat reply (SSE) in Chrome",
+  "hashtags": ["#Shorts", "#WebDev", "#SSE"]
+}

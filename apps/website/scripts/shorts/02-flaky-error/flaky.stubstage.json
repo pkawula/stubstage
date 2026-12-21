@@ -1,0 +1,20 @@
+{
+  "version": 1,
+  "scenes": [],
+  "mocks": [
+    {
+      "id": "flaky-third",
+      "name": "Fail on the 3rd call",
+      "enabled": true,
+      "match": { "methods": ["GET"], "url": { "type": "contains", "value": "/api/echo" } },
+      "sequence": {
+        "pick": "call",
+        "counterBy": "run",
+        "cues": [
+          { "type": "response", "status": 200, "json": { "ok": true }, "calls": { "from": 1, "to": 2 } },
+          { "type": "response", "status": 500, "json": { "error": "Internal Server Error" }, "calls": { "from": 3, "to": 4 } }
+        ]
+      }
+    }
+  ]
+}

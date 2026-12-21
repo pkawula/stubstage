@@ -1,0 +1,12 @@
+{
+  "s1": "Haz que una API responda tras 3 segundos.",
+  "s2": "O que nunca responda: la página se rinde.",
+  "s3": "Instala gratis: stubstage.com/install",
+  "endFree": "Gratis para Chrome",
+  "title": "Prueba una API lenta y timeouts en Chrome sin backend",
+  "hashtags": [
+    "#Shorts",
+    "#WebDev",
+    "#APIMocking"
+  ]
+}

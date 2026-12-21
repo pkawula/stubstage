@@ -1,0 +1,16 @@
+{
+  "version": 1,
+  "scenes": [],
+  "mocks": [
+    {
+      "id": "greeting-mock",
+      "name": "Answer /api/sample/greeting",
+      "enabled": true,
+      "match": { "methods": ["GET"], "url": { "type": "contains", "value": "/api/sample/greeting" } },
+      "sequence": {
+        "pick": "order",
+        "cues": [{ "type": "response", "status": 200, "json": { "greeting": "Hello from Stubstage" } }]
+      }
+    }
+  ]
+}

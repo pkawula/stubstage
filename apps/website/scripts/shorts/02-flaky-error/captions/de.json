@@ -1,0 +1,13 @@
+{
+  "s1": "Lass deine API beim 3. Aufruf fehlschlagen.",
+  "s2": "Aufrufe 1-2 liefern 200, Aufruf 3 liefert 500.",
+  "s3": "Nochmal starten: derselbe Fehler, jedes Mal.",
+  "s4": "Gratis installieren: stubstage.com/install",
+  "endFree": "Kostenlos für Chrome",
+  "title": "Sporadischen API-Fehler in Chrome auf Abruf reproduzieren",
+  "hashtags": [
+    "#Shorts",
+    "#WebDev",
+    "#APIMocking"
+  ]
+}

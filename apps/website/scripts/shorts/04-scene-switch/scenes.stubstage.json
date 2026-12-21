@@ -1,0 +1,34 @@
+{
+  "version": 1,
+  "scenes": [
+    { "id": "happy", "name": "Happy path", "enabled": true },
+    { "id": "empty", "name": "Empty list", "enabled": false },
+    { "id": "error", "name": "Server error", "enabled": false }
+  ],
+  "mocks": [
+    {
+      "id": "greeting-happy",
+      "name": "Greeting, 200",
+      "enabled": true,
+      "sceneId": "happy",
+      "match": { "methods": ["GET"], "url": { "type": "contains", "value": "/api/sample/greeting" } },
+      "sequence": { "pick": "order", "cues": [{ "type": "response", "status": 200, "json": { "greeting": "Hello from Stubstage" } }] }
+    },
+    {
+      "id": "greeting-empty",
+      "name": "Greeting, empty",
+      "enabled": true,
+      "sceneId": "empty",
+      "match": { "methods": ["GET"], "url": { "type": "contains", "value": "/api/sample/greeting" } },
+      "sequence": { "pick": "order", "cues": [{ "type": "response", "status": 200, "json": [] }] }
+    },
+    {
+      "id": "greeting-error",
+      "name": "Greeting, 500",
+      "enabled": true,
+      "sceneId": "error",
+      "match": { "methods": ["GET"], "url": { "type": "contains", "value": "/api/sample/greeting" } },
+      "sequence": { "pick": "order", "cues": [{ "type": "response", "status": 500, "json": { "error": "Internal Server Error" } }] }
+    }
+  ]
+}

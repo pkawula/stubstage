@@ -1,0 +1,13 @@
+{
+  "s1": "Spraw, by API padało przy 3. wywołaniu.",
+  "s2": "Wywołania 1-2 dają 200, wywołanie 3 daje 500.",
+  "s3": "Uruchom ponownie: ten sam błąd za każdym razem.",
+  "s4": "Zainstaluj za darmo: stubstage.com/install",
+  "endFree": "Za darmo dla Chrome",
+  "title": "Odtwórz losowy błąd API na żądanie w Chrome",
+  "hashtags": [
+    "#Shorts",
+    "#WebDev",
+    "#MockowanieAPI"
+  ]
+}

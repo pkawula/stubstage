@@ -22,6 +22,7 @@
     "store:listing": "node apps/extension/scripts/store-listing.mjs",
     "clips": "node apps/website/scripts/clips.mjs",
     "promo": "node apps/website/scripts/promo.mjs",
+    "shorts": "node apps/website/scripts/shorts.mjs",
     "lab-cases": "node apps/website/scripts/lab-cases.mjs",
     "store:assets": "node apps/extension/scripts/store-assets.mjs"
   },
