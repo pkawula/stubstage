@@ -1,6 +1,6 @@
 import type { MockDef, MockFile } from '@stubstage/core/format';
 import { warnView, type WarnView } from './network-view';
-import type { Who } from '@stubstage/core';
+import { buildLogExport, type LogExport, type Who } from '@stubstage/core';
 import type { StoreResult } from './store';
 import { type LogRecord, type Stored } from './request-log';
 import { text as ui } from './text/text';
@@ -130,4 +130,27 @@ export async function createFromEntry(
   if (saved.ok) return { ok: true, message: ui.log.created({ name: mock.name }) };
   const more = 'errors' in saved.error ? saved.error.errors.map((e) => `${e.path} ${e.message}`.trim()) : [];
   return { ok: false, errors: [saved.error.message, ...more] };
+}
+
+/**
+ * The export of the log: every entry that fits the filter (not only the rows drawn), oldest first, as text with a
+ * 2-space indent. `count` is how many entries it holds.
+ */
+export function logExport(
+  record: Pick<LogRecord, 'seen' | 'dropped' | 'entries'>,
+  filter: LogFilter,
+  file: MockFile | undefined,
+  source: { version: string; page?: string | undefined },
+  now: number,
+): { data: LogExport; text: string; count: number } {
+  const fit = filterEntries(record.entries, filter).reverse();
+  const data = buildLogExport({ entries: fit, file, filter, seen: record.seen, dropped: record.dropped, now, source: { tool: 'extension', ...source } });
+  return { data, text: JSON.stringify(data, null, 2), count: data.entries.length };
+}
+
+/** `stubstage-log-YYYYMMDD-HHmmss.json`, in local time. */
+export function logFileName(now: number): string {
+  const d = new Date(now);
+  const p = (n: number) => String(n).padStart(2, '0');
+  return `stubstage-log-${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}-${p(d.getHours())}${p(d.getMinutes())}${p(d.getSeconds())}.json`;
 }

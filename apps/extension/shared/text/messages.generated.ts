@@ -790,6 +790,10 @@ export type Text = {
     stepsPlayed: string;
     details: string;
     createMock: string;
+    copyJson: string;
+    exportJson: string;
+    jsonCopied: (params: { n: number }) => string;
+    copyFailed: string;
     help: string;
     summaryMock: (params: { name: string | number }) => string;
     summaryReal: (params: { name: string | number }) => string;
