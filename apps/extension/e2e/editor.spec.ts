@@ -775,7 +775,7 @@ test.describe('#167: JSON editor scroll and select-all', () => {
     return { p, box };
   }
   /** Puts the caret at a line of the text and scrolls the page so that line is on screen. */
-  async function caretAt(p: Page, where: 'start' | 'middle' | 'end', tall: boolean) {
+  async function caretAt(p: Page, where: 'start' | 'middle' | 'end') {
     await p.locator('#json-box').evaluate((e: HTMLTextAreaElement, w) => {
       e.focus();
       const lines = e.value.split('\n');
@@ -787,7 +787,6 @@ test.describe('#167: JSON editor scroll and select-all', () => {
       e.scrollTop = Math.max(0, n * lh - e.clientHeight / 2);
       if (e.style.height !== '') window.scrollTo(0, Math.max(0, e.getBoundingClientRect().top + window.scrollY + n * lh - e.scrollTop - 300));
     }, where);
-    void tall;
   }
   const scrollTop = (p: Page) => p.evaluate(() => document.scrollingElement!.scrollTop);
   const boxTop = (p: Page) => p.locator('#json-box').evaluate((e) => e.getBoundingClientRect().top);
@@ -800,7 +799,7 @@ test.describe('#167: JSON editor scroll and select-all', () => {
           for (const where of ['start', 'middle', 'end'] as const) {
             // An agent clicks in first (Playwright scrolls the box into view for it), then the caret goes to the spot.
             if (input === 'agent') await box.click({ position: { x: 20, y: 5 } });
-            await caretAt(p, where, tall);
+            await caretAt(p, where);
             const before = { s: await scrollTop(p), t: await boxTop(p) };
             // Characters, then Enter and Backspace; the JSON goes invalid and valid again as it goes.
             for (const step of ['x', 'Enter', 'Backspace', 'Backspace'] as const) {
@@ -870,6 +869,23 @@ test.describe('#167: JSON editor scroll and select-all', () => {
       await box.fill(away);
       await expect(editor(p).locator('#editor-warn')).toBeVisible();
       expect(Math.abs((await boxTop(p)) - top0)).toBeLessThanOrEqual(1);
+    });
+  }
+
+  for (const width of [320, 160]) {
+    test(`no sideways overflow in the JSON view with the off-site warning and the JSON error showing (${width}px)`, async ({ context, worker, rig }) => {
+      const { p, box } = await setup(context, worker, rig, width, false);
+      const away = JSON.stringify({ ...long, request: { redirect: `${(rig as unknown as { two: string }).two}/api/x` } }, null, 2);
+      await box.fill(away);
+      await expect(editor(p).locator('#editor-warn')).toBeVisible();
+      await box.fill(away.replace(/\}\s*$/, ''));
+      await expect(editor(p).locator('#editor-warn')).toBeVisible();
+      await expect(editor(p).locator('#json-err')).toBeVisible();
+      const over = await p.evaluate(() => ({
+        page: document.documentElement.scrollWidth - document.documentElement.clientWidth,
+        cut: [...document.querySelectorAll('button, h2, h3, h4, p, label, textarea, li, #json-err, #editor-warn')].filter((e) => e.getBoundingClientRect().right > document.documentElement.clientWidth + 0.5).map((e) => (e.textContent ?? e.tagName).slice(0, 30)),
+      }));
+      expect(over, `${width}px`).toEqual({ page: 0, cut: [] });
     });
   }
 
