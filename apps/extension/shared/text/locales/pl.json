@@ -1490,7 +1490,8 @@
       "emptyCart": "Pusty koszyk",
       "slowSearch": "Wolne wyszukiwanie",
       "rateLimited": "Limit żądań",
-      "loginExpired": "Sesja wygasła"
+      "loginExpired": "Sesja wygasła",
+      "sceneCheckout": "Zamówienie"
     },
     "description": {
       "intro": "Stubstage odpowiada na żądania twojej strony tak, jak ty zdecydujesz. Sprawdź wolny serwer, błąd, pustą listę lub rzadki przypadek w mniej niż minutę, bez proxy, bez serwera i bez zmian w kodzie.",

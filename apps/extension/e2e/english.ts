@@ -40,3 +40,6 @@ export const ENGLISH: { key: string; test: RegExp }[] = Object.entries(en).flatM
 
 /** The keys of the messages whose English is `text` (the whole text). */
 export const englishOf = (text: string): string[] => ENGLISH.filter((m) => m.test.test(text)).map((m) => m.key);
+
+/** What a message (in any language) can render to, as an anchored pattern (used by `pnpm store:assets` to tell a translation that looks like English from English left behind). */
+export const messagePattern = (message: string): RegExp => new RegExp(`^${pattern(parseMessage(message) as IcuElement[])}$`, 'u');

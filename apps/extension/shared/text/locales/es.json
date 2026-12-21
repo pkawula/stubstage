@@ -1490,7 +1490,8 @@
       "emptyCart": "Carrito vacío",
       "slowSearch": "Búsqueda lenta",
       "rateLimited": "Límite de solicitudes",
-      "loginExpired": "Sesión caducada"
+      "loginExpired": "Sesión caducada",
+      "sceneCheckout": "Compra"
     },
     "description": {
       "intro": "Stubstage responde a las solicitudes de tu página con las respuestas que elijas. Prueba un servidor lento, un error, una lista vacía o un caso poco común en menos de un minuto, sin proxy, sin servidor y sin cambios en el código.",

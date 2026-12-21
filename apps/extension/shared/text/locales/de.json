@@ -1490,7 +1490,8 @@
       "emptyCart": "Leerer Warenkorb",
       "slowSearch": "Langsame Suche",
       "rateLimited": "Anfragelimit erreicht",
-      "loginExpired": "Anmeldung abgelaufen"
+      "loginExpired": "Anmeldung abgelaufen",
+      "sceneCheckout": "Kasse"
     },
     "description": {
       "intro": "Stubstage beantwortet die Anfragen deiner Seite mit den Antworten, die du wählst. Teste einen langsamen Server, einen Fehler, eine leere Liste oder einen seltenen Fall in unter einer Minute, ohne Proxy, ohne Server und ohne Codeänderungen.",

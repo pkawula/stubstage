@@ -1494,6 +1494,7 @@ export type Text = {
       slowSearch: string;
       rateLimited: string;
       loginExpired: string;
+      sceneCheckout: string;
     };
     description: {
       intro: string;
