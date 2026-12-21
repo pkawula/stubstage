@@ -1396,11 +1396,7 @@
     "check.rule.constant",
     "check.rule.oneOf",
     "check.rule.other",
-    "sample.modes.enum.hint",
-    "listing.demo.sceneCheckout",
-    "listing.description.can.i2",
-    "listing.description.private.title",
-    "listing.description.private.i3"
+    "sample.modes.enum.hint"
   ],
   "machineSince": []
 }

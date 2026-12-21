@@ -1418,12 +1418,7 @@
     "check.rule.oneOf",
     "check.rule.other",
     "check.statusListsOthers",
-    "sample.modes.enum.hint",
-    "listing.demo.sceneCheckout",
-    "listing.description.can.i1",
-    "listing.description.can.i5",
-    "listing.description.good.title",
-    "listing.description.good.i2"
+    "sample.modes.enum.hint"
   ],
   "machineSince": []
 }

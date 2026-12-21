@@ -1435,11 +1435,7 @@
     "check.keepOnPurpose",
     "check.keptOnPurpose",
     "sample.modes.enum.hint",
-    "sample.andMore",
-    "listing.caption.promo.tagline",
-    "listing.caption.promo.sub",
-    "listing.demo.sceneCheckout",
-    "listing.description.private.i3"
+    "sample.andMore"
   ],
   "machineSince": []
 }

@@ -1711,11 +1711,7 @@
     "check.rule.other",
     "check.keptOnPurpose",
     "check.saveAnyway",
-    "sample.modes.enum.hint",
-    "listing.demo.sceneCheckout",
-    "listing.description.stay.i4",
-    "listing.description.private.i2",
-    "listing.description.good.i2"
+    "sample.modes.enum.hint"
   ],
   "machineSince": []
 }
