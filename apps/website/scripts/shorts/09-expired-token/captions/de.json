@@ -1,0 +1,9 @@
+{
+  "s1": "Abgelaufenes Token testen: Mocke die 401.",
+  "s2": "Erster Aufruf: 401. Die App erneuert das Token.",
+  "s3": "Neuer Versuch mit neuem Token: 200. Sitzung gerettet.",
+  "s4": "Kostenlos installieren: stubstage.com/install",
+  "endFree": "Kostenlos für Chrome",
+  "title": "Abgelaufenes Token und Token-Refresh in Chrome testen",
+  "hashtags": ["#Shorts", "#WebDev", "#Auth"]
+}

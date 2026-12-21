@@ -1,0 +1,9 @@
+{
+  "s1": "Test an expired token: mock the 401.",
+  "s2": "First call: 401. The app refreshes its token.",
+  "s3": "Retry with the new token: 200. Session saved.",
+  "s4": "Install free: stubstage.com/install",
+  "endFree": "Free for Chrome",
+  "title": "Test an expired token and refresh flow in Chrome",
+  "hashtags": ["#Shorts", "#WebDev", "#Auth"]
+}

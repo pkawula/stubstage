@@ -1,0 +1,34 @@
+{
+  "version": 1,
+  "scenes": [],
+  "mocks": [
+    {
+      "id": "refresh-retry",
+      "name": "The first /api/auth/me of a run is 401 expired",
+      "enabled": true,
+      "match": {
+        "methods": [
+          "GET"
+        ],
+        "url": {
+          "type": "contains",
+          "value": "/api/auth/me"
+        }
+      },
+      "sequence": {
+        "pick": "order",
+        "cues": [
+          {
+            "type": "response",
+            "status": 401,
+            "json": {
+              "error": "expired"
+            }
+          }
+        ],
+        "after": "real",
+        "counterBy": "run"
+      }
+    }
+  ]
+}

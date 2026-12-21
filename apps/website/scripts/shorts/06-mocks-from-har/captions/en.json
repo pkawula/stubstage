@@ -1,0 +1,9 @@
+{
+  "s1": "Got a HAR file? Open it on the Import tab.",
+  "s2": "Pick the request. It becomes a mock.",
+  "s3": "Run the page: \"Answered by\" says mock.",
+  "s4": "Install free: stubstage.com/install",
+  "endFree": "Free for Chrome",
+  "title": "Turn a HAR file into API mocks in Chrome",
+  "hashtags": ["#Shorts", "#WebDev", "#APIMocking"]
+}

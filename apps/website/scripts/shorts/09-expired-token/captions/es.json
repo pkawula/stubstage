@@ -1,0 +1,9 @@
+{
+  "s1": "Prueba un token caducado: haz un mock del 401.",
+  "s2": "Primera llamada: 401. La app renueva su token.",
+  "s3": "Reintento con el token nuevo: 200. Sesión salvada.",
+  "s4": "Instala gratis: stubstage.com/install",
+  "endFree": "Gratis para Chrome",
+  "title": "Prueba un token caducado y su renovación en Chrome",
+  "hashtags": ["#Shorts", "#WebDev", "#Auth"]
+}

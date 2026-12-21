@@ -1,0 +1,13 @@
+{
+  "s1": "Happy path: the page gets its data.",
+  "s2": "One click on a scene: an empty answer.",
+  "s3": "One more click: server error. No code changed.",
+  "s4": "Install free: stubstage.com/install",
+  "endFree": "Free for Chrome",
+  "title": "Switch API scenes in Chrome: happy, empty, error",
+  "hashtags": [
+    "#Shorts",
+    "#WebDev",
+    "#APIMocking"
+  ]
+}

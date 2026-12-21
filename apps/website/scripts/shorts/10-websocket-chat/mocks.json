@@ -1,0 +1,57 @@
+{
+  "version": 1,
+  "scenes": [],
+  "mocks": [
+    {
+      "id": "chat-scripted-reply-mock",
+      "name": "Chat socket: scripted reply",
+      "enabled": true,
+      "match": {
+        "methods": [
+          "GET"
+        ],
+        "url": {
+          "type": "contains",
+          "value": "/api/chat"
+        }
+      },
+      "sequence": {
+        "pick": "order",
+        "cues": [
+          {
+            "type": "stream",
+            "kind": "websocket",
+            "steps": [
+              {
+                "do": "send",
+                "text": "{\"type\":\"hello\",\"history\":[]}"
+              },
+              {
+                "do": "wait",
+                "ms": 700
+              },
+              {
+                "do": "receive",
+                "match": {
+                  "contains": "hi"
+                },
+                "reply": {
+                  "text": "{\"type\":\"typing\"}"
+                }
+              },
+              {
+                "do": "wait",
+                "ms": 1100
+              },
+              {
+                "do": "send",
+                "text": "{\"type\":\"message\",\"from\":\"agent\",\"text\":\"Mocked reply\"}"
+              }
+            ],
+            "end": "never"
+          }
+        ]
+      }
+    }
+  ]
+}

@@ -1,0 +1,9 @@
+{
+  "s1": "ライブチャットを作るなら、WebSocketをモック。",
+  "s2": "モックが挨拶し、入力中を表示します。",
+  "s3": "続いて返信が届きます。チャットサーバー不要。",
+  "s4": "無料でインストール：stubstage.com/install",
+  "endFree": "Chrome向け・無料",
+  "title": "WebSocketのライブチャットをChromeでモック",
+  "hashtags": ["#Shorts", "#WebDev", "#WebSocket"]
+}

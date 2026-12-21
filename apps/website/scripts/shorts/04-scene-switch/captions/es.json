@@ -1,0 +1,13 @@
+{
+  "s1": "Camino feliz: la página recibe sus datos.",
+  "s2": "Un clic en una escena: respuesta vacía.",
+  "s3": "Otro clic: error del servidor. Sin tocar código.",
+  "s4": "Instala gratis: stubstage.com/install",
+  "endFree": "Gratis para Chrome",
+  "title": "Cambia escenas de API en Chrome: datos, vacío, error",
+  "hashtags": [
+    "#Shorts",
+    "#WebDev",
+    "#APIMocking"
+  ]
+}

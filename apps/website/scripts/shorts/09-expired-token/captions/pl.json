@@ -1,0 +1,9 @@
+{
+  "s1": "Przetestuj wygasły token: zamockuj 401.",
+  "s2": "Pierwsze wywołanie: 401. Aplikacja odświeża token.",
+  "s3": "Ponowna próba z nowym tokenem: 200. Sesja uratowana.",
+  "s4": "Zainstaluj za darmo: stubstage.com/install",
+  "endFree": "Za darmo dla Chrome",
+  "title": "Przetestuj wygasły token i odświeżanie sesji w Chrome",
+  "hashtags": ["#Shorts", "#WebDev", "#Autoryzacja"]
+}
