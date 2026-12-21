@@ -158,7 +158,7 @@
     "popup.panelNotOpened": "52b8eb1956b8",
     "popup.settings": "c7f73bb54d92",
     "manifest.name": "84873b1a8ce0",
-    "manifest.description": "7601e8da0a2a",
+    "manifest.description": "85fe6a44e659",
     "manifest.actionTitle": "84873b1a8ce0",
     "options.title": "279a6edf44fe",
     "options.pageTitle": "a0114a7d71fa",
@@ -1191,7 +1191,51 @@
     "sample.reasons.depth": "1fce166843e1",
     "sample.reasons.range": "4d55af37dbbb",
     "sample.reasons.unique": "adfa3c86a894",
-    "sample.reasons.impossible": "a4b10827669f"
+    "sample.reasons.impossible": "a4b10827669f",
+    "listing.caption.mocks.title": "01f01c452491",
+    "listing.caption.mocks.sub": "8ec920a55139",
+    "listing.caption.cues.title": "b4cef54c1a36",
+    "listing.caption.cues.sub": "f1ce47018339",
+    "listing.caption.log.title": "6719e0082750",
+    "listing.caption.log.sub": "3ce4e879ffab",
+    "listing.caption.popup.title": "589988801367",
+    "listing.caption.popup.sub": "94023222417b",
+    "listing.caption.settings.title": "03aba891dde6",
+    "listing.caption.settings.sub": "8c519fa26832",
+    "listing.caption.promo.tagline": "7601e8da0a2a",
+    "listing.caption.promo.sub": "16e420cea4dd",
+    "listing.demo.checkoutFails": "cebd1ffced13",
+    "listing.demo.emptyCart": "eac108216268",
+    "listing.demo.slowSearch": "af3b043e8597",
+    "listing.demo.rateLimited": "9f0d69d17887",
+    "listing.demo.loginExpired": "49f140267da9",
+    "listing.demo.sceneCheckout": "3ac8e9e58c5a",
+    "listing.description.intro": "1b17d764e59f",
+    "listing.description.can.title": "57b2b3fe7945",
+    "listing.description.can.i1": "e2caeeee762c",
+    "listing.description.can.i2": "73905c535939",
+    "listing.description.can.i3": "264aad0d4390",
+    "listing.description.can.i4": "8f996529c53b",
+    "listing.description.can.i5": "4b65449efde3",
+    "listing.description.can.i6": "7b07473f7f89",
+    "listing.description.can.i7": "3987729023e0",
+    "listing.description.can.i8": "1914cb471e93",
+    "listing.description.can.i9": "28f98049431c",
+    "listing.description.stay.title": "3eb9e69ba4e0",
+    "listing.description.stay.i1": "c93725334221",
+    "listing.description.stay.i2": "73dfde45e28a",
+    "listing.description.stay.i3": "d2a627ae77e2",
+    "listing.description.stay.i4": "f4d4ffcf4c7a",
+    "listing.description.private.title": "e8fc52fab47b",
+    "listing.description.private.i1": "230d82981980",
+    "listing.description.private.i2": "1d2162d14d16",
+    "listing.description.private.i3": "a309b89ce89e",
+    "listing.description.private.i4": "d8b48496f1f7",
+    "listing.description.private.i5": "a2337d425a42",
+    "listing.description.good.title": "50f18803ae27",
+    "listing.description.good.i1": "6aec18544649",
+    "listing.description.good.i2": "f9d2045b0a31",
+    "listing.description.footer": "2e075691e523"
   },
   "terms": {
     "allowed sites": "許可済みサイト",
@@ -1212,6 +1256,10 @@
     "toolbar": "ツールバー"
   },
   "flags": {
+    "manifest.description": {
+      "round": "retranslated",
+      "reason": "\"順番に、遅く、または失敗させてモックします\" breaks the parallel: \"遅く\" dangles as an adverb on \"モックします\" (mock slowly); rephrase so in-order, slow and failing all describe the mocked responses, e.g. \"…の応答をモック。順番に返す、遅らせる、失敗させることもできます。\", keeping ≤132 chars."
+    },
     "ai.signIn.button": {
       "round": "retranslated",
       "reason": "Use サインイン, not ログイン, for OpenRouter sign-in (matches har/record 'サインイン トークン'); write 'OpenRouter でサインイン'."
@@ -1251,10 +1299,23 @@
     "form.lastPlayed": {
       "round": "retranslated",
       "reason": "'最後に再生' reads as an instruction ('play last'); this chip marks the cue that played most recently, so use '前回再生' or '最後に再生済み'."
+    },
+    "listing.description.can.i2": {
+      "round": "retranslated",
+      "reason": "The last clause drops the object: \"またはランダムに選ぶ\" does not say what is picked; say a reply is picked at random, e.g. \"または応答をランダムに選ぶ\"."
+    },
+    "listing.description.private.title": {
+      "round": "retranslated",
+      "reason": "\"設計からプライベート\" is a word-for-word rendering that does not read naturally in Japanese; use a natural heading meaning privacy is built in by design, e.g. \"プライバシー重視の設計\"."
+    },
+    "listing.description.private.i3": {
+      "round": "retranslated",
+      "reason": "\"何も送信しません\" says Stubstage sends nothing to anyone (contradicting the optional AI item); the English says it sends nothing to us, so state that nothing is sent to us/the developer, e.g. \"当方には何も送信しません\"."
     }
   },
   "stillFlagged": {},
   "unchecked": [
+    "manifest.description",
     "options.noneHint",
     "options.languageRequest",
     "options.languageReport",

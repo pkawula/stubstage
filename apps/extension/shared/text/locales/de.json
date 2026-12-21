@@ -167,7 +167,7 @@
   },
   "manifest": {
     "name": "Stubstage",
-    "description": "Bestimme, was deine API als Nächstes sagt.",
+    "description": "Bestimme, was deine API als Nächstes sagt. Mocke fetch/XHR-Antworten auf gewählten Seiten: der Reihe nach, langsam oder fehlerhaft.",
     "actionTitle": "Stubstage"
   },
   "options": {
@@ -1456,6 +1456,78 @@
       "range": "Bereich",
       "unique": "eindeutige Werte",
       "impossible": "kein gültiger Wert"
+    }
+  },
+  "listing": {
+    "caption": {
+      "mocks": {
+        "title": "Deine Mocks in einer Liste",
+        "sub": "Fasse sie zu Szenen zusammen und schalte eine ganze Szene ein oder aus."
+      },
+      "cues": {
+        "title": "Antworten in Reihenfolge",
+        "sub": "Erst Erfolg, dann ein Fehler, danach wieder Erfolg."
+      },
+      "log": {
+        "title": "Sieh, wer geantwortet hat",
+        "sub": "Das Protokoll zeigt, welcher Mock jede Anfrage beantwortet hat."
+      },
+      "popup": {
+        "title": "Ein Klick pro Seite",
+        "sub": "Schalte eine Seite ein oder aus. Das Symbol zählt gemockte Anfragen."
+      },
+      "settings": {
+        "title": "In deiner Sprache",
+        "sub": "Wähle die Sprache von Stubstage in den Einstellungen."
+      },
+      "promo": {
+        "tagline": "Bestimme, was deine API als Nächstes sagt.",
+        "sub": "Mocke fetch- und XHR-Antworten auf den Seiten, die du wählst."
+      }
+    },
+    "demo": {
+      "checkoutFails": "Bezahlung schlägt fehl",
+      "emptyCart": "Leerer Warenkorb",
+      "slowSearch": "Langsame Suche",
+      "rateLimited": "Anfragelimit erreicht",
+      "loginExpired": "Anmeldung abgelaufen",
+      "sceneCheckout": "Kasse"
+    },
+    "description": {
+      "intro": "Stubstage beantwortet die Anfragen deiner Seite mit den Antworten, die du wählst. Teste einen langsamen Server, einen Fehler, eine leere Liste oder einen seltenen Fall in unter einer Minute, ohne Proxy, ohne Server und ohne Codeänderungen.",
+      "can": {
+        "title": "DAS KANNST DU TUN",
+        "i1": "Beantworte eine Anfrage mit eigenem Status, eigenen Headern und eigenem Body",
+        "i2": "Antworte der Reihe nach: Erfolg beim ersten Mal, ein Fehler beim zweiten, danach wieder Erfolg. Oder wähle eine Antwort zufällig",
+        "i3": "Bremse eine Anfrage aus oder lass sie scheitern: ein Netzwerkfehler, ein Timeout oder eine abgebrochene Antwort",
+        "i4": "Ändere, was gesendet wird: bearbeite den Body der Anfrage, bevor sie den Server erreicht, oder Status und Body der echten Antwort, bevor die Seite sie sieht",
+        "i5": "Leite Anfragen um und füge Header hinzu, ändere oder entferne sie",
+        "i6": "Fasse Mocks zu Szenen zusammen, etwa „Bezahlung schlägt fehl“, und schalte eine ganze Szene ein oder aus",
+        "i7": "Sieh im Protokoll, welcher Mock jede Anfrage beantwortet hat und welche an den echten Server ging",
+        "i8": "Mache jede Anfrage aus dem Protokoll mit einem Klick zu einem Mock",
+        "i9": "Teile Mocks als einfache JSON-Dateien, zum Beispiel in Git"
+      },
+      "stay": {
+        "title": "STÖRT NICHT BEI DER ARBEIT",
+        "i1": "Funktioniert für fetch und XMLHttpRequest, auch bei der ersten Anfrage der Seite",
+        "i2": "Wird Seite für Seite eingeschaltet. Chrome fragt zuerst nach, und andere Seiten bleiben aus",
+        "i3": "Schalte eine Seite mit einem Klick aus. Das Symbol zeigt, wie viele Anfragen gemockt wurden",
+        "i4": "Arbeitet in einem Panel neben deiner Seite, in Hell und Dunkel"
+      },
+      "private": {
+        "title": "PRIVATSPHÄRE VON ANFANG AN",
+        "i1": "Kein Konto und keine Anmeldung",
+        "i2": "Kein Tracking und keine Analytics",
+        "i3": "Deine Mocks bleiben auf deinem Computer. Stubstage hat keinen eigenen Server und sendet uns nichts",
+        "i4": "KI ist optional. Wenn du sie einschaltest, gehen Daten an den Anbieter deiner Wahl, nur wenn du auf Senden drückst",
+        "i5": "Kein Remote-Code"
+      },
+      "good": {
+        "title": "GUT ZU WISSEN",
+        "i1": "Stubstage mockt Anfragen, die von der Seite gestellt werden. Ganze HTML-Seiten und Anfragen von Web Workern werden nicht gemockt.",
+        "i2": "Umleitungen und Header-Änderungen nutzen die Regeln von Chrome selbst, daher sieht Stubstage nicht immer, ob Chrome sie angewendet hat. Sie können auch Anfragen von Workern, Live-Event-Streams und Serverumleitungen betreffen."
+      },
+      "footer": "Kostenlos. Website und Dokumentation: https://stubstage.com"
     }
   }
 }

@@ -167,7 +167,7 @@
   },
   "manifest": {
     "name": "Stubstage",
-    "description": "Zdecyduj, co twoje API odpowie następnym razem.",
+    "description": "Zdecyduj, co twoje API odpowie następnym razem. Mockuj odpowiedzi fetch i XHR na wybranych witrynach: po kolei, wolno lub z błędem.",
     "actionTitle": "Stubstage"
   },
   "options": {
@@ -1456,6 +1456,78 @@
       "range": "zakres",
       "unique": "unikalne elementy",
       "impossible": "brak poprawnej wartości"
+    }
+  },
+  "listing": {
+    "caption": {
+      "mocks": {
+        "title": "Twoje mocki w jednej liście",
+        "sub": "Połącz je w sceny i włączaj lub wyłączaj całą scenę naraz."
+      },
+      "cues": {
+        "title": "Odpowiedzi w kolejności",
+        "sub": "Najpierw sukces, potem błąd, a potem znowu sukces."
+      },
+      "log": {
+        "title": "Zobacz, kto odpowiedział",
+        "sub": "Dziennik pokazuje, który mock odpowiedział na każde żądanie."
+      },
+      "popup": {
+        "title": "Jedno kliknięcie na witrynę",
+        "sub": "Włącz lub wyłącz witrynę. Ikona liczy zamockowane żądania."
+      },
+      "settings": {
+        "title": "W twoim języku",
+        "sub": "Język Stubstage wybierzesz w ustawieniach."
+      },
+      "promo": {
+        "tagline": "Zdecyduj, co twoje API odpowie następnym razem.",
+        "sub": "Mockuj odpowiedzi fetch i XHR na wybranych witrynach."
+      }
+    },
+    "demo": {
+      "checkoutFails": "Płatność nie przechodzi",
+      "emptyCart": "Pusty koszyk",
+      "slowSearch": "Wolne wyszukiwanie",
+      "rateLimited": "Limit żądań",
+      "loginExpired": "Sesja wygasła",
+      "sceneCheckout": "Zamówienie"
+    },
+    "description": {
+      "intro": "Stubstage odpowiada na żądania twojej strony tak, jak ty zdecydujesz. Sprawdź wolny serwer, błąd, pustą listę lub rzadki przypadek w mniej niż minutę, bez proxy, bez serwera i bez zmian w kodzie.",
+      "can": {
+        "title": "CO MOŻESZ ZROBIĆ",
+        "i1": "Odpowiedz na żądanie własnym statusem, nagłówkami i treścią",
+        "i2": "Odpowiadaj po kolei: sukces za pierwszym razem, błąd za drugim, potem znowu sukces. Albo wybieraj odpowiedź losowo",
+        "i3": "Spowolnij żądanie lub spraw, by się nie udało: błąd sieci, przekroczenie czasu albo ucięta odpowiedź",
+        "i4": "Zmieniaj to, co jest wysyłane: edytuj treść żądania, zanim trafi na serwer, albo status i treść prawdziwej odpowiedzi, zanim zobaczy ją strona",
+        "i5": "Przekierowuj żądania oraz dodawaj, zmieniaj i usuwaj nagłówki",
+        "i6": "Łącz mocki w sceny, np. „Płatność nie przechodzi”, i włączaj lub wyłączaj całą scenę",
+        "i7": "Sprawdź w dzienniku, który mock odpowiedział na każde żądanie, a które trafiło do prawdziwego serwera",
+        "i8": "Zamień dowolne żądanie z dziennika w mock jednym kliknięciem",
+        "i9": "Udostępniaj mocki jako zwykłe pliki JSON, np. w gicie"
+      },
+      "stay": {
+        "title": "NIE PRZESZKADZA W PRACY",
+        "i1": "Działa dla fetch i XMLHttpRequest, także przy pierwszym żądaniu strony",
+        "i2": "Włączasz po jednej witrynie. Chrome najpierw pyta o zgodę, a pozostałe witryny zostają wyłączone",
+        "i3": "Wyłączysz witrynę jednym kliknięciem. Ikona pokazuje, ile żądań zamockowano",
+        "i4": "Działa w panelu bocznym obok strony, w jasnym i ciemnym motywie"
+      },
+      "private": {
+        "title": "PRYWATNOŚĆ OD PODSTAW",
+        "i1": "Bez konta i bez rejestracji",
+        "i2": "Bez śledzenia i bez analityki",
+        "i3": "Twoje mocki zostają na twoim komputerze. Stubstage nie korzysta z żadnego naszego serwera i nic nam nie wysyła",
+        "i4": "AI jest opcjonalne. Jeśli je włączysz, dane trafiają do wybranego dostawcy, tylko po naciśnięciu Wyślij",
+        "i5": "Bez zdalnego kodu"
+      },
+      "good": {
+        "title": "WARTO WIEDZIEĆ",
+        "i1": "Stubstage mockuje żądania wysyłane przez stronę. Nie mockuje całych stron HTML ani żądań z web workerów.",
+        "i2": "Przekierowania i zmiany nagłówków korzystają z reguł samego Chrome, więc Stubstage nie zawsze widzi, czy Chrome je zastosował. Mogą też wpływać na żądania z workerów, strumienie zdarzeń na żywo i przekierowania serwera."
+      },
+      "footer": "Za darmo. Strona i dokumentacja: https://stubstage.com"
     }
   }
 }
