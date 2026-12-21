@@ -14,3 +14,4 @@ export * from './stream';
 export * from './websocket';
 export * from './record';
 export { createRecorder, signInNames, type Recorder } from './capture';
+export * from './log-export';

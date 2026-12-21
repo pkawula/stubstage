@@ -5,7 +5,7 @@ import { store } from '../../shared/store';
 import { emptyLog, MAX_ENTRIES, readLog, logKey, type LogRecord, type Stored } from '../../shared/request-log';
 import { text } from '../../shared/text/text';
 import { helpText, whoText } from '../../shared/text/compose';
-import { createFromEntry, details, logWarning, MAX_ROWS, NO_FILTER, summary, viewOf, warning, type LogFilter } from '../../shared/log-view';
+import { createFromEntry, details, logExport, logFileName, logWarning, MAX_ROWS, NO_FILTER, summary, viewOf, warning, type LogFilter } from '../../shared/log-view';
 import { OffSiteWarning } from '../../shared/Warning';
 import { useLanguage } from '../../shared/language-react';
 
@@ -14,7 +14,7 @@ const EMPTY = emptyLog();
 const warnIdOf = (k: string) => `logwarn-${k.replace(/[^A-Za-z0-9_-]/g, (c) => `_${c.charCodeAt(0).toString(16)}`)}`;
 
 /** The request log of the tab the panel follows. */
-export function LogTab({ tabId, file, onCreated }: { tabId: number | undefined; /** The saved mocks: entries of a mock that may send requests to another site show its warning. */ file: MockFile | undefined; /** A mock was made from an entry: the panel opens it in the editor. False when it could not (an unsaved draft is open). */ onCreated(mock: MockDef): boolean }) {
+export function LogTab({ tabId, pageUrl, file, onCreated }: { tabId: number | undefined; /** The address of the page the panel follows (for the export). */ pageUrl?: string | undefined; /** The saved mocks: entries of a mock that may send requests to another site show its warning. */ file: MockFile | undefined; /** A mock was made from an entry: the panel opens it in the editor. False when it could not (an unsaved draft is open). */ onCreated(mock: MockDef): boolean }) {
   const [loaded, setLoaded] = useState<{ tab: number; record: LogRecord }>();
   const record = loaded && loaded.tab === tabId ? loaded.record : EMPTY;
   const [filter, setFilter] = useState<LogFilter>(NO_FILTER);
@@ -42,6 +42,24 @@ export function LogTab({ tabId, file, onCreated }: { tabId: number | undefined; 
 
   const clear = () => {
     if (tabId !== undefined) void browser.runtime.sendMessage({ type: 'clearLog', tabId });
+  };
+  /** The export of what fits the filter (all of it, not only the rows drawn). */
+  const exported = () => logExport(record, filter, file, { version: browser.runtime.getManifest().version, page: pageUrl }, Date.now());
+  const copyJson = () => {
+    const { text: json, count } = exported();
+    navigator.clipboard.writeText(json).then(
+      () => setAnswer({ tab: tabId, ok: true, lines: [text.log.jsonCopied({ n: count })] }),
+      () => setAnswer({ tab: tabId, ok: false, lines: [text.log.copyFailed] }),
+    );
+  };
+  const exportJson = () => {
+    const now = Date.now();
+    const href = URL.createObjectURL(new Blob([exported().text], { type: 'application/json' }));
+    const a = document.createElement('a');
+    a.href = href;
+    a.download = logFileName(now);
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(href), 1000);
   };
   const create = async (entry: Stored) => {
     let made: MockDef | undefined;
@@ -92,6 +110,12 @@ export function LogTab({ tabId, file, onCreated }: { tabId: number | undefined; 
         </label>
         <button className="secondary" onClick={clear}>
           {text.common.clear}
+        </button>
+        <button className="secondary" disabled={view.state !== 'rows'} onClick={copyJson}>
+          {text.log.copyJson}
+        </button>
+        <button className="secondary" disabled={view.state !== 'rows'} onClick={exportJson}>
+          {text.log.exportJson}
         </button>
       </div>
       {view.state === 'empty' && <p>{text.log.empty}</p>}

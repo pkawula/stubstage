@@ -462,3 +462,135 @@ test.describe('AC-16 and AC-17: the side panel', () => {
     await expect(bed.getByText(/Secrets in the path, or under other names, are not hidden/)).toBeVisible();
   });
 });
+
+// Issue 166: Copy as JSON and Export JSON.
+test.describe('issue 166: the log as JSON', () => {
+  interface Out {
+    format: string;
+    version: number;
+    exportedAt: string;
+    source: { tool: string; version: string; page?: string };
+    seen: number;
+    dropped: number;
+    filter: Record<string, string> | null;
+    entries: { time: string; method: string; url: string; kind: string; who: string; status?: number; mock?: { id: string; name?: string; cue?: number; cueType?: string }; scene?: { id: string; name: string }; reason?: string; frame?: string }[];
+  }
+  const withScene = (m: ReturnType<typeof echo>) => ({ ...m, sceneId: 'sc', name: 'Echo mock' });
+  // Chrome grants no clipboard permission to an extension page in a test: the page's writeText is replaced by one that keeps the text.
+  const spy = (bed: Page) =>
+    bed.evaluate(() => {
+      const w = window as unknown as { copied?: string };
+      navigator.clipboard.writeText = (t: string) => ((w.copied = t), Promise.resolve());
+    });
+  const clipboard = (bed: Page) => bed.evaluate(() => (window as unknown as { copied?: string }).copied ?? '');
+
+  /** A tab with one missed, one mocked (in a scene) and one real request. */
+  const setup = async (context: import('@playwright/test').BrowserContext, worker: Worker, rig: { url: string }, path: string) => {
+    await seed(worker, { ...file([withScene(echo())]), scenes: [{ id: 'sc', name: 'Scene A', enabled: true }] } as never);
+    await worker.evaluate(() => chrome.storage.local.set({ testDelayMs: 1500 }));
+    const page = await context.newPage();
+    await page.goto(rig.url + path);
+    const tab = await tabOf(worker, rig.url + path);
+    await page.evaluate((b) => fetch(`${b}/api/echo?missed=1`).then((r) => r.status), rig.url);
+    await waitSeen(worker, tab, 1);
+    await worker.evaluate(() => chrome.storage.local.remove('testDelayMs'));
+    await page.reload();
+    await page.evaluate(async (b) => {
+      await fetch(`${b}/api/echo?mocked=1`);
+      await fetch(`${b}/api/doc?real=1`, { method: 'POST', body: 'x' });
+    }, rig.url);
+    const rec = await waitSeen(worker, tab, 3);
+    return { tab, rec };
+  };
+
+  test('AC-4, AC-6: Copy puts pretty JSON of the stored log on the clipboard; filtered, even past 200 rows; a polite status', async ({ context, worker, rig }) => {
+    const { tab, rec } = await setup(context, worker, rig, '/copy166');
+    const bed = await panel(context, worker, tab);
+    await spy(bed);
+    await bed.getByRole('button', { name: 'Copy as JSON' }).click();
+    await expect(bed.getByRole('status').filter({ hasText: 'entries copied' })).toContainText('3 entries copied');
+    const text = await clipboard(bed);
+    expect(text).toBe(JSON.stringify(JSON.parse(text), null, 2));
+    const out = JSON.parse(text) as Out;
+    expect(out).toMatchObject({ format: 'stubstage-log', version: 1, seen: 3, dropped: 0, filter: null, source: { tool: 'extension', page: `${rig.url}/copy166` } });
+    expect(out.source.version).toMatch(/^\d+\.\d+\.\d+/);
+    expect(out.entries.map((e) => [e.time, e.method, e.url, e.who, e.status ?? null, e.mock?.id ?? null, e.scene?.name ?? null])).toEqual(
+      rec.entries.map((e) => [new Date(e.time).toISOString(), e.method, e.url, e.who, e.status ?? null, e.mockId ?? null, e.mockId ? 'Scene A' : null]),
+    );
+    expect(out.entries.map((e) => e.who)).toEqual(['missed', 'mock', 'real']);
+    expect(out.entries[0]!.reason).toBeTruthy();
+    expect(JSON.stringify(out)).not.toContain('"k"');
+
+    // A filter: only what fits, and the filter is recorded.
+    await bed.getByLabel('Answered by').selectOption('mock');
+    await bed.getByRole('button', { name: 'Copy as JSON' }).click();
+    await expect(bed.getByRole('status').filter({ hasText: 'copied' })).toContainText('1 entry copied');
+    const one = JSON.parse(await clipboard(bed)) as Out;
+    expect(one.filter).toEqual({ who: 'mock' });
+    expect(one.entries.map((e) => e.who)).toEqual(['mock']);
+
+    // More than 200 entries fit: all are copied, oldest first.
+    await worker.evaluate(
+      async ([k, base]) => {
+        const old = ((await chrome.storage.session.get(k))[k] as { seen: number; dropped: number; entries: object[] });
+        const extra = Array.from({ length: 250 }, (_, i) => ({ k: `x${i}`, time: 1000 + i, method: 'GET', url: `https://bulk.test/${i}`, origin: base, kind: 'fetch', who: 'real' }));
+        await chrome.storage.session.set({ [k]: { seen: old.seen + 250, dropped: 0, entries: [...extra, ...old.entries] } });
+      },
+      [`stubstage:log:${tab}`, rig.url] as const,
+    );
+    await bed.getByLabel('Answered by').selectOption('real');
+    await bed.getByLabel('Filter').fill('bulk.test');
+    await expect(rows(bed)).toHaveCount(200);
+    await bed.getByRole('button', { name: 'Copy as JSON' }).click();
+    await expect(bed.getByRole('status').filter({ hasText: 'copied' })).toContainText('250 entries copied');
+    const many = JSON.parse(await clipboard(bed)) as Out;
+    expect(many.entries).toHaveLength(250);
+    expect(many.entries[0]!.url).toBe('https://bulk.test/0');
+    expect(many.entries[249]!.url).toBe('https://bulk.test/249');
+    expect(many.filter).toEqual({ text: 'bulk.test', who: 'real' });
+  });
+
+  test('AC-5: Export JSON downloads stubstage-log-<time>.json with what Copy gives', async ({ context, worker, rig }) => {
+    const { tab } = await setup(context, worker, rig, '/export166');
+    const bed = await panel(context, worker, tab);
+    await spy(bed);
+    await bed.getByRole('button', { name: 'Copy as JSON' }).click();
+    const copied = JSON.parse(await clipboard(bed)) as Out;
+    const [download] = await Promise.all([bed.waitForEvent('download'), bed.getByRole('button', { name: 'Export JSON' }).click()]);
+    expect(download.suggestedFilename()).toMatch(/^stubstage-log-\d{8}-\d{6}\.json$/);
+    const path = await download.path();
+    const fs = await import('node:fs/promises');
+    const saved = JSON.parse(await fs.readFile(path, 'utf8')) as Out;
+    expect({ ...saved, exportedAt: '' }).toEqual({ ...copied, exportedAt: '' });
+  });
+
+  test('AC-8: both buttons are disabled when the log is empty or nothing fits', async ({ context, worker, rig }) => {
+    const page = await open(context, worker, rig, [echo()], '/empty166');
+    const tab = await tabOf(worker, rig.url + '/empty166');
+    const bed = await panel(context, worker, tab);
+    const copy = bed.getByRole('button', { name: 'Copy as JSON' });
+    const exp = bed.getByRole('button', { name: 'Export JSON' });
+    await expect(copy).toBeDisabled();
+    await expect(exp).toBeDisabled();
+    await page.evaluate((b) => fetch(`${b}/api/echo`), rig.url);
+    await expect(rows(bed)).toHaveCount(1);
+    await expect(copy).toBeEnabled();
+    await expect(exp).toBeEnabled();
+    await bed.getByLabel('Filter').fill('no such request');
+    await expect(copy).toBeDisabled();
+    await expect(exp).toBeDisabled();
+  });
+
+  test('AC-9: a failing clipboard gives an alert and nothing else changes', async ({ context, worker, rig }) => {
+    const page = await open(context, worker, rig, [echo()], '/fail166');
+    const tab = await tabOf(worker, rig.url + '/fail166');
+    await page.evaluate((b) => fetch(`${b}/api/echo`), rig.url);
+    await waitSeen(worker, tab, 1);
+    const bed = await panel(context, worker, tab);
+    await bed.evaluate(() => void (navigator.clipboard.writeText = () => Promise.reject(new Error('denied'))));
+    await bed.getByRole('button', { name: 'Copy as JSON' }).click();
+    await expect(bed.getByRole('alert')).toContainText('Copying failed');
+    await expect(rows(bed)).toHaveCount(1);
+    await expect(bed.getByRole('button', { name: 'Copy as JSON' })).toBeEnabled();
+  });
+});
