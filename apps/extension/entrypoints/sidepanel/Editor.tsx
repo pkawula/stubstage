@@ -305,6 +305,19 @@ export function Editor({ draft, setDraft, file, locked, tabId, played, save, onL
   const lastPlayed = !dirty && !draft.isNew && played?.id === draft.id ? played.cue : undefined;
   const name = typeof draft.mock.name === 'string' && draft.mock.name !== '' ? draft.mock.name : draft.isNew ? ui.common.newMock : ui.common.mock;
 
+  // Announced when it comes, goes or names another site, also while typing in the form. In the JSON view it sits below the box, so it never moves the box while typing (#167).
+  const warning = (
+    <div aria-live="polite">
+      {warn && (
+        <OffSiteWarning
+          id="editor-warn"
+          warn={warn}
+          onConfirm={locked || conflict !== 'none' ? undefined : () => void confirmTo(warn.keys)}
+          {...(unsaved ? { button: warn.saveConfirm, problems: confirmProblems } : {})}
+        />
+      )}
+    </div>
+  );
   return (
     <section className="stack editor" aria-label={ui.editor.label}>
       {ai && (
@@ -373,17 +386,7 @@ export function Editor({ draft, setDraft, file, locked, tabId, played, save, onL
           </ul>
         </div>
       )}
-      {/* Announced when it comes, goes or names another site, also while typing in the form. */}
-      <div aria-live="polite">
-        {warn && (
-          <OffSiteWarning
-            id="editor-warn"
-            warn={warn}
-            onConfirm={locked || conflict !== 'none' ? undefined : () => void confirmTo(warn.keys)}
-            {...(unsaved ? { button: warn.saveConfirm, problems: confirmProblems } : {})}
-          />
-        )}
-      </div>
+      {!json && warning}
       {json ? (
         <div className="field">
           <label htmlFor="json-box">{ui.editor.asJson}</label>
@@ -393,6 +396,7 @@ export function Editor({ draft, setDraft, file, locked, tabId, played, save, onL
               {jsonProblem}
             </p>
           )}
+          {warning}
         </div>
       ) : (
         <Form hideScene={!!ai} mock={draft.mock} change={change} errors={errors} bad={bad} setBad={setBad} scenes={scenes} played={lastPlayed} fill={kept ? { endpoints: kept.endpoints, seed, setSeed } : undefined} />
