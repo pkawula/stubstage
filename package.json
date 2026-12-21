@@ -21,6 +21,7 @@
     "i18n:translate": "node apps/extension/scripts/i18n-translate.mjs",
     "clips": "node apps/website/scripts/clips.mjs",
     "promo": "node apps/website/scripts/promo.mjs",
+    "shorts": "node apps/website/scripts/shorts.mjs",
     "lab-cases": "node apps/website/scripts/lab-cases.mjs"
   },
   "devDependencies": {
