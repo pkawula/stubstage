@@ -1,0 +1,57 @@
+/* Store image templates (#145). Layout, sizes and colours are the approved design (Store*.dc.html). */
+@import url('/fonts.css');
+:root {
+  --plum: #35102c;
+  --cream: #fff1ec;
+  --rose: #fbd9dc;
+  --cue: #ffe27a;
+  --display: Rubik, Arial, sans-serif;
+  --text: Figtree, Arial, sans-serif;
+  --mono: 'Martian Mono', Menlo, monospace;
+}
+:lang(ja) { --display: 'Noto Sans JP', Figtree, Arial, sans-serif; --text: 'Noto Sans JP', Figtree, Arial, sans-serif; }
+html, body { margin: 0; }
+.artboard { position: relative; overflow: hidden; background: var(--plum); }
+.artboard.shot { width: 1280px; height: 800px; }
+.artboard.small { width: 440px; height: 280px; }
+.artboard.marquee { width: 1400px; height: 560px; }
+.curtains { position: absolute; inset: 0; width: 100%; height: 100%; }
+.logo { flex: none; display: block; }
+.card { position: absolute; overflow: hidden; background: #fff; box-shadow: 0 30px 80px rgba(16, 3, 13, 0.55); }
+.card img { display: block; }
+
+/* captions */
+.title, .sub, .tag { margin: 0; overflow-wrap: break-word; hyphens: manual; word-break: keep-all; }
+.title { font-family: var(--display); font-weight: 800; line-height: 1.08; letter-spacing: -0.025em; text-wrap: balance; color: var(--cream); }
+.sub { font-family: var(--text); line-height: 1.4; text-wrap: pretty; color: var(--rose); }
+.word { font-family: Rubik, Arial, sans-serif; font-weight: 800; letter-spacing: -0.02em; color: var(--cream); }
+.brand { display: flex; align-items: center; }
+
+/* screenshots 1280 x 800 */
+.shot .col { position: absolute; left: 250px; top: 0; bottom: 0; width: 460px; display: flex; flex-direction: column; justify-content: center; gap: 24px; }
+.shot .count { font-family: var(--mono); font-size: 18px; letter-spacing: 0.08em; color: var(--cue); }
+.shot .count::before { content: attr(data-n); }
+.shot .title { font-size: 60px; }
+:lang(ja) .shot .title { letter-spacing: 0; }
+.shot .sub { font-size: 28px; }
+.shot .card.panel { left: 800px; top: 60px; width: 357px; height: 680px; border-radius: 20px; }
+.shot .card.panel img { width: 357px; height: 680px; }
+.shot .card.popup { left: 760px; top: 162px; width: 476px; height: 476px; border-radius: 20px; }
+.shot .card.popup img { width: 476px; height: 476px; }
+.shot .card.settings { left: 760px; top: 100px; width: 440px; height: 600px; border-radius: 20px; background: var(--cream); }
+.shot .card.settings img { width: 440px; height: 600px; }
+
+/* small promo tile 440 x 280 */
+.small .stack { position: relative; height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; text-align: center; }
+.small .brand { gap: 12px; }
+.small .word { font-size: 34px; }
+.small .tag { max-width: 270px; font-family: var(--text); font-weight: 600; font-size: 18px; line-height: 1.3; text-wrap: balance; color: var(--cue); }
+
+/* marquee 1400 x 560 */
+.marquee .col { position: absolute; left: 260px; top: 0; bottom: 0; width: 560px; display: flex; flex-direction: column; justify-content: center; gap: 22px; }
+.marquee .brand { gap: 14px; }
+.marquee .word { font-size: 36px; }
+.marquee .title { font-size: 56px; }
+.marquee .sub { font-size: 24px; }
+.marquee .card.peek { left: 880px; top: 64px; width: 294px; height: 560px; border-radius: 18px 18px 0 0; }
+.marquee .card.peek img { width: 294px; height: 560px; }
