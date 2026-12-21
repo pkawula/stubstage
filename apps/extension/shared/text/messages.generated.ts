@@ -1461,4 +1461,75 @@ export type Text = {
       impossible: string;
     };
   };
+  listing: {
+    caption: {
+      mocks: {
+        title: string;
+        sub: string;
+      };
+      cues: {
+        title: string;
+        sub: string;
+      };
+      log: {
+        title: string;
+        sub: string;
+      };
+      popup: {
+        title: string;
+        sub: string;
+      };
+      settings: {
+        title: string;
+        sub: string;
+      };
+      promo: {
+        tagline: string;
+        sub: string;
+      };
+    };
+    demo: {
+      checkoutFails: string;
+      emptyCart: string;
+      slowSearch: string;
+      rateLimited: string;
+      loginExpired: string;
+    };
+    description: {
+      intro: string;
+      can: {
+        title: string;
+        i1: string;
+        i2: string;
+        i3: string;
+        i4: string;
+        i5: string;
+        i6: string;
+        i7: string;
+        i8: string;
+        i9: string;
+      };
+      stay: {
+        title: string;
+        i1: string;
+        i2: string;
+        i3: string;
+        i4: string;
+      };
+      private: {
+        title: string;
+        i1: string;
+        i2: string;
+        i3: string;
+        i4: string;
+        i5: string;
+      };
+      good: {
+        title: string;
+        i1: string;
+        i2: string;
+      };
+      footer: string;
+    };
+  };
 };
