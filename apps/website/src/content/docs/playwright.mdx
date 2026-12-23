@@ -1,0 +1,79 @@
+---
+title: Playwright
+description: "Use a Stubstage mock file in Playwright tests, CI and agents, without the extension: the same answers and the same request log."
+order: 11
+---
+A mock file you made in the side panel also works in a Playwright script with Chromium. No extension is needed. The page gets the same answers as in your browser, and you get the same request log.
+
+The package is **not on npm yet**. Today you build it from the Stubstage repository with `pnpm --filter stubstage build`, then `pnpm --filter stubstage pack`, and install the file it makes next to your own `@playwright/test`.
+
+## Mock a page
+
+```ts
+import { test, expect } from '@playwright/test';
+import { stubstage } from 'stubstage/playwright';
+
+test('checkout shows the error', async ({ page }) => {
+  const stage = await stubstage(page, { file: 'mocks.stubstage.json' });
+  await page.goto('http://localhost:3000/checkout');
+  await expect(page.getByRole('alert')).toBeVisible();
+  console.log(await stage.log());
+});
+```
+
+Call `stubstage` before you open the page. If you call it after the page has loaded, the mocks apply from the next navigation or reload.
+
+The mocks are there before the first script of the page runs. A relative `file` path starts at the folder you run the tests from. A file with a mistake stops the call, and the message names each problem and its place.
+
+## Page or browser context
+
+With a **page**, the mocks apply to that page, also after navigations and reloads. Other pages, and popups that the page opens, are not mocked.
+
+With a **browser context**, the mocks apply to every page opened later, and to popups from their first request:
+
+```ts
+const stage = await stubstage(context, { file: 'mocks.stubstage.json' });
+const page = await context.newPage();
+```
+
+One call for each page or context. A second call is refused, and the first stays in place. Each page counts its own tab counters.
+
+## Scenes
+
+Without a scene, mocks and scenes are on or off as saved in the file. Name a scene by its id or exact name to switch it on and all other scenes off:
+
+```ts
+const stage = await stubstage(page, { file: 'mocks.stubstage.json', scene: 'Checkout fails' });
+```
+
+Mocks that are in no scene stay as saved. The file is not changed.
+
+## Read the log
+
+```ts
+const log = await stage.log();
+```
+
+The log has the same shape as the log you export from the side panel, with `cli` as its tool. It keeps the newest 1,000 requests of each page and counts older ones as dropped. A context has one log for all its pages. It holds no headers or bodies.
+
+## What is not applied
+
+`stage.warnings` has one line for each mock with a part that cannot be applied here. The other parts of that mock play as in the side panel.
+
+- **Redirects** and **header changes** of requests and responses are not applied, and neither are changes of a request's address or query. They are rules of Chrome that only the extension can set.
+
+## What is not mocked
+
+- **Web workers, shared workers and service workers**: requests made inside them.
+- **The HTML page itself**: only the requests a page makes are answered.
+- **Frames and pages without a web address**, such as `about:blank` and pages made with `page.setContent`. Open a page on a local server instead.
+- **Popups of a page**: pass the browser context to cover them.
+- **Pages already open** when you call `stubstage`: they are mocked after their next navigation or reload.
+
+## What differs from real traffic
+
+- A mocked request never reaches the network. It does not show in `page.on('request')`, `waitForResponse`, traces or HAR files. Use `stage.log()` to check what happened.
+- `Set-Cookie` has no effect and CORS is not imitated.
+- There is no fixed order between Stubstage and your own init scripts, so do not replace `fetch` in one of them.
+- `page.clock` changes the timers of the page, so it can affect delays.
+- Only Chromium is tested.

@@ -117,6 +117,15 @@ Chrome's `declarativeNetRequest` changes real requests, so nothing runs in the p
 
 Limits: Chrome cannot always tell whether a rule was applied. Rules also see `fetch` in workers, `EventSource` and requests a server redirects, which mocks do not, and addresses over 64 KB (a mock does not try those). The user accepted this (spec amendment C2); the panel says: "Redirects and header changes can also affect requests from workers, live event streams and server redirects. A login header may then reach another site you allowed." An address with login details gets no rule, and a `regex` url gets none on an address with a fragment, even where the mock fits (fewer, never more). A redirect follows CORS; `redirect: 'error'` fails; a preflight goes to the old address. Header changes of one mock do not follow another mock's redirect. An empty query (`/x?`) may not fit. Editing only network values does not start cue counters again.
 
+## Headless runner (issue 161)
+
+`packages/stubstage` (the `stubstage` package, `stubstage/playwright`) plays a mock file in a Playwright browser with no extension. The engine is the same `installStage`, `parseImport`, `pageMocks`, `checkLogItem` and `buildLogExport` of `packages/core`; there is no second matcher and no request routing.
+
+- **In the page** (`src/page.ts`): a Playwright init script, built to one file. The mocks are inside it, so they are set before any page script: no 300 ms wait, no missed first request. Only `http(s)` documents. A new popup or frame starts as `about:blank`, and Chrome can keep that window for the page loaded in it without running the script again, so such a window starts the engine at the first use of `fetch`, `XMLHttpRequest`, `EventSource` or `WebSocket` under a web address.
+- **In the test process** (`src/install.ts`): the page reports each log entry and note at once through `exposeBinding`, so entries survive navigation and page close. Tab counters (`count: tab`) are kept there, per page. What the page sends is checked like a bridge message.
+- **Not there**: Chrome's network rules (redirects, header, address and query changes). `stage.warnings` names them.
+- The same cases run against both (`apps/extension/e2e/parity.spec.ts`).
+
 ## Why scripts are registered ahead
 
 A script injected after a page starts (`executeScript` on tab updates) runs too late: the page's first script may already have sent its request. So both scripts are registered with `scripting.registerContentScripts`, `runAt: document_start` and `persistAcrossSessions: true`. Chrome then injects them as the document is created, with no round trip to our background. Nothing is listed in `content_scripts` and there are no `host_permissions`; sites are optional permissions, and `apps/extension/shared/register.ts` makes the registration match the allowed sites (both scripts removed when none are left).

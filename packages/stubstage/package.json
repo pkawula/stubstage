@@ -1,0 +1,33 @@
+{
+  "name": "stubstage",
+  "version": "0.0.1",
+  "private": true,
+  "description": "Play a Stubstage mock file in a Playwright browser, with no extension.",
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "exports": {
+    "./playwright": {
+      "import": { "types": "./types/playwright.d.mts", "default": "./dist/playwright.mjs" },
+      "require": { "types": "./types/playwright.d.cts", "default": "./dist/playwright.cjs" }
+    }
+  },
+  "typesVersions": {
+    "*": { "playwright": ["./types/playwright.d.cts"] }
+  },
+  "files": ["dist", "types"],
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "typecheck": "tsc --noEmit",
+    "check:pack": "node scripts/check-pack.mjs"
+  },
+  "peerDependencies": {
+    "@playwright/test": "^1.64.1"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.64.1",
+    "@stubstage/core": "workspace:*",
+    "esbuild": "0.28.2"
+  }
+}
