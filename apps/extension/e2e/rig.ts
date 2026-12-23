@@ -11,7 +11,7 @@ import { file, seed, test as base, type MockData, type Page } from './fixtures';
 const lib = (pkg: string, file: string) => fileURLToPath(new URL(`../node_modules/${pkg}/${file}`, import.meta.url));
 const LIBS: Record<string, string> = { '/lib/axios.js': lib('axios', 'dist/axios.js'), '/lib/jquery.js': lib('jquery', 'dist/jquery.js'), '/lib/socket.io.js': lib('socket.io-client', 'dist/socket.io.js') };
 
-export interface Hit { method: string; path: string; headers: Record<string, string | string[] | undefined>; body: string; at: number }
+export interface Hit { method: string; host: string; url: string; path: string; headers: Record<string, string | string[] | undefined>; body: string; at: number }
 export interface Rig { url: string; other: string; two: string; hits: Hit[] }
 
 export const DOC = '{"a":1,"b":{"c":2}}';
@@ -25,12 +25,20 @@ export const test = base.extend<{ rig: Rig }>({
         for await (const chunk of req) chunks.push(chunk as Buffer);
         const body = Buffer.concat(chunks).toString('utf8');
         const path = (req.url ?? '').split('?')[0]!;
-        if (path.startsWith('/api/')) rig.hits.push({ method: req.method!, path, headers: req.headers, body, at: Date.now() });
+        if (path.startsWith('/api/')) rig.hits.push({ method: req.method!, host: req.headers.host!.split(':')[0]!, url: req.url!, path, headers: req.headers, body, at: Date.now() });
         if (path === '/api/echo') {
           res.setHeader('content-type', 'application/json').end(JSON.stringify({ via: 'real', method: req.method, body, type: req.headers['content-type'] ?? null, a: req.headers['x-a'] ?? null }));
         } else if (path === '/api/doc') {
           const zipped = gzipSync(DOC);
           res.writeHead(200, { 'content-type': 'application/json', 'content-encoding': 'gzip', 'content-length': zipped.length, 'x-keep': '1', 'access-control-allow-origin': '*' }).end(zipped);
+        } else if (path.startsWith('/api/net/')) {
+          // Any site may ask, and read every header. `closed` allows nobody; `302` goes on to `after`; `stream` sends its end later.
+          const cors = path.endsWith('/closed') ? {} : { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': '*', 'access-control-expose-headers': '*' };
+          if (path.endsWith('/302')) return void res.writeHead(302, { ...cors, location: '/api/net/after' }).end();
+          res.writeHead(200, { ...cors, 'content-type': 'text/plain', 'x-real': '1', 'x-drop': '1' });
+          if (!path.endsWith('/stream')) return void res.end(`real ${body}`);
+          res.write('one');
+          setTimeout(() => res.end('two'), 800);
         } else if (path === '/api/big') {
           res.setHeader('content-type', 'text/plain').end('0123456789');
         } else if (path === '/api/sse') {
@@ -60,6 +68,8 @@ const x = new XMLHttpRequest();
 x.open('GET', '/api/echo', ${!sync});
 window.result = ${sync ? "(x.send(), JSON.parse(x.responseText))" : "new Promise((r) => { x.onload = () => r(JSON.parse(x.responseText)); x.send(); })"};
 </script>`);
+        } else if (path === '/frame-two') {
+          res.setHeader('content-type', 'text/html').end(`<!doctype html><iframe src="${rig.two}/blank"></iframe>`);
         } else if (path === '/frame') {
           res.setHeader('content-type', 'text/html').end('<!doctype html><iframe src="/blank"></iframe>');
         } else {

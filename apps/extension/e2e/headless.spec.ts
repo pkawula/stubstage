@@ -3,7 +3,7 @@ import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { fileURLToPath } from 'node:url';
 import { parseLogExport } from '@stubstage/core';
-import { expect, test as base, type Page, type TestInfo } from '@playwright/test';
+import { chromium, expect, test as base, type Page, type TestInfo } from '@playwright/test';
 import { stubstage, type Stage } from 'stubstage/playwright';
 import { cue, mock, reply } from './rig';
 import type { MockData } from './fixtures';
@@ -14,6 +14,8 @@ interface Site {
   url: string;
   other: string;
   hits: string[];
+  /** The `x-n` header of each hit. */
+  marks: (string | undefined)[];
 }
 
 // The first thing the page does: a fetch, an async XHR and a sync XHR.
@@ -30,12 +32,13 @@ const ONE = `<!doctype html><script>window.result = fetch('/api/x').then((r) => 
 
 const test = base.extend<{ site: Site }>({
   site: async ({}, provide) => {
-    const site: Site = { url: '', other: '', hits: [] };
+    const site: Site = { url: '', other: '', hits: [], marks: [] };
     const server: Server = createServer((req, res) => {
       const path = (req.url ?? '').split('?')[0]!;
       const html = (body: string, headers: Record<string, string> = {}) => res.writeHead(200, { 'content-type': 'text/html', ...headers }).end(body);
       if (path.startsWith('/api/')) {
         site.hits.push(req.url!);
+        site.marks.push(req.headers['x-n'] as string | undefined);
         res.writeHead(200, { 'content-type': 'text/plain', 'access-control-allow-origin': '*', 'set-cookie': 'seen=1' }).end('real');
       } else if (path === '/first') html(FIRST);
       else if (path === '/one') html(ONE);
@@ -298,5 +301,86 @@ test('AC-17: a token is masked, no header or body value is logged, and forged it
   const log = await stage.log();
   expect(log.entries.map((e) => e.url)).toEqual([`${site.url}/api/x?access_token=***&a=1`]);
   expect(JSON.stringify(log)).not.toMatch(/query-secret|mock-header-value|mock-body-value|request-body-value|request-header-value|forged/);
+  await page.close();
+});
+
+// Network changes: what is not the same in the extension, so not in the shared cases of parity.spec.ts.
+const header = (value: string, op = 'set', name = 'x-n') => ({ op, name, value });
+const MARK = (value = '1') => [mock('n', '/api/x', { request: { headers: [header(value)] } })];
+const move = (to: string) => [mock('r', '', { match: { url: { type: 'exact', value: '/api/x' } }, request: { redirect: to } })];
+
+test('network: a page target changes its own requests only; each stage of a browser has its own changes', async ({ browser, site }, info) => {
+  const context = await browser.newContext();
+  const page = await context.newPage();
+  const { warnings } = await stubstage(page, { file: write(info, MARK('page')) });
+  expect(warnings).toEqual([]);
+  const other = await context.newPage();
+  const whole = await browser.newContext();
+  await stubstage(whole, { file: write(info, MARK('context')) });
+  const third = await whole.newPage();
+  for (const p of [page, other, third]) await p.goto(site.url);
+  const [popup] = await Promise.all([page.waitForEvent('popup'), page.evaluate((u) => void window.open(u), site.url)]);
+  await popup.waitForLoadState();
+  const ask = async (p: Page) => (await get(p), site.marks.at(-1));
+  expect([await ask(page), await ask(other), await ask(popup), await ask(third)]).toEqual(['page', undefined, undefined, 'context']);
+  // The same request from all pages at once.
+  site.marks.length = 0;
+  for (let i = 0; i < 5; i++) await Promise.all([page, other, popup, third].map((p) => get(p)));
+  expect(site.marks.map(String).toSorted()).toEqual([...Array<string>(5).fill('context'), ...Array<string>(5).fill('page'), ...Array<string>(10).fill('undefined')]);
+  await page.close();
+  expect(await ask(third)).toBe('context');
+  await whole.close();
+  expect(await ask(other)).toBeUndefined();
+  await context.close();
+});
+
+test('network: the first requests of a page, of frames of both origins and of a popup are changed', async ({ browser, site }, info) => {
+  const context = await browser.newContext();
+  await stubstage(context, { file: write(info, move(`${site.url}/api/moved`)) });
+  const page = await context.newPage();
+  await page.goto(`${site.url}/first`);
+  expect(await result(page)).toEqual(['real', 'real', 'real']);
+  await page.goto(`${site.url}/frames`);
+  for (const frame of page.frames().filter((f) => f.url().endsWith('/one'))) expect(await result(frame)).toBe('real');
+  for (let i = 0; i < 5; i++) {
+    const [popup] = await Promise.all([page.waitForEvent('popup'), page.evaluate((u) => void window.open(u), `${site.url}/first`)]);
+    await popup.waitForLoadState();
+    expect(await result(popup)).toEqual(['real', 'real', 'real']);
+    await popup.close();
+  }
+  expect(site.hits).toEqual(Array(20).fill('/api/moved'));
+  await context.close();
+});
+
+test('network: works in a persistent context and next to routes of the test; a stopped request does no harm', async ({ site }, info) => {
+  const context = await chromium.launchPersistentContext('');
+  const stage = await stubstage(context, { file: write(info, MARK()) });
+  const page = await context.newPage();
+  await page.goto(site.url);
+  await page.route('**/api/x?own', (route) => route.fulfill({ body: 'own' }));
+  await page.route('**/api/x?on', (route) => route.continue({ headers: { ...route.request().headers(), 'x-own': '1' } }));
+  expect([await get(page, '/api/x?own'), site.hits.length]).toEqual(['own', 0]);
+  expect([await get(page, '/api/x?on'), site.marks]).toEqual(['real', ['1']]);
+  await page.evaluate(async () => {
+    for (let i = 0; i < 20; i++) {
+      const stop = new AbortController();
+      const asked = fetch('/api/x', { signal: stop.signal }).catch(() => {});
+      if (i % 2) await new Promise((r) => setTimeout(r));
+      stop.abort();
+      await asked;
+    }
+  });
+  expect(await get(page)).toBe('real');
+  expect(stage.warnings).toEqual([]);
+  await context.close();
+});
+
+test('network: header changes the browser refuses are named in the warnings, the others are made', async ({ browser, site }, info) => {
+  const page = await browser.newPage();
+  const headers = [header('1'), header('secret', 'add', 'TE'), header('x', 'add', 'accept-encoding')];
+  const stage = await stubstage(page, { file: write(info, [mock('m', '/api/', { request: { headers }, response: { headers: [header('a=1', 'add', 'Set-Cookie')] } })]) });
+  await page.goto(site.url);
+  expect([await get(page), site.marks]).toEqual(['real', ['1']]);
+  expect(stage.warnings).toEqual(['Mock "m": the request header te cannot be changed; the request header accept-encoding can only be set; the response header set-cookie does not change the stored cookies']);
   await page.close();
 });

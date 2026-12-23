@@ -56,15 +56,24 @@ const log = await stage.log();
 
 The log has the same shape as the log you export from the side panel, with `cli` as its tool. It keeps the newest 1,000 requests of each page and counts older ones as dropped. A context has one log for all its pages. It holds no headers or bodies.
 
-## What is not applied
+## Redirects and header changes
 
-`stage.warnings` has one line for each mock with a part that cannot be applied here. The other parts of that mock play as in the side panel.
+Redirects, changes of a request's address or query, and header changes of requests and responses work as in the side panel, also together with an answer or a body change of the same mock. Some things to know:
 
-- **Redirects** and **header changes** of requests and responses are not applied, and neither are changes of a request's address or query. They are rules of Chrome that only the extension can set.
+- They are made for every site your page asks. There is no list of allowed sites here, and no question before a request goes to another site: check a file that is not yours before you use it.
+- As in your browser, they also reach requests that web workers send with `fetch`, and `EventSource` connections. CORS still applies at the new address.
+- They need a Chromium browser that Playwright controls.
+- Your own `page.route` handlers run first. A request they answer is not changed.
+
+`stage.warnings` lists what cannot be done, one line for each mock:
+
+- A mock that the side panel skips as a whole is skipped here too, with the reason.
+- `Set-Cookie` in response header changes does not change the stored cookies.
+- The request headers `Connection`, `Content-Length`, `Host`, `Keep-Alive`, `TE`, `Trailer`, `Transfer-Encoding` and `Upgrade` cannot be changed, and `Accept-Encoding` can only be set.
 
 ## What is not mocked
 
-- **Web workers, shared workers and service workers**: requests made inside them.
+- **Web workers, shared workers and service workers**: requests made inside them get no mocked answers.
 - **The HTML page itself**: only the requests a page makes are answered.
 - **Frames and pages without a web address**, such as `about:blank` and a new page filled with `page.setContent`. Open a page on a local server instead.
 - **Popups of a page**: pass the browser context to cover them.
@@ -73,7 +82,7 @@ The log has the same shape as the log you export from the side panel, with `cli`
 ## What differs from real traffic
 
 - A mocked request never reaches the network. It does not show in `page.on('request')`, `waitForResponse`, traces or HAR files. Use `stage.log()` to check what happened.
-- `Set-Cookie` has no effect and CORS is not imitated.
+- `Set-Cookie` in a mocked answer has no effect, and CORS is not imitated for it.
 - There is no fixed order between Stubstage and your own init scripts, so do not replace `fetch` in one of them.
 - `page.clock` changes the timers of the page, so it can affect delays.
 - Only Chromium is tested.
