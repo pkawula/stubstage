@@ -2,8 +2,9 @@ import { readFileSync } from 'node:fs';
 import { gzipSync } from 'node:zlib';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
+import { noticesText } from '../../extension/scripts/notices.mjs';
 import { headerProblems, headersFileProblems, headersOfRule } from './security-headers.mjs';
-import { inlineScriptProblems, ARTICLE_FILES, articleProblems, builtFile, compareProblems, placeholderProblems, clipProblems, CLIP_SLUGS, DOCS_FILES, docsPageProblems, pagefindCodeProblems, pagefindProblems, pageGraph, mp4Info, videoProblems, webmInfo, fontProblems, jsBudgetProblems, jsGraph, pageJsProblems, scriptProblems, socialProblems, webpSize, foreignCssRefs, foreignHtmlRefs, headProblems, seoProblems, storageProblems, wranglerProblems } from './check-dist.mjs';
+import { inlineScriptProblems, ARTICLE_FILES, articleProblems, builtFile, compareProblems, placeholderProblems, clipProblems, CLIP_SLUGS, DOCS_FILES, docsPageProblems, pagefindCodeProblems, pagefindProblems, pageGraph, mp4Info, videoProblems, webmInfo, fontProblems, jsBudgetProblems, jsGraph, pageJsProblems, scriptProblems, socialProblems, webpSize, foreignCssRefs, foreignHtmlRefs, headProblems, seoProblems, storageProblems, wranglerProblems, noticesProblems } from './check-dist.mjs';
 
 const OG = `<meta property="og:title" content="T"><meta property="og:description" content="d"><meta property="og:url" content="https://stubstage.com/x">
 <meta property="og:type" content="website"><meta property="og:image" content="https://stubstage.com/og.png"><meta property="og:image:width" content="1200">
@@ -465,5 +466,35 @@ describe('check-dist: security headers (150c AC-13)', () => {
     expect(inlineScriptProblems('<script>alert(1)</script>', 'p').join()).toContain('inline script');
     expect(inlineScriptProblems('<a onclick="x()">x</a>', 'p').join()).toContain('inline event handler');
     expect(inlineScriptProblems('<a href="javascript:x()">x</a>', 'p').join()).toContain('javascript:');
+  });
+});
+
+describe('check-dist: third-party notices (gh-45b AC-5)', () => {
+  const expected = ['@fontsource/figtree', 'pagefind'];
+  const notices = (...names: string[]) => noticesText(names.map((name) => ({ name: name.replace('!', ''), version: '1.0.0', license: 'MIT', dir: '', files: name.endsWith('!') ? [] : [{ name: 'LICENSE', text: 'the licence' }] })));
+  const good = notices('@fontsource/figtree', 'pagefind');
+  const files = ['_astro/figtree-latin-400-normal.a1b.woff2', '_astro/figtree-latin-ext-700-italic.a1b.woff', 'pagefind/pagefind.js'];
+
+  it('passes on a correct build', () => {
+    expect(noticesProblems(good, expected, files)).toEqual([]);
+  });
+  it('fails when the file is missing', () => {
+    expect(noticesProblems(undefined, expected, files)).toEqual(['THIRD_PARTY_NOTICES.txt is missing']);
+  });
+  it('names an expected package without an entry', () => {
+    expect(noticesProblems(notices('pagefind'), expected, [])).toEqual(['THIRD_PARTY_NOTICES.txt: no entry for @fontsource/figtree']);
+  });
+  it('names an entry without a licence text', () => {
+    expect(noticesProblems(notices('@fontsource/figtree!', 'pagefind'), expected, [])).toEqual(['THIRD_PARTY_NOTICES.txt: @fontsource/figtree has no licence text']);
+  });
+  it('names an entry that is not expected', () => {
+    expect(noticesProblems(notices('@fontsource/figtree', 'pagefind', 'extra'), expected, [])).toEqual(['THIRD_PARTY_NOTICES.txt: extra is not in scripts/notices-data/expected-packages.json']);
+  });
+  it('reads fonts and pagefind from the files, not from the expected list', () => {
+    expect(noticesProblems('', [], ['_astro/rubik-latin-800-normal.x.ttf', 'pagefind/wasm.en.pagefind', '_astro/mystery.woff2'])).toEqual([
+      '_astro/rubik-latin-800-normal.x.ttf: no notices entry for @fontsource/rubik',
+      '_astro/mystery.woff2: cannot tell which package this font comes from',
+      'pagefind/: no notices entry for pagefind',
+    ]);
   });
 });
