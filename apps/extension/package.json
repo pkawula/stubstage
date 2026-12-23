@@ -2,6 +2,7 @@
   "name": "@stubstage/extension",
   "version": "0.0.4",
   "private": true,
+  "license": "AGPL-3.0-only",
   "type": "module",
   "scripts": {
     "dev": "node scripts/i18n.mjs compile && wxt",
