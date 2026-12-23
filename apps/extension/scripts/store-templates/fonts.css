@@ -1,0 +1,14 @@
+/* Local fonts for the store images: the @fontsource packages of this workspace, served by the render script as /fonts/<package>/ (no network). */
+@import url('/fonts/figtree/400.css');
+@import url('/fonts/figtree/500.css');
+@import url('/fonts/figtree/600.css');
+@import url('/fonts/figtree/700.css');
+@import url('/fonts/rubik/600.css');
+@import url('/fonts/rubik/700.css');
+@import url('/fonts/rubik/800.css');
+@import url('/fonts/martian-mono/400.css');
+@import url('/fonts/martian-mono/500.css');
+@import url('/fonts/noto-sans-jp/400.css');
+@import url('/fonts/noto-sans-jp/500.css');
+@import url('/fonts/noto-sans-jp/700.css');
+@import url('/fonts/noto-sans-jp/800.css');

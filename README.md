@@ -6,7 +6,7 @@
 
 Stubstage is a free Chrome extension that answers a page's requests with the responses you choose. Test a slow server, an error, an empty list or a rare case in under a minute, with no proxy, no server and no code changes.
 
-<p align="center"><img src="store-screenshots/2-cues.png" width="720" alt="Side panel showing a mock that answers in order: cue 1, cue 2, cue 3, cue 4"></p>
+<p align="center"><img src="store-assets/en/screenshot-2.png" width="720" alt="Stubstage side panel showing a mock that answers in order, next to the caption Replies in order"></p>
 
 ## What it does
 
@@ -49,7 +49,8 @@ To try a build, open `chrome://extensions`, turn on Developer mode, click **Load
 | `docs` | [Architecture](docs/ARCHITECTURE.md), [file format](docs/FORMAT.md), roadmap and research |
 | `brand` | Logo and icons |
 | `coming-soon` | The placeholder page for stubstage.com |
-| `store-screenshots` | Chrome Web Store screenshots and listing text |
+| `store-assets` | Chrome Web Store images and listing text per language (`pnpm store:assets`) |
+| `store-screenshots` | Chrome Web Store dashboard fields that are not translated (`LISTING.md`) |
 
 ## Words we use
 

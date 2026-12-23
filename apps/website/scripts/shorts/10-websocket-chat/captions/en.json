@@ -1,0 +1,9 @@
+{
+  "s1": "Build a live chat? Mock the WebSocket.",
+  "s2": "The mock says hello, then shows typing.",
+  "s3": "Then the reply arrives. No chat server running.",
+  "s4": "Install free: stubstage.com/install",
+  "endFree": "Free for Chrome",
+  "title": "Mock a WebSocket live chat in Chrome",
+  "hashtags": ["#Shorts", "#WebDev", "#WebSocket"]
+}

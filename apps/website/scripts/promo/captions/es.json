@@ -1,0 +1,10 @@
+{
+  "s1": "¿El backend no está listo? ¿La API falla?",
+  "s2": "Tu app se queda esperando al servidor.",
+  "s3": "Crea un mock de la petición en el panel lateral. Sin tocar el código.",
+  "s4": "Cambia de escena y prueba cada estado.",
+  "s5": "El registro muestra quién respondió: el mock o el servidor real.",
+  "s6": "Genera mocks con IA y tu propia clave.",
+  "s7": "Instala gratis: stubstage.com/install",
+  "endFree": "Gratis para Chrome"
+}

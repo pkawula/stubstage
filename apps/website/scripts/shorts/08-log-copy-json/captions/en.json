@@ -1,0 +1,10 @@
+{
+  "s1": "Run the page: a mock answers the request.",
+  "s2": "The Log tab shows who answered it.",
+  "s3": "Type in Filter to narrow the list.",
+  "s4": "Copy as JSON: the entries are on your clipboard.",
+  "s5": "Install free: stubstage.com/install",
+  "endFree": "Free for Chrome",
+  "title": "See which mock answered, and copy the log as JSON",
+  "hashtags": ["#Shorts", "#WebDev", "#APIMocking"]
+}

@@ -7,8 +7,7 @@ Stubstage: mock API responses
 Decide what your API says next. Mock fetch and XHR responses on the sites you choose, in order, slow or failing.
 
 ## Description
-
-Decide what your API says next.
+(Generated per language by `pnpm store:listing` into `store-assets/<lang>/listing.md` from the `listing.*` keys; the text below is the English source. The summary is `manifest.description`.)
 
 Stubstage answers your page's requests with the responses you choose. Test a slow server, an error, an empty list or a rare case in under a minute, with no proxy, no server and no code changes.
 

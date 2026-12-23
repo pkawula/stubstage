@@ -1,0 +1,13 @@
+{
+  "s1": "Make your API fail on the 3rd call.",
+  "s2": "Calls 1-2 answer 200, call 3 answers 500.",
+  "s3": "Run again: same failure, every time.",
+  "s4": "Install free: stubstage.com/install",
+  "endFree": "Free for Chrome",
+  "title": "Reproduce a flaky API error on demand in Chrome",
+  "hashtags": [
+    "#Shorts",
+    "#WebDev",
+    "#APIMocking"
+  ]
+}

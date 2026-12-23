@@ -1,0 +1,13 @@
+{
+  "s1": "Szczęśliwa ścieżka: strona dostaje dane.",
+  "s2": "Jedno kliknięcie sceny: pusta odpowiedź.",
+  "s3": "Kolejne kliknięcie: błąd serwera. Bez zmian w kodzie.",
+  "s4": "Zainstaluj za darmo: stubstage.com/install",
+  "endFree": "Za darmo dla Chrome",
+  "title": "Przełączaj sceny API w Chrome: dane, pusto, błąd",
+  "hashtags": [
+    "#Shorts",
+    "#WebDev",
+    "#MockowanieAPI"
+  ]
+}

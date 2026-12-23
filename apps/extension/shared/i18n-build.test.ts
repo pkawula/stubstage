@@ -47,7 +47,7 @@ describe('58d: manifest texts and _locales in the built output (AC-1, AC-2, AC-5
       expect([manifest.name, manifest.description, manifest.action.default_title, manifest.default_locale]).toEqual(['__MSG_manifest_name__', '__MSG_manifest_description__', '__MSG_manifest_actionTitle__', 'en']);
       expect(raw).not.toContain('Decide what your API says next');
       expect(readdirSync(join(dir, '_locales')).sort()).toEqual(['de', 'en', 'es', 'ja', 'pl']);
-      expect(JSON.parse(readFileSync(join(dir, '_locales', 'en', 'messages.json'), 'utf8'))).toMatchObject({ manifest_name: { message: 'Stubstage' }, manifest_description: { message: 'Decide what your API says next.' } });
+      expect(JSON.parse(readFileSync(join(dir, '_locales', 'en', 'messages.json'), 'utf8'))).toMatchObject({ manifest_name: { message: 'Stubstage' }, manifest_description: { message: 'Decide what your API says next. Mock fetch and XHR responses on the sites you choose, in order, slow or failing.' } });
       expect(all(join(dir, '_locales')).filter((f) => /x[abl]/i.test(f))).toEqual([]);
       for (const tag of ['pl', 'de', 'es', 'ja']) expect(JSON.parse(readFileSync(join(dir, '_locales', tag, 'messages.json'), 'utf8')), tag).toMatchObject({ manifest_name: { message: 'Stubstage' } });
     });

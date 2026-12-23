@@ -1,0 +1,13 @@
+{
+  "s1": "Haz que tu API falle en la 3.ª llamada.",
+  "s2": "Las llamadas 1-2 dan 200, la llamada 3 da 500.",
+  "s3": "Ejecútalo otra vez: el mismo fallo, siempre.",
+  "s4": "Instala gratis: stubstage.com/install",
+  "endFree": "Gratis para Chrome",
+  "title": "Reproduce un error intermitente de API a demanda en Chrome",
+  "hashtags": [
+    "#Shorts",
+    "#WebDev",
+    "#APIMocking"
+  ]
+}

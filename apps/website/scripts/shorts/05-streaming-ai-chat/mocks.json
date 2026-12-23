@@ -1,0 +1,61 @@
+{
+  "version": 1,
+  "scenes": [],
+  "mocks": [
+    {
+      "id": "assistant-sse-mock",
+      "name": "Stream /api/assistant",
+      "enabled": true,
+      "match": {
+        "methods": [
+          "POST"
+        ],
+        "url": {
+          "type": "contains",
+          "value": "/api/assistant"
+        }
+      },
+      "sequence": {
+        "pick": "order",
+        "cues": [
+          {
+            "type": "stream",
+            "kind": "fetch",
+            "format": "sse",
+            "steps": [
+              {
+                "do": "send",
+                "text": "{\"delta\":\"Mocked \"}"
+              },
+              {
+                "do": "wait",
+                "ms": 1200
+              },
+              {
+                "do": "send",
+                "text": "{\"delta\":\"reply \"}"
+              },
+              {
+                "do": "wait",
+                "ms": 1200
+              },
+              {
+                "do": "send",
+                "text": "{\"delta\":\"here\"}"
+              },
+              {
+                "do": "wait",
+                "ms": 1200
+              },
+              {
+                "do": "send",
+                "text": "[DONE]"
+              }
+            ],
+            "end": "close"
+          }
+        ]
+      }
+    }
+  ]
+}

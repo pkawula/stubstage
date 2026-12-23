@@ -19,8 +19,12 @@
     "record:scenarios": "AI_RECORD_SCENARIOS=1 vitest run apps/extension/shared/scenarios-record.test.ts",
     "ai:eval": "node apps/extension/scripts/ai-eval.mjs",
     "i18n:translate": "node apps/extension/scripts/i18n-translate.mjs",
+    "store:listing": "node apps/extension/scripts/store-listing.mjs",
     "clips": "node apps/website/scripts/clips.mjs",
-    "lab-cases": "node apps/website/scripts/lab-cases.mjs"
+    "promo": "node apps/website/scripts/promo.mjs",
+    "shorts": "node apps/website/scripts/shorts.mjs",
+    "lab-cases": "node apps/website/scripts/lab-cases.mjs",
+    "store:assets": "node apps/extension/scripts/store-assets.mjs"
   },
   "devDependencies": {
     "@types/node": "^26.6.11",

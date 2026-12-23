@@ -1,0 +1,13 @@
+{
+  "s1": "3回目の呼び出しで API を失敗させる。",
+  "s2": "呼び出し 1-2 は 200、3 は 500 を返す。",
+  "s3": "もう一度実行: 毎回同じ失敗。",
+  "s4": "無料でインストール: stubstage.com/install",
+  "endFree": "Chrome 向け・無料",
+  "title": "不安定な API エラーを Chrome でいつでも再現",
+  "hashtags": [
+    "#Shorts",
+    "#WebDev",
+    "#APIモック"
+  ]
+}

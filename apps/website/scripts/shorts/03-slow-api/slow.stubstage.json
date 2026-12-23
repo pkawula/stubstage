@@ -1,0 +1,20 @@
+{
+  "version": 1,
+  "scenes": [],
+  "mocks": [
+    {
+      "id": "slow-3s",
+      "name": "Answer after 3 seconds",
+      "enabled": true,
+      "match": { "methods": ["GET"], "url": { "type": "contains", "value": "/api/slow" }, "query": { "ms": { "equals": "0" } } },
+      "sequence": { "pick": "order", "cues": [{ "type": "response", "status": 200, "json": { "ok": true }, "delay": 3000 }] }
+    },
+    {
+      "id": "never-answers",
+      "name": "Never answer",
+      "enabled": true,
+      "match": { "methods": ["GET"], "url": { "type": "contains", "value": "/api/slow" }, "query": { "ms": { "equals": "50" } } },
+      "sequence": { "pick": "order", "cues": [{ "type": "fault", "kind": "timeout" }] }
+    }
+  ]
+}
