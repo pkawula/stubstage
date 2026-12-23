@@ -13,6 +13,8 @@ const json = (file) => JSON.parse(readFileSync(file, 'utf8'));
 const order = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
 const stylesheet = /\.(css|pcss|scss|sass|less|styl)$/;
 const path = (id) => id.split('?')[0];
+/** A stylesheet file, or the style block of a component (`X.astro?astro&type=style&…`). */
+const isStylesheet = (id) => stylesheet.test(path(id)) || /[?&]type=style\b/.test(id);
 
 export const readExpected = (dir = dataDir) => json(join(dir, 'expected-packages.json'));
 export const readFallbacks = (dir = dataDir) => json(join(dir, 'fallbacks.json')).map((f) => ({ ...f, text: readFileSync(join(dir, f.file), 'utf8') }));
@@ -20,13 +22,14 @@ export const readFallbacks = (dir = dataDir) => json(join(dir, 'fallbacks.json')
 /**
  * Collects the module ids and asset sources of vite builds. `plugin` goes into every real output build (workers too):
  * a module counts when it has rendered code or is a stylesheet; an emitted asset counts by its original file.
+ * `stylesOnly` is for builds whose JS is not served: only stylesheets and assets count.
  */
 export function createCollector() {
   const ids = new Set();
-  const add = (bundle) => {
+  const add = (bundle, { stylesOnly = false } = {}) => {
     for (const item of Object.values(bundle)) {
       if (item.type === 'chunk') {
-        for (const [id, module] of Object.entries(item.modules)) if (module.renderedLength > 0 || stylesheet.test(path(id))) ids.add(id);
+        for (const [id, module] of Object.entries(item.modules)) if ((!stylesOnly && module.renderedLength > 0) || isStylesheet(id)) ids.add(id);
       } else for (const file of item.originalFileNames ?? []) ids.add(file);
     }
   };
@@ -34,7 +37,7 @@ export function createCollector() {
 }
 
 /** The folder of an installed package, found from `from` the way node does. */
-function installed(name, from) {
+export function installed(name, from) {
   for (let dir = realpathSync(from); ; dir = dirname(dir)) {
     const found = join(dir, 'node_modules', name);
     if (existsSync(join(found, 'package.json'))) return realpathSync(found);
@@ -48,20 +51,25 @@ function helperOf(id) {
   if (name.startsWith('virtual:wxt-')) return 'wxt';
   if (name.startsWith('vite/')) return 'vite';
   if (name.startsWith('rolldown/')) return 'rolldown';
+  if (/^(virtual:)?astro:/.test(name)) return 'astro';
   return undefined;
 }
 
-/** vite comes with wxt and rolldown with vite: neither is a dependency of the extension itself. */
+/** vite comes with wxt (the extension) or astro (the website), and rolldown with vite: neither is a direct dependency. */
 function toolDir(tool, root) {
+  if (tool === 'astro') return installed('astro', root);
   let dir = root;
-  for (const name of ['wxt', 'vite', 'rolldown']) {
+  for (const name of [installed('wxt', root) ? 'wxt' : 'astro', 'vite', 'rolldown']) {
     dir = installed(name, dir);
     if (!dir || name === tool) return dir;
   }
 }
 
 /** The package folder of a module id, `null` for our own source, `undefined` when it cannot be told. */
-function packageDirOf(id, { root, repo }) {
+function packageDirOf(moduleId, { root, repo }) {
+  // Astro's wrapper of a page names the page's own file: `virtual:astro:page:src/pages/index@_@astro`.
+  const page = /^\0?virtual:astro:page:(.+)@_@(\w+)$/.exec(moduleId);
+  const id = page ? `${page[1]}.${page[2]}` : moduleId;
   const tool = helperOf(id);
   if (tool) return toolDir(tool, root);
   if (id.startsWith('\0')) return undefined;
@@ -97,11 +105,13 @@ export function bundledPackages(ids, { root, repo }) {
   return [...found.values()].sort((a, b) => order(a.name, b.name) || order(a.version, b.version));
 }
 
-/** The non-empty licence and notice files at the root of a package. */
+/** The non-empty licence and notice files at the root of a package, and in its licence folders (pagefind has `LICENSE/`). */
 function filesOf(dir) {
   return readdirSync(dir)
-    .filter((name) => /^(licen[cs]e|copying|notice)/i.test(name) && statSync(join(dir, name)).isFile())
+    .filter((name) => /^(licen[cs]e|copying|notice)/i.test(name))
     .sort(order)
+    .flatMap((name) => (statSync(join(dir, name)).isDirectory() ? readdirSync(join(dir, name)).sort(order).map((file) => `${name}/${file}`) : [name]))
+    .filter((name) => statSync(join(dir, name)).isFile())
     .map((name) => ({ name, text: readFileSync(join(dir, name), 'utf8') }))
     .filter((file) => file.text.trim());
 }
