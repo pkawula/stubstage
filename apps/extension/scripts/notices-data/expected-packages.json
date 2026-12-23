@@ -1,0 +1,19 @@
+[
+  "@cfworker/json-schema",
+  "@fontsource/figtree",
+  "@fontsource/martian-mono",
+  "@fontsource/rubik",
+  "@formatjs/fast-memoize",
+  "@formatjs/icu-messageformat-parser",
+  "@wxt-dev/browser",
+  "intl-messageformat",
+  "re2js",
+  "react",
+  "react-dom",
+  "rolldown",
+  "scheduler",
+  "valibot",
+  "vite",
+  "wxt",
+  "yaml"
+]
