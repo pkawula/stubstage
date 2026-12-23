@@ -25,4 +25,4 @@ In scope:
 
 ## GitHub private reporting
 
-GitHub private vulnerability reporting will be turned on when this repository becomes public (#45). Until then, use the email above.
+If the repository's Security tab on GitHub shows a **Report a vulnerability** button, you can use it too. The email above always works.
