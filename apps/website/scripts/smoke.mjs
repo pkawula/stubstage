@@ -365,6 +365,9 @@ export function articleIndexProblems(/** @type {string} */ html) {
 /** Pages whose security headers the smoke check reads (the 404 page is `/does-not-exist`). */
 export const HEADER_PATHS = ['/', '/docs', '/playground', '/privacy', '/does-not-exist'];
 
+/** Where /install must go: INSTALL_TARGET in wrangler.jsonc (its value is pinned in src/site.test.ts). */
+export const INSTALL_TARGET = /"INSTALL_TARGET":\s*"([^"]+)"/.exec(readFileSync(new URL('../wrangler.jsonc', import.meta.url), 'utf8'))?.[1] ?? '';
+
 /** The Set-Cookie lines of a response. */
 const cookiesOf = (/** @type {Response} */ res) => res.headers.getSetCookie();
 
@@ -457,11 +460,11 @@ export async function smoke(baseUrl, opts = {}) {
   // AC-7: install redirect.
   const install = await get('/install');
   if (install.status !== 302) fail('/install', `status ${install.status}, want 302`);
-  const target = new URL(install.headers.get('location') ?? '', base);
-  if (target.pathname !== '/') fail('/install', `location is ${install.headers.get('location')}, want /`);
+  const location = install.headers.get('location');
+  if (!INSTALL_TARGET || location !== INSTALL_TARGET) fail('/install', `location is ${location}, want ${INSTALL_TARGET || 'INSTALL_TARGET, which is missing in wrangler.jsonc'}`);
   if (cookiesOf(install).length) fail('/install', 'Set-Cookie on the redirect');
   if (install.headers.get('cache-control') !== 'no-store') fail('/install', `cache-control is ${install.headers.get('cache-control')}, want no-store`);
-  log('ok /install is a 302 to / with no-store and no cookie (not counted: host is not stubstage.com)');
+  log('ok /install is a 302 to INSTALL_TARGET with no-store and no cookie (not counted: host is not stubstage.com)');
 
   // AC-5: 404 page.
   const nf = await page('/does-not-exist', 404);
