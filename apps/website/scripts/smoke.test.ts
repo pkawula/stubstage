@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import labCases from '../src/data/lab-cases.json';
 import { describe, expect, it } from 'vitest';
-import { ARTICLE_PAGES, articleIndexProblems, articlePageProblems, COMPARE_PAGES, compareIndexProblems, comparePageProblems, DOCS_MENU, DOCS_PAGES, docsProblems, homeProblems, labLinkProblems, playgroundProblems, smoke, textOf, TABS } from './smoke.mjs';
+import { ARTICLE_PAGES, articleIndexProblems, articlePageProblems, COMPARE_PAGES, compareIndexProblems, comparePageProblems, DOCS_MENU, DOCS_PAGES, docsProblems, homeProblems, INSTALL_TARGET, labLinkProblems, playgroundProblems, smoke, textOf, TABS } from './smoke.mjs';
 
 const layout = (title: string, body: string) =>
   `<html lang="en"><head><title>${title}</title><link rel="canonical" href="https://stubstage.com/x"></head><body><nav aria-label="Main"></nav>${body}</body></html>`;
@@ -77,7 +77,7 @@ const PAGES: Record<string, { status: number; body: string; headers?: Record<str
   ...Object.fromEntries(COMPARE_PAGES.map((c) => [c.path, { status: 200, body: compareHtml(c) }])),
   '/articles': { status: 200, body: articleIndexHtml() },
   ...Object.fromEntries(ARTICLE_PAGES.map((a) => [a.path, { status: 200, body: articleHtml(a) }])),
-  '/install': { status: 302, body: '', headers: { location: '/', 'cache-control': 'no-store' } },
+  '/install': { status: 302, body: '', headers: { location: INSTALL_TARGET, 'cache-control': 'no-store' } },
   '/does-not-exist': {
     status: 404,
     body: layout(
@@ -115,12 +115,14 @@ describe('smoke (AC-5..8)', () => {
   it('fails when the home page lacks the landing copy', async () => {
     await expect(run({ ...PAGES, '/': { status: 200, body: layout('Home', '<h1>Stubstage</h1>') } })).rejects.toThrow('/ failed');
   });
-  it('fails when /install is not a 302 to /', async () => {
-    await expect(run({ ...PAGES, '/install': { status: 301, body: '', headers: { location: '/' } } })).rejects.toThrow('/install');
-    await expect(run({ ...PAGES, '/install': { status: 302, body: '', headers: { location: '/privacy' } } })).rejects.toThrow('/install');
+  it('fails when /install is not a 302 to the store listing', async () => {
+    await expect(run({ ...PAGES, '/install': { status: 301, body: '', headers: { location: INSTALL_TARGET } } })).rejects.toThrow('want 302');
+    for (const location of ['/', '/privacy', 'https://chromewebstore.google.com/detail/other']) {
+      await expect(run({ ...PAGES, '/install': { status: 302, body: '', headers: { location } } })).rejects.toThrow(`location is ${location}, want ${INSTALL_TARGET}`);
+    }
   });
   it('fails when /install is cacheable, when /privacy lacks the counting text, or a page has speculation rules or a prefetch link', async () => {
-    await expect(run({ ...PAGES, '/install': { status: 302, body: '', headers: { location: '/' } } })).rejects.toThrow('no-store');
+    await expect(run({ ...PAGES, '/install': { status: 302, body: '', headers: { location: INSTALL_TARGET } } })).rejects.toThrow('no-store');
     await expect(run({ ...PAGES, '/privacy': { status: 200, body: layout('Privacy', '<h1>Privacy policy</h1>') } })).rejects.toThrow('Cloudflare Web Analytics');
     await expect(run({ ...PAGES, '/privacy': { status: 200, body: PAGES['/privacy']!.body + '<script type="speculationrules">{}</script>' } })).rejects.toThrow('speculation');
     await expect(run({ ...PAGES, '/privacy': { status: 200, body: PAGES['/privacy']!.body + '<link rel="prefetch" href="/install">' } })).rejects.toThrow('prefetch');
