@@ -37,7 +37,7 @@ Needs Node 22+ and pnpm 11.
 pnpm install
 pnpm dev        # extension in a dev browser
 pnpm build      # production build in apps/extension/.output/chrome-mv3
-pnpm check      # lint, typecheck, unit tests, build and browser tests
+pnpm check      # lint, typecheck, unit tests, build, browser tests and the package install check
 ```
 
 To try a build, open `chrome://extensions`, turn on Developer mode, click **Load unpacked** and choose `apps/extension/.output/chrome-mv3`.
@@ -46,6 +46,7 @@ To try a build, open `chrome://extensions`, turn on Developer mode, click **Load
 |---|---|
 | `apps/extension` | The Chrome extension: WXT, React 19, TypeScript |
 | `packages/core` | Matching, mocks, the file format and the page engine, without browser APIs |
+| `packages/stubstage` | The `stubstage` package: a mock file in Playwright, without the extension ([docs](https://stubstage.com/docs/playwright)). Not on npm yet; `pnpm check:pack` checks an install from the tarball |
 | `docs` | [Architecture](docs/ARCHITECTURE.md), [file format](docs/FORMAT.md), roadmap and research |
 | `brand` | Logo and icons |
 | `coming-soon` | The placeholder page for stubstage.com |

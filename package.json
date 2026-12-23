@@ -1,5 +1,5 @@
 {
-  "name": "stubstage",
+  "name": "@stubstage/root",
   "private": true,
   "type": "module",
   "packageManager": "pnpm@11.1.2",
@@ -14,7 +14,8 @@
     "typecheck": "node apps/extension/scripts/i18n.mjs compile && pnpm -r typecheck",
     "test": "node apps/extension/scripts/i18n.mjs compile && vitest run",
     "test:e2e": "pnpm --filter @stubstage/extension test:e2e",
-    "check": "pnpm lint && pnpm typecheck && pnpm test && pnpm build && pnpm test:e2e",
+    "check:pack": "pnpm --filter stubstage check:pack",
+    "check": "pnpm lint && pnpm typecheck && pnpm test && pnpm build && pnpm test:e2e && pnpm check:pack",
     "ai:record": "node apps/extension/scripts/ai-record.mjs",
     "record:scenarios": "AI_RECORD_SCENARIOS=1 vitest run apps/extension/shared/scenarios-record.test.ts",
     "ai:eval": "node apps/extension/scripts/ai-eval.mjs",

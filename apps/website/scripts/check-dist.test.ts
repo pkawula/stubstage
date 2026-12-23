@@ -117,7 +117,7 @@ describe('check-dist: no browser storage (gh-41 AC-7)', () => {
 
 describe('check-dist: sitemap and robots (AC-9)', () => {
   const index = '<loc>https://stubstage.com/sitemap-0.xml</loc>';
-  const urls = ['', 'playground', 'privacy', 'docs', 'docs/first-mock', 'docs/test-lab', 'docs/sequences', 'docs/streams', 'docs/match-requests', 'docs/record-and-import', 'docs/api-checks', 'docs/ai-scenarios', 'docs/where-keys-are-kept', 'docs/limits', 'compare', 'compare/requestly', 'compare/tweak', 'compare/mokku', 'articles', 'articles/mock-api-response-in-chrome', 'articles/test-polling', 'articles/test-websocket-without-backend', 'articles/test-streaming-ai-reply-that-fails'].map((p) => `<loc>https://stubstage.com/${p}</loc>`).join('');
+  const urls = ['', 'playground', 'privacy', 'docs', 'docs/first-mock', 'docs/test-lab', 'docs/sequences', 'docs/streams', 'docs/match-requests', 'docs/record-and-import', 'docs/api-checks', 'docs/ai-scenarios', 'docs/where-keys-are-kept', 'docs/playwright', 'docs/limits', 'compare', 'compare/requestly', 'compare/tweak', 'compare/mokku', 'articles', 'articles/mock-api-response-in-chrome', 'articles/test-polling', 'articles/test-websocket-without-backend', 'articles/test-streaming-ai-reply-that-fails'].map((p) => `<loc>https://stubstage.com/${p}</loc>`).join('');
   const robots = 'User-agent: *\nAllow: /\n\nSitemap: https://stubstage.com/sitemap-index.xml\n';
   it('accepts a good set', () => expect(seoProblems(index, urls, robots)).toEqual([]));
   it('flags a missing page, the 404 page, a blocking robots.txt and a missing sitemap line', () => {
@@ -276,9 +276,9 @@ describe('check-dist: docs pages (gh-39a AC-7, AC-8)', () => {
     expect(docsPageProblems(good + clip.replace(/<img[^>]*>/, ''), 'd.html').join()).toContain('poster');
     expect(docsPageProblems(good + clip.replace('data-clip-play', ''), 'd.html').join()).toContain('Play button');
   });
-  it('lists the eleven docs pages', () => {
-    expect(Object.keys(DOCS_FILES)).toHaveLength(11);
-    expect(Object.keys(DOCS_FILES)).toContain('docs/where-keys-are-kept.html');
+  it('lists the twelve docs pages', () => {
+    expect(Object.keys(DOCS_FILES)).toHaveLength(12);
+    expect(Object.keys(DOCS_FILES)).toContain('docs/playwright.html');
   });
   it('wants the engine files and none of Pagefind UI, cookie or storage', () => {
     const names = ['pagefind.js', 'pagefind-entry.json', 'pagefind-worker.js', 'wasm.en.pagefind', 'pagefind.en_x.pf_meta'];
