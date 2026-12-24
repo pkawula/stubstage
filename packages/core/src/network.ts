@@ -276,7 +276,7 @@ export function withoutNetworkChanges(m: MockDef): MockDef {
 
 /** The mocks a page may get: active, usable as a whole, without network changes. Order is kept. */
 export const pageMocks = (file: { mocks: readonly MockDef[]; scenes: readonly SceneDef[] }): MockDef[] =>
-  file.mocks.filter((m) => isActive(m, file.scenes) && networkReasons(m).length === 0).map(withoutNetworkChanges);
+  file.mocks.filter((m) => isActive(m, file.scenes) && unsupportedReasons(m).length === 0).map(withoutNetworkChanges);
 
 // --- sites ---
 export interface Access {

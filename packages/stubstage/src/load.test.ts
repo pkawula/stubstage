@@ -135,4 +135,14 @@ describe('warnings (AC-18)', () => {
   it('is empty without such mocks', async () => {
     expect((await loadStage(write(file([mock('plain')])))).warnings).toEqual([]);
   });
+  it('has a line for a WebSocket mock that is skipped, and none for one that plays', async () => {
+    const socket = { type: 'stream', kind: 'websocket', steps: [], end: 'never' };
+    const ws = (id: string, cues: unknown[], over: object = {}) => mock(id, { sequence: { pick: 'order', cues }, ...over });
+    const { mocks, warnings } = await loadStage(write(file([ws('good', [socket]), ws('mixed', [socket, { type: 'response', status: 200 }]), ws('changed', [socket], { request: { headers } }), ws('off', [socket], { enabled: false, request: { headers } })])));
+    expect(warnings).toEqual([
+      'Mock "name of mixed": skipped as a whole, as in the panel: sequence.cues[1] type "response": not for a WebSocket mock',
+      'Mock "name of changed": skipped as a whole, as in the panel: request and response changes: not for a WebSocket mock',
+    ]);
+    expect(mocks.map((m) => m.id)).toEqual(['good']);
+  });
 });

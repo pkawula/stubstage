@@ -67,7 +67,7 @@ Redirects, changes of a request's address or query, and header changes of reques
 
 `stage.warnings` lists what cannot be done, one line for each mock:
 
-- A mock that the side panel skips as a whole because of these changes is skipped here too, with the reason.
+- A mock that the side panel skips as a whole, because of these changes or because a WebSocket mock cannot do what it asks, is skipped here too, with the reason.
 - `Set-Cookie` in response header changes does not change the stored cookies.
 - The request headers `Connection`, `Content-Length`, `Host`, `Keep-Alive`, `TE`, `Trailer`, `Transfer-Encoding` and `Upgrade` cannot be changed, and `Accept-Encoding` can only be set.
 
