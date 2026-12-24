@@ -1,4 +1,4 @@
-import { existsSync, readdirSync, readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { contrast } from './lib/contrast';
@@ -158,17 +158,6 @@ describe('responsive (AC-11)', () => {
   });
 });
 
-describe('privacy page (AC-6)', () => {
-  it('privacy has the text of coming-soon/privacy.html word for word', () => {
-    const old = repo('coming-soon/privacy.html');
-    if (!existsSync(old)) return; // coming-soon/ is deleted in a follow-up once the domain moves
-    const main = /<main>([\s\S]*?)<\/main>/.exec(readFileSync(old, 'utf8'))?.[1] ?? '';
-    const page = /<div class="policy">([\s\S]*?)\n<\/div>\n<\/Layout>/.exec(read('./pages/privacy.astro'))?.[1] ?? '';
-    expect(textOf(page)).toBe(textOf(main));
-    expect(textOf(page).length).toBeGreaterThan(3000);
-  });
-});
-
 describe('privacy page: counting visits (gh-41 AC-8)', () => {
   const page = () => textOf(/<div class="policy">([\s\S]*?)\n<\/div>\n<\/Layout>/.exec(read('./pages/privacy.astro'))?.[1] ?? '');
   it('names Cloudflare Web Analytics, /install and what is stored, and drops the "later" sentence', () => {
@@ -183,15 +172,6 @@ describe('privacy page: counting visits (gh-41 AC-8)', () => {
     expect(t).toMatch(/never stores your IP address, your browser details or a cookie/);
     expect(t).not.toContain('If we add visit statistics later');
     expect(t).toMatch(/legitimate interest in running a secure website, counting visits/);
-  });
-  it('coming-soon/privacy.html says the same, with the same date', () => {
-    const old = repo('coming-soon/privacy.html');
-    if (!existsSync(old)) return;
-    const html = readFileSync(old, 'utf8');
-    expect(textOf(html)).toContain('Cloudflare Web Analytics');
-    const date = /Last updated: [^<]+/.exec(html)?.[0];
-    expect(date).toBeDefined();
-    expect(page()).toContain(date);
   });
 });
 
@@ -217,7 +197,6 @@ describe('README (gh-41 AC-11)', () => {
     expect(r).not.toMatch(/Web Analytics auto-injection[^.]*is off/);
     expect(r).toContain('dist/server/wrangler.json');
     expect(r.indexOf('Enable Analytics Engine')).toBeLessThan(r.indexOf('Deploy `main`'));
-    expect(r).toMatch(/Do not upload it to the old coming-soon host/);
     expect(r.indexOf('shows the new text')).toBeLessThan(r.indexOf('Turn on Web Analytics'));
     expect(r).toMatch(/SELECT[\s\S]*blob1[\s\S]*stubstage_installs/);
     expect(r).toMatch(/cache-control: no-store/);
@@ -451,10 +430,8 @@ describe('privacy page: data that leaves the browser (#149)', () => {
     expect(t).toMatch(/change or clear the page address/);
     expect(t).toMatch(/HAR file with no known site makes mocks for every site you allowed/);
   });
-  it('AC-6: dated 24 December 2026, same text and date in coming-soon', () => {
+  it('AC-6: dated 24 December 2026', () => {
     expect(page()).toContain('Last updated: 24 December 2026');
-    const old = repo('coming-soon/privacy.html');
-    if (existsSync(old)) expect(readFileSync(old, 'utf8')).toContain('Last updated: 24 December 2026');
   });
   it('AC-7..10: README, MARKETING, LISTING and the home page say the same', () => {
     const readme = read('../../../README.md');

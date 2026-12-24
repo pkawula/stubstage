@@ -48,7 +48,6 @@ To try a build, open `chrome://extensions`, turn on Developer mode, click **Load
 | `packages/core` | Matching, mocks, the file format and the page engine, without browser APIs |
 | `docs` | [Architecture](docs/ARCHITECTURE.md), [file format](docs/FORMAT.md), roadmap and research |
 | `brand` | Logo and icons |
-| `coming-soon` | The placeholder page for stubstage.com |
 | `store-assets` | Chrome Web Store images and listing text per language (`pnpm store:assets`) |
 | `store-screenshots` | Chrome Web Store dashboard fields that are not translated (`LISTING.md`) |
 
