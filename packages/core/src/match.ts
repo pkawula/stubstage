@@ -35,7 +35,7 @@ export interface ConditionReport {
 // --- regex (linear-time engine only) ---
 const compiled = new Map<string, RE2JS | null>();
 
-function compile(pattern: string): RE2JS | null {
+export function compile(pattern: string): RE2JS | null {
   let re = compiled.get(pattern);
   if (re === undefined) {
     try {

@@ -71,9 +71,9 @@ describe('docs menu (AC-2)', () => {
     expect(readFileSync(here('./styles/docs.css'), 'utf8')).not.toContain('details-content');
     expect(readFileSync(here('./scripts/docs.ts'), 'utf8')).toContain('menu.open = wide.matches');
   });
-  it('lists the 11 pages in design order, Install at /docs', () => {
+  it('lists the 12 pages in design order, Install at /docs', () => {
     expect(DOCS_PAGES.map((p) => p.label)).toEqual([
-      'Install', 'Your first mock', 'Test lab', 'Sequences', 'Streams', 'Match requests', 'Record and import', 'API checks', 'AI scenarios', 'Where keys are kept', 'Limits',
+      'Install', 'Your first mock', 'Test lab', 'Sequences', 'Streams', 'Match requests', 'Record and import', 'API checks', 'AI scenarios', 'Where keys are kept', 'Playwright', 'Limits',
     ]);
     expect(DOCS_PAGES.map((p) => docsHref(p.slug)).slice(0, 3)).toEqual(['/docs', '/docs/first-mock', '/docs/test-lab']);
   });
@@ -180,7 +180,7 @@ describe('docs lab links (AC-5)', () => {
     'record-and-import.mdx': ['basics/fetch-json'],
     'limits.mdx': ['limits/web-worker-fetch', 'limits/service-worker-fetch', 'limits/html-page', 'limits/blank-iframe-fetch', 'limits/hidden-tab-timers', 'cookies/mock-set-cookie'],
   };
-  const noCallout = ['install.mdx', 'ai-scenarios.mdx', 'where-keys-are-kept.mdx'];
+  const noCallout = ['install.mdx', 'ai-scenarios.mdx', 'where-keys-are-kept.mdx', 'playwright.mdx'];
   it('the lab list is pinned to the lab commit of the e2e lock', () => {
     expect(labCases.commit).toBe(lock.commit);
     expect(labCases.cases.length).toBeGreaterThan(0);
@@ -272,6 +272,18 @@ describe('docs content (AC-5, AC-6)', () => {
     const text = page('ai-scenarios.mdx');
     expect(text.indexOf('<Ui>Try again</Ui>')).toBeLessThan(text.indexOf('<Ui>Add 3 scenarios</Ui>'));
     for (const line of ['Each scenario becomes its own scene. Only the first starts on.', 'Nothing is added until you review it.', '<Ui>Cancel</Ui> and <Ui>Discard</Ui>', 'Discard these 6 scenarios?', 'appears below those lists, above <Ui>Try again</Ui> and the add button', '<Ui>Retry 2 slots</Ui>', '<Ui>Note for the AI</Ui>']) expect(text, line).toContain(line);
+  });
+  it('Playwright shows the API, page and context, scenes and the log, and says it is not on npm yet (gh-161 AC-21)', () => {
+    const text = page('playwright.mdx');
+    for (const part of ["import { stubstage } from 'stubstage/playwright';", 'await stubstage(page, {', 'await stubstage(context, {', 'scene:', 'await stage.log()', 'stage.warnings', 'not on npm yet']) expect(text, part).toContain(part);
+    expect(docsTitle('Playwright')).toBe('Playwright: Stubstage docs');
+  });
+  it('Playwright lists every gap, and Limits links to it (gh-161 AC-22)', () => {
+    const text = page('playwright.mdx').toLowerCase();
+    for (const gap of ['redirects', 'header changes', 'web workers', 'shared workers', 'service workers', 'html page', 'page.setcontent', 'about:blank', 'popups', 'already open', "page.on('request')", 'waitforresponse', 'traces', 'har', 'set-cookie', 'cors', 'init scripts', 'page.clock', 'only chromium is tested']) expect(text, gap).toContain(gap);
+    expect(page('limits.mdx')).toContain('](/docs/playwright)');
+    expect(text).not.toContain('what is not applied');
+    expect(text).toContain('work as in the side panel');
   });
   it('Where keys are kept covers the six rules in plain words', () => {
     const text = page('where-keys-are-kept.mdx').toLowerCase();

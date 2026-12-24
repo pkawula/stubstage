@@ -10,7 +10,7 @@
     "zip": "node scripts/i18n.mjs compile && wxt zip",
     "typecheck": "node scripts/i18n.mjs && wxt prepare && tsc --noEmit",
     "i18n": "node scripts/i18n.mjs",
-    "test:e2e": "node scripts/i18n.mjs compile && wxt build && wxt build --mode e2e && node e2e/lab-prepare.mjs && playwright test",
+    "test:e2e": "node scripts/i18n.mjs compile && pnpm --filter stubstage build && wxt build && wxt build --mode e2e && node e2e/lab-prepare.mjs && playwright test",
     "test:real-apps": "node scripts/i18n.mjs compile && wxt build && wxt build --mode e2e && node e2e/real-apps/prepare.mjs && node e2e/lab-prepare.mjs && playwright test -c playwright.real-apps.config.ts",
     "speed:real-apps": "node scripts/i18n.mjs compile && wxt build && wxt build --mode e2e && node e2e/real-apps/prepare.mjs && node e2e/real-apps/speed.mjs"
   },
@@ -35,6 +35,7 @@
     "axios": "1.22.0",
     "jquery": "4.1.0",
     "socket.io-client": "4.8.4",
+    "stubstage": "workspace:*",
     "wxt": "^0.21.5"
   }
 }

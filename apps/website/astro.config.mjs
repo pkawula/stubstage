@@ -14,6 +14,8 @@ export default defineConfig({
   // No Astro sessions: no KV binding (the site is static, no cookies).
   session: false,
   trailingSlash: 'never',
+  // Code blocks are plain text: a highlighter writes inline styles.
+  markdown: { syntaxHighlight: false },
   build: { format: 'file' },
   server: { host: true, port: 4322 },
 });

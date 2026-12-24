@@ -12,6 +12,7 @@ export const DOCS_PAGES = [
   { label: 'API checks', slug: 'api-checks' },
   { label: 'AI scenarios', slug: 'ai-scenarios' },
   { label: 'Where keys are kept', slug: 'where-keys-are-kept' },
+  { label: 'Playwright', slug: 'playwright' },
   { label: 'Limits', slug: 'limits' },
 ] as const;
 
