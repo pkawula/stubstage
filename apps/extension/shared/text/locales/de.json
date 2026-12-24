@@ -703,8 +703,8 @@
     "offSite": "Anfragen, die dieser Mock ändert, gehen an {to}, eine andere Website. Sie können ihren Body und Login-Header (Cookies, Authorization) an {to} mitsenden.",
     "unknownSide": "Anfragen, die dieser Mock ändert, gehen an {to}. Stubstage kann nicht wissen, ob das die Website der ursprünglichen Anfrage und der Seite ist. Sie können ihren Body und Login-Header (Cookies, Authorization) an {to} mitsenden.",
     "unknownTo": "Stubstage kann nicht wissen, wohin Anfragen gehen, die dieser Mock ändert. Sie können ihren Body und Login-Header (Cookies, Authorization) an eine andere Website mitsenden.",
-    "headersTo": "die Header-Änderungen",
-    "toAndHeaders": "{to} und die Header-Änderungen",
+    "headersTo": "Header-Änderungen",
+    "toAndHeaders": "{to} und Header-Änderungen",
     "headersWarn": "Dieser Mock ändert sensible Header ({names}), die Anmeldung, Cookies oder den Browserschutz beeinflussen können. Er wartet auf deine Bestätigung, bevor er Anfragen ändert.",
     "chipHeaders": "Ändert {names}",
     "local": "Anfragen, die dieser Mock ändert, gehen an {to}, auf diesem Computer.",
@@ -852,7 +852,7 @@
     "features": {
       "matching": "Abgleich",
       "sequences": "Sequenzen",
-      "redirects": "Umleitungen und Anfrageänderungen",
+      "redirects": "Weiterleitungen und Anfrageänderungen",
       "streams": "Streams (SSE/WebSocket)",
       "record": "Aufnahme",
       "popup": "Popup",
@@ -1364,7 +1364,7 @@
       "format": "{path} muss dem Format {name} entsprechen",
       "constant": "{path} muss {shown} sein",
       "oneOf": "{path} passt zu keiner der erlaubten Formen",
-      "other": "{path} verstößt in der API-Datei gegen die Regel „{rule}“"
+      "other": "{path} verstößt gegen die Regel „{rule}“ in der API-Datei"
     },
     "statusNotListed": "Status {status} ist nicht in der API-Datei",
     "typeDetail": "Dieser Mock sendet {type}.",
