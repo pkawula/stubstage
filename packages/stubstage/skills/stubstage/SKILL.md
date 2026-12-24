@@ -123,7 +123,7 @@ const page = await context.newPage();
 
 ## Log
 
-`await stage.log()` returns an object with `entries`, one for each fetch, XHR, EventSource or WebSocket request, oldest first: `method`, `url` (secret query values are masked), `who`, `status` (mocked `response` and `stream` cues only), `mock.id` and `mock.cue` (when a mock matched; counted from 1), `scene`. It keeps entries across reloads and navigations (the newest 1,000 of each page).
+`await stage.log()` returns an object with `entries`, one for each fetch, XHR, EventSource or WebSocket request, oldest first: `method`, `url` (full address, secret query values masked), `who`, `status` (mocked `response` and `stream` cues only), `mock.id` and `mock.cue` (when a mock matched; counted from 1), `scene` (`id` and `name`). It keeps entries across reloads and navigations (the newest 1,000 of each page). The types `Stage`, `LogExport` and `LogExportEntry` are exported from `stubstage/playwright`.
 
 `who` says who answered:
 
