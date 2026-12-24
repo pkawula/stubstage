@@ -73,8 +73,8 @@ On Windows, or without symlinks, use that line or copy the folder.
 
 - Chromium only.
 - Requests made inside web workers, shared workers and service workers get no mocked answers.
-- The HTML page itself is not mocked, only the requests it makes.
-- Mocked requests do not show in Playwright's own network events. Use `stage.log()`.
+- Only fetch, XHR, EventSource and WebSocket requests are mocked, not the HTML page, images or other files.
+- Requests a mock answers itself do not show in Playwright's own network events. Use `stage.log()`.
 - Redirects and header changes in a file apply to every site the page asks. Check a file that is not yours before you use it.
 
 ## More

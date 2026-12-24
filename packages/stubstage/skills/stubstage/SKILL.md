@@ -29,7 +29,7 @@ test('the product list recovers after a server error', async ({ page }) => {
 ```
 
 - Call `stubstage` before `page.goto`. After a load, the mocks apply only from the next navigation or reload.
-- Pass a page, or a browser context to cover every page opened later and popups. One call for each; a second call is refused.
+- Pass a page, or a browser context to cover every page opened later and popups. One call per page or context; a page of a mocked context needs none (a second call is refused).
 - `file` is relative to the working directory (where you run the tests), not to the test file.
 - A bad file makes `stubstage` reject with each problem and its path in the file. This is how to check a file.
 
@@ -85,7 +85,8 @@ Conditions: `methods`, `url`, `query`, `headers`, `body`, `pageUrl`. An omitted 
   - `contains` and `regex`: tried on the full address with its query. Regex has no lookaround or backreferences.
   - `param`: a path such as `/api/users/:id`.
 - `query` and `headers`: each name has one or more of `equals`, `contains`, `regex`, `present` (true), `absent` (true).
-- `body`: `equals`, `contains`, `regex`, or `json` (the listed object keys must be in the body; arrays must be equal).
+- `headers` on fetch and XHR sees only headers the page code set, not those the browser adds (`Cookie`, `User-Agent`, `Referer`, `Origin`, `Accept`). So `absent` on `cookie` always holds and `present` never does.
+- `body`: one or more of `equals`, `contains`, `regex`, `json`; all given must hold. `json`: each listed key must be there with that value (objects may have more keys, arrays must be exactly equal).
 
 ### sequence and cues
 
@@ -93,13 +94,14 @@ Conditions: `methods`, `url`, `query`, `headers`, `body`, `pageUrl`. An omitted 
 
 - `after` (when the cues are used up): `last` (default, repeats the last cue), `loop`, `real` (real server).
 - A cue may have `repeat` (times it plays) and `delay` (ms, or an object with `min` and `max`).
-- Counters restart on reload, unless the sequence has `count` set to `tab`.
-- Other values of `pick`: `random` (cue `weight`), `call` (cue `calls`), `time` (cue `time`); `calls` and `time` are ranges with `from` and `to`.
+- Counters start again in every new document (reload, `goto`, a link to another page), unless `count` is `tab`. Each page counts alone.
+- To assert a loading state, give the cue a `delay` such as 1000 and `expect` the loading text before the result.
+- Other values of `pick`: `random` (cue `weight`), `call` (cue `calls`), `time` (cue `time`). `calls` and `time` are ranges with `from` and `to`, ends included: calls count from 1, time is ms since the first call. The first cue that fits plays (one without a range always fits), none means the real server, and `repeat` and `after` are ignored.
 
 Cue `type`:
 
-- `response`: `status` (200 to 599, required), `headers`, and at most one of `json`, `text`, `base64`. `json` sets the JSON content type.
-- `fault`: `kind` is `network-error` or `block` (the request fails), `timeout` (no answer until the page aborts) or `cut-body` (also needs `bytes`; the body breaks off).
+- `response`: `status` (200 to 599, required), `headers` (an object, name to value), and at most one of `json`, `text`, `base64`. `json` sets the JSON content type, `text` sets none. Status 204, 205 and 304 send no body.
+- `fault`: `kind` is `network-error` or `block` (the request fails), `timeout` (no answer until the page aborts) or `cut-body` (needs `bytes`; the body breaks off after them). `cut-body` may have `json`, `text` or `base64`, and then `status` and `headers`. Without a body it calls the real server and cuts that answer.
 - `real`: this call goes to the real server.
 
 A mock's own `response` field (next to `sequence`) is not an answer: it changes what the real server sends. For a made-up answer use a `response` cue.
@@ -121,25 +123,27 @@ const page = await context.newPage();
 
 ## Log
 
-`await stage.log()` returns an object with `entries`, one for each fetch, XHR, EventSource or WebSocket request, oldest first: `method`, `url` (secret query values are masked), `who`, `status`, `mock.id`, `mock.cue` (counted from 1), `scene`.
+`await stage.log()` returns an object with `entries`, one for each fetch, XHR, EventSource or WebSocket request, oldest first: `method`, `url` (secret query values are masked), `who`, `status` (mocked `response` and `stream` cues only), `mock.id` and `mock.cue` (when a mock matched; counted from 1), `scene`. It keeps entries across reloads and navigations (the newest 1,000 of each page).
 
 `who` says who answered:
 
 - `mock`: a mock of the file.
 - `real`: the real server.
 - `missed`: meant for a mock that was not ready, so the real server answered.
-- `aborted`: the page stopped the request first.
+- `aborted`: the page stopped the request before a cue was chosen.
 
-Wait for the UI with `expect` before you read the log. Assert `who` is `mock`, so a mock that did not match cannot pass unseen. Also read `stage.warnings`: it lists what cannot be applied.
+`mock` is logged when the cue is chosen, before `delay`: it is also the value for a `timeout` fault or a request cancelled during the delay.
+
+Wait for the UI with `expect` before you read the log. Filter entries by path and assert the whole list with `who`, as the test above does: `entries.every(...)` passes on an empty log. Also assert `stage.warnings`. It lists only redirect, query and header changes that cannot be made; a WebSocket mock that is skipped gives no warning.
 
 ## Gaps
 
 - Chromium only.
 - Requests inside web workers, shared workers and service workers get no mocked answers.
-- The HTML page itself is not mocked, only the requests it makes.
+- Only fetch, XHR, EventSource and WebSocket are mocked. Not the HTML page, images, scripts, styles, form posts, navigations, `sendBeacon` or server-side requests (SSR).
 - `about:blank` and `page.setContent` pages are not mocked. Open a page from a local server.
 - Popups of a page are not mocked: pass the context.
-- Mocked requests never reach the network: they are not in `page.on('request')`, `waitForResponse`, traces or HAR. Use the log.
+- A request a mock answers itself (not `real`, not `cut-body` without a body) never reaches the network: it is not in `page.on('request')`, `waitForResponse`, traces or HAR. Use the log.
 - Redirects and header changes in a file apply to every site the page asks. Check a file that is not yours before you use it.
 
 ## More
