@@ -4,6 +4,7 @@ import type { Stage, StubstageOptions } from '../types/playwright.cjs';
 import { createTabCounters } from './counters';
 import { loadStage } from './load';
 import { createLogStore } from './log-store';
+import { headerLimits, installNetwork, networkMocks } from './network';
 
 /** The name the page script reports under. */
 export const BINDING = '__stubstageRunner';
@@ -39,6 +40,12 @@ export function createStubstage(pageScript: string, version: string) {
         }
         return null;
       });
+      const changed = networkMocks(file);
+      if (changed.length > 0) {
+        const works = await installNetwork(target, file, (line) => void (warnings.includes(line) || warnings.push(line)));
+        const missing = 'its redirect, query and header changes are not applied, they need a Chromium browser that Playwright controls';
+        warnings.push(...changed.flatMap((m) => (works ? headerLimits(m) : [`Mock "${m.name}": ${missing}`])));
+      }
       const config = JSON.stringify({ binding: BINDING, mocks: encode(mocks) });
       await target.addInitScript({ content: `(function (__STUBSTAGE_CONFIG__) {\n${pageScript}\n})(${config});` });
       return {

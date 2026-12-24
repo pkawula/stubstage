@@ -48,26 +48,12 @@ function withScene(file: MockFile, wanted: string, path: string): MockFile {
   return { ...file, scenes: file.scenes.map((s) => ({ ...s, enabled: s.id === named[0]!.id })) };
 }
 
-/** The parts of a mock that only Chrome's network rules can do (core `network.ts`). */
-function notApplied({ request, response }: MockDef): string[] {
-  const q = request?.query;
-  return [
-    ...(request?.headers?.length ? ['request.headers'] : []),
-    ...(request?.redirect !== undefined ? ['request.redirect'] : []),
-    ...(request?.replaceUrl ? ['request.replaceUrl'] : []),
-    ...(q && (Object.keys(q.set ?? {}).length > 0 || (q.remove?.length ?? 0) > 0) ? ['request.query'] : []),
-    ...(response?.headers?.length ? ['response.headers'] : []),
-  ];
-}
-
-function warningsOf(file: MockFile): string[] {
-  return file.mocks.flatMap((m) => {
-    const parts = isActive(m, file.scenes) ? notApplied(m) : [];
-    if (parts.length === 0) return [];
-    const skipped = networkReasons(m).length > 0 ? ' (the whole mock is skipped, as in the panel)' : '';
-    return [`Mock "${m.name}": not applied here: ${parts.join(', ')}${skipped}`];
+/** The mocks that are skipped as a whole, with the reasons the panel shows. */
+const warningsOf = (file: MockFile): string[] =>
+  file.mocks.flatMap((m) => {
+    const reasons = isActive(m, file.scenes) ? networkReasons(m) : [];
+    return reasons.length > 0 ? [`Mock "${m.name}": skipped as a whole, as in the panel: ${reasons.join('; ')}`] : [];
   });
-}
 
 /** Reads and checks a mock file. Rejects with the absolute path and every problem; the file on disk is never changed. */
 export async function loadStage(path: string, scene?: string): Promise<Loaded> {

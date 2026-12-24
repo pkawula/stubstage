@@ -45,6 +45,20 @@ describe('install', () => {
   });
 });
 
+describe('network changes', () => {
+  const net = join(dir, 'net.json');
+  writeFileSync(net, JSON.stringify({ version: 1, scenes: [], mocks: [{ id: 'n', name: 'N', enabled: true, match: {}, request: { headers: [{ op: 'set', name: 'x-a', value: 'v' }] } }] }));
+  it('a browser that cannot make them gives a warning, the rest is installed', async () => {
+    const browser = { newBrowserCDPSession: () => Promise.reject(new Error('CDP session is only available in Chromium')) };
+    for (const got of [browser, null]) {
+      const { context, raw } = fakes();
+      Object.assign(raw.context, { browser: () => got });
+      expect((await stubstage(context, { file: net })).warnings).toEqual([expect.stringMatching(/^Mock "N": .*not applied.*Chromium/)]);
+      expect(raw.context.addInitScript).toHaveBeenCalled();
+    }
+  });
+});
+
 describe('log', () => {
   const setup = async () => {
     const f = fakes();

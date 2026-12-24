@@ -112,21 +112,19 @@ describe('warnings (AC-18)', () => {
   const net = [
     mock('rh', { request: { headers } }),
     mock('rd', { sequence: undefined, request: { redirect: 'http://other.test/x' } }),
-    mock('ru', { sequence: undefined, request: { replaceUrl: { find: '/a', with: '/b' } } }),
+    mock('ru', { sequence: undefined, request: { replaceUrl: { find: '/ru', with: '/b' } } }),
     mock('rq', { request: { query: { set: { a: '1' } } } }),
     mock('res', { response: { headers, status: 201 } }),
-    mock('both', { request: { headers, body: { type: 'replace', text: 'x' } }, response: { headers } }),
   ];
-  it('has one line per active mock, with its name and the parts, and no values', async () => {
-    const path = write(file([...net, mock('plain'), mock('off', { enabled: false, request: { headers } }), mock('off-scene', { sceneId: 's', request: { headers } })], [scene('s', 'S', false)]));
+  const skipped = { request: { headers }, match: { body: { contains: 'x' } } };
+  it('has none for network changes that can be made', async () => {
+    expect((await loadStage(write(file(net)))).warnings).toEqual([]);
+  });
+  it('has one line per active mock that is skipped as a whole, with the reason and no values', async () => {
+    const path = write(file([...net, mock('no', skipped), mock('off', { ...skipped, enabled: false }), mock('off-scene', { ...skipped, sceneId: 's' })], [scene('s', 'S', false)]));
     const { warnings } = await loadStage(path);
-    expect(warnings).toHaveLength(net.length);
-    for (const [i, part] of ['request.headers', 'request.redirect', 'request.replaceUrl', 'request.query', 'response.headers', 'request.headers, response.headers'].entries()) {
-      expect(warnings[i]).toContain(`"name of ${net[i]!.id}"`);
-      expect(warnings[i]).toContain(part);
-    }
-    expect(warnings.join()).not.toContain('secret-value');
-    expect((await loadStage(path, 's')).warnings).toHaveLength(net.length + 1);
+    expect(warnings).toEqual(['Mock "name of no": skipped as a whole, as in the panel: match.body: network changes can only use methods, url and page URL conditions']);
+    expect((await loadStage(path, 's')).warnings).toHaveLength(2);
   });
   it('plays the other parts exactly when the panel does', async () => {
     const path = write(file([...net, mock('plain')]));
