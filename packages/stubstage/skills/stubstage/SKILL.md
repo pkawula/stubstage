@@ -94,9 +94,9 @@ Conditions: `methods`, `url`, `query`, `headers`, `body`, `pageUrl`. An omitted 
 
 - `after` (when the cues are used up): `last` (default, repeats the last cue), `loop`, `real` (real server).
 - A cue may have `repeat` (times it plays) and `delay` (ms, or an object with `min` and `max`).
-- Counters start again in every new document (reload, `goto`, a link to another page), unless `count` is `tab`. Each page counts alone.
+- Counters start again in every new document (reload, `goto`, a full page load), unless `count` is `tab`. Each page counts alone.
 - To assert a loading state, give the cue a `delay` such as 1000 and `expect` the loading text before the result.
-- Other values of `pick`: `random` (cue `weight`), `call` (cue `calls`), `time` (cue `time`). `calls` and `time` are ranges with `from` and `to`, ends included: calls count from 1, time is ms since the first call. The first cue that fits plays (one without a range always fits), none means the real server, and `repeat` and `after` are ignored.
+- Other values of `pick`: `random` (cue `weight`), `call` (cue `calls`), `time` (cue `time`). `calls` and `time` are ranges with `from` and `to`, ends included: calls count from 1, time is ms since the first call. With `call` and `time`, the first cue that fits plays (one without a range always fits), none means the real server, and `repeat` and `after` are ignored.
 
 Cue `type`:
 
