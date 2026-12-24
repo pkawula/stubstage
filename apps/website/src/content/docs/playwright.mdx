@@ -86,3 +86,21 @@ Redirects, changes of a request's address or query, and header changes of reques
 - There is no fixed order between Stubstage and your own init scripts, so do not replace `fetch` in one of them.
 - `page.clock` changes the timers of the page, so it can affect delays.
 - Only Chromium is tested.
+
+## For AI agents
+
+The package ships a [short guide for AI agents](https://github.com/pkawula/stubstage/blob/main/packages/stubstage/skills/stubstage/SKILL.md) to the file format and its use here. Once installed, it is at `node_modules/stubstage/skills/stubstage/SKILL.md` and fits your version.
+
+For Claude Code, link it as a skill. It then updates with the package:
+
+```sh
+mkdir -p .claude/skills && ln -s ../../node_modules/stubstage/skills/stubstage .claude/skills/stubstage
+```
+
+For other agents, paste this line in `AGENTS.md`:
+
+```md
+To mock API answers in Playwright tests with Stubstage, read `node_modules/stubstage/skills/stubstage/SKILL.md` first.
+```
+
+On Windows, or without symlinks, use that line or copy the folder.

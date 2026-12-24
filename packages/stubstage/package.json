@@ -23,7 +23,7 @@
   "typesVersions": {
     "*": { "playwright": ["./types/playwright.d.cts"] }
   },
-  "files": ["dist", "types", "THIRD_PARTY_NOTICES.txt"],
+  "files": ["dist", "types", "skills", "THIRD_PARTY_NOTICES.txt"],
   "publishConfig": {
     "access": "public"
   },
