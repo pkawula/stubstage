@@ -1308,7 +1308,7 @@
     },
     "offsite.importButton": {
       "round": "retranslated",
-      "reason": "The parenthetical is the same English as importer.waitNote, which uses '確定を待ちます'; use 確定 here too, e.g. '（N 件のモックはオフの状態で確定を待ちます）', instead of '確認待ち'."
+      "reason": "The mocks wait for the user's later per-mock confirm, which is 確認 in this feature (確認するまで, 確認待ち, 確認済み), but \"確定を待ちます\" reuses the word for confirming the import; use 確認 for the mocks and keep インポートを確定 for the import."
     },
     "log.exportJson": {
       "round": "retranslated",
@@ -1317,6 +1317,10 @@
     "asyncapi.notRead": {
       "round": "retranslated",
       "reason": "'形式を未読み取り' is ungrammatical (を with a noun); use a chip-style phrase such as '形式は未読み取り' or '形式を読み取っていません'."
+    },
+    "importer.waitNote": {
+      "round": "retranslated",
+      "reason": "The mocks wait for the user's later per-mock confirm, which is 確認 everywhere in this feature (確認するまで, 確認待ち, 確認済み, and offsite.importButton: オフの状態で確認を待ちます), but \"確定を待ちます\" reuses the word for confirming the import; use 確認を待ちます so it matches the button next to it."
     },
     "form.lastPlayed": {
       "round": "retranslated",
@@ -1335,9 +1339,7 @@
       "reason": "\"何も送信しません\" says Stubstage sends nothing to anyone (contradicting the optional AI item); the English says it sends nothing to us, so state that nothing is sent to us/the developer, e.g. \"当方には何も送信しません\"."
     }
   },
-  "stillFlagged": {
-    "offsite.importButton": "The mocks wait for the user's later per-mock confirm, which is 確認 in this feature (確認するまで, 確認待ち, 確認済み), but \"確定を待ちます\" reuses the word for confirming the import; use 確認 for the mocks and keep インポートを確定 for the import."
-  },
+  "stillFlagged": {},
   "unchecked": [],
   "machineSince": []
 }

@@ -1484,7 +1484,7 @@
     },
     "log.helpLives": {
       "round": "retranslated",
-      "reason": "'Es lebt' is a literal calque; use 'Es wird nur im Browserspeicher (Session Storage) gehalten …'."
+      "reason": "\"erlaubte Websites\" breaks the stored term choice for allowed sites, use \"erlaubte Seiten\"; also \"bei Leeren\" is ungrammatical for the Clear button, put the button label in quotes (e.g. bei Klick auf „Leeren“)."
     },
     "share.addAsCopy": {
       "round": "retranslated",
@@ -1600,7 +1600,6 @@
     "mocks.moveDown": "The verb 'move' is missing, so this screen-reader-only button label (aria-label) does not read as an action; add the verb, e.g. '{name} nach unten verschieben' (never shown visually, so exceeding the soft length is fine).",
     "mocks.moveSceneUp": "The verb 'move' is missing, so this screen-reader-only button label (aria-label) does not read as an action; add the verb, e.g. 'Szene {name} nach oben verschieben' (never shown visually, so exceeding the soft length is fine).",
     "mocks.moveSceneDown": "The verb 'move' is missing, so this screen-reader-only button label (aria-label) does not read as an action; add the verb, e.g. 'Szene {name} nach unten verschieben' (never shown visually, so exceeding the soft length is fine).",
-    "log.helpLives": "\"erlaubte Websites\" breaks the stored term choice for allowed sites, use \"erlaubte Seiten\"; also \"bei Leeren\" is ungrammatical for the Clear button, put the button label in quotes (e.g. bei Klick auf „Leeren“).",
     "openapi.selectAll": "Unnatural English word order: the infinitive must come last in German, so put the group before the verb, like \"Alle in {g} auswählen\".",
     "openapi.selectNone": "Literal word-for-word with English word order; the button clears the selection of the group, so say that naturally with the verb last, like \"Auswahl in {g} aufheben\"."
   },

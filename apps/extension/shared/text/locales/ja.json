@@ -716,7 +716,7 @@
     "saveConfirmLabel": "モック {name} を保存して {to} を確認",
     "fixFirst": "保存して確認するには、先に次を修正する必要があります:",
     "confirmed": "確認済み",
-    "importButton": "インポートを確定{n, plural, =0 {} other {（{n, plural, other {{n, number, ::group-off} 件のモック}}はオフの状態で確定を待ちます）}}"
+    "importButton": "インポートを確定{n, plural, =0 {} other {（{n, plural, other {{n, number, ::group-off} 件のモック}}はオフの状態で確認を待ちます）}}"
   },
   "mocks": {
     "empty": "モックはまだありません",
@@ -1021,7 +1021,7 @@
     "otherTitle": "その他のよくある問題",
     "exportTitle": "モックをエクスポート",
     "confirm": "インポートを確定",
-    "waitNote": "{n, plural, other {{n, number, ::group-off} 件のモック}}は、オフの状態で確定を待ちます。",
+    "waitNote": "{n, plural, other {{n, number, ::group-off} 件のモック}}は、オフの状態で確認を待ちます。",
     "kind1About": "Chrome または Firefox で保存したネットワークログ",
     "kind2Name": "OpenAPI 3.x または Swagger 2.0",
     "kind2About": "JSON または YAML。エンドポイントを選び、モックをファイルと照合します",
