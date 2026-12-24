@@ -51,12 +51,30 @@ test('the cart answers with an error', async ({ page }) => {
 
 Pass a browser context instead of a page to cover all its new pages and popups. Add `scene: 'Checkout fails'` to switch on one scene of the file.
 
+## For AI agents
+
+The package ships a [short guide for AI agents](https://github.com/pkawula/stubstage/blob/main/packages/stubstage/skills/stubstage/SKILL.md) to the file format and its use here. Once installed, it is at `node_modules/stubstage/skills/stubstage/SKILL.md` and fits your version.
+
+For Claude Code, link it as a skill. It then updates with the package:
+
+```sh
+mkdir -p .claude/skills && ln -s ../../node_modules/stubstage/skills/stubstage .claude/skills/stubstage
+```
+
+For other agents, paste this line in `AGENTS.md`:
+
+```md
+To mock API answers in Playwright tests with Stubstage, read `node_modules/stubstage/skills/stubstage/SKILL.md` first.
+```
+
+On Windows, or without symlinks, use that line or copy the folder.
+
 ## Limits
 
 - Chromium only.
 - Requests made inside web workers, shared workers and service workers get no mocked answers.
-- The HTML page itself is not mocked, only the requests it makes.
-- Mocked requests do not show in Playwright's own network events. Use `stage.log()`.
+- Only fetch, XHR, EventSource and WebSocket requests are mocked, not the HTML page, images or other files.
+- Requests a mock answers itself do not show in Playwright's own network events. Use `stage.log()`.
 - Redirects and header changes in a file apply to every site the page asks. Check a file that is not yours before you use it.
 
 ## More
