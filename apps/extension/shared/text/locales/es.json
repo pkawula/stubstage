@@ -182,7 +182,9 @@
     "languageMachineNote": "Este idioma se tradujo automáticamente y aún no lo ha revisado una persona.",
     "languageRequest": "Solicitar un idioma",
     "languageReport": "Informar de un problema de traducción",
-    "languageOpensGithub": "(abre GitHub en una pestaña nueva)"
+    "languageOpensGithub": "(abre GitHub en una pestaña nueva)",
+    "donate": "Donar",
+    "donateOpens": "(abre buycoffee.to en una pestaña nueva)"
   },
   "ai": {
     "providers": {

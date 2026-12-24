@@ -215,3 +215,26 @@ test('AC-10: axe finds nothing on settings empty, with sites, and with an import
   await expect(page.getByRole('button', { name: 'Cancel' })).toBeVisible();
   await run(page, 'preview');
 });
+
+const locale = (tag: string) => (JSON.parse(readFileSync(new URL(`../shared/text/locales/${tag}.json`, import.meta.url), 'utf8')) as { options: { donate: string; donateOpens: string } }).options;
+
+test('#48 AC-3: a Donate link is the last item, after Language, with no heading', async ({ context, worker }) => {
+  const page = await settings(context, worker);
+  const link = page.getByRole('link', { name: 'Donate (opens buycoffee.to in a new tab)', exact: true });
+  await expect(link).toHaveText('Donate');
+  await expect(link).toHaveAttribute('href', 'https://buycoffee.to/stubstage');
+  await expect(link).toHaveAttribute('target', '_blank');
+  await expect(link).toHaveAttribute('rel', 'noopener noreferrer');
+  await expect(page.locator('select')).toBeVisible();
+  expect(await link.evaluate((e) => e.closest('main > *') === document.querySelector('main')!.lastElementChild)).toBe(true);
+  await expect(page.getByRole('heading', { level: 2 })).toHaveText(['Allowed sites', 'Share mocks', 'Language']);
+});
+
+test('#48 AC-4: the Donate link text and hint follow the language', async ({ context, worker }) => {
+  const page = await settings(context, worker);
+  for (const tag of ['en', 'pl', 'de', 'es', 'ja']) {
+    await worker.evaluate((t) => chrome.storage.local.set({ 'stubstage:lang': t }), tag);
+    const { donate, donateOpens } = locale(tag);
+    await expect(page.getByRole('link', { name: `${donate} ${donateOpens}`, exact: true })).toHaveText(donate);
+  }
+});

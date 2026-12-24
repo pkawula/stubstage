@@ -49,7 +49,6 @@ To try a build, open `chrome://extensions`, turn on Developer mode, click **Load
 | `packages/stubstage` | The `stubstage` package: a mock file in Playwright, without the extension ([docs](https://stubstage.com/docs/playwright)). Not on npm yet; `pnpm check:pack` checks an install from the tarball |
 | `docs` | [Architecture](docs/ARCHITECTURE.md), [file format](docs/FORMAT.md), roadmap and research |
 | `brand` | Logo and icons |
-| `coming-soon` | The placeholder page for stubstage.com |
 | `store-assets` | Chrome Web Store images and listing text per language (`pnpm store:assets`) |
 | `store-screenshots` | Chrome Web Store dashboard fields that are not translated (`LISTING.md`) |
 
@@ -59,6 +58,12 @@ To try a build, open `chrome://extensions`, turn on Developer mode, click **Load
 - **Cue**: one step of a mock, such as a response, a fault or "go to the real server".
 - **Scene**: a group of mocks you switch on or off together.
 
+## Contributing
+
+Bug reports and ideas are welcome: see [CONTRIBUTING.md](CONTRIBUTING.md). Report security problems privately: see [SECURITY.md](SECURITY.md).
+
 ## License
 
-To be added before the first public release (AGPL-3.0 planned).
+Copyright (C) 2026 Piotr Kawula
+
+Stubstage is licensed under the GNU Affero General Public License, version 3 only (AGPL-3.0-only). See [LICENSE](LICENSE).
