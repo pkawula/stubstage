@@ -16,13 +16,13 @@ describe('licence (#45 AC-6)', () => {
     expect(createHash('sha256').update(text).digest('hex')).toBe(AGPL_3_SHA256);
   });
 
-  it('every tracked package.json says AGPL-3.0-only and stays private', () => {
+  it('every tracked package.json says AGPL-3.0-only, and only stubstage is not private (#194 AC-1)', () => {
     const files = execFileSync('git', ['ls-files', '--', 'package.json', '*/package.json'], { cwd: root, encoding: 'utf8' }).split('\n').filter(Boolean);
-    expect(files).toEqual(expect.arrayContaining(['package.json', 'packages/core/package.json', 'apps/extension/package.json', 'apps/website/package.json']));
+    expect(files).toEqual(expect.arrayContaining(['package.json', 'packages/core/package.json', 'apps/extension/package.json', 'apps/website/package.json', 'packages/stubstage/package.json']));
     for (const file of files) {
       const pkg = JSON.parse(read(file)) as { license?: string; private?: boolean };
       expect(pkg.license, file).toBe('AGPL-3.0-only');
-      expect(pkg.private, file).toBe(true);
+      expect(pkg.private, file).toBe(file === 'packages/stubstage/package.json' ? undefined : true);
     }
   });
 });
