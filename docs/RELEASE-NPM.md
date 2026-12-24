@@ -2,26 +2,28 @@
 
 Only the owner can do these steps. CI never publishes: it **stages** a version, and the owner approves it on npm with 2FA. The workflow is [`release-npm.yml`](../.github/workflows/release-npm.yml).
 
+The `npm stage` commands below need npm 11.15.0 or newer (`npm --version`). To update: `npm install --global npm@11.15.0`.
+
 ## 1. First publish (0.1.0, by hand)
 
 npm needs one published version before it accepts a trusted publisher. Do **not** push a tag `npm-v0.1.0`.
 
+**Before you start:** the agent guide ([#196](https://github.com/pkawula/stubstage/issues/196)) ships in 0.1.0, so it must be in `main`. A published version cannot be replaced.
+
 1. On GitHub, open Actions, **Release npm**, **Run workflow** on `main`. The `check` job must pass and `stage` must be skipped.
-2. Start from a clean `main`. `git status --short` must print nothing:
+2. Use a fresh clone of `main`, so that no local file gets into the package:
 
    ```bash
-   git switch main
-   git pull --ff-only
-   git status --short
+   git clone https://github.com/pkawula/stubstage.git "$HOME/stubstage-publish"
+   cd "$HOME/stubstage-publish"
    pnpm install --frozen-lockfile
    pnpm --filter stubstage exec playwright install chromium
    ```
 
-3. Run all checks, then keep the tarball that was tested. The folder must be an absolute path:
+3. Run all checks and keep the tarball that was tested. Run it as one command: it removes an old tarball first and stops at the first failure. Go on only when it ends with `tested tarball:`.
 
    ```bash
-   pnpm check
-   pnpm check:pack "$HOME/stubstage-release"
+   rm -rf "$HOME/stubstage-release" && pnpm check && pnpm check:pack "$HOME/stubstage-release"
    ```
 
 4. Publish that file. npm asks for 2FA:
@@ -37,7 +39,7 @@ npm needs one published version before it accepts a trusted publisher. Do **not*
    npm view stubstage version license repository.url
    ```
 
-6. Update the texts that say "not on npm yet": `README.md` (the `packages/stubstage` row) and `apps/website/src/content/docs/playwright.mdx` (second paragraph).
+6. Update the texts that say "not on npm yet": `README.md` (the `packages/stubstage` row) and `apps/website/src/content/docs/playwright.mdx` (second paragraph). `apps/website/src/docs.test.ts` checks for that text, so change it too.
 
 ## 2. Trusted publisher (once)
 
@@ -57,7 +59,7 @@ npm does not check these values when you save them. A typing mistake shows only 
 
 ## 3. Normal release
 
-1. Change `version` in `packages/stubstage/package.json` to a plain `X.Y.Z`, and the version in `packages/stubstage/src/package.test.ts`. Merge to `main`.
+1. Change `version` in `packages/stubstage/package.json` to a plain `X.Y.Z`. Merge to `main`.
 2. Tag the merged commit and push only the tag:
 
    ```bash
@@ -68,14 +70,21 @@ npm does not check these values when you save them. A typing mistake shows only 
    ```
 
 3. Wait for **Release npm** on GitHub. It checks the tag, runs the checks, and stages the tarball it tested.
-4. On npmjs.com, open **Staged Packages**. Check the version and the files, then approve with 2FA. In a terminal: `npm stage list stubstage`, then `npm stage approve <stage-id>`.
-5. Check it: `npm view stubstage version`.
+4. Check that the stage is yours. **Approve only a stage that matches a tag you pushed**: anyone who can push a tag to this repository can start a stage, also from a commit that is not in `main`.
+   - The run on GitHub is for your tag, and its commit is the one that `git rev-parse npm-vX.Y.Z` prints.
+   - The last step of its `stage` job prints the version and the stage id. Both are the same on npm.
+5. On npmjs.com, open **Staged Packages**, look at the files, then approve with 2FA. In a terminal: `npm stage list stubstage`, then `npm stage approve <stage-id>`. Reject a stage you do not know.
+6. Check it: `npm view stubstage version`.
+
+### Optional: protect the tags
+
+We recommend a tag ruleset, so that only you can make release tags. On GitHub: **Settings**, **Rules**, **Rulesets**, **New tag ruleset**. Target the tags `npm-v*`, restrict creations, updates and deletions, and put only yourself (the repository admin role) on the bypass list.
 
 ## 4. When something goes wrong
 
 | Problem | What to do |
 |---|---|
-| `check` failed for a passing reason, such as a network error | Re-run the failed jobs on GitHub. |
+| `check` failed for a temporary reason, such as a network error or a test that hit its time limit | Re-run the failed jobs on GitHub. |
 | `check` failed because of the code | Nothing was staged. Fix it on `main`, delete the tag (below) and tag the new commit. |
 | Tag on the wrong commit, or not the package version | The run stops before staging. Delete the tag and push the right one. If the wrong commit is in `main` and was staged, reject the stage first. |
 | `stage` failed with a login error (`ENEEDAUTH`) | The trusted publisher is missing, wrong or expired. Compare it with the table in step 2, save it again, then re-run the failed jobs. |

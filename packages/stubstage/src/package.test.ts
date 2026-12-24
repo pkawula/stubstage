@@ -16,7 +16,7 @@ describe('package names', () => {
   it('AC-1: the package is ready for npm', () => {
     const pkg = json('packages/stubstage/package.json');
     expect(pkg).toMatchObject({
-      version: '0.1.0',
+      version: expect.stringMatching(/^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/),
       license: 'AGPL-3.0-only',
       repository: { type: 'git', url: 'git+https://github.com/pkawula/stubstage.git', directory: 'packages/stubstage' },
       homepage: 'https://stubstage.com/docs/playwright',
