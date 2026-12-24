@@ -1,3 +1,4 @@
+import { DONATE_URL } from '@stubstage/core/donate-link';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import '../../shared/theme.css';
 import { mount } from '../../shared/language-react';
@@ -93,6 +94,11 @@ function Settings() {
       </section>
       <Share />
       <LanguagePicker />
+      <p>
+        <a href={DONATE_URL} target="_blank" rel="noopener noreferrer" aria-label={`${text.options.donate} ${text.options.donateOpens}`}>
+          {text.options.donate}
+        </a>
+      </p>
     </main>
   );
 }

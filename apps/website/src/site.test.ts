@@ -2,6 +2,7 @@ import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { contrast } from './lib/contrast';
+import { DONATE_URL } from '@stubstage/core/donate-link';
 import { requestLanguageUrl } from '@stubstage/core/issue-link';
 import { canonicalUrl, isCurrent, DOCS_LAB_URL, DOCS_URL, FOOTER_LINKS, FOOTER_NOTE, INSTALL_URL, NAV, OG_IMAGE } from './lib/site';
 import { textOf } from '../scripts/smoke.mjs';
@@ -19,15 +20,17 @@ describe('shared layout (AC-3)', () => {
       ['Lab', 'https://lab.stubstage.com'],
     ]);
   });
-  it('has Articles, Privacy and Source code in the footer, an AGPL-3.0 note, and no Donate (D-23)', () => {
+  it('has Articles, Privacy and Source code in the footer, an AGPL-3.0 note, and Donate last (D-23, #48)', () => {
     expect(FOOTER_NOTE).toBe('Open source under AGPL-3.0.');
     expect(FOOTER_LINKS.map((l) => [l.label, l.href])).toEqual([
       ['Articles', '/articles'],
       ['Privacy', '/privacy'],
       ['Source code', 'https://github.com/pkawula/stubstage'],
       ['Request a language', requestLanguageUrl()],
+      ['Donate', 'https://buycoffee.to/stubstage'],
     ]);
-    expect(FOOTER_LINKS.filter((l) => l.external).map((l) => l.label)).toEqual(['Request a language']);
+    expect(DONATE_URL).toBe('https://buycoffee.to/stubstage');
+    expect(FOOTER_LINKS.filter((l) => l.external).map((l) => l.label)).toEqual(['Request a language', 'Donate']);
     expect(new URL(requestLanguageUrl()).searchParams.get('body')).not.toMatch(/Extension (version|language)/);
   });
   it('has no open-source switch left in the site code', () => {
