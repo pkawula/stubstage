@@ -186,6 +186,8 @@ export type Text = {
     languageRequest: string;
     languageReport: string;
     languageOpensGithub: string;
+    donate: string;
+    donateOpens: string;
   };
   ai: {
     providers: {

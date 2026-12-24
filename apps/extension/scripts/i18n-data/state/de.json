@@ -172,6 +172,8 @@
     "options.languageRequest": "514121d74153",
     "options.languageReport": "d30a555a4c66",
     "options.languageOpensGithub": "8ad27979d24d",
+    "options.donate": "95345e276ffb",
+    "options.donateOpens": "c8ebc94d7bb6",
     "ai.providers.anthropic": "b780a23b530e",
     "ai.providers.openai": "a19ee5a9fdc1",
     "ai.providers.openrouter": "12ecf701d30c",
@@ -1272,6 +1274,10 @@
       "round": "retranslated",
       "reason": "Ungrammatical ('Zugriff entfernen' as subject); use 'Entfernen des Zugriffs fehlgeschlagen'."
     },
+    "options.donateOpens": {
+      "round": "retranslated",
+      "reason": "Inconsistent with the parallel message options.languageOpensGithub, which says \"in neuem Tab\"; use the same \"in neuem Tab\" wording here instead of \"in einem neuen Tab\"."
+    },
     "ai.forgetSaved": {
       "round": "retranslated",
       "reason": "Drops the noun 'key'; use 'Gespeicherten Schlüssel vergessen'."
@@ -1571,10 +1577,6 @@
     "common.couldNotSave",
     "problem.NOT_HASH64",
     "site.removeFailed",
-    "options.noneHint",
-    "options.languageRequest",
-    "options.languageReport",
-    "options.languageOpensGithub",
     "ai.unlockNote",
     "ai.forgetSaved",
     "ai.anotherKey",

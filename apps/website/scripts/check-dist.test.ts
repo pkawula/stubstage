@@ -2,9 +2,10 @@ import { readFileSync } from 'node:fs';
 import { gzipSync } from 'node:zlib';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
+import { DONATE_URL as SHARED_DONATE_URL } from '@stubstage/core/donate-link';
 import { noticesText } from '../../extension/scripts/notices.mjs';
 import { headerProblems, headersFileProblems, headersOfRule } from './security-headers.mjs';
-import { inlineScriptProblems, ARTICLE_FILES, articleProblems, builtFile, compareProblems, placeholderProblems, clipProblems, CLIP_SLUGS, DOCS_FILES, docsPageProblems, pagefindCodeProblems, pagefindProblems, pageGraph, mp4Info, videoProblems, webmInfo, fontProblems, jsBudgetProblems, jsGraph, pageJsProblems, scriptProblems, socialProblems, webpSize, foreignCssRefs, foreignHtmlRefs, headProblems, seoProblems, storageProblems, wranglerProblems, noticesProblems } from './check-dist.mjs';
+import { inlineScriptProblems, ARTICLE_FILES, articleProblems, builtFile, compareProblems, placeholderProblems, clipProblems, CLIP_SLUGS, DOCS_FILES, docsPageProblems, pagefindCodeProblems, pagefindProblems, pageGraph, mp4Info, videoProblems, webmInfo, fontProblems, jsBudgetProblems, jsGraph, pageJsProblems, scriptProblems, socialProblems, webpSize, foreignCssRefs, foreignHtmlRefs, headProblems, seoProblems, storageProblems, wranglerProblems, noticesProblems, donateProblems, DONATE_URL } from './check-dist.mjs';
 
 const OG = `<meta property="og:title" content="T"><meta property="og:description" content="d"><meta property="og:url" content="https://stubstage.com/x">
 <meta property="og:type" content="website"><meta property="og:image" content="https://stubstage.com/og.png"><meta property="og:image:width" content="1200">
@@ -56,8 +57,42 @@ describe('check-dist: shared head (AC-3)', () => {
   ])('flags a head without %s', (part, message) => {
     expect(headProblems(goodHead.replace(part, ''), 'a.html')).toEqual([`a.html: ${message}`]);
   });
-  it('flags a Donate link and document.cookie', () => {
+  it('flags a wrong Donate link and document.cookie', () => {
     expect(headProblems(goodHead + '<a>Donate</a><script>document.cookie="a=b"</script>', 'a.html')).toHaveLength(2);
+  });
+  it('accepts a Donate link to the donation URL', () => {
+    expect(headProblems(goodHead + `<a href="${DONATE_URL}" target="_blank" rel="noopener noreferrer">Donate</a>`, 'a.html')).toEqual([]);
+  });
+});
+
+describe('check-dist: Donate links (#48 AC-2)', () => {
+  const url = 'https://buycoffee.to/stubstage';
+  it('has the same URL as the shared constant', () => {
+    expect(DONATE_URL).toBe(SHARED_DONATE_URL);
+    expect(DONATE_URL).toBe(url);
+  });
+  it.each([
+    `<a href="${url}">Donate</a>`,
+    `<a class="x" href='${url}' data-astro-cid-1><span>DONATE</span></a>`,
+    `<a href=${url}>donate</a>`,
+    '<a href="/privacy">Privacy</a><p>Donate</p><abbr>Donate</abbr>',
+    '<a href="/x">Donations are welcome</a>',
+  ])('accepts %s', (html) => {
+    expect(donateProblems(html, 'a.html')).toEqual([]);
+  });
+  it.each([
+    '<a>Donate</a>',
+    `<a data-href="${url}">Donate</a>`,
+    '<a href="https://example.com/stubstage">Donate</a>',
+    '<a href="https://buycoffee.to/other">Donate</a>',
+    `<a href="${url}/">Donate</a>`,
+    '<a href="http://buycoffee.to/stubstage">Donate</a>',
+    `<a href="${url}?ref=x">Donate</a>`,
+    '<a href="/x"><span>Don<b>ate</b></span></a>',
+    '<A HREF="/x">\n  please donate\n</A>',
+    `<a href="${url}">Donate</a><a href="/x">Donate</a>`,
+  ])('flags %s', (html) => {
+    expect(donateProblems(html, 'a.html')).toHaveLength(1);
   });
 });
 

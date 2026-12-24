@@ -1,3 +1,4 @@
+import { DONATE_URL } from '@stubstage/core/donate-link';
 import { requestLanguageUrl } from '@stubstage/core/issue-link';
 
 export const SITE = 'https://stubstage.com';
@@ -24,13 +25,14 @@ export const NAV = [
   { label: 'Lab', href: LAB_URL },
 ] as const;
 
-/** Footer links (AC-3; Articles: gh-40b D-3). No Donate link until a donation URL exists (D-6). Source code: D-23. */
+/** Footer links (AC-3; Articles: gh-40b D-3). Source code: D-23. Donate: #48, always last. */
 export const FOOTER_LINKS: { label: string; href: string; external?: boolean }[] = [
   { label: 'Articles', href: ARTICLES_URL },
   { label: 'Privacy', href: '/privacy' },
   { label: 'Source code', href: SOURCE_URL },
   // gh-58f: a prefilled GitHub issue, opened in a new tab (no extension context on the website).
   { label: 'Request a language', href: requestLanguageUrl(), external: true },
+  { label: 'Donate', href: DONATE_URL, external: true },
 ];
 
 /** The footer note. */
