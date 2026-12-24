@@ -30,7 +30,7 @@ Nothing here is done by code or CI. Do the steps in order.
    - Builds for non-production branches: on. Pull request comments: on.
 
    You should see: the Worker `stubstage` in the Workers list with a Git connection to `pkawula/stubstage`, and a first build running or finished. Do not merge anything to `main` yet if you do not want stubstage.com to switch.
-2. **Free stubstage.com from what serves `coming-soon/` today.** Check the Cloudflare dashboard, then the Pages list and the Workers list, for a project that has `stubstage.com` as a custom domain (or a route). Remove `stubstage.com` from that project's domains. Change nothing else on it. If nothing is found, write that in the PR and skip this step.
+2. **Free stubstage.com from what serves the old coming-soon page.** Check the Cloudflare dashboard, then the Pages list and the Workers list, for a project that has `stubstage.com` as a custom domain (or a route). Remove `stubstage.com` from that project's domains. Change nothing else on it. If nothing is found, write that in the PR and skip this step.
 
    You should see: the old project no longer lists `stubstage.com`, and DNS for the apex has no leftover record that points to it.
 3. **Deploy `main`.** After the M5 batch merges to `main`, Workers Builds deploys it. `wrangler.jsonc` attaches the custom domain `stubstage.com` (`routes` with `custom_domain: true`). Cloudflare creates the DNS record and certificate.
@@ -69,15 +69,13 @@ Nothing here is done by code or CI. Do the steps in order.
 
 ## Release day
 
-Set "Last updated" in `src/pages/privacy.astro` (and `coming-soon/privacy.html`) to the ship date.
-
-`coming-soon/privacy.html` describes the new site (Web Analytics, `/install`). Do not upload it to the old coming-soon host: the live host stays as is until the new site replaces it.
+Set "Last updated" in `src/pages/privacy.astro` to the ship date.
 
 When the Chrome Web Store listing exists: set `INSTALL_TARGET` in `wrangler.jsonc` to the listing URL (`https://chromewebstore.google.com/detail/...`), update the check in `src/site.test.ts` ("INSTALL_TARGET is "/" until the store listing exists") in the same PR, open the PR and deploy. Then `curl -sI https://stubstage.com/install` gives `location:` with that URL.
 
 When the repo goes public, flip these together:
 
-- [ ] Add the licence to the repo `README.md` and a `LICENSE` file (issue #45). The site already says AGPL-3.0.
+- [x] Add the licence to the repo `README.md` and a `LICENSE` file (issue #45). The site already says AGPL-3.0.
 
 ## Previews
 

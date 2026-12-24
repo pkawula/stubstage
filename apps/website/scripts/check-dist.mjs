@@ -16,12 +16,14 @@
 // - Articles (gh-40b AC-7): /articles and the four /articles/<slug> pages have their titles, no script, no cookie-setting code, no image or embed, and every
 //   link of their Related list is a page of the build.
 // - Security headers (150c F-08): dist/client/_headers has the CSP and the three plain headers for /*; no page has an inline script or an inline event handler (the CSP has no 'unsafe-inline' for scripts).
+// - Third-party notices (gh-45b AC-5): THIRD_PARTY_NOTICES.txt has a licence text for exactly the packages of scripts/notices-data/, and for every font and pagefind/.
 // - The sitemap lists /, /playground, /privacy, the docs pages, the compare pages and the articles but not the 404 page, robots.txt allows all (AC-5, AC-9).
 import { readdirSync, readFileSync } from 'node:fs';
 import { gzipSync } from 'node:zlib';
 import { extname, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { headersFileProblems } from './security-headers.mjs';
+import { NOTICES_FILE, parseNotices, readExpected } from '../../extension/scripts/notices.mjs';
 
 const root = fileURLToPath(new URL('../dist/client', import.meta.url));
 const sourceOfDist = (/** @type {string} */ p) => fileURLToPath(new URL(`../dist/${p}`, import.meta.url));
@@ -158,6 +160,21 @@ export function foreignCssRefs(/** @type {string} */ css) {
   return out;
 }
 
+/** The only place a Donate link may go (#48); the same as `DONATE_URL` in packages/core (a test compares them). */
+export const DONATE_URL = 'https://buycoffee.to/stubstage';
+
+/** Problems in the links of one page whose text says "Donate" (#48 AC-2). */
+export function donateProblems(/** @type {string} */ html, /** @type {string} */ file) {
+  const problems = [];
+  for (const [, attrs = '', inner = ''] of html.matchAll(/<a\b([^>]*)>([\s\S]*?)<\/a>/gi)) {
+    if (!/donate/i.test(inner.replace(/<[^>]*>/g, ''))) continue;
+    const href = /\shref\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))/i.exec(attrs);
+    const value = href?.[1] ?? href?.[2] ?? href?.[3];
+    if (value !== DONATE_URL) problems.push(`${file}: Donate link goes to ${value ?? 'nowhere'}, not ${DONATE_URL}`);
+  }
+  return problems;
+}
+
 /** Problems in the shared head of one page (AC-3). `file` names the page in messages. */
 export function headProblems(/** @type {string} */ html, /** @type {string} */ file) {
   const problems = [];
@@ -168,7 +185,7 @@ export function headProblems(/** @type {string} */ html, /** @type {string} */ f
   if (!/<link\b[^>]*rel="canonical"[^>]*href="https:\/\/stubstage\.com\/[^"]*"/i.test(html)) problems.push(`${file}: no canonical on https://stubstage.com/`);
   if (!/<link\b[^>]*rel="icon"[^>]*type="image\/svg\+xml"/i.test(html)) problems.push(`${file}: no SVG favicon`);
   if (!/<nav\b[^>]*aria-label="Main"/i.test(html)) problems.push(`${file}: no nav aria-label="Main"`);
-  if (/Donate/i.test(html)) problems.push(`${file}: has a Donate link`);
+  problems.push(...donateProblems(html, file));
   if (/document\.cookie/.test(html)) problems.push(`${file}: touches document.cookie`);
   problems.push(...socialProblems(html, file));
   return problems;
@@ -603,6 +620,28 @@ export function seoProblems(/** @type {string} */ index, /** @type {string} */ u
   return problems;
 }
 
+/**
+ * Problems of THIRD_PARTY_NOTICES.txt (gh-45b AC-5). `names` are the files of dist/client: a font file or the pagefind/ folder needs its package's
+ * entry, whatever the expected list says. Our fonts come from fontsource: `<family>-<subset>-<weight>-<style>` is `@fontsource/<family>`.
+ */
+export function noticesProblems(/** @type {string | undefined} */ text, /** @type {readonly string[]} */ expected, /** @type {string[]} */ names) {
+  if (text === undefined) return [`${NOTICES_FILE} is missing`];
+  const entries = parseNotices(text);
+  const listed = new Set(entries.map((e) => e.name));
+  const problems = [
+    ...expected.filter((name) => !listed.has(name)).map((name) => `${NOTICES_FILE}: no entry for ${name}`),
+    ...entries.filter((e) => !e.text).map((e) => `${NOTICES_FILE}: ${e.name} has no licence text`),
+    ...[...listed].filter((name) => expected.length && !expected.includes(name)).map((name) => `${NOTICES_FILE}: ${name} is not in scripts/notices-data/expected-packages.json`),
+  ];
+  for (const file of names.filter((n) => /\.(woff2?|ttf|otf|eot)$/i.test(n))) {
+    const family = /^(.+?)-(?:latin|latin-ext|cyrillic|cyrillic-ext|greek|greek-ext|vietnamese|hebrew|arabic)-\d+-(?:normal|italic)\./.exec(file.split('/').pop() ?? '')?.[1];
+    if (!family) problems.push(`${file}: cannot tell which package this font comes from`);
+    else if (!listed.has(`@fontsource/${family}`)) problems.push(`${file}: no notices entry for @fontsource/${family}`);
+  }
+  if (names.some((n) => n.startsWith('pagefind/')) && !listed.has('pagefind')) problems.push('pagefind/: no notices entry for pagefind');
+  return problems;
+}
+
 /** @returns {string[]} */
 function walk(/** @type {string} */ dir) {
   return readdirSync(dir, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? walk(join(dir, e.name)) : [join(dir, e.name)]));
@@ -710,11 +749,18 @@ function main() {
   } catch (err) {
     problems.push(`sitemap or robots.txt: ${err instanceof Error ? err.message : String(err)}`);
   }
+  let noticesFile;
+  try {
+    noticesFile = read(NOTICES_FILE);
+  } catch {
+    // reported as missing
+  }
+  problems.push(...noticesProblems(noticesFile, readExpected(fileURLToPath(new URL('./notices-data', import.meta.url))), files.map((f) => f.slice(root.length + 1))));
   if (problems.length) {
     console.error('check-dist FAILED:\n' + problems.map((p) => `  ${p}`).join('\n'));
     process.exit(1);
   }
-  console.log(`check-dist ok: JS gzipped per page (${jsSizes.join(', ')}), ${woff2.length} woff2 files, no third-party hosts, shared head on every page, Worker config, sitemap and robots`);
+  console.log(`check-dist ok: JS gzipped per page (${jsSizes.join(', ')}), ${woff2.length} woff2 files, no third-party hosts, shared head on every page, Worker config, sitemap and robots, third-party notices`);
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) main();

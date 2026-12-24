@@ -182,7 +182,9 @@
     "languageMachineNote": "この言語は機械翻訳で、まだ人によるレビューを受けていません。",
     "languageRequest": "言語をリクエスト",
     "languageReport": "翻訳の問題を報告",
-    "languageOpensGithub": "（GitHub を新しいタブで開きます）"
+    "languageOpensGithub": "（GitHub を新しいタブで開きます）",
+    "donate": "寄付する",
+    "donateOpens": "（buycoffee.to が新しいタブで開きます）"
   },
   "ai": {
     "providers": {
