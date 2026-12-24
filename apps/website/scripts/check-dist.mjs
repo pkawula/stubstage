@@ -161,6 +161,21 @@ export function foreignCssRefs(/** @type {string} */ css) {
   return out;
 }
 
+/** The only place a Donate link may go (#48); the same as `DONATE_URL` in packages/core (a test compares them). */
+export const DONATE_URL = 'https://buycoffee.to/stubstage';
+
+/** Problems in the links of one page whose text says "Donate" (#48 AC-2). */
+export function donateProblems(/** @type {string} */ html, /** @type {string} */ file) {
+  const problems = [];
+  for (const [, attrs = '', inner = ''] of html.matchAll(/<a\b([^>]*)>([\s\S]*?)<\/a>/gi)) {
+    if (!/donate/i.test(inner.replace(/<[^>]*>/g, ''))) continue;
+    const href = /\shref\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))/i.exec(attrs);
+    const value = href?.[1] ?? href?.[2] ?? href?.[3];
+    if (value !== DONATE_URL) problems.push(`${file}: Donate link goes to ${value ?? 'nowhere'}, not ${DONATE_URL}`);
+  }
+  return problems;
+}
+
 /** Problems in the shared head of one page (AC-3). `file` names the page in messages. */
 export function headProblems(/** @type {string} */ html, /** @type {string} */ file) {
   const problems = [];
@@ -171,7 +186,7 @@ export function headProblems(/** @type {string} */ html, /** @type {string} */ f
   if (!/<link\b[^>]*rel="canonical"[^>]*href="https:\/\/stubstage\.com\/[^"]*"/i.test(html)) problems.push(`${file}: no canonical on https://stubstage.com/`);
   if (!/<link\b[^>]*rel="icon"[^>]*type="image\/svg\+xml"/i.test(html)) problems.push(`${file}: no SVG favicon`);
   if (!/<nav\b[^>]*aria-label="Main"/i.test(html)) problems.push(`${file}: no nav aria-label="Main"`);
-  if (/Donate/i.test(html)) problems.push(`${file}: has a Donate link`);
+  problems.push(...donateProblems(html, file));
   if (/document\.cookie/.test(html)) problems.push(`${file}: touches document.cookie`);
   problems.push(...socialProblems(html, file));
   return problems;

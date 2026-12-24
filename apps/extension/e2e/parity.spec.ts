@@ -395,6 +395,187 @@ function cases(): void {
       { method: 'GET', url: 'ws:/ws', kind: 'websocket', who: 'mock', mock: { id: 'ws', name: 'ws', cue: 1, cueType: 'stream' }, status: 200, frame: '', notes: ['Step 1: send', 'Step 2: close 4001', 'Ended: close'] },
     ]);
   });
+
+  // --- network changes: Chrome's rules in the extension, a DevTools session in the headless runner ---
+  const net = (id: string, path: string, over: object, match: object = {}) => mock(id, '', { match: { url: { type: 'exact', value: `/api/net/${path}` }, ...match }, ...over });
+  const set = (name: string, value: string) => ({ op: 'set', name, value });
+  const add = (name: string, value: string) => ({ op: 'add', name, value });
+  const gone = (name: string) => ({ op: 'remove', name });
+  const head = (name: string, value = '1') => ({ request: { headers: [set(name, value)] } });
+  /** The address the page sees after a request by fetch, XHR and sync XHR, which must be the same, and what the server got. */
+  const moved = async (page: Page, rig: Rig, url: string) => {
+    rig.hits.length = 0;
+    const seen = await page.evaluate(async (u) => {
+      const viaXhr = (wait: boolean) =>
+        new Promise<string>((resolve) => {
+          const x = new XMLHttpRequest();
+          x.open('GET', u, wait);
+          x.onloadend = () => resolve(x.responseURL);
+          x.send();
+        });
+      return [(await fetch(u)).url, await viaXhr(true), await viaXhr(false)];
+    }, url);
+    expect(rig.hits).toHaveLength(3);
+    const sent = new Set([...seen, ...rig.hits.map((h) => `http://${h.host}:${new URL(rig.url).port}${h.url}`)]);
+    expect(sent.size, [...sent].join(' ')).toBe(1);
+    return [...sent][0]!.replace(rig.url, '').replace(rig.two, 'two:');
+  };
+
+  test('network: redirect, text replacement and query changes reach the server and show as the address', async ({ driver, rig }) => {
+    const page = await start(driver, rig, [
+      net('r', 'redirect', { request: { redirect: `${rig.two}/api/net/target?keep=1` } }),
+      net('both', 'both', { request: { redirect: `${rig.url}/api/net/target?a=1&b=2`, query: { set: { a: '3' }, remove: ['b'] } } }),
+      mock('p', '/old/', { request: { replaceUrl: { find: 'old', with: 'new' } } }),
+      net('q', 'query', { request: { query: { set: { a: '9 &', n: '' }, remove: ['z'] } } }),
+      net('d', 'drop', { request: { query: { remove: ['z'] } } }),
+      // Each would send the other's requests back.
+      net('one', 'ping', { request: { redirect: `${rig.url}/api/net/pong` } }),
+      net('two', 'pong', { request: { redirect: `${rig.url}/api/net/ping` } }),
+    ]);
+    const at = (path: string) => moved(page, rig, `${rig.url}/api/net/${path}`);
+    expect(await at('redirect?x=1')).toBe('two:/api/net/target?keep=1');
+    expect(await at('both')).toBe('/api/net/target?a=3');
+    expect(await at('old/a/old/b')).toBe('/api/net/new/a/old/b');
+    expect(await at('query?a=1&b=2&a=3&z=1&z=2')).toBe('/api/net/query?b=2&a=9+%26&n=');
+    expect(await at('query')).toBe('/api/net/query?a=9+%26&n=');
+    expect(await at('drop?z=1&flag')).toBe('/api/net/drop?flag=');
+    expect(await at('drop?flag')).toBe('/api/net/drop?flag');
+    expect(await at('ping')).toBe('/api/net/pong');
+    expect(await at('other?z=1')).toBe('/api/net/other?z=1');
+  });
+
+  test('network: a redirected request keeps its method and body and takes the headers of its mock along', async ({ driver, rig }) => {
+    const page = await start(driver, rig, [
+      net('to', 'send', { request: { redirect: `${rig.two}/api/net/target`, headers: [set('authorization', 'Bearer T')] }, response: { headers: [set('x-new', '1')] } }),
+      // The old address does not allow this page, so it must not be asked first.
+      mock('away', '', { match: { url: { type: 'exact', value: `${rig.two}/api/net/closed` } }, request: { redirect: `${rig.url}/api/net/open` } }),
+      net('blocked', 'blocked', { request: { redirect: `${rig.two}/api/net/closed/closed` } }),
+    ]);
+    for (const via of VIAS) {
+      rig.hits.length = 0;
+      const got = await shot(page, via, `${rig.url}/api/net/send`, { method: 'POST', body: 'x' });
+      expect([got.status, text(got), got.headers['x-new']], via).toEqual([200, 'real x', '1']);
+      expect(rig.hits.filter((h) => h.method !== 'OPTIONS').map((h) => [h.method, h.host + h.url, h.body, h.headers.authorization]), via).toEqual([['POST', 'two.localhost/api/net/target', 'x', 'Bearer T']]);
+      // The same address asked directly is not the mock's.
+      const direct = await shot(page, via, `${rig.two}/api/net/target`);
+      expect([direct.headers['x-new'], rig.hits.at(-1)!.headers.authorization], via).toEqual([undefined, undefined]);
+
+      rig.hits.length = 0;
+      const away = await shot(page, via, `${rig.two}/api/net/closed`, { method: 'PUT', body: 'y', headers: { 'x-a': '1' } });
+      expect([away.status, text(away)], via).toEqual([200, 'real y']);
+      // Chrome asks the new address first (and may remember its answer).
+      expect(new Set(rig.hits.map((h) => h.host + h.url)), via).toEqual(new Set(['127.0.0.1/api/net/open']));
+      expect(rig.hits.at(-1)!.method, via).toBe('PUT');
+      // CORS still holds at the new address.
+      expect((await shot(page, via, `${rig.url}/api/net/blocked`)).error, via).toBe('TypeError');
+    }
+  });
+
+  test('network: request and response headers are set, added to and removed', async ({ driver, rig }) => {
+    const page = await start(driver, rig, [
+      net('h', 'h', {
+        request: { headers: [set('Authorization', 'Bearer T'), set('X-New', 'n'), add('Accept', 'x/y'), add('Cookie', 'c=3'), gone('x-gone'), gone('referer')] },
+        response: { headers: [set('x-real', '2'), gone('x-drop'), add('x-new', 'a'), add('x-new', 'b')] },
+      }),
+      net('cookies', 'cookies', { request: { headers: [gone('cookie')] } }),
+      mock('zip', '/api/doc', { response: { headers: [set('x-keep', '2')], status: 201 } }),
+      mock('cors', '', { match: { url: { type: 'exact', value: `${rig.two}/api/net/closed` } }, response: { headers: [set('access-control-allow-origin', '*')] } }),
+    ]);
+    await page.evaluate(() => void (document.cookie = 'p=1'));
+    for (const via of VIAS) {
+      const got = await shot(page, via, `${rig.url}/api/net/h`, { headers: { 'x-gone': '1', 'x-kept': '1' } });
+      const h = rig.hits.at(-1)!.headers;
+      expect([h.authorization, h['x-new'], h.accept, h.cookie, h['x-gone'], h['x-kept'], h.referer], via).toEqual(['Bearer T', 'n', '*/*, x/y', 'p=1; c=3', undefined, '1', undefined]);
+      expect([got.headers['x-real'], got.headers['x-drop'], got.headers['x-new'], text(got)], via).toEqual(['2', undefined, 'a, b', 'real ']);
+      await shot(page, via, `${rig.url}/api/net/cookies`);
+      expect(rig.hits.at(-1)!.headers.cookie || undefined, via).toBeUndefined();
+      const zip = await shot(page, via, `${rig.url}/api/doc`);
+      expect([zip.status, zip.headers['x-keep'], text(zip)], via).toEqual([201, '2', '{"a":1,"b":{"c":2}}']);
+      expect(text(await shot(page, via, `${rig.two}/api/net/closed`)), via).toBe('real ');
+    }
+  });
+
+  test('network: the earlier of two mocks wins, different headers combine, a preflight and a server redirect are asked again', async ({ driver, rig }) => {
+    const accept = (v: string) => ({ op: 'add', name: 'accept', value: v });
+    const page = await start(driver, rig, [
+      net('a', 'x', { request: { headers: [set('x-v', 'a'), accept('a/a')] } }),
+      mock('b', '/api/net/', { request: { headers: [set('x-v', 'b'), set('x-b', 'b'), accept('b/b')] } }),
+      net('after', 'after', head('x-after')),
+    ]);
+    for (const via of VIAS) {
+      const sent = async (url: string, init: Parameters<typeof shot>[3] = {}) => {
+        rig.hits.length = 0;
+        await shot(page, via, url, init);
+        return rig.hits.map((h) => [h.method, h.headers['x-v'], h.headers['x-b'], h.headers['x-after']]);
+      };
+      expect(await sent(`${rig.url}/api/net/x`), via).toEqual([['GET', 'a', 'b', undefined]]);
+      expect(rig.hits[0]!.headers.accept, via).toBe('*/*, a/a');
+      expect(await sent(`${rig.url}/api/net/302`), via).toEqual([['GET', 'b', 'b', undefined], ['GET', 'b', 'b', '1']]);
+      expect(await sent(`${rig.two}/api/net/y-${via}`, { headers: { 'x-a': '1' } }), via).toEqual([['OPTIONS', undefined, undefined, undefined], ['GET', 'b', 'b', undefined]]);
+    }
+  });
+
+  test('network: conditions on method, page host and address; a frame of another site; no fragment; a mock that is off or cannot be used', async ({ driver, rig }) => {
+    const page = await start(
+      driver,
+      rig,
+      [
+        net('off', 'm', { ...head('x-off'), enabled: false }),
+        net('scene', 'm', { ...head('x-scene'), sceneId: 's' }),
+        net('body', 'm', head('x-body'), { body: { contains: 'x' } }),
+        net('m', 'm', head('x-m'), { methods: ['POST'] }),
+        net('here', 'p', head('x-here'), { pageUrl: { type: 'wildcard', value: 'http://127.0.0.1*' } }),
+        net('there', 'p', head('x-there'), { pageUrl: { type: 'wildcard', value: 'http://two.localhost*' } }),
+        mock('frag', '', { match: { url: { type: 'regex', value: 'frag' } }, ...head('x-frag') }),
+      ],
+      '/frame-two',
+      [{ id: 's', name: 'S', enabled: false }],
+    );
+    const frame = await inner(page);
+    const names = async (at: Page | Frame, url: string, init: { method?: string; body?: string } = {}) => {
+      rig.hits.length = 0;
+      await at.evaluate(async ([u, i]) => (await fetch(u, i)).text(), [`${rig.url}/api/net/${url}`, init] as const);
+      return Object.keys(rig.hits.at(-1)!.headers).filter((h) => h.startsWith('x-'));
+    };
+    expect(await names(page, 'm')).toEqual([]);
+    expect(await names(page, 'm', { method: 'POST', body: 'x' })).toEqual(['x-m']);
+    expect(await names(page, 'M', { method: 'POST' })).toEqual([]);
+    expect(await names(page, 'p')).toEqual(['x-here']);
+    expect(await names(page, 'p#hash')).toEqual(['x-here']);
+    expect(await names(frame, 'p')).toEqual(['x-there']);
+    expect(await names(page, 'frag')).toEqual(['x-frag']);
+    expect(await names(page, 'a#frag')).toEqual([]);
+  });
+
+  test('network: goes together with cues and body changes, a streamed answer is not held back, and the log names the mock', async ({ driver, rig }) => {
+    const page = await start(driver, rig, [
+      net('cue', 'cue', { ...head('x-n'), ...seq({ after: 'real' }, reply({ status: 201, text: 'cue' })) }),
+      net('body', 'body', { request: { ...head('x-n').request, redirect: `${rig.url}/api/net/target`, body: { type: 'replace', text: 'new' } }, response: { status: 418 } }),
+      net('s', 'stream', { response: { headers: [set('x-s', '1')] } }),
+    ]);
+    expect([(await shot(page, 'fetch', `${rig.url}/api/net/cue`)).status, rig.hits.length]).toEqual([201, 0]);
+    expect((await shot(page, 'xhr', `${rig.url}/api/net/cue`)).status).toBe(200);
+    expect(rig.hits.at(-1)!.headers['x-n']).toBe('1');
+    const sent = await shot(page, 'fetch', `${rig.url}/api/net/body`, { method: 'POST', body: 'old' });
+    expect([sent.status, text(sent), rig.hits.at(-1)!.headers['x-n']]).toEqual([418, 'real new', '1']);
+    const streamed = await page.evaluate(async (u) => {
+      const res = await fetch(u);
+      const reader = res.body!.getReader();
+      const first = new TextDecoder().decode((await reader.read()).value);
+      const at = performance.now();
+      while (!(await reader.read()).done);
+      return { header: res.headers.get('x-s'), first, rest: performance.now() - at };
+    }, `${rig.url}/api/net/stream`);
+    expect([streamed.header, streamed.first]).toEqual(['1', 'one']);
+    expect(streamed.rest).toBeGreaterThan(400);
+    const log = await driver.log(page, 4);
+    expect(log.map((e) => [e.url.replace(rig.url, ''), e.who, e.mock?.id, e.status])).toEqual([
+      ['/api/net/cue', 'mock', 'cue', 201],
+      ['/api/net/cue', 'real', 'cue', undefined],
+      ['/api/net/body', 'real', 'body', undefined],
+      ['/api/net/stream', 'real', 's', undefined],
+    ]);
+  });
 }
 
 for (const mode of ['extension', 'headless'] as const) {

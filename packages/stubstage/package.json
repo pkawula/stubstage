@@ -2,6 +2,7 @@
   "name": "stubstage",
   "version": "0.0.1",
   "private": true,
+  "license": "AGPL-3.0-only",
   "description": "Play a Stubstage mock file in a Playwright browser, with no extension.",
   "type": "module",
   "engines": {

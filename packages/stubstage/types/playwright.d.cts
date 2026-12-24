@@ -38,7 +38,7 @@ export interface LogExport {
 export interface Stage {
   /** The requests seen so far, oldest first. */
   log(): Promise<LogExport>;
-  /** Parts of the file that are not applied here, one line for each mock. */
+  /** What cannot be done here: mocks skipped as a whole (as in the panel) and header changes the browser refuses. */
   warnings: string[];
 }
 

@@ -49,7 +49,6 @@ To try a build, open `chrome://extensions`, turn on Developer mode, click **Load
 | `packages/stubstage` | The `stubstage` package: a mock file in Playwright, without the extension ([docs](https://stubstage.com/docs/playwright)). Not on npm yet; `pnpm check:pack` checks an install from the tarball |
 | `docs` | [Architecture](docs/ARCHITECTURE.md), [file format](docs/FORMAT.md), roadmap and research |
 | `brand` | Logo and icons |
-| `coming-soon` | The placeholder page for stubstage.com |
 | `store-assets` | Chrome Web Store images and listing text per language (`pnpm store:assets`) |
 | `store-screenshots` | Chrome Web Store dashboard fields that are not translated (`LISTING.md`) |
 

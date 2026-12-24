@@ -182,7 +182,9 @@
     "languageMachineNote": "This language was machine-translated and has not been reviewed by a person yet.",
     "languageRequest": "Request a language",
     "languageReport": "Report a translation problem",
-    "languageOpensGithub": "(opens GitHub in a new tab)"
+    "languageOpensGithub": "(opens GitHub in a new tab)",
+    "donate": "Donate",
+    "donateOpens": "(opens buycoffee.to in a new tab)"
   },
   "ai": {
     "providers": {

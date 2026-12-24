@@ -13,8 +13,7 @@ describe('package names', () => {
     expect(json('package.json')).toMatchObject({ name: '@stubstage/root', private: true });
     expect(workspaces.filter((p) => json(p).name === 'stubstage')).toEqual(['packages/stubstage/package.json']);
   });
-  it('adds no LICENSE, publish script or publish workflow', () => {
-    for (const dir of ['', 'packages/stubstage/']) expect(existsSync(`${root}${dir}LICENSE`)).toBe(false);
+  it('adds no publish script or publish workflow', () => {
     for (const p of ['package.json', ...workspaces]) expect(Object.values(json(p).scripts ?? {}).join('\n'), p).not.toMatch(/\bpublish\b/);
     for (const f of readdirSync(`${root}.github/workflows`)) expect(readFileSync(`${root}.github/workflows/${f}`, 'utf8'), f).not.toMatch(/(npm|pnpm) publish/);
   });

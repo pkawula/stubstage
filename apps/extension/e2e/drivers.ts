@@ -1,5 +1,6 @@
 import { mkdirSync, writeFileSync } from 'node:fs';
-import { buildLogExport, type LogExportEntry } from '@stubstage/core';
+import { buildLogExport, type LogExportEntry, type MockDef } from '@stubstage/core';
+import { hasNetworkChange, networkReasons, offSiteOf, sensitiveHeadersOf } from '@stubstage/core/format';
 import type { BrowserContext, Page, TestInfo, Worker } from '@playwright/test';
 import { chromium } from '@playwright/test';
 import { stubstage, type Stage } from 'stubstage/playwright';
@@ -25,7 +26,16 @@ async function extensionDriver(): Promise<Driver> {
   await expect.poll(() => worker.evaluate(async () => 'stubstage:live' in (await chrome.storage.local.get()))).toBe(true);
   return {
     context,
-    load: (mocks, scenes = []) => seed(worker, file(mocks, scenes)),
+    async load(mocks, scenes = []) {
+      const defs = mocks as unknown as MockDef[];
+      // Every destination on another site is confirmed first (gh-55), as a user does in the panel.
+      const confirmed = defs.flatMap((m) => [offSiteOf(m)?.key, sensitiveHeadersOf(m)?.key].flatMap((k) => (k === undefined ? [] : [`${m.id}|${k}`])));
+      await worker.evaluate((c) => chrome.storage.local.set({ 'stubstage:confirmed': c }), confirmed);
+      await seed(worker, file(mocks, scenes));
+      if (!defs.some((m) => m.enabled && hasNetworkChange(m) && networkReasons(m).length === 0)) return;
+      // Chrome has all rules of a file at once.
+      await expect.poll(() => worker.evaluate(async () => (await chrome.declarativeNetRequest.getDynamicRules()).length)).toBeGreaterThan(0);
+    },
     async log(page, count) {
       const tab = await worker.evaluate(async (u) => (await chrome.tabs.query({})).find((t) => t.url === u)!.id!, page.url());
       const record = () => worker.evaluate(async (k) => (await chrome.storage.session.get(k))[k] as { seen: number; dropped: number; entries: never[] } | undefined, `stubstage:log:${tab}`);

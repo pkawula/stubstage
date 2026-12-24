@@ -282,6 +282,8 @@ describe('docs content (AC-5, AC-6)', () => {
     const text = page('playwright.mdx').toLowerCase();
     for (const gap of ['redirects', 'header changes', 'web workers', 'shared workers', 'service workers', 'html page', 'page.setcontent', 'about:blank', 'popups', 'already open', "page.on('request')", 'waitforresponse', 'traces', 'har', 'set-cookie', 'cors', 'init scripts', 'page.clock', 'only chromium is tested']) expect(text, gap).toContain(gap);
     expect(page('limits.mdx')).toContain('](/docs/playwright)');
+    expect(text).not.toContain('what is not applied');
+    expect(text).toContain('work as in the side panel');
   });
   it('Where keys are kept covers the six rules in plain words', () => {
     const text = page('where-keys-are-kept.mdx').toLowerCase();
