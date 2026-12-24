@@ -1,0 +1,14 @@
+[
+  {
+    "name": "@cfworker/json-schema",
+    "version": "4.1.7",
+    "url": "https://raw.githubusercontent.com/cfworker/cfworker/@cfworker/json-schema@4.1.7/LICENSE.md",
+    "file": "cfworker-json-schema-4.1.7.LICENSE.md"
+  },
+  {
+    "name": "wxt",
+    "version": "0.21.5",
+    "url": "https://raw.githubusercontent.com/wxt-dev/wxt/wxt-v0.21.5/LICENSE",
+    "file": "wxt-0.21.5.LICENSE"
+  }
+]

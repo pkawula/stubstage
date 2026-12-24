@@ -77,7 +77,7 @@ When the Chrome Web Store listing exists: set `INSTALL_TARGET` in `wrangler.json
 
 When the repo goes public, flip these together:
 
-- [ ] Add the licence to the repo `README.md` and a `LICENSE` file (issue #45). The site already says AGPL-3.0.
+- [x] Add the licence to the repo `README.md` and a `LICENSE` file (issue #45). The site already says AGPL-3.0.
 
 ## Previews
 

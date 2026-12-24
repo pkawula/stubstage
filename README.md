@@ -59,6 +59,12 @@ To try a build, open `chrome://extensions`, turn on Developer mode, click **Load
 - **Cue**: one step of a mock, such as a response, a fault or "go to the real server".
 - **Scene**: a group of mocks you switch on or off together.
 
+## Contributing
+
+Bug reports and ideas are welcome: see [CONTRIBUTING.md](CONTRIBUTING.md). Report security problems privately: see [SECURITY.md](SECURITY.md).
+
 ## License
 
-To be added before the first public release (AGPL-3.0 planned).
+Copyright (C) 2026 Piotr Kawula
+
+Stubstage is licensed under the GNU Affero General Public License, version 3 only (AGPL-3.0-only). See [LICENSE](LICENSE).
