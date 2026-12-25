@@ -1,0 +1,33 @@
+$ node scripts/smoke.mjs
+ok / is 200 with the landing page: copy, headings, tabs, lab
+ok /playground is 200 with the demo, the mock file and the links
+ok /docs is 200 with the docs shell, the menu and search
+ok /docs/first-mock is 200 with the docs shell, the menu and search
+ok /docs/test-lab is 200 with the docs shell, the menu and search
+ok /docs/sequences is 200 with the docs shell, the menu and search
+ok /docs/streams is 200 with the docs shell, the menu and search
+ok /docs/match-requests is 200 with the docs shell, the menu and search
+ok /docs/record-and-import is 200 with the docs shell, the menu and search
+ok /docs/api-checks is 200 with the docs shell, the menu and search
+ok /docs/ai-scenarios is 200 with the docs shell, the menu and search
+ok /docs/where-keys-are-kept is 200 with the docs shell, the menu and search
+ok /docs/playwright is 200 with the docs shell, the menu and search
+ok /docs/mcp is 200 with the docs shell, the menu and search
+ok /docs/limits is 200 with the docs shell, the menu and search
+ok /compare is 200 with one link per comparison
+ok /compare/requestly is 200 with the table, its sources and the checked line
+ok /compare/tweak is 200 with the table, its sources and the checked line
+ok /compare/mokku is 200 with the table, its sources and the checked line
+ok /articles is 200 with one link per article
+ok /articles/mock-api-response-in-chrome is 200 with its steps, lab callout and related links
+ok /articles/test-polling is 200 with its steps, lab callout and related links
+ok /articles/test-websocket-without-backend is 200 with its steps, lab callout and related links
+ok /articles/test-streaming-ai-reply-that-fails is 200 with its steps, lab callout and related links
+ok /privacy is 200 and names the visit counting
+ok /privacy has the security contact
+ok /install is a 302 to INSTALL_TARGET with no-store and no cookie (not counted: host is not stubstage.com)
+ok /does-not-exist is a 404 with the NotFound page
+ok every page has the shared layout and a unique title
+ok sitemap-index.xml and robots.txt
+ok footer sits at the bottom on the 404 page, /playground and the docs pages; docs menu is 44 px links, nothing scrolls sideways
+smoke ok

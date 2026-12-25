@@ -1,0 +1,158 @@
+# File tools, errors, hand edits, symlink, $schema
+
+> stubstage(files) list_mocks {}
+< 44 bytes text, 7 ms
+{"ok":true,"scenes":[],"mocks":[],"total":0}
+OK   [AC-16] missing file: empty lists
+
+> stubstage(files) create_mock {"mock":{"id":"only","name":"only","match":{"url":{"type":"contains","value":"/api/orders"}},"sequence":{"pick":"order","cues":[{"type":"response","status":500,"text":"x"}]}}}
+< 50 bytes text, 7 ms
+{"ok":true,"id":"only","live":false,"warnings":[]}
+OK   [AC-16] first create_mock creates the file
+
+> stubstage(files) delete_mock {"id":"only"}
+< 50 bytes text, 5 ms
+{"ok":true,"id":"only","live":false,"warnings":[]}
+
+> stubstage(files) list_mocks {}
+< 44 bytes text, 2 ms
+{"ok":true,"scenes":[],"mocks":[],"total":0}
+OK   [AC-16] empty file still accepted
+
+> stubstage(files) validate_file {}
+< isError 182 bytes text, 2 ms
+{"ok":false,"error":{"code":"BAD_FILE","message":"Cannot load <project>/new.json: 1 problem","problems":[{"path":"(file)","code":"NOTHING_TO_IMPORT","message":"Nothing to import"}]}}
+(D-14: validate_file on emptied file -> isError true)
+
+> stubstage(files) create_mock {"mock":{"name":"no id","match":{"url":{"type":"contains","value":"/a"}},"response":{"status":201}}}
+< 82 bytes text, 10 ms
+{"ok":true,"id":"6010d392-a4a0-4c23-b96f-ad4811f39cc9","live":false,"warnings":[]}
+OK   [AC-11] id generated, enabled true
+
+> stubstage(files) create_mock {"mock":{"id":"first","name":"first","match":{"url":{"type":"contains","value":"/api/orders"}},"sequence":{"pick":"order","cues":[{"type":"response","status":500,"text":"x"}]},"sceneId":"s1"},"before":"6010d392-a4a0-4c23-b96f-ad4811f39cc9"}
+< 51 bytes text, 4 ms
+{"ok":true,"id":"first","live":false,"warnings":[]}
+OK   [AC-11] before
+OK   [AC-13] symlink and $schema kept
+
+> stubstage(files) update_mock {"id":"first","sceneId":null}
+< 51 bytes text, 4 ms
+{"ok":true,"id":"first","live":false,"warnings":[]}
+OK   [AC-11] null removes
+
+> stubstage(files) switch_scene {"scene":"Errors"}
+< 48 bytes text, 5 ms
+{"ok":true,"id":"s1","live":false,"warnings":[]}
+OK   [AC-12] scene by name
+
+> stubstage(files) switch_scene {"scene":null}
+< 48 bytes text, 4 ms
+{"ok":true,"id":null,"live":false,"warnings":[]}
+OK   [AC-12] null: all off
+
+> stubstage(files) switch_scene {"scene":"Slow"}
+< isError 160 bytes text, 2 ms
+{"ok":false,"error":{"code":"BAD_SCENE","message":"Several scenes are named \"Slow\" in <project>/link.json: \"Slow\" (id s2), \"Slow\" (id s3). Pass the id."}}
+OK   [AC-14] switch_scene -> BAD_SCENE; file unchanged
+
+> stubstage(files) switch_scene {"scene":"nope"}
+< isError 167 bytes text, 2 ms
+{"ok":false,"error":{"code":"BAD_SCENE","message":"Unknown scene \"nope\" in <project>/link.json. Its scenes: \"Errors\" (id s1), \"Slow\" (id s2), \"Slow\" (id s3)"}}
+OK   [AC-14] switch_scene -> BAD_SCENE; file unchanged
+
+> stubstage(files) update_mock {"id":"zzz","enabled":false}
+< isError 101 bytes text, 2 ms
+{"ok":false,"error":{"code":"UNKNOWN_ID","message":"No mock with id \"zzz\" in <project>/link.json"}}
+OK   [AC-14] update_mock -> UNKNOWN_ID; file unchanged
+
+> stubstage(files) delete_mock {"id":"zzz"}
+< isError 101 bytes text, 2 ms
+{"ok":false,"error":{"code":"UNKNOWN_ID","message":"No mock with id \"zzz\" in <project>/link.json"}}
+OK   [AC-14] delete_mock -> UNKNOWN_ID; file unchanged
+
+> stubstage(files) create_mock {"mock":{"id":"first","name":"first","match":{"url":{"type":"contains","value":"/api/orders"}},"sequence":{"pick":"order","cues":[{"type":"response","status":500,"text":"x"}]}}}
+< isError 111 bytes text, 1 ms
+{"ok":false,"error":{"code":"ID_IN_USE","message":"The id \"first\" is already in use in <project>/link.json"}}
+OK   [AC-14] create_mock -> ID_IN_USE; file unchanged
+
+> stubstage(files) create_mock {"mock":{"id":"q","name":"q","match":{"url":{"type":"contains","value":"/api/orders"}},"sequence":{"pick":"order","cues":[{"type":"response","status":500,"text":"x"}]},"sceneId":"zzz"}}
+< isError 98 bytes text, 1 ms
+{"ok":false,"error":{"code":"BAD_SCENE","message":"Unknown scene \"zzz\" in <project>/link.json"}}
+OK   [AC-14] create_mock -> BAD_SCENE; file unchanged
+
+> stubstage(files) create_mock {"mock":{"nonsense":1}}
+< isError 381 bytes text, 2 ms
+{"ok":false,"error":{"code":"BAD_MOCK","message":"The change breaks the mock file format: <project>/link.json 3 problems","problems":[{"path":"mocks[2].name","code":"MISSING_FIELD","message":"Missing required field"},{"path":"mocks[2].match","code":"MISSING_FIELD","message":"Missing required field"},{"path":"mocks[2].nonsense","code":"UNKNOWN_FIELD","message":"Unknown field"}]}}
+OK   [AC-14] create_mock -> BAD_MOCK; file unchanged
+
+> stubstage(files) update_mock {"id":"first","id2":"x"}
+< isError 85 bytes text, 1 ms
+{"ok":false,"error":{"code":"USAGE","message":"update_mock has no argument \"id2\""}}
+OK   [AC-14] update_mock -> USAGE; file unchanged
+
+> stubstage(files) create_mock {"mock":{"bad0":1,"bad1":1,"bad2":1,"bad3":1,"bad4":1,"bad5":1,"bad6":1,"bad7":1,"bad8":1,"bad9":1,"bad10":1,"bad11":1,"bad12":1,"bad13":1}}
+< isError 377 bytes text, 1 ms
+{"ok":false,"error":{"code":"BAD_MOCK","message":"The change breaks the mock file format: <project>/link.json 3 problems","problems":[{"path":"mocks[2].name","code":"MISSING_FIELD","message":"Missing required field"},{"path":"mocks[2].match","code":"MISSING_FIELD","message":"Missing required field"},{"path":"mocks[2].bad0","code":"UNKNOWN_FIELD","message":"Unknown field"}]}}
+OK   [AC-14] create_mock -> BAD_MOCK; file unchanged
+
+> stubstage(files) list_mocks {"id":"zzz"}
+< isError 101 bytes text, 2 ms
+{"ok":false,"error":{"code":"UNKNOWN_ID","message":"No mock with id \"zzz\" in <project>/link.json"}}
+OK   [AC-14] list_mocks -> UNKNOWN_ID; file unchanged
+
+> stubstage(files) create_mock {"mock":{"id":"p1","name":"p1","match":{"url":{"type":"contains","value":"/api/orders"}},"sequence":{"pick":"order","cues":[{"type":"response","status":500,"text":"x"}]}}}
+< 48 bytes text, 4 ms
+
+> stubstage(files) create_mock {"mock":{"id":"p2","name":"p2","match":{"url":{"type":"contains","value":"/api/orders"}},"sequence":{"pick":"order","cues":[{"type":"response","status":500,"text":"x"}]}}}
+< 48 bytes text, 5 ms
+
+> stubstage(files) create_mock {"mock":{"id":"p3","name":"p3","match":{"url":{"type":"contains","value":"/api/orders"}},"sequence":{"pick":"order","cues":[{"type":"response","status":500,"text":"x"}]}}}
+< 48 bytes text, 7 ms
+
+> stubstage(files) create_mock {"mock":{"id":"p4","name":"p4","match":{"url":{"type":"contains","value":"/api/orders"}},"sequence":{"pick":"order","cues":[{"type":"response","status":500,"text":"x"}]}}}
+< 48 bytes text, 9 ms
+
+> stubstage(files) create_mock {"mock":{"id":"p5","name":"p5","match":{"url":{"type":"contains","value":"/api/orders"}},"sequence":{"pick":"order","cues":[{"type":"response","status":500,"text":"x"}]}}}
+< 48 bytes text, 12 ms
+OK   [AC-15] hand edit kept, 5 parallel changes all in file
+
+> stubstage(files) list_mocks {}
+< 5330 bytes text, 2 ms
+
+> stubstage(files) list_mocks {"offset":50}
+< 1098 bytes text, 1 ms
+OK   [AC-10] 50 a page, total 59, no bodies
+
+> stubstage(files) list_mocks {"id":"first"}
+< 202 bytes text, 2 ms
+{"ok":true,"mock":{"id":"first","name":"first","enabled":true,"match":{"url":{"type":"contains","value":"/api/orders"}},"sequence":{"pick":"order","cues":[{"type":"response","status":500,"text":"x"}]}}}
+OK   [AC-10] by id: whole mock
+$ stubstage validate link.json -> exit 0 {"ok":true,"file":"<project>/link.json","warnings":[]}
+OK   [AC-13] stubstage validate passes
+
+> stubstage(files) validate_file {}
+< 54 bytes text, 2 ms
+{"ok":true,"file":"<project>/link.json","warnings":[]}
+OK   [AC-17] validate_file own
+
+> stubstage(files) validate_file {"path":"<project>/broken.json"}
+< isError 445 bytes text, 2 ms
+{"ok":false,"error":{"code":"BAD_FILE","message":"Cannot load <project>/broken.json: 4 problems","problems":[{"path":"mocks[0].id","code":"MISSING_FIELD","message":"Missing required field"},{"path":"mocks[0].name","code":"MISSING_FIELD","message":"Missing required field"},{"path":"mocks[0].enabled","code":"MISSING_FIELD","message":"Missing required field"},{"path":"mocks[0].match","code":"MISSING_FIELD","message":"Missing required field"}]}}
+$ stubstage validate broken.json -> exit 1 {"ok":false,"error":{"code":"BAD_FILE","message":"Cannot load <project>/broken.json: 4 problems","problems":[{"path":"mocks[0].id","code":"MISSING_FIELD","message":"Missing required field"},{"path":"mocks[0].name","code":"MISSING_FIELD","message":"Missing required field"},{"path":"mocks[0].enabled","code":"MISSING_FIELD","message":"Missing required field"},{"path":"mocks[0].match","code":"MISSING_FIELD","message":"Missing required field"}]}}
+OK   [AC-17] validate_file other path: same problems
+
+> stubstage(files) create_mock {"mock":{"id":"z","name":"z","match":{"url":{"type":"contains","value":"/api/orders"}},"sequence":{"pick":"order","cues":[{"type":"response","status":500,"text":"x"}]}}}
+< isError 240 bytes text, 1 ms
+{"ok":false,"error":{"code":"BAD_FILE","message":"Cannot load <project>/link.json: 1 problem","problems":[{"path":"(file)","code":"SYNTAX","message":"Not valid JSON: Expected property name or '}' in JSON at position 1 (line 1 column 2)"}]}}
+OK   [AC-14] invalid file on disk: BAD_FILE
+
+> stubstage(files) list_mocks {}
+< isError 240 bytes text, 1 ms
+{"ok":false,"error":{"code":"BAD_FILE","message":"Cannot load <project>/link.json: 1 problem","problems":[{"path":"(file)","code":"SYNTAX","message":"Not valid JSON: Expected property name or '}' in JSON at position 1 (line 1 column 2)"}]}}
+OK   [AC-3] server goes on
+
+> stubstage(files) create_mock {"mock":{"id":"x","name":"x","match":{"url":{"type":"contains","value":"/api/orders"}},"sequence":{"pick":"order","cues":[{"type":"response","status":500,"text":"x"}]}}}
+< isError 185 bytes text, 8 ms
+{"ok":false,"error":{"code":"WRITE_FAILED","message":"Cannot write <project>/nofolder/x.json: ENOENT: no such file or directory, open '<project>/nofolder/.stubstage-5cc695888b65.tmp'"}}
+OK   [AC-14] cannot write: WRITE_FAILED
+(read-only file case not run: verifier is root)

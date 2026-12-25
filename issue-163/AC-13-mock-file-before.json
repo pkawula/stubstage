@@ -1,0 +1,6 @@
+{
+  "$schema": "https://example.com/mock-file.v1.schema.json",
+  "version": 1,
+  "scenes": [],
+  "mocks": []
+}

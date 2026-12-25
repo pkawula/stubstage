@@ -1,0 +1,75 @@
+# CLI usage errors, stdout purity, exit on closed stdin and signals
+
+$ stubstage mcp
+exit 2
+stdout: {"ok":false,"error":{"code":"USAGE","message":"mcp needs <file>"}}
+stderr: 
+OK   [AC-2] one USAGE JSON line, exit 2
+
+$ stubstage mcp a.json b.json
+exit 2
+stdout: {"ok":false,"error":{"code":"USAGE","message":"Extra argument \"b.json\" for mcp"}}
+stderr: 
+OK   [AC-2] one USAGE JSON line, exit 2
+
+$ stubstage mcp a.json --bogus
+exit 2
+stdout: {"ok":false,"error":{"code":"USAGE","message":"Unknown option '--bogus'. To specify a positional argument starting with a '-', place it at the end of the command after '--', as in '-- \"--bogus\""}}
+stderr: 
+OK   [AC-2] one USAGE JSON line, exit 2
+
+$ stubstage mcp a.json --name has space
+exit 2
+stdout: {"ok":false,"error":{"code":"USAGE","message":"The name must be 1 to 64 of A-Z, a-z, 0-9, \".\", \"_\" and \"-\", not \"has space\""}}
+stderr: 
+OK   [AC-2] one USAGE JSON line, exit 2
+
+$ stubstage mcp a.json --name xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+exit 2
+stdout: {"ok":false,"error":{"code":"USAGE","message":"The name must be 1 to 64 of A-Z, a-z, 0-9, \".\", \"_\" and \"-\", not \"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\""}}
+stderr: 
+OK   [AC-2] one USAGE JSON line, exit 2
+
+$ stubstage --help
+Usage:
+  stubstage validate <file>
+  stubstage list <file>
+  stubstage open <file> <url> --log <path> [--scene <id or exact name>] [--headed]
+  stubstage mcp <file> [--name <name>] [--headed]
+  stubstage --help
+
+validate  check a mock file
+list      show its scenes and mocks
+open      open the url in Chromium with the mocks; it runs until the browser closes or it is stopped
+mcp       an MCP server on stdio with tools to change the mocks of the file, open a browser and read its log
+
+Options of open:
+  --log <path>    where the request log is written (needed)
+  --scene <name>  switch this scene on and all others off
+  --headed        show the browser
+
+Options of mcp:
+  --name <name>   the name Playwright MCP joins the browser by, with --endpoint (default: stubstage)
+  --headed        show the browser
+
+Each result is one JSON object on one line.
+
+Exit codes:
+  0  done
+  1  the mock file or scene is not usable
+  2  wrong command, argument or option
+  3  open could not start or go on
+
+OK   [AC-2] --help lists mcp
+
+stdin: exit code 0 signal null after 356 ms; browser running: false; profile existed true, now false; socket now false; stderr ""; stdout lines all JSON-RPC: true
+OK   [AC-4] stdin
+
+SIGINT: exit code 0 signal null after 343 ms; browser running: false; profile existed true, now false; socket now false; stderr ""; stdout lines all JSON-RPC: true
+OK   [AC-4] SIGINT
+
+SIGTERM: exit code 0 signal null after 356 ms; browser running: false; profile existed true, now false; socket now false; stderr ""; stdout lines all JSON-RPC: true
+OK   [AC-4] SIGTERM
+
+SIGHUP: exit code 0 signal null after 356 ms; browser running: false; profile existed true, now false; socket now false; stderr ""; stdout lines all JSON-RPC: true
+OK   [AC-4] SIGHUP

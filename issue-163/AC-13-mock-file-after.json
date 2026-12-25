@@ -1,0 +1,33 @@
+{
+  "$schema": "https://example.com/mock-file.v1.schema.json",
+  "version": 1,
+  "mocks": [
+    {
+      "id": "orders-500",
+      "name": "Orders fail with 500",
+      "enabled": true,
+      "match": {
+        "methods": [
+          "GET"
+        ],
+        "url": {
+          "type": "contains",
+          "value": "/api/orders"
+        }
+      },
+      "sequence": {
+        "pick": "order",
+        "cues": [
+          {
+            "type": "response",
+            "status": 500,
+            "json": {
+              "error": "boom"
+            }
+          }
+        ]
+      }
+    }
+  ],
+  "scenes": []
+}

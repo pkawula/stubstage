@@ -1,0 +1,151 @@
+# NAME_IN_USE, two names side by side, SIGKILL, NO_BROWSER / NO_PLAYWRIGHT
+
+> stubstage(shared) create_mock {"mock":{"id":"from-a","name":"from-a","match":{"url":{"type":"contains","value":"/api/orders"}},"sequence":{"pick":"order","cues":[{"type":"response","status":500,"text":"x"}]}}}
+< 52 bytes text, 13 ms
+{"ok":true,"id":"from-a","live":false,"warnings":[]}
+
+> stubstage(shared) open_browser {}
+< 55 bytes text, 384 ms
+{"ok":true,"name":"shared","opened":true,"warnings":[]}
+
+> playwright(shared) browser_navigate {"url":"http://127.0.0.1:41839"}
+< 218 bytes text, 366 ms
+### Ran Playwright code
+```js
+await page.goto('http://127.0.0.1:41839');
+```
+### Page
+- Page URL: http://127.0.0.1:41839/
+- Page Title: Orders demo
+### Snapshot r1
+- [Snapshot](pw-out/page-2026-12-25T15-13-57-232Z.yml)
+
+> stubstage(shared) open_browser {}
+< isError 187 bytes text, 297 ms
+{"ok":false,"error":{"code":"NAME_IN_USE","message":"A browser named \"shared\" is already open. Pass another --name to stubstage mcp, and the same one to Playwright MCP in --endpoint."}}
+OK   [AC-8] second server: NAME_IN_USE with advice
+
+> stubstage(shared) create_mock {"mock":{"id":"from-b","name":"from-b","match":{"url":{"type":"contains","value":"/api/orders"}},"sequence":{"pick":"order","cues":[{"type":"response","status":418,"text":"b"}]}}}
+< 52 bytes text, 5 ms
+{"ok":true,"id":"from-b","live":false,"warnings":[]}
+OK   [AC-8] second server file tools work
+
+> playwright(shared) browser_evaluate {"function":"() => fetch(\"/api/orders\").then(r => r.status)"}
+< 119 bytes text, 517 ms
+### Result
+500
+### Ran Playwright code
+```js
+await page.evaluate('() => fetch("/api/orders").then(r => r.status)');
+```
+OK   [AC-8] first browser untouched
+
+> stubstage(second) open_browser {}
+< 55 bytes text, 407 ms
+{"ok":true,"name":"second","opened":true,"warnings":[]}
+
+> playwright(second) browser_navigate {"url":"http://127.0.0.1:41839"}
+< 218 bytes text, 328 ms
+### Ran Playwright code
+```js
+await page.goto('http://127.0.0.1:41839');
+```
+### Page
+- Page URL: http://127.0.0.1:41839/
+- Page Title: Orders demo
+### Snapshot r1
+- [Snapshot](pw-out/page-2026-12-25T15-13-59-279Z.yml)
+
+> playwright(shared) browser_evaluate {"function":"() => fetch(\"/api/orders\").then(r => r.status)"}
+< 119 bytes text, 512 ms
+### Result
+500
+### Ran Playwright code
+```js
+await page.evaluate('() => fetch("/api/orders").then(r => r.status)');
+```
+
+> playwright(second) browser_evaluate {"function":"() => fetch(\"/api/orders\").then(r => r.status)"}
+< 119 bytes text, 515 ms
+### Result
+418
+### Ran Playwright code
+```js
+await page.evaluate('() => fetch("/api/orders").then(r => r.status)');
+```
+OK   [AC-8] side by side: shared=500, second=418
+
+> stubstage(shared) read_log {}
+< 462 bytes text, 2 ms
+{"ok":true,"entries":[{"time":"2026-12-25T15:13:59.287Z","method":"GET","url":"http://127.0.0.1:41839/api/orders","who":"mock","status":500,"mock":"from-a","cue":1},{"time":"2026-12-25T15:13:57.547Z","method":"GET","url":"http://127.0.0.1:41839/api/orders","who":"mock","status":500,"mock":"from-a","cue":1},{"time":"2026-12-25T15:13:57.180Z","method":"GET","url":"http://127.0.0.1:41839/api/orders","who":"mock","status":500,"mock":"from-a","cue":1}],"total":3}
+
+> stubstage(second) read_log {}
+< 319 bytes text, 1 ms
+{"ok":true,"entries":[{"time":"2026-12-25T15:13:59.802Z","method":"GET","url":"http://127.0.0.1:41839/api/orders","who":"mock","status":418,"mock":"from-b","cue":1},{"time":"2026-12-25T15:13:59.233Z","method":"GET","url":"http://127.0.0.1:41839/api/orders","who":"mock","status":418,"mock":"from-b","cue":1}],"total":2}
+OK   [AC-8] own logs
+
+## two calls at the same moment
+
+> stubstage(race) open_browser {}
+< 53 bytes text, 414 ms
+{"ok":true,"name":"race","opened":true,"warnings":[]}
+
+> stubstage(race) open_browser {}
+< isError 185 bytes text, 503 ms
+{"ok":false,"error":{"code":"NAME_IN_USE","message":"A browser named \"race\" is already open. Pass another --name to stubstage mcp, and the same one to Playwright MCP in --endpoint."}}
+OK   [AC-8] round 0: NAME_IN_USE / opened
+
+> stubstage(race) open_browser {}
+< 53 bytes text, 419 ms
+{"ok":true,"name":"race","opened":true,"warnings":[]}
+
+> stubstage(race) open_browser {}
+< isError 185 bytes text, 436 ms
+{"ok":false,"error":{"code":"NAME_IN_USE","message":"A browser named \"race\" is already open. Pass another --name to stubstage mcp, and the same one to Playwright MCP in --endpoint."}}
+OK   [AC-8] round 1: NAME_IN_USE / opened
+
+> stubstage(race) open_browser {}
+< 53 bytes text, 411 ms
+{"ok":true,"name":"race","opened":true,"warnings":[]}
+
+> stubstage(race) open_browser {}
+< isError 185 bytes text, 427 ms
+{"ok":false,"error":{"code":"NAME_IN_USE","message":"A browser named \"race\" is already open. Pass another --name to stubstage mcp, and the same one to Playwright MCP in --endpoint."}}
+OK   [AC-8] round 2: NAME_IN_USE / opened
+
+## SIGKILL then a new server with the same name
+
+> stubstage(killed) open_browser {}
+< 55 bytes text, 413 ms
+{"ok":true,"name":"killed","opened":true,"warnings":[]}
+
+> stubstage(killed) open_browser {}
+< 55 bytes text, 404 ms
+{"ok":true,"name":"killed","opened":true,"warnings":[]}
+OK   [AC-9] opened after 404 ms
+
+## no Chromium / no Playwright
+
+> stubstage(nobrowser) open_browser {}
+< isError 126 bytes text, 321 ms
+{"ok":false,"error":{"code":"NO_BROWSER","message":"No Chromium for Playwright. Install it: npx playwright install chromium"}}
+OK   [AC-5] NO_BROWSER
+
+> stubstage(nobrowser) list_mocks {}
+< 152 bytes text, 3 ms
+{"ok":true,"scenes":[],"mocks":[{"id":"from-a","name":"from-a","enabled":true,"active":true,"url":{"type":"contains","value":"/api/orders"}}],"total":1}
+OK   [AC-5] other tools work
+
+> stubstage(noplaywright, installed without @playwright/test) open_browser {}
+< isError 140 bytes text, 8 ms
+{"ok":false,"error":{"code":"NO_PLAYWRIGHT","message":"open_browser needs Playwright. Install it: npm install --save-dev @playwright/test"}}
+OK   [AC-5] NO_PLAYWRIGHT
+
+> stubstage(noplaywright, installed without @playwright/test) list_mocks {}
+< 152 bytes text, 2 ms
+{"ok":true,"scenes":[],"mocks":[{"id":"from-a","name":"from-a","enabled":true,"active":true,"url":{"type":"contains","value":"/api/orders"}}],"total":1}
+
+> stubstage(noplaywright, installed without @playwright/test) validate_file {}
+< 51 bytes text, 2 ms
+{"ok":true,"file":"<project>/a.json","warnings":[]}
+OK   [AC-25] file tools need no Playwright

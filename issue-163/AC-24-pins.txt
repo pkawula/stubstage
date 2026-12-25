@@ -1,0 +1,5 @@
+peerDependencies and pins at this commit
+packages/stubstage/package.json:39:    "@playwright/test": "^1.66.0"
+packages/stubstage/package.json:43:    "@playwright/test": "1.66.0",
+apps/extension/package.json:30:    "@playwright/mcp": "0.0.88",
+apps/extension/package.json:31:    "@playwright/test": "1.66.0",

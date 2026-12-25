@@ -1,0 +1,4 @@
+pnpm check:pack (PLAYWRIGHT_BROWSERS_PATH set to the local Chromium)
+commonjs: installed, type-checked and passed
+esm: installed, type-checked and passed
+exit 0

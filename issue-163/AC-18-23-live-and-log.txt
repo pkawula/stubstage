@@ -1,0 +1,542 @@
+# Live changes (redirect, headers, query, XHR, EventSource, WebSocket, frames, tabs) and the request log, through Playwright MCP
+
+> stubstage(live) read_log {}
+< 78 bytes text, 6 ms
+{"ok":true,"entries":[],"total":0,"hint":"No browser yet: call open_browser."}
+OK   [AC-21] no browser: empty list and hint
+
+> stubstage(live) open_browser {}
+< 53 bytes text, 440 ms
+{"ok":true,"name":"live","opened":true,"warnings":[]}
+
+> playwright(live) browser_navigate {"url":"http://127.0.0.1:40947"}
+< 218 bytes text, 336 ms
+### Ran Playwright code
+```js
+await page.goto('http://127.0.0.1:40947');
+```
+### Page
+- Page URL: http://127.0.0.1:40947/
+- Page Title: Orders demo
+### Snapshot r1
+- [Snapshot](pw-out/page-2026-12-25T15-20-29-851Z.yml)
+
+> playwright(live) browser_evaluate {"function":"() => new Promise(done => { const f = document.createElement(\"iframe\"); f.src = \"/frame\"; f.onload = () => done(true); document.body.append(f); })"}
+< 220 bytes text, 535 ms
+### Result
+true
+### Ran Playwright code
+```js
+await page.evaluate('() => new Promise(done => { const f = document.createElement("iframe"); f.src = "/frame"; f.onload = () => done(true); document.body.append(f); })');
+```
+
+## redirect / headers / query, file had none at start
+
+> playwright(live) browser_evaluate {"function":"() => fetch(\"/api/echo?a=1&b=2\").then(r => r.json()).then(j => JSON.stringify(j))"}
+< 199 bytes text, 1021 ms
+### Result
+"{\"path\":\"/api/echo?a=1&b=2\",\"demo\":null}"
+### Ran Playwright code
+```js
+await page.evaluate('() => fetch("/api/echo?a=1&b=2").then(r => r.json()).then(j => JSON.stringify(j))');
+```
+"{\"path\":\"/api/echo?a=1&b=2\",\"demo\":null}"
+
+> stubstage(live) create_mock {"mock":{"id":"chg","name":"change","match":{"url":{"type":"param","value":"/api/echo"}},"request":{"headers":[{"op":"set","name":"x-demo","value":"live"}],"query":{"set":{"c":"3"},"remove":["a"]}}}}
+< 48 bytes text, 18 ms
+{"ok":true,"id":"chg","live":true,"warnings":[]}
+
+> playwright(live) browser_evaluate {"function":"() => fetch(\"/api/echo?a=1&b=2\").then(r => r.json()).then(j => JSON.stringify(j))"}
+< 203 bytes text, 1037 ms
+### Result
+"{\"path\":\"/api/echo?b=2&c=3\",\"demo\":\"live\"}"
+### Ran Playwright code
+```js
+await page.evaluate('() => fetch("/api/echo?a=1&b=2").then(r => r.json()).then(j => JSON.stringify(j))');
+```
+OK   [AC-19] headers + query live: "{\"path\":\"/api/echo?b=2&c=3\",\"demo\":\"live\"}"
+
+> stubstage(live) update_mock {"id":"chg","request":{"redirect":"http://127.0.0.1:40947/api/elsewhere"}}
+< 48 bytes text, 17 ms
+{"ok":true,"id":"chg","live":true,"warnings":[]}
+
+> playwright(live) browser_evaluate {"function":"() => fetch(\"/api/echo?a=1&b=2\").then(r => r.json()).then(j => JSON.stringify(j))"}
+< 196 bytes text, 1021 ms
+### Result
+"{\"path\":\"/api/elsewhere\",\"demo\":null}"
+### Ran Playwright code
+```js
+await page.evaluate('() => fetch("/api/echo?a=1&b=2").then(r => r.json()).then(j => JSON.stringify(j))');
+```
+OK   [AC-19] redirect live: "{\"path\":\"/api/elsewhere\",\"demo\":null}"
+
+> stubstage(live) delete_mock {"id":"chg"}
+< 48 bytes text, 16 ms
+{"ok":true,"id":"chg","live":true,"warnings":[]}
+
+> playwright(live) browser_evaluate {"function":"() => fetch(\"/api/echo?a=1&b=2\").then(r => r.json()).then(j => JSON.stringify(j))"}
+< 199 bytes text, 1017 ms
+### Result
+"{\"path\":\"/api/echo?a=1&b=2\",\"demo\":null}"
+### Ran Playwright code
+```js
+await page.evaluate('() => fetch("/api/echo?a=1&b=2").then(r => r.json()).then(j => JSON.stringify(j))');
+```
+OK   [AC-19] last one removed: "{\"path\":\"/api/echo?a=1&b=2\",\"demo\":null}"
+
+## XHR, frame, EventSource, WebSocket
+
+> playwright(live) browser_evaluate {"function":"() => new Promise(d => { const x = new XMLHttpRequest(); x.open(\"GET\", \"/api/orders\"); x.onload = () => d(x.status); x.send(); })"}
+< 202 bytes text, 1019 ms
+### Result
+200
+### Ran Playwright code
+```js
+await page.evaluate('() => new Promise(d => { const x = new XMLHttpRequest(); x.open("GET", "/api/orders"); x.onload = () => d(x.status); x.send(); })');
+```
+OK   [AC-18] xhr before
+
+> stubstage(live) create_mock {"mock":{"id":"x500","name":"x500","match":{"url":{"type":"contains","value":"/api/orders"}},"sequence":{"pick":"order","cues":[{"type":"response","status":500,"text":"x"}]}}}
+< 49 bytes text, 15 ms
+{"ok":true,"id":"x500","live":true,"warnings":[]}
+
+> playwright(live) browser_evaluate {"function":"() => new Promise(d => { const x = new XMLHttpRequest(); x.open(\"GET\", \"/api/orders\"); x.onload = () => d(x.status); x.send(); })"}
+< 202 bytes text, 511 ms
+### Result
+500
+### Ran Playwright code
+```js
+await page.evaluate('() => new Promise(d => { const x = new XMLHttpRequest(); x.open("GET", "/api/orders"); x.onload = () => d(x.status); x.send(); })');
+```
+OK   [AC-18] xhr after create
+
+> playwright(live) browser_evaluate {"function":"() => document.querySelector(\"iframe\").contentWindow.fetch(\"/api/orders\").then(r => r.status)"}
+< 166 bytes text, 511 ms
+### Result
+500
+### Ran Playwright code
+```js
+await page.evaluate('() => document.querySelector("iframe").contentWindow.fetch("/api/orders").then(r => r.status)');
+```
+OK   [AC-18] existing frame after create
+
+> stubstage(live) create_mock {"mock":{"id":"es","name":"es","match":{"url":{"type":"contains","value":"/api/es"}},"sequence":{"pick":"order","cues":[{"type":"stream","kind":"eventsource","steps":[{"do":"send","text":"hello-es"}],"end":"never"}]}}}
+< 47 bytes text, 13 ms
+{"ok":true,"id":"es","live":true,"warnings":[]}
+
+> stubstage(live) create_mock {"mock":{"id":"ws","name":"ws","match":{"url":{"type":"contains","value":"/api/ws"}},"sequence":{"pick":"order","cues":[{"type":"stream","kind":"websocket","steps":[{"do":"send","text":"hello-ws"}],"end":"never"}]}}}
+< 47 bytes text, 13 ms
+{"ok":true,"id":"ws","live":true,"warnings":[]}
+
+> playwright(live) browser_evaluate {"function":"() => new Promise(d => { const e = new EventSource(\"/api/es\"); e.onmessage = m => { window.es = e; d(m.data); }; e.onerror = () => d(\"error\"); })"}
+< 225 bytes text, 511 ms
+### Result
+"hello-es"
+### Ran Playwright code
+```js
+await page.evaluate('() => new Promise(d => { const e = new EventSource("/api/es"); e.onmessage = m => { window.es = e; d(m.data); }; e.onerror = () => d("error"); })');
+```
+OK   [AC-18] eventsource: "hello-es"
+
+> playwright(live) browser_evaluate {"function":"() => new Promise(d => { const w = new WebSocket(\"ws://\" + location.host + \"/api/ws\"); w.onmessage = m => d(m.data); w.onerror = () => d(\"error\"); })"}
+< 229 bytes text, 510 ms
+### Result
+"hello-ws"
+### Ran Playwright code
+```js
+await page.evaluate('() => new Promise(d => { const w = new WebSocket("ws://" + location.host + "/api/ws"); w.onmessage = m => d(m.data); w.onerror = () => d("error"); })');
+```
+OK   [AC-18] websocket: "hello-ws"
+
+## a stream that has begun ends as it began; counters
+
+> stubstage(live) create_mock {"mock":{"id":"slow","name":"slow","match":{"url":{"type":"contains","value":"/api/slow"}},"sequence":{"pick":"order","cues":[{"type":"stream","kind":"fetch","format":"plain","steps":[{"do":"send","text":"one "},{"do":"wait","ms":2500},{"do":"send","text":"two"}],"end":"close"}]}}}
+< 49 bytes text, 14 ms
+{"ok":true,"id":"slow","live":true,"warnings":[]}
+
+> stubstage(live) create_mock {"mock":{"id":"count","name":"count","match":{"url":{"type":"contains","value":"/api/count"}},"sequence":{"pick":"order","cues":[{"type":"response","status":201},{"type":"response","status":202},{"type":"response","status":203}]}}}
+< 50 bytes text, 13 ms
+{"ok":true,"id":"count","live":true,"warnings":[]}
+
+> playwright(live) browser_evaluate {"function":"() => fetch(\"/api/count\").then(r => r.status)"}
+< 118 bytes text, 510 ms
+### Result
+201
+### Ran Playwright code
+```js
+await page.evaluate('() => fetch("/api/count").then(r => r.status)');
+```
+
+> playwright(live) browser_evaluate {"function":"() => { window.slow = fetch(\"/api/slow\").then(r => r.text()); return 1; }"}
+< 144 bytes text, 510 ms
+### Result
+1
+### Ran Playwright code
+```js
+await page.evaluate('() => { window.slow = fetch("/api/slow").then(r => r.text()); return 1; }');
+```
+
+> stubstage(live) delete_mock {"id":"slow"}
+< 49 bytes text, 13 ms
+{"ok":true,"id":"slow","live":true,"warnings":[]}
+
+> playwright(live) browser_evaluate {"function":"() => window.slow"}
+< 96 bytes text, 2486 ms
+### Result
+"one two"
+### Ran Playwright code
+```js
+await page.evaluate('() => window.slow');
+```
+OK   [AC-20] begun stream ends as begun: "one two"
+
+> playwright(live) browser_evaluate {"function":"() => fetch(\"/api/count\").then(r => r.status)"}
+< 118 bytes text, 509 ms
+### Result
+202
+### Ran Playwright code
+```js
+await page.evaluate('() => fetch("/api/count").then(r => r.status)');
+```
+OK   [AC-20] unchanged mock counter goes on: 201, 202
+
+> stubstage(live) update_mock {"id":"count","name":"count changed"}
+< 50 bytes text, 12 ms
+{"ok":true,"id":"count","live":true,"warnings":[]}
+
+> playwright(live) browser_evaluate {"function":"() => fetch(\"/api/count\").then(r => r.status)"}
+< 118 bytes text, 508 ms
+### Result
+201
+### Ran Playwright code
+```js
+await page.evaluate('() => fetch("/api/count").then(r => r.status)');
+```
+OK   [AC-20] changed mock starts again: 201
+
+## scene switch and on/off reach a frame
+
+> stubstage(live) update_mock {"id":"x500","enabled":false}
+< 49 bytes text, 11 ms
+{"ok":true,"id":"x500","live":true,"warnings":[]}
+
+> playwright(live) browser_evaluate {"function":"() => document.querySelector(\"iframe\").contentWindow.fetch(\"/api/orders\").then(r => r.status)"}
+< 166 bytes text, 6014 ms
+### Result
+200
+### Ran Playwright code
+```js
+await page.evaluate('() => document.querySelector("iframe").contentWindow.fetch("/api/orders").then(r => r.status)');
+```
+OK   [AC-18] off reaches frame
+
+## about:blank popup (documented limit)
+
+> stubstage(live) update_mock {"id":"x500","enabled":true}
+< 49 bytes text, 16 ms
+{"ok":true,"id":"x500","live":true,"warnings":[]}
+
+> playwright(live) browser_evaluate {"function":"() => { const w = window.open(\"about:blank\"); return w.fetch(location.origin + \"/api/orders\").then(r => r.status); }"}
+< 349 bytes text, 535 ms
+### Result
+200
+### Ran Playwright code
+```js
+await page.evaluate('() => { const w = window.open("about:blank"); return w.fetch(location.origin + "/api/orders").then(r => r.status); }');
+```
+### Open tabs
+- 0: (current) [Orders demo](http://127.0.0.1:40947/)
+- 1: [](about:blank)
+### Page
+- Page URL: http://127.0.0.1:40947/
+- Page Title: Orders demo
+about:blank popup fetch status: 200 (spec: not mocked until it has an address)
+
+## log
+
+> playwright(live) browser_evaluate {"function":"() => Promise.all([fetch(\"/api/echo?token=supersecretvalue&q=yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy\"), fetch(\"/api/ECHO/two\")]).then(() => 1)"}
+< 474 bytes text, 6019 ms
+### Result
+1
+### Ran Playwright code
+```js
+await page.evaluate('() => Promise.all([fetch("/api/echo?token=supersecretvalue&q=yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy"), fetch("/api/ECHO/two")]).then(() => 1)');
+```
+
+> stubstage(live) read_log {"url":"/api/echo","limit":1}
+< 153 bytes text, 1 ms
+{"ok":true,"entries":[{"time":"2026-12-25T15:20:48.800Z","method":"GET","url":"http://127.0.0.1:40947/api/ECHO/two","who":"real"}],"total":6,"next":"18"}
+
+> stubstage(live) read_log {"status":500,"limit":3}
+< 315 bytes text, 1 ms
+{"ok":true,"entries":[{"time":"2026-12-25T15:20:36.090Z","method":"GET","url":"http://127.0.0.1:40947/api/orders","who":"mock","status":500,"mock":"x500","cue":1},{"time":"2026-12-25T15:20:35.578Z","method":"GET","url":"http://127.0.0.1:40947/api/orders","who":"mock","status":500,"mock":"x500","cue":1}],"total":2}
+OK   [AC-22] status filter
+
+> stubstage(live) read_log {"unmatched":true,"url":"echo","limit":5}
+< 638 bytes text, 0 ms
+{"ok":true,"entries":[{"time":"2026-12-25T15:20:48.800Z","method":"GET","url":"http://127.0.0.1:40947/api/ECHO/two","who":"real"},{"time":"2026-12-25T15:20:48.799Z","method":"GET","url":"http://127.0.0.1:40947/api/echo?token=***&q=yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy","who":"real"},{"time":"2026-12-25T15:20:33.525Z","method":"GET","url":"http://127.0.0.1:40947/api/echo?a=1&b=2","who":"real"},{"time":"2026-12-25T15:20:30.395Z","method":"GET","url":"http://127.0.0.1:40947/api/echo?a=1&b=2","who":"real"}],"total":4}
+OK   [AC-22] unmatched + url (any case)
+
+> stubstage(live) read_log {"limit":100}
+< 2556 bytes text, 0 ms
+OK   [AC-23] token masked, addresses <= 200
+token entry: {"time":"2026-12-25T15:20:48.799Z","method":"GET","url":"http://127.0.0.1:40947/api/echo?token=***&q=yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy","who":"real"}
+
+> playwright(live) browser_evaluate {"function":"() => fetch(\"/api/echo/pppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppp0\").then(() => 1)"}
+< 177 bytes text, 6018 ms
+### Result
+1
+### Ran Playwright code
+```js
+await page.evaluate('() => fetch("/api/echo/pppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppp0").then(() => 1)');
+```
+
+> playwright(live) browser_evaluate {"function":"() => fetch(\"/api/echo/pppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppp1\").then(() => 1)"}
+< 177 bytes text, 6018 ms
+### Result
+1
+### Ran Playwright code
+```js
+await page.evaluate('() => fetch("/api/echo/pppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppp1").then(() => 1)');
+```
+
+> playwright(live) browser_evaluate {"function":"() => fetch(\"/api/echo/pppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppp2\").then(() => 1)"}
+< 177 bytes text, 6023 ms
+### Result
+1
+### Ran Playwright code
+```js
+await page.evaluate('() => fetch("/api/echo/pppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppp2").then(() => 1)');
+```
+
+> playwright(live) browser_evaluate {"function":"() => fetch(\"/api/echo/pppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppp3\").then(() => 1)"}
+< 177 bytes text, 6016 ms
+### Result
+1
+### Ran Playwright code
+```js
+await page.evaluate('() => fetch("/api/echo/pppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppp3").then(() => 1)');
+```
+
+> playwright(live) browser_evaluate {"function":"() => fetch(\"/api/echo/pppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppp4\").then(() => 1)"}
+< 177 bytes text, 6022 ms
+### Result
+1
+### Ran Playwright code
+```js
+await page.evaluate('() => fetch("/api/echo/pppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppp4").then(() => 1)');
+```
+
+> playwright(live) browser_evaluate {"function":"() => fetch(\"/api/echo/pppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppp5\").then(() => 1)"}
+< 177 bytes text, 6018 ms
+### Result
+1
+### Ran Playwright code
+```js
+await page.evaluate('() => fetch("/api/echo/pppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppp5").then(() => 1)');
+```
+
+> playwright(live) browser_evaluate {"function":"() => fetch(\"/api/echo/pppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppp6\").then(() => 1)"}
+< 177 bytes text, 6017 ms
+### Result
+1
+### Ran Playwright code
+```js
+await page.evaluate('() => fetch("/api/echo/pppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppp6").then(() => 1)');
+```
+
+> playwright(live) browser_evaluate {"function":"() => fetch(\"/api/echo/pppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppp7\").then(() => 1)"}
+< 177 bytes text, 6018 ms
+### Result
+1
+### Ran Playwright code
+```js
+await page.evaluate('() => fetch("/api/echo/pppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppp7").then(() => 1)');
+```
+
+> playwright(live) browser_evaluate {"function":"() => fetch(\"/api/echo/pppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppp8\").then(() => 1)"}
+< 177 bytes text, 6020 ms
+### Result
+1
+### Ran Playwright code
+```js
+await page.evaluate('() => fetch("/api/echo/pppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppp8").then(() => 1)');
+```
+
+> playwright(live) browser_evaluate {"function":"() => fetch(\"/api/echo/pppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppp9\").then(() => 1)"}
+< 177 bytes text, 6019 ms
+### Result
+1
+### Ran Playwright code
+```js
+await page.evaluate('() => fetch("/api/echo/pppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppp9").then(() => 1)');
+```
+
+> playwright(live) browser_evaluate {"function":"() => fetch(\"/api/echo/pppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppp10\").then(() => 1)"}
+< 178 bytes text, 6019 ms
+### Result
+1
+### Ran Playwright code
+```js
+await page.evaluate('() => fetch("/api/echo/pppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppp10").then(() => 1)');
+```
+
+> playwright(live) browser_evaluate {"function":"() => fetch(\"/api/echo/pppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppp11\").then(() => 1)"}
+< 178 bytes text, 6017 ms
+### Result
+1
+### Ran Playwright code
+```js
+await page.evaluate('() => fetch("/api/echo/pppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppp11").then(() => 1)');
+```
+
+> playwright(live) browser_evaluate {"function":"() => fetch(\"/api/echo/pppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppp12\").then(() => 1)"}
+< 178 bytes text, 6018 ms
+### Result
+1
+### Ran Playwright code
+```js
+await page.evaluate('() => fetch("/api/echo/pppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppp12").then(() => 1)');
+```
+
+> playwright(live) browser_evaluate {"function":"() => fetch(\"/api/echo/pppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppp13\").then(() => 1)"}
+< 178 bytes text, 6018 ms
+### Result
+1
+### Ran Playwright code
+```js
+await page.evaluate('() => fetch("/api/echo/pppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppp13").then(() => 1)');
+```
+
+> playwright(live) browser_evaluate {"function":"() => fetch(\"/api/echo/pppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppp14\").then(() => 1)"}
+< 178 bytes text, 6019 ms
+### Result
+1
+### Ran Playwright code
+```js
+await page.evaluate('() => fetch("/api/echo/pppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppp14").then(() => 1)');
+```
+
+> playwright(live) browser_evaluate {"function":"() => fetch(\"/api/echo/pppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppp15\").then(() => 1)"}
+< 178 bytes text, 6020 ms
+### Result
+1
+### Ran Playwright code
+```js
+await page.evaluate('() => fetch("/api/echo/pppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppp15").then(() => 1)');
+```
+
+> playwright(live) browser_evaluate {"function":"() => fetch(\"/api/echo/pppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppp16\").then(() => 1)"}
+< 178 bytes text, 6021 ms
+### Result
+1
+### Ran Playwright code
+```js
+await page.evaluate('() => fetch("/api/echo/pppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppp16").then(() => 1)');
+```
+
+> playwright(live) browser_evaluate {"function":"() => fetch(\"/api/echo/pppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppp17\").then(() => 1)"}
+< 178 bytes text, 6020 ms
+### Result
+1
+### Ran Playwright code
+```js
+await page.evaluate('() => fetch("/api/echo/pppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppp17").then(() => 1)');
+```
+
+> playwright(live) browser_evaluate {"function":"() => fetch(\"/api/echo/pppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppp18\").then(() => 1)"}
+< 178 bytes text, 6021 ms
+### Result
+1
+### Ran Playwright code
+```js
+await page.evaluate('() => fetch("/api/echo/pppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppp18").then(() => 1)');
+```
+
+> playwright(live) browser_evaluate {"function":"() => fetch(\"/api/echo/pppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppp19\").then(() => 1)"}
+< 178 bytes text, 6019 ms
+### Result
+1
+### Ran Playwright code
+```js
+await page.evaluate('() => fetch("/api/echo/pppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppp19").then(() => 1)');
+```
+
+> playwright(live) browser_evaluate {"function":"() => fetch(\"/api/echo/pppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppp20\").then(() => 1)"}
+< 178 bytes text, 6020 ms
+### Result
+1
+### Ran Playwright code
+```js
+await page.evaluate('() => fetch("/api/echo/pppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppp20").then(() => 1)');
+```
+
+> playwright(live) browser_evaluate {"function":"() => fetch(\"/api/echo/pppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppp21\").then(() => 1)"}
+< 178 bytes text, 6019 ms
+### Result
+1
+### Ran Playwright code
+```js
+await page.evaluate('() => fetch("/api/echo/pppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppp21").then(() => 1)');
+```
+
+> playwright(live) browser_evaluate {"function":"() => fetch(\"/api/echo/pppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppp22\").then(() => 1)"}
+< 178 bytes text, 6021 ms
+### Result
+1
+### Ran Playwright code
+```js
+await page.evaluate('() => fetch("/api/echo/pppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppp22").then(() => 1)');
+```
+
+> playwright(live) browser_evaluate {"function":"() => fetch(\"/api/echo/pppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppp23\").then(() => 1)"}
+< 178 bytes text, 6021 ms
+### Result
+1
+### Ran Playwright code
+```js
+await page.evaluate('() => fetch("/api/echo/pppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppp23").then(() => 1)');
+```
+
+> playwright(live) browser_evaluate {"function":"() => fetch(\"/api/echo/pppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppp24\").then(() => 1)"}
+< 178 bytes text, 6021 ms
+### Result
+1
+### Ran Playwright code
+```js
+await page.evaluate('() => fetch("/api/echo/pppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppp24").then(() => 1)');
+```
+
+> stubstage(live) read_log {}
+< 3501 bytes text, 1 ms
+OK   [AC-23] default page 20 entries, 3501 bytes (addresses 100 chars)
+
+> playwright(live) browser_evaluate {"function":"() => fetch(\"/api/echo/newer\").then(() => 1)"}
+< 115 bytes text, 6021 ms
+### Result
+1
+### Ran Playwright code
+```js
+await page.evaluate('() => fetch("/api/echo/newer").then(() => 1)');
+```
+
+> stubstage(live) read_log {"cursor":"24"}
+< 3103 bytes text, 2 ms
+
+> stubstage(live) read_log {"cursor":"4"}
+< 358 bytes text, 1 ms
+OK   [AC-21] paging: 43 of 43, none repeated by newer request
+
+> stubstage(live) read_log {"limit":101}
+< isError 86 bytes text, 1 ms
+{"ok":false,"error":{"code":"USAGE","message":"limit must be a number from 1 to 100"}}
+OK   [AC-21] limit > 100 refused
+
+> playwright(live) browser_network_requests {}
+< 4265 bytes text, 7 ms
+
+> playwright(live) browser_console_messages {}
+< 54 bytes text, 10 ms
+### Result
+Total messages: 0 (Errors: 0, Warnings: 0)
+

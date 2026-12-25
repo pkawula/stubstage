@@ -1,0 +1,11 @@
+# --headed under xvfb-run
+
+> stubstage(headed) open_browser {}
+< 55 bytes text, 428 ms
+{"ok":true,"name":"headed","opened":true,"warnings":[]}
+OK   [AC-5] (default): --headless in Chromium args: true
+
+> stubstage(headed) open_browser {}
+< 55 bytes text, 983 ms
+{"ok":true,"name":"headed","opened":true,"warnings":[]}
+OK   [AC-5] --headed: --headless in Chromium args: false

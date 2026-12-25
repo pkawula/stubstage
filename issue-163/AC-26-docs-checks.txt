@@ -1,0 +1,2 @@
+desktop: link from Playwright page -> /docs/mcp; h1 MCP server; horizontal overflow 0 px
+mobile: link from Playwright page -> /docs/mcp; h1 MCP server; horizontal overflow 0 px

@@ -1,0 +1,490 @@
+# AC-27 story with MCP SDK client over stdio: built "stubstage mcp mocks.stubstage.json --name stubstage" + @playwright/mcp 0.0.88 "--endpoint stubstage". Local page http://127.0.0.1:43847. Sizes = bytes of text content.
+OK   [AC-1] tools: open_browser, list_mocks, create_mock, update_mock, delete_mock, switch_scene, read_log, validate_file; tools/list 3054 bytes; browsers started: 0
+browser_click args: element,target,doubleClick,button,modifiers
+
+> stubstage(stubstage) open_browser {}
+< 58 bytes text, 421 ms
+{"ok":true,"name":"stubstage","opened":true,"warnings":[]}
+OK   [AC-5] open_browser opened
+
+> stubstage(stubstage) open_browser {}
+< 59 bytes text, 1 ms
+{"ok":true,"name":"stubstage","opened":false,"warnings":[]}
+OK   [AC-5] second open_browser: opened false, one browser
+
+> playwright(stubstage) browser_navigate {"url":"http://127.0.0.1:43847"}
+< 218 bytes text, 394 ms
+### Ran Playwright code
+```js
+await page.goto('http://127.0.0.1:43847');
+```
+### Page
+- Page URL: http://127.0.0.1:43847/
+- Page Title: Orders demo
+### Snapshot r1
+- [Snapshot](pw-out/page-2026-12-25T15-12-40-874Z.yml)
+
+> playwright(stubstage) browser_evaluate {"function":"() => document.getElementById(\"state\").textContent"}
+< 170 bytes text, 514 ms
+### Result
+"2 orders (HTTP 200): Coffee beans, Paper filters"
+### Ran Playwright code
+```js
+await page.evaluate('() => document.getElementById("state").textContent');
+```
+OK   [AC-6] page first: "2 orders (HTTP 200): Coffee beans, Paper filters"
+
+> playwright(stubstage) browser_take_screenshot {}
+< 302 bytes text + image 18476 bytes -> AC-27-1-working.png, 50 ms
+
+> stubstage(stubstage) create_mock {"mock":{"id":"orders-500","name":"Orders fail with 500","match":{"methods":["GET"],"url":{"type":"contains","value":"/api/orders"}},"sequence":{"pick":"order","cues":[{"type":"response","status":500,"json":{"error":"boom"}}]}}}
+< 55 bytes text, 19 ms
+{"ok":true,"id":"orders-500","live":true,"warnings":[]}
+OK   [AC-11] create_mock returns id, live, warnings only
+
+> playwright(stubstage) browser_navigate {"url":"http://127.0.0.1:43847"}
+< 218 bytes text, 90 ms
+### Ran Playwright code
+```js
+await page.goto('http://127.0.0.1:43847');
+```
+### Page
+- Page URL: http://127.0.0.1:43847/
+- Page Title: Orders demo
+### Snapshot r2
+- [Snapshot](pw-out/page-2026-12-25T15-12-41-540Z.yml)
+
+> playwright(stubstage) browser_evaluate {"function":"() => document.getElementById(\"state\").textContent"}
+< 153 bytes text, 515 ms
+### Result
+"Could not load orders: HTTP 500"
+### Ran Playwright code
+```js
+await page.evaluate('() => document.getElementById("state").textContent');
+```
+OK   [AC-18] page after reload: "Could not load orders: HTTP 500"
+
+> playwright(stubstage) browser_take_screenshot {}
+< 302 bytes text + image 16822 bytes -> AC-27-2-failing-500.png, 38 ms
+
+> stubstage(stubstage) update_mock {"id":"orders-500","enabled":false}
+< 55 bytes text, 18 ms
+{"ok":true,"id":"orders-500","live":true,"warnings":[]}
+OK   [AC-11] update_mock enabled:false
+
+> playwright(stubstage) browser_snapshot {}
+< 359 bytes text, 12 ms
+
+> playwright(stubstage) browser_click {"element":"Refresh","target":"f1e4"}
+< 236 bytes text, 1078 ms
+### Ran Playwright code
+```js
+await page.getByRole('button', { name: 'Refresh' }).click();
+```
+### Page
+- Page URL: http://127.0.0.1:43847/
+- Page Title: Orders demo
+### Snapshot r3
+- [Snapshot](pw-out/page-2026-12-25T15-12-43-215Z.yml)
+
+> playwright(stubstage) browser_evaluate {"function":"() => document.getElementById(\"state\").textContent"}
+< 170 bytes text, 512 ms
+### Result
+"2 orders (HTTP 200): Coffee beans, Paper filters"
+### Ran Playwright code
+```js
+await page.evaluate('() => document.getElementById("state").textContent');
+```
+OK   [AC-18] works again without reload (document requests unchanged 2): "2 orders (HTTP 200): Coffee beans, Paper filters"
+
+> playwright(stubstage) browser_take_screenshot {}
+< 302 bytes text + image 18576 bytes -> AC-27-3-working-again.png, 41 ms
+
+> stubstage(stubstage) read_log {}
+< 392 bytes text, 1 ms
+{"ok":true,"entries":[{"time":"2026-12-25T15:12:42.193Z","method":"GET","url":"http://127.0.0.1:43847/api/orders","who":"real"},{"time":"2026-12-25T15:12:41.499Z","method":"GET","url":"http://127.0.0.1:43847/api/orders","who":"mock","status":500,"mock":"orders-500","cue":1},{"time":"2026-12-25T15:12:40.818Z","method":"GET","url":"http://127.0.0.1:43847/api/orders","who":"real"}],"total":3}
+OK   [AC-21] log newest first: real after mocked 500
+
+> playwright(stubstage) browser_snapshot {}
+< 376 bytes text, 10 ms
+
+> playwright(stubstage) browser_click {"element":"Details popup","target":"f1e6"}
+< 621 bytes text, 585 ms
+### Ran Playwright code
+```js
+await page.getByRole('button', { name: 'Details popup' }).click();
+```
+### Open tabs
+- 0: (current) [Orders demo](http://127.0.0.1:43847/)
+- 1: [popup](http://127.0.0.1:43847/popup)
+### Page
+- Page URL: http://127.0.0.1:43847/
+- Page Title: Orders demo
+### Snapshot r4
+- [Snapshot](pw-out/page-2026-12-25T15-12-44-666Z.yml)
+### Snapshot changes since r3
+```diff
+  - generic [ref=f1e1]:
+    - paragraph [ref=f1e3]:
+-     - button "Refresh" [active] [ref=f1e4]
++     - button "Refresh" [ref=f1e4]
+-     - button "Details popup" [ref=f1e6]
++     - button "Details popup" [active] [ref=f1e6]
+```
+
+> stubstage(stubstage) update_mock {"id":"orders-500","enabled":true}
+< 55 bytes text, 28 ms
+{"ok":true,"id":"orders-500","live":true,"warnings":[]}
+
+> playwright(stubstage) browser_tabs {"action":"list"}
+< 107 bytes text, 12 ms
+### Result
+- 0: (current) [Orders demo](http://127.0.0.1:43847/)
+- 1: [popup](http://127.0.0.1:43847/popup)
+
+> playwright(stubstage) browser_tabs {"action":"select","index":1}
+< 107 bytes text, 15 ms
+### Result
+- 0: [Orders demo](http://127.0.0.1:43847/)
+- 1: (current) [popup](http://127.0.0.1:43847/popup)
+
+> playwright(stubstage) browser_evaluate {"function":"() => fetch(\"/api/orders\").then(r => r.status)"}
+< 119 bytes text, 512 ms
+### Result
+500
+### Ran Playwright code
+```js
+await page.evaluate('() => fetch("/api/orders").then(r => r.status)');
+```
+OK   [AC-18] popup open before the change: next request mocked
+
+> playwright(stubstage) browser_tabs {"action":"close","index":1}
+< 64 bytes text, 16 ms
+### Result
+- 0: (current) [Orders demo](http://127.0.0.1:43847/)
+
+> playwright(stubstage) browser_snapshot {}
+< 376 bytes text, 11 ms
+
+> playwright(stubstage) browser_click {"element":"Details popup","target":"f1e6"}
+< 390 bytes text, 583 ms
+### Ran Playwright code
+```js
+await page.getByRole('button', { name: 'Details popup' }).click();
+```
+### Open tabs
+- 0: (current) [Orders demo](http://127.0.0.1:43847/)
+- 1: [popup](http://127.0.0.1:43847/popup)
+### Page
+- Page URL: http://127.0.0.1:43847/
+- Page Title: Orders demo
+### Snapshot r4
+- [Snapshot](pw-out/page-2026-12-25T15-12-46-346Z.yml)
+### Snapshot changes since r4
+- None
+
+> playwright(stubstage) browser_tabs {"action":"select","index":1}
+< 107 bytes text, 16 ms
+### Result
+- 0: [Orders demo](http://127.0.0.1:43847/)
+- 1: (current) [popup](http://127.0.0.1:43847/popup)
+
+> playwright(stubstage) browser_evaluate {"function":"() => window.first"}
+< 91 bytes text, 510 ms
+### Result
+500
+### Ran Playwright code
+```js
+await page.evaluate('() => window.first');
+```
+OK   [AC-6] popup opened now: mocked from its first request
+
+> playwright(stubstage) browser_tabs {"action":"close","index":1}
+< 64 bytes text, 12 ms
+### Result
+- 0: (current) [Orders demo](http://127.0.0.1:43847/)
+
+> playwright(stubstage) browser_tabs {"action":"new"}
+< 85 bytes text, 53 ms
+### Result
+- 0: [Orders demo](http://127.0.0.1:43847/)
+- 1: (current) [](about:blank)
+
+> playwright(stubstage) browser_navigate {"url":"http://127.0.0.1:43847/popup"}
+< 334 bytes text, 63 ms
+### Ran Playwright code
+```js
+await page.goto('http://127.0.0.1:43847/popup');
+```
+### Open tabs
+- 0: [Orders demo](http://127.0.0.1:43847/)
+- 1: (current) [popup](http://127.0.0.1:43847/popup)
+### Page
+- Page URL: http://127.0.0.1:43847/popup
+- Page Title: popup
+### Snapshot r5
+- [Snapshot](pw-out/page-2026-12-25T15-12-47-500Z.yml)
+
+> playwright(stubstage) browser_evaluate {"function":"() => window.first"}
+< 91 bytes text, 511 ms
+### Result
+500
+### Ran Playwright code
+```js
+await page.evaluate('() => window.first');
+```
+OK   [AC-6] new tab mocked from first request
+
+> playwright(stubstage) browser_tabs {"action":"close","index":1}
+< 64 bytes text, 14 ms
+### Result
+- 0: (current) [Orders demo](http://127.0.0.1:43847/)
+
+> playwright(stubstage) browser_tabs {"action":"select","index":0}
+< 64 bytes text, 11 ms
+### Result
+- 0: (current) [Orders demo](http://127.0.0.1:43847/)
+
+## AC-7: browser_close, then carry on
+
+> playwright(stubstage) browser_close {}
+< 114 bytes text, 22 ms
+### Result
+No open tabs. Navigate to a URL to create one.
+### Ran Playwright code
+```js
+await browser.close();
+```
+OK   [AC-7] server browsers after browser_close: 0
+
+> stubstage(stubstage) list_mocks {}
+< 188 bytes text, 3 ms
+{"ok":true,"scenes":[],"mocks":[{"id":"orders-500","name":"Orders fail with 500","enabled":true,"active":true,"methods":["GET"],"url":{"type":"contains","value":"/api/orders"}}],"total":1}
+
+> stubstage(stubstage) read_log {"limit":3}
+< 485 bytes text, 1 ms
+{"ok":true,"entries":[{"time":"2026-12-25T15:12:47.461Z","method":"GET","url":"http://127.0.0.1:43847/api/orders","who":"mock","status":500,"mock":"orders-500","cue":1},{"time":"2026-12-25T15:12:45.836Z","method":"GET","url":"http://127.0.0.1:43847/api/orders","who":"mock","status":500,"mock":"orders-500","cue":1},{"time":"2026-12-25T15:12:45.229Z","method":"GET","url":"http://127.0.0.1:43847/api/orders","who":"mock","status":500,"mock":"orders-500","cue":1}],"total":7,"next":"5"}
+OK   [AC-7] read_log still gives closed browser log
+
+> stubstage(stubstage) update_mock {"id":"orders-500","enabled":false}
+< 56 bytes text, 4 ms
+{"ok":true,"id":"orders-500","live":false,"warnings":[]}
+OK   [AC-11] change with no browser: live false
+
+> stubstage(stubstage) update_mock {"id":"orders-500","enabled":true}
+< 56 bytes text, 3 ms
+{"ok":true,"id":"orders-500","live":false,"warnings":[]}
+
+> stubstage(stubstage) open_browser {}
+< 58 bytes text, 98 ms
+{"ok":true,"name":"stubstage","opened":true,"warnings":[]}
+OK   [AC-7] open_browser again
+
+> stubstage(stubstage) read_log {}
+< 34 bytes text, 0 ms
+{"ok":true,"entries":[],"total":0}
+OK   [AC-7] new browser, empty log
+
+> playwright(stubstage) browser_navigate {"url":"http://127.0.0.1:43847"}
+< 218 bytes text, 93 ms
+### Ran Playwright code
+```js
+await page.goto('http://127.0.0.1:43847');
+```
+### Page
+- Page URL: http://127.0.0.1:43847/
+- Page Title: Orders demo
+### Snapshot r1
+- [Snapshot](pw-out/page-2026-12-25T15-12-49-792Z.yml)
+
+> playwright(stubstage) browser_evaluate {"function":"() => document.getElementById(\"state\").textContent"}
+< 153 bytes text, 509 ms
+### Result
+"Could not load orders: HTTP 500"
+### Ran Playwright code
+```js
+await page.evaluate('() => document.getElementById("state").textContent');
+```
+OK   [AC-7] same Playwright MCP process joined again: "Could not load orders: HTTP 500"
+
+> playwright(stubstage) browser_take_screenshot {}
+< 302 bytes text + image 16822 bytes -> AC-7-reopened-mocked.png, 38 ms
+
+> stubstage(stubstage) update_mock {"id":"orders-500","enabled":false}
+< 55 bytes text, 14 ms
+{"ok":true,"id":"orders-500","live":true,"warnings":[]}
+
+> playwright(stubstage) browser_snapshot {}
+< 345 bytes text, 11 ms
+
+> playwright(stubstage) browser_click {"element":"Refresh","target":"e4"}
+< 236 bytes text, 1077 ms
+### Ran Playwright code
+```js
+await page.getByRole('button', { name: 'Refresh' }).click();
+```
+### Page
+- Page URL: http://127.0.0.1:43847/
+- Page Title: Orders demo
+### Snapshot r2
+- [Snapshot](pw-out/page-2026-12-25T15-12-51-445Z.yml)
+
+> playwright(stubstage) browser_evaluate {"function":"() => document.getElementById(\"state\").textContent"}
+< 170 bytes text, 512 ms
+### Result
+"2 orders (HTTP 200): Coffee beans, Paper filters"
+### Ran Playwright code
+```js
+await page.evaluate('() => document.getElementById("state").textContent');
+```
+OK   [AC-7] carry on: "2 orders (HTTP 200): Coffee beans, Paper filters"
+
+## AC-7: browser killed
+
+> stubstage(stubstage) list_mocks {}
+< 190 bytes text, 2 ms
+{"ok":true,"scenes":[],"mocks":[{"id":"orders-500","name":"Orders fail with 500","enabled":false,"active":false,"methods":["GET"],"url":{"type":"contains","value":"/api/orders"}}],"total":1}
+
+> stubstage(stubstage) read_log {"limit":2}
+< 286 bytes text, 1 ms
+{"ok":true,"entries":[{"time":"2026-12-25T15:12:50.425Z","method":"GET","url":"http://127.0.0.1:43847/api/orders","who":"real"},{"time":"2026-12-25T15:12:49.752Z","method":"GET","url":"http://127.0.0.1:43847/api/orders","who":"mock","status":500,"mock":"orders-500","cue":1}],"total":2}
+
+> stubstage(stubstage) open_browser {}
+< 58 bytes text, 93 ms
+{"ok":true,"name":"stubstage","opened":true,"warnings":[]}
+OK   [AC-7] open after kill
+
+> playwright(stubstage) browser_navigate {"url":"http://127.0.0.1:43847"}
+< 218 bytes text, 91 ms
+### Ran Playwright code
+```js
+await page.goto('http://127.0.0.1:43847');
+```
+### Page
+- Page URL: http://127.0.0.1:43847/
+- Page Title: Orders demo
+### Snapshot r1
+- [Snapshot](pw-out/page-2026-12-25T15-12-53-956Z.yml)
+
+> playwright(stubstage) browser_evaluate {"function":"() => document.getElementById(\"state\").textContent"}
+< 170 bytes text, 510 ms
+### Result
+"2 orders (HTTP 200): Coffee beans, Paper filters"
+### Ran Playwright code
+```js
+await page.evaluate('() => document.getElementById("state").textContent');
+```
+OK   [AC-7] joined after kill: "2 orders (HTTP 200): Coffee beans, Paper filters"
+
+## open dialog
+
+> playwright(stubstage) browser_tabs {"action":"new"}
+< 85 bytes text, 60 ms
+### Result
+- 0: [Orders demo](http://127.0.0.1:43847/)
+- 1: (current) [](about:blank)
+
+> playwright(stubstage) browser_navigate {"url":"http://127.0.0.1:43847/popup"}
+< 334 bytes text, 61 ms
+### Ran Playwright code
+```js
+await page.goto('http://127.0.0.1:43847/popup');
+```
+### Open tabs
+- 0: [Orders demo](http://127.0.0.1:43847/)
+- 1: (current) [popup](http://127.0.0.1:43847/popup)
+### Page
+- Page URL: http://127.0.0.1:43847/popup
+- Page Title: popup
+### Snapshot r2
+- [Snapshot](pw-out/page-2026-12-25T15-12-54-588Z.yml)
+
+> playwright(stubstage) browser_tabs {"action":"select","index":0}
+< 107 bytes text, 11 ms
+### Result
+- 0: (current) [Orders demo](http://127.0.0.1:43847/)
+- 1: [popup](http://127.0.0.1:43847/popup)
+
+> playwright(stubstage) browser_snapshot {}
+< 473 bytes text, 10 ms
+
+> playwright(stubstage) browser_click {"element":"Ask","target":"e5"}
+< 409 bytes text, 54 ms
+### Ran Playwright code
+```js
+await page.getByRole('button', { name: 'Ask' }).click();
+```
+### Open tabs
+- 0: (current) [](http://127.0.0.1:43847/)
+- 1: [popup](http://127.0.0.1:43847/popup)
+### Page
+- Page URL: http://127.0.0.1:43847/
+### Modal state
+- ["alert" dialog with message "Are you there?"]: can be handled by browser_handle_dialog
+### Snapshot
+- [Snapshot](pw-out/page-2026-12-25T15-12-54-663Z.yml)
+
+> stubstage(stubstage) update_mock {"id":"orders-500","enabled":true}
+< 55 bytes text, 5006 ms
+{"ok":true,"id":"orders-500","live":true,"warnings":[]}
+OK   [AC-18] change with alert open: live true after 5006 ms
+
+> playwright(stubstage) browser_handle_dialog {"accept":true}
+< 181 bytes text, 514 ms
+### Open tabs
+- 0: (current) [Orders demo](http://127.0.0.1:43847/)
+- 1: [popup](http://127.0.0.1:43847/popup)
+### Page
+- Page URL: http://127.0.0.1:43847/
+- Page Title: Orders demo
+
+> playwright(stubstage) browser_evaluate {"function":"() => fetch(\"/api/orders\").then(r => r.status)"}
+< 119 bytes text, 513 ms
+### Result
+500
+### Ran Playwright code
+```js
+await page.evaluate('() => fetch("/api/orders").then(r => r.status)');
+```
+OK   [AC-18] blocked page has the new mocks after dialog closed
+
+> playwright(stubstage) browser_tabs {"action":"select","index":1}
+< 107 bytes text, 13 ms
+### Result
+- 0: [Orders demo](http://127.0.0.1:43847/)
+- 1: (current) [popup](http://127.0.0.1:43847/popup)
+
+> playwright(stubstage) browser_evaluate {"function":"() => fetch(\"/api/orders\").then(r => r.status)"}
+< 119 bytes text, 512 ms
+### Result
+500
+### Ran Playwright code
+```js
+await page.evaluate('() => fetch("/api/orders").then(r => r.status)');
+```
+OK   [AC-18] other tab: new mocks
+
+> playwright(stubstage) browser_tabs {"action":"close","index":1}
+< 64 bytes text, 14 ms
+### Result
+- 0: (current) [Orders demo](http://127.0.0.1:43847/)
+
+> stubstage(stubstage) validate_file {}
+< 65 bytes text, 1 ms
+{"ok":true,"file":"<project>/mocks.stubstage.json","warnings":[]}
+
+> playwright(stubstage) browser_network_requests {}
+< 136 bytes text, 5 ms
+### Result
+2. [GET] http://127.0.0.1:43847/api/orders => [200] OK
+
+Note: 1 static request not shown, run with "static" option to see it.
+
+> playwright(stubstage) browser_console_messages {}
+< 54 bytes text, 9 ms
+### Result
+Total messages: 0 (Errors: 0, Warnings: 0)
+
+OK   [AC-13] $schema kept
+
+stderr stubstage: ""

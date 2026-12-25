@@ -1,0 +1,56 @@
+# Claims of /docs/mcp checked in the running server
+
+> stubstage(claims) open_browser {}
+< 55 bytes text, 420 ms
+{"ok":true,"name":"claims","opened":true,"warnings":[]}
+
+> playwright(claims) browser_navigate {"url":"http://127.0.0.1:35235"}
+< 218 bytes text, 366 ms
+### Ran Playwright code
+```js
+await page.goto('http://127.0.0.1:35235');
+```
+### Page
+- Page URL: http://127.0.0.1:35235/
+- Page Title: Orders demo
+### Snapshot r1
+- [Snapshot](pw-out/page-2026-12-25T15-25-13-780Z.yml)
+
+> playwright(claims) browser_evaluate {"function":"() => new Promise(d => { const w = window.open(\"\"); w.document.write(\"<script>opener.got = fetch(location.origin === 'null' ? '' : '/api/orders').then(r => r.status)<\\/script>\"); w.document.close(); setTimeout(async () => d(await window.got), 500); })"}
+< 491 bytes text, 1036 ms
+### Result
+500
+### Ran Playwright code
+```js
+await page.evaluate('() => new Promise(d => { const w = window.open(""); w.document.write("<script>opener.got = fetch(location.origin === \'null\' ? \'\' : \'/api/orders\').then(r => r.status)<\\/script>"); w.document.close(); setTimeout(async () => d(await window.got), 500); })');
+```
+### Open tabs
+- 0: (current) [Orders demo](http://127.0.0.1:35235/)
+- 1: [](about:blank)
+### Page
+- Page URL: http://127.0.0.1:35235/
+- Page Title: Orders demo
+OK   [AC-18] popup written by its opener gets the mocks
+
+> playwright(claims) browser_evaluate {"function":"() => new Promise(d => { const e = new EventSource(\"/api/real-es\"); e.onerror = () => { e.close(); const s = new WebSocket(\"ws://\" + location.host + \"/api/real-ws\"); s.onerror = s.onopen = () => setTimeout(() => d(1), 300); }; })"}
+< 576 bytes text, 1332 ms
+### Result
+1
+### Ran Playwright code
+```js
+await page.evaluate('() => new Promise(d => { const e = new EventSource("/api/real-es"); e.onerror = () => { e.close(); const s = new WebSocket("ws://" + location.host + "/api/real-ws"); s.onerror = s.onopen = () => setTimeout(() => d(1), 300); }; })');
+```
+### Open tabs
+- 0: (current) [Orders demo](http://127.0.0.1:35235/)
+- 1: [](about:blank)
+### Page
+- Page URL: http://127.0.0.1:35235/
+- Page Title: Orders demo
+- Console: 2 errors, 0 warnings
+### Events
+- New console entries: pw-out/console-2026-12-25T15-25-13-686Z.log#L1-L2
+
+> stubstage(claims) read_log {"url":"/api/real"}
+< 245 bytes text, 2 ms
+{"ok":true,"entries":[{"time":"2026-12-25T15:25:14.835Z","method":"GET","url":"ws://127.0.0.1:35235/api/real-ws","who":"real"},{"time":"2026-12-25T15:25:14.826Z","method":"GET","url":"http://127.0.0.1:35235/api/real-es","who":"real"}],"total":2}
+OK   [AC-26] unmocked EventSource and WebSocket are in the log
