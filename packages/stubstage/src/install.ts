@@ -13,7 +13,7 @@ import { headerLimits, installNetwork, networkMocks, type Network } from './netw
 export const BINDING = '__stubstageRunner';
 /** Set on a target that has a stage. A registered symbol, so the ESM and CommonJS copies of this package see each other's. */
 const TAKEN = Symbol.for('stubstage.runner');
-/** How long a change may wait for the browser. What does not answer in time (a dialog is open) gets it later. */
+/** How long a change may wait for the browser. What does not answer in time (a dialog is open) gets it later, and so do documents that other tabs load meanwhile: Playwright adds start scripts tab by tab. */
 const PUSH = 5000;
 
 type Marked = { [TAKEN]?: boolean };

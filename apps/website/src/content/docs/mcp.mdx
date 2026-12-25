@@ -91,6 +91,7 @@ Each name has its own mocks and log. Two agents that change the same file can un
 - Requests of web workers, shared workers and service workers get no mocked answers.
 - The HTML page, images and other files are not mocked.
 - A new tab or a page on `about:blank` is not mocked. A popup gets the mocks once it has a web address, or once the page that opened it writes into it.
+- While a page has an open alert, confirm or prompt, a change takes about 5 seconds. That page gets it when the dialog is closed. Pages that load in other tabs meanwhile can still get the old mocks, so close the dialog first.
 - There are no tools to create, rename or delete scenes, or to move a mock. Edit the file, then use `switch_scene`.
 - The file is not watched. There is no undo.
 
