@@ -5,7 +5,12 @@ order: 11
 ---
 A mock file you made in the side panel also works in a Playwright script with Chromium. No extension is needed. The page gets the same answers as in your browser, and you get the same request log.
 
-The package is **not on npm yet**. Today you build it from the Stubstage repository with `pnpm --filter stubstage build`, then `pnpm --filter stubstage pack`, and install the file it makes next to your own `@playwright/test`.
+Install the package from npm next to `@playwright/test`. It needs Node 22 or newer:
+
+```bash
+npm install --save-dev stubstage @playwright/test
+npx playwright install chromium
+```
 
 ## Mock a page
 
