@@ -1,4 +1,4 @@
-import { mkdir, readdir, readFile, rm, stat, writeFile } from 'node:fs/promises';
+import { mkdir, readdir, readFile, rm, stat, utimes, writeFile } from 'node:fs/promises';
 import { createConnection } from 'node:net';
 import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
@@ -60,6 +60,35 @@ const alive = (pid: number) => {
   }
 };
 
+/** The holder of a lock touches it this often; a lock not touched for `STALE` is left over, whoever has its process id now. */
+const BEAT = 1000;
+const STALE = 5000;
+
+const age = async (file: string) => Date.now() - ((await stat(file).catch(() => undefined))?.mtimeMs ?? Date.now());
+
+async function leftOver(file: string): Promise<boolean> {
+  // An empty file is being written; one that stays empty is left over.
+  const pid = Number(await readFile(file, 'utf8').catch(() => ''));
+  return (pid > 0 && !alive(pid)) || (await age(file)) > STALE;
+}
+
+/** Removes a left over lock. One at a time, and looked at again: else the lock another one has just taken could go. */
+async function takeOver(file: string): Promise<void> {
+  const guard = `${file}.break`;
+  try {
+    await writeFile(guard, '', { flag: 'wx' });
+  } catch (e) {
+    if ((e as NodeJS.ErrnoException).code !== 'EEXIST') throw e;
+    if ((await age(guard)) > STALE) await rm(guard, { force: true });
+    return;
+  }
+  try {
+    if (await leftOver(file)) await rm(file, { force: true });
+  } finally {
+    await rm(guard, { force: true });
+  }
+}
+
 /** Only one server at a time may look up a name and take it. The lock of a server that was killed is taken over. */
 async function locked<T>(name: string, work: () => Promise<T>): Promise<T> {
   const file = join(dirname(registry()), `stubstage-${name}.lock`);
@@ -72,16 +101,15 @@ async function locked<T>(name: string, work: () => Promise<T>): Promise<T> {
     } catch (e) {
       if ((e as NodeJS.ErrnoException).code !== 'EEXIST') throw e;
     }
-    const pid = Number(await readFile(file, 'utf8').catch(() => ''));
-    // An empty file is being written; one that stays empty is left over.
-    const stale = pid ? !alive(pid) : Date.now() - ((await stat(file).catch(() => undefined))?.mtimeMs ?? Date.now()) > 5000;
-    if (stale) await rm(file, { force: true });
-    else if (Date.now() > until) throw inUse(name);
-    else await new Promise((done) => setTimeout(done, 100));
+    if (await leftOver(file)) await takeOver(file);
+    if (Date.now() > until) throw inUse(name);
+    await new Promise((done) => setTimeout(done, 100));
   }
+  const beat = setInterval(() => void utimes(file, new Date(), new Date()).catch(() => {}), BEAT);
   try {
     return await work();
   } finally {
+    clearInterval(beat);
     await rm(file, { force: true });
   }
 }
@@ -91,6 +119,8 @@ export interface Browser {
   open(): boolean;
   /** The stage of the open browser, or of the last one (for its log). */
   stage(): Session | undefined;
+  /** The warnings for what the open browser plays now. */
+  warnings(): string[];
   /** Opens a browser with the file's mocks, when none is open. */
   start(file: MockFile): Promise<boolean>;
   /** Gives the open browser another file. False when there is none, or it went away. */
@@ -103,9 +133,11 @@ export function createBrowser(name: string, headed: boolean, install: ReturnType
   let running: { close(): Promise<void> } | undefined;
   let closing = Promise.resolve();
   let order = 0;
+  let playing: MockFile;
   return {
     open: () => running !== undefined,
     stage: () => session,
+    warnings: () => [...new Set([...warningsFor(playing), ...session!.failures])],
     async start(file) {
       if (running) return false;
       await closing;
@@ -130,7 +162,8 @@ export function createBrowser(name: string, headed: boolean, install: ReturnType
         };
         try {
           context.on('close', () => void gone());
-          session = await install(context, { file, mocks: pageMocks(file), warnings: warningsFor(file) }, { live: true, nextOrder: () => ++order });
+          session = await install(context, { file, mocks: pageMocks(file), warnings: [] }, { live: true, nextOrder: () => ++order });
+          playing = file;
           // A headed browser with no tab left is one the user has closed.
           const watch = (page: (typeof context)['pages'] extends () => (infer P)[] ? P : never) =>
             void page.on('close', () => void (headed && context.pages().length === 0 && gone()));
@@ -151,6 +184,7 @@ export function createBrowser(name: string, headed: boolean, install: ReturnType
       if (!running) return false;
       try {
         await session!.update(file);
+        playing = file;
         return true;
       } catch (e) {
         // A browser that went away meanwhile has nothing to change.

@@ -1,5 +1,5 @@
 import { execFileSync, spawn, spawnSync, type ChildProcess } from 'node:child_process';
-import { copyFileSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { copyFileSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
 import { createRequire } from 'node:module';
 import type { AddressInfo } from 'node:net';
@@ -126,6 +126,7 @@ function answer(req: IncomingMessage, res: ServerResponse, site: Site & { waitin
     if (req.method !== 'OPTIONS') site.hits.push({ method: req.method!, url: req.url!, headers: req.headers });
     res.writeHead(200, { 'content-type': 'text/plain', 'x-real': '1', ...cors }).end(`real ${path} ${req.headers['x-added'] ?? ''}`.trim());
   } else if (path === '/first') res.writeHead(200, { 'content-type': 'text/html' }).end(FIRST);
+  else if (path === '/lazy') res.writeHead(200, { 'content-type': 'text/html' }).end('<!doctype html><div style="height:20000px"></div><iframe loading="lazy" src="/plain"></iframe>');
   else if (path === '/frames') res.writeHead(200, { 'content-type': 'text/html' }).end('<!doctype html><iframe src="/plain"></iframe>');
   else res.writeHead(200, { 'content-type': 'text/html' }).end('<!doctype html><title>page</title><p>page</p>');
 }
@@ -843,4 +844,181 @@ test('AC-23: entries are small and have only what is set; addresses are masked a
   expect(entry.url).toContain('password=***');
   // Past the cut: not part of the kept address.
   expect((await agent.call('read_log', { url: 'y'.repeat(250) })).total).toBe(0);
+});
+
+test('AC-18: with an open dialog a change returns in time; the mocks are right once it closes, later changes work', async ({ site, kit }) => {
+  kit.write();
+  const agent = await kit.start();
+  expect(await agent.call('open_browser')).toMatchObject({ ok: true });
+  const context = (await agent.join()).contexts()[0]!;
+  const page = context.pages()[0]!;
+  await page.goto(site.url);
+  const other = await context.newPage();
+  await other.goto(site.url.replace('127.0.0.1', 'localhost'));
+  const shown = page.waitForEvent('dialog');
+  await page.evaluate(() => void setTimeout(() => alert('wait')));
+  const dialog = await shown;
+  const change = async (word: string) => {
+    const from = Date.now();
+    expect(await agent.call('update_mock', { id: 'm', sequence: { pick: 'order', cues: [reply({ text: word })] } })).toMatchObject({ ok: true, live: true });
+    expect(Date.now() - from, word).toBeLessThan(8000);
+  };
+  await change('two');
+  await change('three');
+  expect(await get(other)).toBe('three');
+  await dialog.accept();
+  await expect.poll(() => get(page)).toBe('three');
+  await page.reload();
+  expect(await get(page)).toBe('three');
+  await change('four');
+  expect(await get(page)).toBe('four');
+  await page.reload();
+  expect(await get(page)).toBe('four');
+});
+
+test('AC-18: a frame that never loads does not hold a change back', async ({ site, kit }) => {
+  kit.write();
+  const agent = await kit.start();
+  expect(await agent.call('open_browser')).toMatchObject({ ok: true });
+  const page = await agent.page();
+  await page.goto(`${site.url}/lazy`);
+  const from = Date.now();
+  expect(await agent.call('update_mock', { id: 'm', name: 'other' })).toMatchObject({ ok: true, live: true });
+  expect(Date.now() - from).toBeLessThan(3000);
+});
+
+test('page code cannot read mocks of other origins: not by the binding, a window property or what it replaced', async ({ site, kit }) => {
+  const here = mock('a', '/api/', cue(reply({ text: 'SECRET-A' })));
+  kit.write([{ ...here, match: { url: { type: 'contains', value: '/api/' }, pageUrl: { type: 'wildcard', value: `${site.url}/*` } } }]);
+  const agent = await kit.start();
+  expect(await agent.call('open_browser')).toMatchObject({ ok: true });
+  const page = await agent.page();
+  await page.goto(`${site.url}/plain`);
+  await page.evaluate(
+    (src) =>
+      new Promise<void>((done) => {
+        const frame = document.createElement('iframe');
+        frame.onload = () => done();
+        frame.src = src;
+        document.body.append(frame);
+      }),
+    `${site.url.replace('127.0.0.1', 'localhost')}/plain`,
+  );
+  const foreign = page.frames()[1]!;
+  // Everything a hostile script could watch, in its own window and in a blank popup of its own.
+  await foreign.evaluate(() => {
+    const seen: string[] = [];
+    Object.assign(window, { seen });
+    const spy = (w: Window & typeof globalThis) => {
+      const note = (x: unknown) => void (typeof x === 'string' && x.includes('SECRET') && seen.push(x));
+      const { parse } = w.JSON;
+      w.JSON.parse = (text: string) => (note(text), parse(text));
+      const push = w.Array.prototype.push;
+      w.Array.prototype.push = function (this: unknown[], ...items: unknown[]) {
+        items.forEach(note);
+        return push.apply(this, items);
+      };
+      const values = w.Array.prototype[Symbol.iterator];
+      w.Array.prototype[Symbol.iterator] = function (this: unknown[]) {
+        for (let i = 0; i < this.length; i++) note(this[i]);
+        return values.call(this);
+      };
+    };
+    spy(window as Window & typeof globalThis);
+    const popup = window.open('about:blank') as Window & typeof globalThis;
+    spy(popup);
+    Object.assign(window, { popup });
+  });
+  const probe = () =>
+    foreign.evaluate(async () => {
+      const w = window as unknown as Record<string, unknown> & { seen: string[]; popup: Window };
+      const send = w['__stubstageRunner'] as (...args: unknown[]) => Promise<unknown>;
+      const got: unknown[] = [];
+      for (const rev of [-1, 0, 0.5, 1e9, 'x', null]) got.push(await send('hello', rev));
+      for (const of of [w, w.popup as unknown as Record<string, unknown>]) {
+        for (const name of Object.getOwnPropertyNames(of).filter((n) => n.startsWith('__stubstage_'))) {
+          const value = of[name];
+          got.push(value);
+          if (typeof value === 'function') got.push((value as () => unknown)(), Object.getOwnPropertyNames(value).map((k) => k !== 'caller' && k !== 'arguments' && (value as unknown as Record<string, unknown>)[k]));
+        }
+      }
+      return JSON.stringify([got, w.seen]);
+    });
+  expect(await probe()).not.toContain('SECRET');
+  expect(await agent.call('update_mock', { id: 'a', name: 'changed' })).toMatchObject({ ok: true, live: true });
+  expect(await probe()).not.toContain('SECRET');
+  await foreign.evaluate(() => {
+    const { popup } = window as unknown as { popup: Window };
+    popup.document.write('<script>fetch("/api/x")</script>');
+  });
+  await expect.poll(async () => (await agent.call('read_log', { url: '/api/x' })).total).toBe(1);
+  expect(await probe()).not.toContain('SECRET');
+  expect(await get(foreign)).toBe('real /api/x');
+  expect(await get(page)).toBe('SECRET-A');
+});
+
+test('AC-5: open_browser on an open browser warns for what it plays now', async ({ kit }) => {
+  const skipped = (id: string) => mock(id, '/api/', { ...cue(reply()), request: { headers: [{ op: 'set', name: 'x y', value: '1' }] } });
+  kit.write([skipped('first')]);
+  const agent = await kit.start();
+  expect((await agent.call('open_browser')).warnings).toEqual([expect.stringContaining('Mock "first"')]);
+  await agent.call('delete_mock', { id: 'first' });
+  expect((await agent.call('open_browser')).warnings).toEqual([]);
+  await agent.call('create_mock', { mock: skipped('later') });
+  expect((await agent.call('open_browser')).warnings).toEqual([expect.stringContaining('Mock "later"')]);
+});
+
+test('AC-20: a mock that was off, or changed only in its network part, counts from the start again', async ({ site, kit }) => {
+  const count = (id: string, extra: object = {}) => mock(id, `/api/${id}`, { sequence: { pick: 'order', cues: [reply({ text: '1' }), reply({ text: '2' }), reply({ text: '3' })], ...extra } });
+  kit.write([count('doc'), count('tab', { count: 'tab' })]);
+  const agent = await kit.start();
+  expect(await agent.call('open_browser')).toMatchObject({ ok: true });
+  const page = await agent.page();
+  await page.goto(site.url);
+  const both = async () => [await get(page, '/api/doc'), await get(page, '/api/tab')];
+  expect(await both()).toEqual(['1', '1']);
+  for (const id of ['doc', 'tab']) {
+    await agent.call('update_mock', { id, enabled: false });
+    await agent.call('update_mock', { id, enabled: true });
+  }
+  expect(await both()).toEqual(['1', '1']);
+  for (const id of ['doc', 'tab']) await agent.call('update_mock', { id, response: { headers: [{ op: 'set', name: 'x-made', value: 'y' }] } });
+  expect(await both()).toEqual(['1', '1']);
+});
+
+test('AC-9: a lock left with the id of a process that lives is taken over within 10 s', async ({ kit }) => {
+  kit.write();
+  const agent = await kit.start();
+  const lock = join(dirname(REGISTRY), `stubstage-${agent.name}.lock`);
+  mkdirSync(dirname(lock), { recursive: true });
+  writeFileSync(lock, String(process.pid));
+  utimesSync(lock, new Date(Date.now() - 60_000), new Date(Date.now() - 60_000));
+  const from = Date.now();
+  expect((await agent.call('open_browser')).opened).toBe(true);
+  expect(Date.now() - from).toBeLessThan(10_000);
+  expect(existsSync(lock)).toBe(false);
+});
+
+test('AC-5: --headed starts a headed Chromium, and closing its last tab closes it', async ({ kit }) => {
+  // Linux without a display needs a virtual one.
+  const virtual = process.platform === 'linux' && !process.env['DISPLAY'];
+  test.skip(virtual && spawnSync('which', ['Xvfb']).status !== 0, 'no display and no Xvfb');
+  const xvfb = virtual ? spawn('Xvfb', ['-displayfd', '3', '-nolisten', 'tcp'], { stdio: ['ignore', 'ignore', 'ignore', 'pipe'] }) : undefined;
+  try {
+    const env: Record<string, string> = {};
+    if (xvfb) env['DISPLAY'] = `:${await new Promise<string>((done) => xvfb.stdio[3]!.once('data', (d) => done(String(d).trim())))}`;
+    kit.write();
+    const agent = await kit.start({ args: ['--headed'], env });
+    expect(await agent.call('open_browser')).toMatchObject({ ok: true, opened: true });
+    const page = await agent.page();
+    expect(await page.evaluate(() => navigator.userAgent)).not.toContain('Headless');
+    await page.close();
+    await expect.poll(() => processes(kit.dir)).toEqual([]);
+    expect((await agent.call('update_mock', { id: 'm', name: 'n' })).live).toBe(false);
+    agent.child.stdin!.end();
+    expect(await agent.exit).toBe(0);
+    await kit.clean();
+  } finally {
+    xvfb?.kill();
+  }
 });

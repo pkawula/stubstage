@@ -35,7 +35,8 @@ async function ownedFile(path: string): Promise<string> {
 async function replace(target: string, text: string, mode?: number): Promise<void> {
   const temp = join(dirname(target), `.stubstage-${randomBytes(6).toString('hex')}.tmp`);
   try {
-    await writeFile(temp, text, { flag: 'wx' });
+    // Narrow from the start; the chmod puts back what the umask takes.
+    await writeFile(temp, text, { flag: 'wx', ...(mode === undefined ? {} : { mode }) });
     if (mode !== undefined) await chmod(temp, mode);
     await rename(temp, target);
   } catch (e) {

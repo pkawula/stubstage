@@ -90,7 +90,7 @@ Each name has its own mocks and log. Two agents that change the same file can un
 - Chromium only.
 - Requests of web workers, shared workers and service workers get no mocked answers.
 - The HTML page, images and other files are not mocked.
-- A page on `about:blank` is not mocked. A popup gets the mocks once it has a web address.
+- A new tab or a page on `about:blank` is not mocked. A popup gets the mocks once it has a web address, or once the page that opened it writes into it.
 - There are no tools to create, rename or delete scenes, or to move a mock. Edit the file, then use `switch_scene`.
 - The file is not watched. There is no undo.
 

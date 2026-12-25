@@ -3,7 +3,7 @@ import { Server } from '@modelcontextprotocol/sdk/server/index.js';
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
 import { CallToolRequestSchema, ListToolsRequestSchema } from '@modelcontextprotocol/sdk/types.js';
 import type { MockFile } from '@stubstage/core/format';
-import { usage } from './cli-error';
+import { CliError, usage } from './cli-error';
 import { errorLine, listed, validate } from './commands';
 import { createInstaller } from './install';
 import { createBrowser } from './mcp-browser';
@@ -102,7 +102,10 @@ export async function serve({ path, name, headed }: McpOptions, pageScript: stri
   const change = (make: (file: MockFile) => Change) =>
     inTurn(async () => {
       const made = await changeFile(file, make);
-      return { id: made.id, live: await browser.update(made.file), warnings: made.warnings };
+      const live = await browser.update(made.file).catch((e: Error) => {
+        throw new CliError(3, 'FAILED', `The change is in the file, but the open browser did not get it: ${e.message.split('\n', 1)[0]}`);
+      });
+      return { id: made.id, live, warnings: made.warnings };
     });
 
   async function list(args: Args) {
@@ -122,9 +125,9 @@ export async function serve({ path, name, headed }: McpOptions, pageScript: stri
   const tools: Record<string, (args: Args) => Promise<object>> = {
     open_browser: () =>
       inTurn(async () => {
-        if (browser.open()) return { name, opened: false, warnings: browser.stage()!.warnings };
+        if (browser.open()) return { name, opened: false, warnings: browser.warnings() };
         await browser.start((await readStage(file)).file);
-        return { name, opened: true, warnings: browser.stage()!.warnings };
+        return { name, opened: true, warnings: browser.warnings() };
       }),
     list_mocks: list,
     create_mock: (args) => change((f) => createMock(f, file, args['mock'], arg<string>(args, 'before', 'string'))),
