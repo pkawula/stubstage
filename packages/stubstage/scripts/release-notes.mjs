@@ -21,6 +21,8 @@ export function readTitle(title, product = PRODUCTS.npm) {
 }
 
 export function notes(version, titles, product = PRODUCTS.npm) {
+  // No titles at all, not an empty list: there is no earlier release to compare with.
+  if (!titles) return `${product.first}\n\n${product.closing(version)}\n`;
   let left = titles.map((title) => readTitle(title, product)).filter((c) => !!c);
   const parts = SECTIONS.flatMap(([heading, is]) => {
     const found = left.filter(is);
@@ -34,12 +36,17 @@ ${product.closing(version)}
 `;
 }
 
-/** Commit titles that touch the product, oldest first, since its last release. */
-export function titlesSinceLastRelease(cwd = here, product = PRODUCTS.npm) {
+/**
+ * Commit titles that touch the product, oldest first, since its last release.
+ * Nothing when there is no earlier release and the product allows that.
+ */
+export function titlesSinceLastRelease(cwd = here, product = PRODUCTS.npm, version) {
   const git = (...args) => execFileSync('git', args, { cwd, encoding: 'utf8' }).trim();
   const { tagPrefix, paths } = product;
   const tags = git('tag', '--list', `${tagPrefix}*`, '--merged', 'HEAD', '--sort=-version:refname').split('\n');
-  const last = tags.find((tag) => /^\d+\.\d+\.\d+$/.test(tag.slice(tagPrefix.length)));
+  const own = product.resume ? `${tagPrefix}${version}` : undefined;
+  const last = tags.find((tag) => tag !== own && /^\d+\.\d+\.\d+$/.test(tag.slice(tagPrefix.length)));
+  if (!last && product.first) return;
   if (!last) throw new Error(`no ${tagPrefix}* tag to start from`);
   return git('log', '--reverse', '--no-merges', '--format=%s', `${last}..HEAD`, '--', ...paths.map((path) => `:/${path}`)).split('\n').filter(Boolean);
 }
@@ -47,7 +54,7 @@ export function titlesSinceLastRelease(cwd = here, product = PRODUCTS.npm) {
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const product = findProduct(process.argv[3]);
   const { version } = JSON.parse(readFileSync(`${root}${product.versionFile}`, 'utf8'));
-  const text = notes(version, titlesSinceLastRelease(here, product), product);
+  const text = notes(version, titlesSinceLastRelease(here, product, version), product);
   writeFileSync(process.argv[2], text);
   console.log(text);
 }
