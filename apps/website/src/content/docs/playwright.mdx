@@ -92,6 +92,23 @@ Redirects, changes of a request's address or query, and header changes of reques
 - `page.clock` changes the timers of the page, so it can affect delays.
 - Only Chromium is tested.
 
+## Command line
+
+The package also has a command, for agents and scripts that need no test. It is not in version 0.1.0.
+
+- `npx stubstage validate <file>` checks a mock file. A mock that is skipped as a whole is a warning.
+- `npx stubstage list <file>` shows its scenes and mocks, and which mocks are active.
+- `npx stubstage open <file> <url> --log <path>` opens the url in Chromium with the mocks. Add `--scene` to switch on one scene, and `--headed` to watch.
+- `npx stubstage --help` lists the options and exit codes.
+
+Each result is one line of JSON, errors too. `validate` and `list` need neither Playwright nor a browser. The [package README](https://github.com/pkawula/stubstage/blob/main/packages/stubstage/README.md#command-line) has an example of each result.
+
+The exit code is 0 when done, 1 when the mock file or scene is not usable, 2 for a wrong command or option, and 3 when `open` could not start or go on.
+
+`open` prints its line once the HTML of the page is loaded, then runs until the browser closes or you stop it with Ctrl+C or SIGTERM. Mocked requests are only in the log file, which is up to date while the browser is open. The log goes to a file that must not hold other content: an empty file or an earlier log is replaced, anything else is left as it is.
+
+The line names an `endpoint`. An agent's Playwright MCP can join the browser with `--endpoint` and that value. The endpoint gives control of the browser, so do not share it. `browser_close` ends the run.
+
 ## For AI agents
 
 The package ships a [short guide for AI agents](https://github.com/pkawula/stubstage/blob/main/packages/stubstage/skills/stubstage/SKILL.md) to the file format and its use here. Once installed, it is at `node_modules/stubstage/skills/stubstage/SKILL.md` and fits your version.

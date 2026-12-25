@@ -14,6 +14,9 @@
   "engines": {
     "node": ">=22"
   },
+  "bin": {
+    "stubstage": "dist/cli.mjs"
+  },
   "exports": {
     "./playwright": {
       "import": { "types": "./types/playwright.d.mts", "default": "./dist/playwright.mjs" },

@@ -1,4 +1,4 @@
-// Bundles the page engine as one script, then the Node entry that carries it, as ESM and as CommonJS, and lists the bundled packages.
+// Bundles the page engine as one script, then the Node entries that carry it (the library as ESM and as CommonJS, and the command line), and lists the bundled packages.
 // Everything is bundled, so the package needs nothing but the user's own Playwright.
 import { readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
@@ -28,6 +28,19 @@ export async function bundle(outdir) {
     );
   }
   // esbuild adds its own helpers (`__export` and others) and does not list them.
+  // The command line. It loads the user's Playwright itself, and only for `open`.
+  results.push(
+    await build({
+      ...common,
+      entryPoints: ['src/cli.ts'],
+      outfile: join(outdir, 'cli.mjs'),
+      format: 'esm',
+      platform: 'node',
+      target: 'node22',
+      external: ['@playwright/test'],
+      define: { __PAGE_SCRIPT__: JSON.stringify(page.outputFiles[0].text), __VERSION__: JSON.stringify(version) },
+    }),
+  );
   const ids = new Set([join(installed('esbuild', root), 'package.json')]);
   for (const { metafile } of results)
     for (const { inputs } of Object.values(metafile.outputs)) for (const [file, { bytesInOutput }] of Object.entries(inputs)) if (bytesInOutput > 0) ids.add(resolve(root, file));
