@@ -84,16 +84,16 @@ describe('compare data is fair (gh-40a AC-4)', () => {
       }
     }
   });
-  it('has the Requestly price and free-plan rows from the pricing page, checked 2026-12-11 (D-24)', () => {
+  it('has the Requestly price and free-plan rows from the pricing page, checked 2026-12-25 (D-24)', () => {
     const rows = compareSchema.parse(load('requestly')).rows;
     const price = rows.find((r) => r.need === 'Price')!;
     expect(price.them.text).toBe('Free; Lite $90 a year; Basic $180 a year for each member; Professional $270 a year for each member');
     expect(price.them.source).toBe('https://app.requestly.io/pricing');
-    expect(price.them.checked).toBe('2026-12-11');
+    expect(price.them.checked).toBe('2026-12-25');
     expect(price.stubstage).toEqual({ text: 'Free', href: '/docs' });
     const limit = rows.find((r) => r.need === 'Free plan limit')!;
     expect(limit.them.text).toBe('5 rules (3 active) and 5 API mock endpoints');
-    expect(limit.them.checked).toBe('2026-12-11');
+    expect(limit.them.checked).toBe('2026-12-25');
     expect(limit.stubstage).toEqual({ text: 'No limit on the number of mocks', docs: 'limits' });
   });
   it('says Stubstage is AGPL-3.0, linked to the repo, with edges same / us (D-23)', () => {
