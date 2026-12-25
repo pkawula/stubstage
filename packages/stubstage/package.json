@@ -1,6 +1,6 @@
 {
   "name": "stubstage",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "license": "AGPL-3.0-only",
   "description": "Play a Stubstage mock file in a Playwright browser, with no extension.",
   "homepage": "https://stubstage.com/docs/playwright",
@@ -13,6 +13,9 @@
   "type": "module",
   "engines": {
     "node": ">=22"
+  },
+  "bin": {
+    "stubstage": "dist/cli.mjs"
   },
   "exports": {
     "./playwright": {

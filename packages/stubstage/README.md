@@ -51,6 +51,69 @@ test('the cart answers with an error', async ({ page }) => {
 
 Pass a browser context instead of a page to cover all its new pages and popups. Add `scene: 'Checkout fails'` to switch on one scene of the file.
 
+## Command line
+
+Check a mock file, see what is in it, or open a page with it, with no test:
+
+```sh
+npx stubstage validate mocks.stubstage.json
+npx stubstage list mocks.stubstage.json
+npx stubstage open mocks.stubstage.json http://localhost:3000 --log log.json [--scene "Checkout fails"] [--headed]
+npx stubstage --help
+```
+
+Each command writes one JSON object on one line to stdout, errors too. Only `--help` writes plain text. `validate` and `list` need neither Playwright nor a browser.
+
+`validate` checks the file. A mock that is skipped as a whole is a warning, not an error:
+
+```json
+{"ok":true,"file":"/work/mocks.stubstage.json","warnings":[]}
+```
+
+`list` shows scenes and mocks in file order. `active` means the mock is on, and its scene, if it has one, is on:
+
+```json
+{"ok":true,"file":"/work/mocks.stubstage.json","scenes":[{"id":"s1","name":"Down","enabled":true}],"mocks":[{"id":"m1","name":"Cart","enabled":true,"active":true,"sceneId":"s1","methods":["GET"],"url":{"type":"exact","value":"/api/cart"}}]}
+```
+
+`open` starts Chromium, headless unless you pass `--headed`, and prints this line once the HTML of the page is loaded:
+
+```json
+{"ok":true,"url":"http://localhost:3000/","status":200,"scene":null,"endpoint":"/tmp/pw-1a2b/browser/x.sock","log":"/work/log.json","pid":4242,"warnings":[]}
+```
+
+It then runs until the browser closes, or until you stop it with Ctrl+C, SIGTERM or SIGHUP (the `pid` of the line). Start it in the background when you want to go on.
+
+An error looks the same for every command. `problems` is there only with `BAD_FILE`:
+
+```json
+{"ok":false,"error":{"code":"BAD_FILE","message":"Cannot load /work/mocks.stubstage.json: 1 problem","problems":[{"path":"mocks[0].sequence.cues[0].status","code":"WRONG_TYPE","message":"..."}]}}
+```
+
+| Exit code | Meaning | `error.code` |
+| --- | --- | --- |
+| 0 | done | |
+| 1 | the mock file or scene is not usable | `UNREADABLE_FILE`, `BAD_FILE`, `BAD_SCENE` |
+| 2 | wrong command, argument or option | `USAGE` |
+| 3 | `open` could not start or go on | `NO_PLAYWRIGHT`, `NO_BROWSER`, `OPEN_FAILED`, `LOG_FAILED`, `STOPPED`, `FAILED` |
+
+### The request log
+
+`--log` is needed: mocked requests show only in this file, not in the browser's own network events. It has the same shape as the log of the side panel, and is up to date within a second while the browser is open. The file at `--log` is replaced only when it is empty or an earlier Stubstage log. Any other content is left as it is, so do not name a file that holds something else. Its folder must exist.
+
+### Join with Playwright MCP
+
+An agent's Playwright MCP can use the opened browser. Give it the `endpoint` of the start line:
+
+```sh
+npx @playwright/mcp@latest --endpoint /tmp/pw-1a2b/browser/x.sock
+```
+
+Its tabs and popups are mocked from their first request. The mocks and the scene stay as they were at the start.
+
+- The endpoint gives control of the browser. Do not share it.
+- `browser_close` closes the mocked browser and ends the run.
+
 ## For AI agents
 
 The package ships a [short guide for AI agents](https://github.com/pkawula/stubstage/blob/main/packages/stubstage/skills/stubstage/SKILL.md) to the file format and its use here. Once installed, it is at `node_modules/stubstage/skills/stubstage/SKILL.md` and fits your version.
