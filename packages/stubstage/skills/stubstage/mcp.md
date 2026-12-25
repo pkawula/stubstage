@@ -21,7 +21,7 @@ codex mcp add playwright -- npx @playwright/mcp@latest --endpoint stubstage
 - `--name` and `--endpoint` take the same name.
 - `mocks.stubstage.json` is the one file the server uses. The first mock creates it; its folder must exist.
 - `--headed` shows the browser. New servers usually show up only in a new agent session.
-- `mcp` needs a version newer than 0.2.0. If `npx stubstage mcp` answers `Unknown command`, update the package (`npm install --save-dev stubstage@latest`). If it is still unknown, use a test or the command line.
+- `mcp` needs version 0.3.0 or newer. If `npx stubstage mcp` answers `Unknown command`, update the package (`npm install --save-dev stubstage@latest`). If it is still unknown, use a test or the command line.
 - If the MCP tools are not available, use a test or the command line (`SKILL.md`). Do not wait for them.
 
 ## Tools

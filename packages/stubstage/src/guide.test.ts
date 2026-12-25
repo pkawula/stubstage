@@ -71,7 +71,7 @@ describe('agent guide', () => {
       'Only mocked answers have a `status`',
       '`unmatched`',
       'not in the network list of Playwright MCP',
-      'newer than 0.2.0',
+      'needs version 0.3.0 or newer',
       'Unknown command',
       'update the package',
       'MCP tools are not available',
@@ -180,7 +180,7 @@ describe('agent guide', () => {
 
   it('165 AC-7: the README says which version has mcp', () => {
     const readme = read('packages/stubstage/README.md');
-    expect(readme).toContain('`mcp` needs a version newer than 0.2.0.');
+    expect(readme).toContain('`mcp` needs version 0.3.0 or newer.');
     expect(readme).not.toContain('not in version 0.1.0');
   });
 });

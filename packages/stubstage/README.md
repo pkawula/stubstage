@@ -123,7 +123,7 @@ claude mcp add stubstage -- npx stubstage mcp mocks.stubstage.json
 claude mcp add playwright -- npx @playwright/mcp@latest --endpoint stubstage
 ```
 
-Changes are written to the mock file. Setup for Codex CLI, the tools and the limits are in the [MCP server guide](https://stubstage.com/docs/mcp). `mcp` needs a version newer than 0.2.0.
+Changes are written to the mock file. Setup for Codex CLI, the tools and the limits are in the [MCP server guide](https://stubstage.com/docs/mcp). `mcp` needs version 0.3.0 or newer.
 
 ## For AI agents
 
