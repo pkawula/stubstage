@@ -341,17 +341,16 @@ test.describe('AC-9: a 50 MB file', () => {
       while (!document.querySelector('[role=progressbar]')) await frame();
       const out: Record<string, number | boolean | string> = {};
       out.toMocks = await timed(() => tab('Mocks').click());
-      const menu = () => document.querySelector<HTMLButtonElement>('button[data-new]')!;
-      out.menuOpen = await timed(() => menu().click());
-      out.opened = menu().getAttribute('aria-expanded') ?? '';
-      out.menuClose = await timed(() => menu().click());
+      out.newOpen = await timed(() => document.querySelector<HTMLButtonElement>('button[data-new]')!.click());
+      out.opened = !!document.querySelector('.new-mock');
+      out.newClose = await timed(() => [...document.querySelectorAll<HTMLButtonElement>('.p-body button, .p-foot button')].find((x) => x.textContent === 'Cancel')!.click());
       out.toImport = await timed(() => tab('Import').click());
       out.stillReading = !!document.querySelector('[role=progressbar]');
       return out;
     });
     expect(r.stillReading).toBe(true);
-    expect(r.opened).toBe('true');
-    for (const k of ['toMocks', 'menuOpen', 'menuClose', 'toImport']) expect(r[k], k).toBeLessThan(200);
+    expect(r.opened).toBe(true);
+    for (const k of ['toMocks', 'newOpen', 'newClose', 'toImport']) expect(r[k], k).toBeLessThan(200);
     // the reading view: card with size and browser, progress, the notes and Stop reading
     await expect(card(s)).toContainText(/big\.har5\d\.\d MB · HAR from Chrome/);
     await expect(s.getByText('Secrets are removed as it reads')).toBeVisible();

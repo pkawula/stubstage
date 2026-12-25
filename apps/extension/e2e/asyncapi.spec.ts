@@ -341,7 +341,7 @@ test.describe('AC-12, AC-13: WebSocket mocks checked against the kept AsyncAPI f
     expect((await data(worker)).mocks.find((m) => m.id === 'bad')!.name).toBe('Stock bad');
     await box.getByRole('button', { name: 'Keep on purpose' }).click();
     await box.getByRole('button', { name: 'Save', exact: true }).click();
-    await expect(savedNote(p)).toBeVisible();
+    await expect(savedNote(p)).toContainText('Saved “Stock bad 2”');
     expect((await keptOf(worker))!.asyncapi!.marks).toEqual([{ mock: 'bad', status: 0, field: 'steps[0].stock' }]);
     await e.getByRole('button', { name: 'Back', exact: true }).click();
     await expect(row(p, 'Stock bad 2').locator('.chip', { hasText: CHIPS })).toHaveText(['On purpose']);

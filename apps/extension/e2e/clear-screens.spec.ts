@@ -89,6 +89,10 @@ test.describe('#211: a save says it worked', () => {
     expect(await inView(p, '.toast')).toBe(true);
     await expect(savedNote(p)).toHaveCount(0);
     await expect(unsaved(p)).toHaveCount(1);
+    // at the end of the form, the last part is not under the message
+    await p.evaluate(() => scrollTo(0, document.body.scrollHeight));
+    const edges = await p.evaluate(() => ({ last: [...document.querySelectorAll('.fold')].at(-1)!.getBoundingClientRect().bottom, box: document.querySelector('.toast')!.getBoundingClientRect().top }));
+    expect(edges.last).toBeLessThanOrEqual(edges.box);
     await p.waitForTimeout(5500); // longer than a good message stays
     await expect(bad).toBeVisible();
     expect((await mocks(worker))[0]!.name).toBe('a');

@@ -83,6 +83,24 @@ function Toast({ message, onClose }: { message: Message | undefined; onClose(id:
     };
   }, [id]);
 
+  // A bad message stays, so the page gets as much more room at its end: what is last can be scrolled clear of it (CSS, `.said-bad`).
+  const stays = message?.kind === 'bad';
+  useLayoutEffect(() => {
+    const el = box.current;
+    if (!stays || !el) return;
+    const root = document.documentElement;
+    const room = () => root.style.setProperty('--room', `${el.offsetHeight + 24}px`);
+    room();
+    root.classList.add('said-bad');
+    const sized = new ResizeObserver(room);
+    sized.observe(el);
+    return () => {
+      sized.disconnect();
+      root.classList.remove('said-bad');
+      root.style.removeProperty('--room');
+    };
+  }, [stays]);
+
   // Closed by hand: focus goes back to where it came from, not to the top of the page.
   const from = useRef<HTMLElement>(null);
   const close = () => {

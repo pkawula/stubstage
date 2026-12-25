@@ -264,7 +264,7 @@ test.describe('AC-13, AC-14: the editor', () => {
     await p.getByRole('button', { name: 'Open Empty cart' }).click();
     await e.getByLabel('Name', { exact: true }).fill('Cart');
     await e.getByRole('button', { name: 'Save', exact: true }).click();
-    await expect(savedNote(p)).toBeVisible();
+    await expect(savedNote(p)).toContainText('Saved “Cart”');
     await expect(e.locator('.check-box')).toHaveCount(0);
     expect((await data(worker)).mocks[1]!.name).toBe('Cart');
   });

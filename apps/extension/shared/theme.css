@@ -520,6 +520,8 @@ button.way.record { padding: 10px 12px; border-radius: 10px; background: var(--s
 .toast { position: fixed; z-index: 8; inset-inline: 16px; bottom: calc(var(--floor, 0px) + 12px); display: flex; align-items: center; gap: 12px; max-height: calc(100vh - var(--floor, 0px) - 24px); overflow-y: auto; padding-block: 8px; padding-inline: 16px 6px; border: 1px solid; border-radius: 10px; box-shadow: 0 6px 20px rgb(33 10 27 / 0.25); }
 /* Nothing to say: still there for a screen reader to listen to. */
 .toast:not(.on) { width: 1px; height: 1px; bottom: 0; padding: 0; border: 0; box-shadow: none; overflow: hidden; clip-path: inset(50%); }
+.said-bad .p-body:not(:has(.bar, .sheet-foot)) { padding-bottom: calc(16px + var(--room)); }
+.said-bad .p-body :is(:has(+ .bar), :has(+ .sheet-foot)) { margin-bottom: var(--room); }
 .toast.ok { background: var(--ok-bg); color: var(--ok); }
 .toast.bad { background: var(--bad-bg); color: var(--bad); }
 .toast-text { flex: 1; min-width: 0; }
