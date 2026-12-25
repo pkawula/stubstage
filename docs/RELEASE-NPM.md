@@ -6,6 +6,8 @@ The `npm stage` commands below need npm 11.15.0 or newer (`npm --version`). To u
 
 ## 1. First publish (0.1.0, by hand)
 
+Done on 25 December 2026. Kept as a record; go on with step 2.
+
 npm needs one published version before it accepts a trusted publisher. Do **not** push a tag `npm-v0.1.0`.
 
 **Before you start:** the agent guide ([#196](https://github.com/pkawula/stubstage/issues/196)) ships in 0.1.0, so it must be in `main`. A published version cannot be replaced.
@@ -39,7 +41,15 @@ npm needs one published version before it accepts a trusted publisher. Do **not*
    npm view stubstage version license repository.url
    ```
 
-6. Update the texts that say "not on npm yet": `README.md` (the `packages/stubstage` row) and `apps/website/src/content/docs/playwright.mdx` (second paragraph). `apps/website/src/docs.test.ts` checks for that text, so change it too.
+   npm needs a few minutes. Until then it shows only a placeholder, version `0.0.0-stage`. Do not publish again. For 0.1.0 it took about 3 minutes.
+
+6. Give the npm organization `stubstage` access to the package:
+
+   ```bash
+   npm access grant read-write stubstage:developers stubstage
+   ```
+
+7. Update the texts that say "not on npm yet": `README.md` (the `packages/stubstage` row) and `apps/website/src/content/docs/playwright.mdx` (second paragraph). `apps/website/src/docs.test.ts` checks for that text, so change it too.
 
 ## 2. Trusted publisher (once)
 
