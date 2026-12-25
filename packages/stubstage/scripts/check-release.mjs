@@ -1,8 +1,12 @@
-// Tells the release workflow (.github/workflows/release-npm.yml) whether there is a new version to stage on npm.
+// Tells a release workflow whether there is a new version: node scripts/check-release.mjs [product]
+// Without a product it is for npm (.github/workflows/release-npm.yml): is there a new version to stage?
+// With one (products.mjs) it is for a release that only needs a new tag, such as release-extension.yml.
 import { spawnSync } from 'node:child_process';
 import { appendFileSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
+import { findProduct } from './products.mjs';
 
+const root = fileURLToPath(new URL('../../..', import.meta.url));
 const here = fileURLToPath(new URL('..', import.meta.url));
 
 /** Only plain X.Y.Z versions are released. */
@@ -46,10 +50,23 @@ export async function checkRelease({ version, ref, cwd = here, get = fetch }) {
   return { release: true, tag, why: `stubstage ${version} is new: it will be staged` };
 }
 
+/** Whether this commit has a new version of a product that is released by its tag alone. Only in `main`. */
+export function checkTagRelease({ version, ref, cwd = here, product }) {
+  const tag = `${product.tagPrefix}${version}`;
+  if (ref !== 'refs/heads/main') return { release: false, tag, why: `${ref || 'this checkout'} is not main: checks only` };
+  checkVersion(version);
+  checkInMain(cwd);
+  if (hasTag(tag, cwd)) return { release: false, tag, why: `the tag ${tag} exists, so ${version} was released before: checks only` };
+  return { release: true, tag, why: `${version} is new: it will be released` };
+}
+
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
-  const { version } = JSON.parse(readFileSync(`${here}package.json`, 'utf8'));
   try {
-    const { release, tag, why } = await checkRelease({ version, ref: process.env.GITHUB_REF });
+    const name = process.argv[2];
+    const product = findProduct(name);
+    const { version } = JSON.parse(readFileSync(`${root}${product.versionFile}`, 'utf8'));
+    const options = { version, ref: process.env.GITHUB_REF, product };
+    const { release, tag, why } = !name || name === 'npm' ? await checkRelease(options) : checkTagRelease(options);
     console.log(why);
     if (process.env.GITHUB_OUTPUT) appendFileSync(process.env.GITHUB_OUTPUT, `release=${release}\ntag=${tag}\n`);
   } catch (e) {
