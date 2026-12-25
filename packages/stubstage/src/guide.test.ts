@@ -93,7 +93,7 @@ describe('agent guide', () => {
       expect(lines).toHaveLength(4);
       for (const code of ['| 0 |', '| 1 |', '| 2 |', '| 3 |']) expect(section).toContain(code);
     } else {
-      expect(section).toContain('not in version 0.1.0');
+      expect(section).toContain('needs version 0.2.0 or newer');
       expect(section).toContain('https://github.com/pkawula/stubstage/blob/main/packages/stubstage/README.md#command-line');
       expect(fences(section)).toEqual([]);
     }
