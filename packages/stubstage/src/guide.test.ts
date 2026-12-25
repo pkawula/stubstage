@@ -1,12 +1,14 @@
 import { readFileSync } from 'node:fs';
 import { parseImport, type MockFile } from '@stubstage/core/format';
 import { describe, expect, it } from 'vitest';
-import { examples, fences, prose, readGuide } from '../scripts/guide.mjs';
+import { examples, fences, prose, readGuide, readMcpGuide } from '../scripts/guide.mjs';
 
 // Issue 196: the agent guide that ships in the package.
 const root = new URL('../../../', import.meta.url);
 const read = (path: string) => readFileSync(new URL(path, root), 'utf8');
 const guide = readGuide();
+const mcp = readMcpGuide();
+const both = [guide, mcp];
 const front = /^---\n([\s\S]*?)\n---\n/.exec(guide);
 const body = guide.slice(front?.[0].length ?? 0);
 
@@ -17,9 +19,14 @@ function strayJson(text: string): string[] {
   return [...blocks.map((b) => b.body.slice(0, 40)), ...inline];
 }
 
-const files = fences(guide)
-  .filter((b) => b.lang === 'json')
-  .map((b) => parseImport(b.body));
+const parsed = (text: string) =>
+  fences(text)
+    .filter((b) => b.lang === 'json')
+    .map((b) => parseImport(b.body));
+const files = parsed(guide);
+
+/** The text under a `##` heading, up to the next one. */
+const part = (text: string, heading: string) => new RegExp(`^## ${heading}\\n[\\s\\S]*?(?=^## |(?![\\s\\S]))`, 'm').exec(text)?.[0] ?? '';
 
 describe('agent guide', () => {
   it('AC-1: front matter has only name and description; the body is plain Markdown that stands alone', () => {
@@ -30,7 +37,7 @@ describe('agent guide', () => {
     expect(description.length).toBeLessThanOrEqual(1024);
     // Plain YAML scalar: a ": " would break it.
     expect(description).not.toContain(': ');
-    for (const word of ['Stubstage mock file', 'mock API answers', 'Playwright test', 'Use when']) expect(description).toContain(word);
+    for (const word of ['Stubstage mock file', 'mock API answers', 'Playwright test', 'QA of a page', 'Stubstage MCP server', 'Use when']) expect(description).toContain(word);
     expect(body.trimStart()).toMatch(/^# .*Stubstage/);
     expect(body).not.toContain('$ARGUMENTS');
     expect(body).not.toMatch(/!`/);
@@ -38,17 +45,58 @@ describe('agent guide', () => {
     for (const m of body.matchAll(/\]\(([^)]*)\)|^\[[^\]]+\]:\s*(\S+)/gm)) expect(m[1] ?? m[2]).toMatch(/^https:\/\//);
   });
 
+  it('165 AC-1: has the QA flow for a test, for open and for MCP, and says when to use which', () => {
+    expect(guide).toMatch(/^Which one\b.*test.*`open`.*MCP.*$/m);
+    const flows = [part(guide, 'QA with a test'), part(guide, 'QA with `open`'), part(mcp, 'QA flow')];
+    for (const flow of flows) for (const step of ['Mock', 'Run', 'Read the log', 'Assert']) expect(flow, step).toMatch(new RegExp(`^\\d\\. ${step}\\b`, 'm'));
+    expect(flows[0]).toContain('npx playwright test');
+    expect(flows[1]).toContain('--log log.json');
+    expect(flows[2]).toContain('`read_log`');
+  });
+
+  it('165 AC-2: the MCP part has the setup, the order, the tools, live changes, the log, the version and the fallback', () => {
+    for (const agent of ['claude', 'codex']) {
+      expect(mcp).toContain(`${agent} mcp add stubstage -- npx stubstage mcp mocks.stubstage.json --name stubstage\n`);
+      expect(mcp).toContain(`${agent} mcp add playwright -- npx @playwright/mcp@latest --endpoint stubstage\n`);
+    }
+    const inSource = [...read('packages/stubstage/src/mcp.ts').matchAll(/\btool\(\s*'([a-z_]+)'/g)].map((m) => m[1]);
+    expect(inSource).toHaveLength(8);
+    expect([...part(mcp, 'Tools').matchAll(/^\| `([a-z_]+)` \|/gm)].map((m) => m[1])).toEqual(inSource);
+    for (const text of [
+      '`open_browser` before the first `browser_navigate`',
+      'again after `browser_close`',
+      'written to the mock file',
+      'without a reload',
+      'newest first',
+      'Only mocked answers have a `status`',
+      '`unmatched`',
+      'not in the network list of Playwright MCP',
+      'newer than 0.2.0',
+      'Unknown command',
+      'update the package',
+      'MCP tools are not available',
+      'a test or the command line',
+    ]) expect(mcp, text).toContain(text);
+  });
+
   it('AC-2: at most 200 lines and 10,000 bytes', () => {
     expect(guide.replace(/\n$/, '').split('\n').length).toBeLessThanOrEqual(200);
     expect(Buffer.byteLength(guide)).toBeLessThanOrEqual(10_000);
   });
 
+  it('165 AC-3: names mcp.md and when to read it; mcp.md is at most 5,000 bytes', () => {
+    expect(guide).toMatch(/[Rr]ead `mcp\.md`.*\b(before|when)\b/);
+    expect(Buffer.byteLength(mcp)).toBeLessThanOrEqual(5_000);
+  });
+
   it('AC-3: every json block is a whole mock file, and there is no other JSON', () => {
     expect(files.length).toBeGreaterThan(0);
-    for (const r of files) expect(r.ok, JSON.stringify(r)).toBe(true);
-    expect(strayJson(guide)).toEqual([]);
-    // Every fence is at the start of its line, so none is skipped.
-    expect(prose(guide)).not.toMatch(/```|~~~\n/);
+    for (const text of both) {
+      for (const r of parsed(text)) expect(r.ok, JSON.stringify(r)).toBe(true);
+      expect(strayJson(text)).toEqual([]);
+      // Every fence is at the start of its line, so none is skipped.
+      expect(prose(text)).not.toMatch(/```|~~~\n/);
+    }
   });
 
   it('AC-3: catches unmarked and inline JSON, and finds nothing without blocks', () => {
@@ -77,11 +125,22 @@ describe('agent guide', () => {
   });
 
   // Issue 164 AC-22.
-  it('AC-7: names validate, list and open, and no command or agent server that does not exist', () => {
+  it('AC-7: names validate, list, open and mcp, and no command that does not exist', () => {
     for (const command of ['validate', 'list', 'open']) expect(guide).toContain(`npx stubstage ${command} `);
     for (const part of ['--log', '--scene', '--headed', '--endpoint', 'Exit codes', '`ok`', '`url`', '`status`', '`scene`', '`endpoint`', '`log`', '`pid`', '`warnings`', 'browser_close']) expect(guide, part).toContain(part);
     expect(guide).toContain('Check a file you wrote or edited with `npx stubstage validate');
-    expect(guide).not.toMatch(/\bstubstage\s+(run|log|mcp)\b|Stubstage MCP/i);
+    // Issue 163: the MCP server exists now.
+    expect(guide).toContain('npx stubstage mcp ');
+    for (const text of both) {
+      expect(text).not.toMatch(/\bstubstage\s+(run|log|import)\b/i);
+      for (const m of text.matchAll(/\bnpx stubstage (\S+?)(?=[\s`])/g)) expect(['validate', 'list', 'open', 'mcp', '--help']).toContain(m[1]);
+    }
+  });
+
+  it('165 AC-4: says nothing about HAR or OpenAPI import, and has the rule for writing mocks', () => {
+    for (const text of both) expect(text).not.toMatch(/OpenAPI|\bimports?\b[^.\n]*\bHAR\b|\bHAR\b[^.\n]*\bimports?\b/i);
+    expect(guide).toContain('Copy the shape of a real answer you can see');
+    expect(guide).toContain('one scene for each test case');
   });
 
   // Issue 164 AC-21.
@@ -105,14 +164,23 @@ describe('agent guide', () => {
     const inPackage = 'node_modules/stubstage/skills/stubstage/SKILL.md';
     expect(section).toContain('(https://github.com/pkawula/stubstage/blob/main/packages/stubstage/skills/stubstage/SKILL.md)');
     expect(section).toContain(inPackage);
-    expect(section).toContain('mkdir -p .claude/skills && ln -s ../../node_modules/stubstage/skills/stubstage .claude/skills/stubstage\n');
+    // Issue 165 AC-7: the `skills` CLI instead of a link by hand.
     const blocks = fences(section);
+    const commands = blocks.find((b) => b.lang === 'sh')?.body ?? '';
+    expect(commands).toMatch(/^npx skills sync\b/m);
+    expect(commands).toMatch(/^npx skills add pkawula\/stubstage\b/m);
+    for (const word of ['recommended', 'installed version', '`main`', 'ahead of npm']) expect(section, word).toContain(word);
+    expect(section).not.toMatch(/ln -s|symlink/);
     expect(section).toContain('AGENTS.md');
     const line = blocks.find((b) => b.lang === 'md')?.body.trim() ?? '';
-    expect(line.split('\n')).toHaveLength(1);
-    expect(line).toContain(inPackage);
-    expect(section).toContain('Windows');
+    expect(line).toBe(`To mock API answers in Playwright tests with Stubstage, read \`${inPackage}\` first.`);
     expect(section.split('\n').length).toBeLessThanOrEqual(20);
     expect(blocks.map((b) => b.lang)).toEqual(['sh', 'md']);
+  });
+
+  it('165 AC-7: the README says which version has mcp', () => {
+    const readme = read('packages/stubstage/README.md');
+    expect(readme).toContain('`mcp` needs a version newer than 0.2.0.');
+    expect(readme).not.toContain('not in version 0.1.0');
   });
 });

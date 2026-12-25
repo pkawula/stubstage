@@ -9,7 +9,7 @@ npm install --save-dev stubstage @playwright/test
 npx playwright install chromium
 ```
 
-Needs Node 22 or newer.
+Needs Node 22 or newer and Playwright 1.66 or newer.
 
 ## Use
 
@@ -114,14 +114,26 @@ Its tabs and popups are mocked from their first request. The mocks and the scene
 - The endpoint gives control of the browser. Do not share it.
 - `browser_close` closes the mocked browser and ends the run.
 
-## For AI agents
+## MCP server
 
-The package ships a [short guide for AI agents](https://github.com/pkawula/stubstage/blob/main/packages/stubstage/skills/stubstage/SKILL.md) to the file format and its use here. Once installed, it is at `node_modules/stubstage/skills/stubstage/SKILL.md` and fits your version.
-
-For Claude Code, link it as a skill. It then updates with the package:
+`stubstage mcp` gives an agent tools to change mocks in an open browser and to read its log. The agent drives the page with Playwright MCP. In Claude Code:
 
 ```sh
-mkdir -p .claude/skills && ln -s ../../node_modules/stubstage/skills/stubstage .claude/skills/stubstage
+claude mcp add stubstage -- npx stubstage mcp mocks.stubstage.json
+claude mcp add playwright -- npx @playwright/mcp@latest --endpoint stubstage
+```
+
+Changes are written to the mock file. Setup for Codex CLI, the tools and the limits are in the [MCP server guide](https://stubstage.com/docs/mcp). `mcp` needs a version newer than 0.2.0.
+
+## For AI agents
+
+The package ships a [short guide for AI agents](https://github.com/pkawula/stubstage/blob/main/packages/stubstage/skills/stubstage/SKILL.md) to the file format, tests, the command line and the MCP server. Once installed, it is at `node_modules/stubstage/skills/stubstage/SKILL.md`.
+
+Add it to your agents as a skill with the [`skills` CLI](https://github.com/vercel-labs/skills):
+
+```sh
+npx skills sync                     # recommended: fits the installed version
+npx skills add pkawula/stubstage    # follows `main`, which can be ahead of npm
 ```
 
 For other agents, paste this line in `AGENTS.md`:
@@ -129,8 +141,6 @@ For other agents, paste this line in `AGENTS.md`:
 ```md
 To mock API answers in Playwright tests with Stubstage, read `node_modules/stubstage/skills/stubstage/SKILL.md` first.
 ```
-
-On Windows, or without symlinks, use that line or copy the folder.
 
 ## Limits
 

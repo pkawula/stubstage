@@ -93,4 +93,12 @@ describe('log', () => {
     const { call } = await setup();
     expect([call('tick', 't', ''), call('tick', 't', ''), call('tick', 't', 'k'), call('tick', 'x', '')]).toMatchObject([{ calls: 0 }, { calls: 1 }, { calls: 0 }, null]);
   });
+  it('two mocks of one name give a line each', async () => {
+    const twins = join(dir, 'twins.json');
+    const twin = (id: string) => ({ id, name: 'N', enabled: true, match: {}, request: { headers: [{ op: 'set', name: 'host', value: 'v' }] } });
+    writeFileSync(twins, JSON.stringify({ version: 1, scenes: [], mocks: [twin('a'), twin('b')] }));
+    const { context, raw } = fakes();
+    Object.assign(raw.context, { browser: () => null });
+    expect((await stubstage(context, { file: twins })).warnings).toHaveLength(2);
+  });
 });

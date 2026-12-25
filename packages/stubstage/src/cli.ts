@@ -12,6 +12,7 @@ process.stdout.on('error', () => {});
 void run(process.argv.slice(2), {
   stubstage: createStubstage(__PAGE_SCRIPT__, __VERSION__),
   version: __VERSION__,
+  pageScript: __PAGE_SCRIPT__,
   print: (line) => void process.stdout.write(`${line}\n`),
 }).then((code) => {
   process.exitCode = code;

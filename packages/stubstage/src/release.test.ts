@@ -103,6 +103,9 @@ describe('release notes', () => {
   });
 });
 
+/** Everything bundled: the MCP SDK and what it needs came with issue 163. */
+const BUNDLED = ['@modelcontextprotocol/sdk', 'ajv', 'ajv-formats', 'esbuild', 'fast-deep-equal', 'fast-uri', 'json-schema-traverse', 're2js', 'valibot', 'zod', 'zod-to-json-schema'];
+
 describe('third-party notices (AC-3)', () => {
   const out = mkdtempSync(join(tmpdir(), 'stubstage-bundle-'));
   let ids: Set<string>;
@@ -113,17 +116,18 @@ describe('third-party notices (AC-3)', () => {
 
   it('lists the bundled packages with their licence texts', () => {
     const entries = parseNotices(packageNotices(ids));
-    expect(entries.map((e) => e.name)).toEqual(['esbuild', 're2js', 'valibot']);
-    for (const e of entries) expect(e.text, e.name).toMatch(/permission is hereby granted|redistribution and use/i);
+    expect(entries.map((e) => e.name)).toEqual(BUNDLED);
+    // The second wording is that of ISC.
+    for (const e of entries) expect(e.text, e.name).toMatch(/permission is hereby granted|redistribution and use|permission to use, copy, modify/i);
   });
   it('fails, naming the package, when the list differs', () => {
-    expect(() => packageNotices(ids, ['esbuild', 're2js'])).toThrow('add: valibot');
-    expect(() => packageNotices(ids, ['esbuild', 're2js', 'valibot', 'yaml'])).toThrow('remove: yaml');
+    expect(() => packageNotices(ids, BUNDLED.filter((n) => n !== 'valibot'))).toThrow('add: valibot');
+    expect(() => packageNotices(ids, [...BUNDLED, 'yaml'])).toThrow('remove: yaml');
   });
   it('fails, naming the package, when a licence text is missing', () => {
     // This one ships no licence file.
     const bare = fileURLToPath(new URL('../../core/node_modules/@cfworker/json-schema/package.json', import.meta.url));
     const { name } = JSON.parse(readFileSync(bare, 'utf8')) as { name: string };
-    expect(() => packageNotices(new Set([...ids, bare]), ['esbuild', 're2js', 'valibot', name])).toThrow(`${name}@4.1.7: no licence file`);
+    expect(() => packageNotices(new Set([...ids, bare]), [...BUNDLED, name])).toThrow(`${name}@4.1.7: no licence file`);
   });
 });

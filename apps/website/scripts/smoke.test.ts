@@ -182,8 +182,8 @@ describe('docs pages (gh-39a AC-1, AC-2, AC-5, AC-7)', () => {
     expect(problems(docsHtml(first).replace('Your first mock: Stubstage docs', 'First'))).toContain('title is not');
   });
   it('fails when the docs nav lacks a link, is out of order, has no current link or two', () => {
-    expect(problems(docsHtml(first).replace('<a href="/docs/limits">Limits</a>', ''))).toContain('12 pages');
-    expect(problems(docsHtml(first).replace('>Streams<', '>Stream<'))).toContain('12 pages');
+    expect(problems(docsHtml(first).replace('<a href="/docs/limits">Limits</a>', ''))).toContain('13 pages');
+    expect(problems(docsHtml(first).replace('>Streams<', '>Stream<'))).toContain('13 pages');
     expect(problems(docsHtml(first).replace(' aria-current="page">Your', '>Your'))).toContain('current link');
     expect(problems(docsHtml(first).replace('<a href="/docs/limits">', '<a href="/docs/limits" aria-current="page">'))).toContain('current link');
   });
@@ -215,7 +215,7 @@ describe('docs pages (gh-39a AC-1, AC-2, AC-5, AC-7)', () => {
     expect(labLinkProblems(docsHtml(api) + '<a href="https://lab.stubstage.com/cases/basics/fetch-json/">x</a>', [], CASES, true).join()).toContain('outside a callout');
     expect(docsProblems(docsHtml(api), api)).toEqual([]);
   });
-  it('knows the 12 pages: the eight feature pages are in the list with their callouts', () => {
+  it('knows the 13 pages: the eight feature pages are in the list with their callouts', () => {
     expect(DOCS_PAGES.map((p) => p.label)).toEqual(DOCS_MENU.map(([l]) => l));
     expect(DOCS_PAGES.map((p) => p.path)).toEqual(DOCS_MENU.map(([, h]) => h));
     expect(DOCS_PAGES.find((p) => p.path === '/docs/limits')!.cases).toHaveLength(6);

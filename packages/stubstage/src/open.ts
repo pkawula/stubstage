@@ -13,6 +13,8 @@ export interface Runner {
   /** `stubstage` of `stubstage/playwright`. */
   stubstage: (target: BrowserContext, options: StubstageOptions) => Promise<Stage>;
   version: string;
+  /** The built page engine, for `mcp`. */
+  pageScript?: string;
   /** Writes one result to stdout. */
   print: (line: string) => void;
 }
@@ -30,20 +32,20 @@ const LOAD = 30_000;
 /** How often the log file is brought up to date: a request is in it within a second. */
 const EVERY = 250;
 /** How long the browser may take to close. */
-const CLOSE = 10_000;
-const SIGNALS = ['SIGINT', 'SIGTERM', 'SIGHUP'] as const;
+export const CLOSE = 10_000;
+export const SIGNALS = ['SIGINT', 'SIGTERM', 'SIGHUP'] as const;
 
 /** Why a run is over. */
 type End = { signal: NodeJS.Signals } | { closed: true } | { error: Error };
 
 const firstLine = (e: unknown) => (e as Error).message.split('\n', 1)[0]!;
 
-async function playwright() {
+export async function playwright(command = 'open') {
   try {
     return await import('@playwright/test');
   } catch (e) {
     if (!['ERR_MODULE_NOT_FOUND', 'MODULE_NOT_FOUND'].includes((e as NodeJS.ErrnoException).code ?? '')) throw e;
-    throw new CliError(3, 'NO_PLAYWRIGHT', 'open needs Playwright. Install it: npm install --save-dev @playwright/test');
+    throw new CliError(3, 'NO_PLAYWRIGHT', `${command} needs Playwright. Install it: npm install --save-dev @playwright/test`);
   }
 }
 
@@ -55,8 +57,8 @@ export const reasonOf = (e: unknown) =>
     .replace(/https?:\/\/[^\s"]+/g, (address) => maskUrl(address));
 
 /** A browser with a temporary profile, and `remove` for its files once it has closed. */
-async function launch(headed: boolean): Promise<{ context: BrowserContext; remove: () => Promise<void> }> {
-  const { chromium } = await playwright();
+export async function launch(headed: boolean, command?: string): Promise<{ context: BrowserContext; remove: () => Promise<void> }> {
+  const { chromium } = await playwright(command);
   // Our own folder: Playwright leaves the ones it makes behind when no browser starts.
   const temp = await mkdtemp(join(tmpdir(), 'stubstage-'));
   const remove = () => rm(temp, { recursive: true, force: true, maxRetries: 5 }).catch(() => {});

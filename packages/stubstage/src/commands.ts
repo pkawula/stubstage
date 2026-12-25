@@ -1,25 +1,33 @@
 import { resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 import { isActive } from '@stubstage/core';
+import type { MockFile } from '@stubstage/core/format';
 import { CliError, usage } from './cli-error';
 import { loadStage, warningsOf, words, type Failure } from './load';
 import { open, type Runner } from './open';
 
-// `stubstage validate | list | open`. Each result is one JSON line, errors too; only `--help` is plain text.
+// `stubstage validate | list | open | mcp`. Each result is one JSON line, errors too; only `--help` is plain text. `mcp`
+// speaks MCP on stdio instead.
 
 export const HELP = `Usage:
   stubstage validate <file>
   stubstage list <file>
   stubstage open <file> <url> --log <path> [--scene <id or exact name>] [--headed]
+  stubstage mcp <file> [--name <name>] [--headed]
   stubstage --help
 
 validate  check a mock file
 list      show its scenes and mocks
 open      open the url in Chromium with the mocks; it runs until the browser closes or it is stopped
+mcp       an MCP server on stdio with tools to change the mocks of the file, open a browser and read its log
 
 Options of open:
   --log <path>    where the request log is written (needed)
   --scene <name>  switch this scene on and all others off
+  --headed        show the browser
+
+Options of mcp:
+  --name <name>   the name Playwright MCP joins the browser by, with --endpoint (default: stubstage)
   --headed        show the browser
 
 Each result is one JSON object on one line.
@@ -36,6 +44,7 @@ const COMMANDS: Record<string, { args: string[]; options: string[] }> = {
   validate: { args: ['<file>'], options: [] },
   list: { args: ['<file>'], options: [] },
   open: { args: ['<file>', '<url>'], options: ['log', 'scene', 'headed'] },
+  mcp: { args: ['<file>'], options: ['name', 'headed'] },
 };
 
 function parse(argv: string[]) {
@@ -43,7 +52,7 @@ function parse(argv: string[]) {
     return parseArgs({
       args: argv,
       allowPositionals: true,
-      options: { help: { type: 'boolean' }, log: { type: 'string' }, scene: { type: 'string' }, headed: { type: 'boolean' } },
+      options: { help: { type: 'boolean' }, log: { type: 'string' }, scene: { type: 'string' }, name: { type: 'string' }, headed: { type: 'boolean' } },
     });
   } catch (e) {
     throw usage((e as Error).message);
@@ -70,9 +79,26 @@ async function command(argv: string[], runner: Runner): Promise<void> {
     return open({ path, url, log: values.log, scene: values.scene, headed: values.headed === true }, runner);
   }
 
+  if (name === 'mcp') {
+    const as = values.name ?? 'stubstage';
+    if (!/^[A-Za-z0-9._-]{1,64}$/.test(as)) throw usage(`The name must be 1 to 64 of A-Z, a-z, 0-9, ".", "_" and "-", not "${as}"`);
+    const { serve } = await import('./mcp');
+    return serve({ path, name: as, headed: values.headed === true }, runner.pageScript!, runner.version);
+  }
+
+  if (name === 'validate') return runner.print(JSON.stringify({ ok: true, ...(await validate(path)) }));
   const { file } = await loadStage(path);
-  const head = { ok: true, file: resolve(path) };
-  if (name === 'validate') return runner.print(JSON.stringify({ ...head, warnings: warningsOf(file, true) }));
+  runner.print(JSON.stringify({ ok: true, file: resolve(path), ...listed(file) }));
+}
+
+/** The result of `validate`. */
+export async function validate(path: string) {
+  const { file } = await loadStage(path);
+  return { file: resolve(path), warnings: warningsOf(file, true) };
+}
+
+/** The scenes and mocks as `list` gives them. */
+export function listed(file: MockFile) {
   const scenes = file.scenes.map(({ id, name, enabled }) => ({ id, name, enabled }));
   const mocks = file.mocks.map((m) => ({
     id: m.id,
@@ -84,7 +110,7 @@ async function command(argv: string[], runner: Runner): Promise<void> {
     methods: m.match.methods,
     url: m.match.url,
   }));
-  runner.print(JSON.stringify({ ...head, scenes, mocks }));
+  return { scenes, mocks };
 }
 
 /** The error of a refused file or scene, or of anything else. */
@@ -96,6 +122,14 @@ function known(e: unknown): CliError {
   const count = `${problems.length} problem${problems.length === 1 ? '' : 's'}`;
   // The runner's first line is "Cannot load <absolute path>:".
   return new CliError(1, kind, `${message.split('\n', 1)[0]} ${count}`, problems.map((p) => ({ path: p.path, code: p.code, message: words(p) })));
+}
+
+/** The `error` of a result, for anything that was thrown. */
+export function errorLine(e: unknown) {
+  const { code, message, problems } = known(e);
+  // A code of its own on a refused file.
+  const own = e instanceof CliError ? undefined : (e as { code?: unknown }).code;
+  return { code: own === 'BAD_MOCK' ? own : code, message, problems };
 }
 
 /** Runs one command and gives its exit code. */
