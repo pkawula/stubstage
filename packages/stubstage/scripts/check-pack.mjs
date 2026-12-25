@@ -1,16 +1,35 @@
 // Install check (issue 161, AC-19): packs the package, installs the tarball with npm in new folders outside the repo (one
 // CommonJS, one ESM), type-checks a TypeScript test that imports `stubstage/playwright` and runs it headless.
-// Needs the npm registry (for Playwright and TypeScript) and Playwright's Chromium. Not part of CI.
+// Before that it checks the files in the tarball (issue 194). With a folder as argument, the tested tarball is kept there.
+// Needs the npm registry (for Playwright and TypeScript) and Playwright's Chromium. Not part of CI; the npm release runs it.
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { copyFileSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { basename, isAbsolute, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { NOTICES_FILE, parseNotices, readExpected } from '../../../apps/extension/scripts/notices.mjs';
+import { examples, GUIDE, readGuide } from './guide.mjs';
 
 const here = fileURLToPath(new URL('..', import.meta.url));
 const { devDependencies } = JSON.parse(readFileSync(join(here, 'package.json'), 'utf8'));
+const keep = process.argv[2];
+if (keep && !isAbsolute(keep)) throw new Error('the folder for the tarball must be an absolute path');
 const root = mkdtempSync(join(tmpdir(), 'stubstage-pack-'));
 const run = (cwd, cmd, ...args) => execFileSync(cmd, args, { cwd, stdio: ['ignore', 'pipe', 'inherit'], encoding: 'utf8' });
+
+const FILES = ['LICENSE', 'README.md', NOTICES_FILE, 'dist/playwright.cjs', 'dist/playwright.mjs', 'package.json', GUIDE, 'types/playwright.d.cts', 'types/playwright.d.mts'];
+
+/** Unpacks a tarball into a new folder and checks that it holds exactly FILES. Returns the folder of the package. */
+function unpack(tarball, name) {
+  const dir = join(root, name);
+  mkdirSync(dir);
+  run(root, 'tar', '-xzf', tarball, '-C', dir);
+  const files = run(root, 'tar', '-tzf', tarball).split('\n').filter((f) => f && !f.endsWith('/')).map((f) => f.replace(/^package\//, ''));
+  const missing = FILES.filter((f) => !files.includes(f));
+  const extra = files.filter((f) => !FILES.includes(f));
+  if (missing.length || extra.length) throw new Error(`files in the tarball: missing [${missing.join(', ')}], extra [${extra.join(', ')}]`);
+  return join(dir, 'package');
+}
 
 const TEST = `import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
@@ -35,16 +54,68 @@ test('a mock file answers the page', async ({ page }, info) => {
 });
 `;
 
+// The test of the agent guide (issue 196), taken from the guide unchanged, with the app it needs: a list from
+// GET /api/products that shows an alert and a Retry button when the call fails. The app's own answer is never wanted.
+const guide = examples(readGuide());
+const APP = `import { createServer } from 'node:http';
+const html = \`<!doctype html><meta charset="utf-8"><main></main><script>
+const main = document.querySelector('main');
+async function load() {
+  main.innerHTML = '<p>Loading</p>';
+  try {
+    const res = await fetch('/api/products');
+    if (!res.ok) throw new Error(res.status);
+    main.innerHTML = '<ul>' + (await res.json()).map((p) => '<li>' + p.name + '</li>').join('') + '</ul>';
+  } catch {
+    main.innerHTML = '<p role="alert">No products</p><button>Retry</button>';
+    main.querySelector('button').onclick = load;
+  }
+}
+load();
+</script>\`;
+createServer((req, res) => {
+  if (req.url === '/api/products') res.writeHead(200, { 'content-type': 'application/json' }).end('[{"name":"from the server"}]');
+  else res.writeHead(200, { 'content-type': 'text/html' }).end(html);
+}).listen(Number(process.argv[2]), '127.0.0.1');
+`;
+const config = (port) => `export default {
+  testMatch: '*.spec.ts',
+  use: { baseURL: 'http://127.0.0.1:${port}' },
+  webServer: { command: 'node app.mjs ${port}', url: 'http://127.0.0.1:${port}', reuseExistingServer: false },
+};
+`;
+/** A shorter snippet of the guide, put where its names exist. */
+const wrapped = (body) => `import type { BrowserContext, Page } from '@playwright/test';
+import { stubstage } from 'stubstage/playwright';
+export async function snippet(page: Page, context: BrowserContext) {
+  {
+${body}  }
+}
+`;
+
 try {
   run(here, 'pnpm', 'build');
   run(here, 'pnpm', 'pack', '--pack-destination', root);
   const tarball = join(root, readdirSync(root).find((f) => f.endsWith('.tgz')));
 
-  const packed = run(root, 'tar', '-xzOf', tarball, 'package/package.json');
+  const pkg = unpack(tarball, 'packed');
+  if (!readFileSync(join(pkg, 'LICENSE')).equals(readFileSync(join(here, '../../LICENSE')))) throw new Error('LICENSE differs from the one of the repo');
+  const listed = parseNotices(readFileSync(join(pkg, NOTICES_FILE), 'utf8')).filter((e) => e.text).map((e) => e.name);
+  if (listed.join() !== readExpected(join(here, 'scripts/notices-data')).join()) throw new Error(`${NOTICES_FILE} has a licence text only for ${listed.join(', ')}`);
+  const packed = readFileSync(join(pkg, 'package.json'), 'utf8');
   if (packed.includes('workspace:')) throw new Error('the packed package.json has "workspace:" text');
   const manifest = JSON.parse(packed);
   const own = Object.keys({ ...manifest.dependencies, ...manifest.peerDependencies, ...manifest.optionalDependencies }).filter((n) => n.startsWith('@stubstage/'));
   if (own.length > 0) throw new Error(`runtime or peer dependency on ${own.join(', ')}`);
+
+  if (!readFileSync(join(pkg, GUIDE)).equals(readFileSync(join(here, GUIDE)))) throw new Error(`${GUIDE} differs from the one of the repo`);
+
+  // The release stages the unpacked folder, which npm packs again: the files must stay the same.
+  const repack = join(root, 'repack');
+  mkdirSync(repack);
+  run(pkg, 'npm', 'pack', '--ignore-scripts', '--silent', '--pack-destination', repack);
+  const again = unpack(join(repack, basename(tarball)), 'packed-again');
+  for (const f of FILES) if (!readFileSync(join(again, f)).equals(readFileSync(join(pkg, f)))) throw new Error(`npm changes ${f} when it packs the package`);
 
   for (const kind of ['commonjs', 'esm']) {
     const dir = join(root, kind);
@@ -52,10 +123,21 @@ try {
     writeFileSync(join(dir, 'package.json'), JSON.stringify({ name: `check-${kind}`, private: true, ...(kind === 'esm' ? { type: 'module' } : {}) }));
     writeFileSync(join(dir, 'tsconfig.json'), JSON.stringify({ compilerOptions: { target: 'es2022', module: 'nodenext', strict: true, noEmit: true, types: ['node'], lib: ['es2023', 'dom', 'dom.iterable'] }, include: ['*.ts'] }));
     writeFileSync(join(dir, 'example.spec.ts'), TEST);
+    writeFileSync(join(dir, 'guide.spec.ts'), guide.test);
+    writeFileSync(join(dir, guide.file), guide.mocks);
+    guide.snippets.forEach((body, i) => writeFileSync(join(dir, `snippet-${i}.ts`), wrapped(body)));
+    writeFileSync(join(dir, 'app.mjs'), APP);
+    const port = run(dir, 'node', '-e', "const s = require('node:net').createServer().listen(0, '127.0.0.1', () => { console.log(s.address().port); s.close(); });").trim();
+    writeFileSync(join(dir, 'playwright.config.mjs'), config(port));
     run(dir, 'npm', 'install', '--no-audit', '--no-fund', tarball, `@playwright/test@${devDependencies['@playwright/test']}`, 'typescript@~6.0.3', '@types/node@^24');
     run(dir, 'npx', 'tsc');
     run(dir, 'npx', 'playwright', 'test');
     console.log(`${kind}: installed, type-checked and passed`);
+  }
+  if (keep) {
+    mkdirSync(keep, { recursive: true });
+    copyFileSync(tarball, join(keep, basename(tarball)));
+    console.log(`tested tarball: ${join(keep, basename(tarball))}`);
   }
 } finally {
   rmSync(root, { recursive: true, force: true });

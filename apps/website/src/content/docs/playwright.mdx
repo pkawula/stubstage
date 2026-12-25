@@ -67,22 +67,40 @@ Redirects, changes of a request's address or query, and header changes of reques
 
 `stage.warnings` lists what cannot be done, one line for each mock:
 
-- A mock that the side panel skips as a whole is skipped here too, with the reason.
+- A mock that the side panel skips as a whole, because of these changes or because a WebSocket mock cannot do what it asks, is skipped here too, with the reason.
 - `Set-Cookie` in response header changes does not change the stored cookies.
 - The request headers `Connection`, `Content-Length`, `Host`, `Keep-Alive`, `TE`, `Trailer`, `Transfer-Encoding` and `Upgrade` cannot be changed, and `Accept-Encoding` can only be set.
 
 ## What is not mocked
 
 - **Web workers, shared workers and service workers**: requests made inside them get no mocked answers.
-- **The HTML page itself**: only the requests a page makes are answered.
+- **The HTML page itself**, images, scripts, form posts and `sendBeacon`: only fetch, XHR, EventSource and WebSocket are answered.
 - **Frames and pages without a web address**, such as `about:blank` and a new page filled with `page.setContent`. Open a page on a local server instead.
 - **Popups of a page**: pass the browser context to cover them.
 - **Pages already open** when you call `stubstage`: they are mocked after their next navigation or reload.
 
 ## What differs from real traffic
 
-- A mocked request never reaches the network. It does not show in `page.on('request')`, `waitForResponse`, traces or HAR files. Use `stage.log()` to check what happened.
+- A request a mock answers itself never reaches the network. It does not show in `page.on('request')`, `waitForResponse`, traces or HAR files. Use `stage.log()` to check what happened.
 - `Set-Cookie` in a mocked answer has no effect, and CORS is not imitated for it.
 - There is no fixed order between Stubstage and your own init scripts, so do not replace `fetch` in one of them.
 - `page.clock` changes the timers of the page, so it can affect delays.
 - Only Chromium is tested.
+
+## For AI agents
+
+The package ships a [short guide for AI agents](https://github.com/pkawula/stubstage/blob/main/packages/stubstage/skills/stubstage/SKILL.md) to the file format and its use here. Once installed, it is at `node_modules/stubstage/skills/stubstage/SKILL.md` and fits your version.
+
+For Claude Code, link it as a skill. It then updates with the package:
+
+```sh
+mkdir -p .claude/skills && ln -s ../../node_modules/stubstage/skills/stubstage .claude/skills/stubstage
+```
+
+For other agents, paste this line in `AGENTS.md`:
+
+```md
+To mock API answers in Playwright tests with Stubstage, read `node_modules/stubstage/skills/stubstage/SKILL.md` first.
+```
+
+On Windows, or without symlinks, use that line or copy the folder.

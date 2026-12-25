@@ -73,6 +73,12 @@ describe('AC-21: a rule never fits more addresses than the mock does', () => {
     }
     expect(networkReasons(mk('m', { query: {}, headers: {} }))).toEqual([]);
   });
+  it('a WebSocket mock with request or response changes does not reach the page, where it would look like one that plays', () => {
+    const over = { sequence: { pick: 'order' as const, cues: [{ type: 'stream' as const, kind: 'websocket' as const, steps: [], end: 'never' as const }] } };
+    const changed = mk('m', {}, over);
+    expect(unsupportedReasons(changed)).toEqual(['request and response changes: not for a WebSocket mock']);
+    expect(pageMocks(file(changed, mk('n', {}, { ...over, request: undefined }))).map((m) => m.id)).toEqual(['n']);
+  });
   it('a mock with a stream cue is skipped as a whole, so it makes no rule', () => {
     const m = mk('m', {}, { sequence: { pick: 'order', cues: [{ type: 'stream', kind: 'future', steps: [], end: 'close' }] as never } });
     expect(plan([m]).mocks[0]).toMatchObject({ rules: [], reasons: [expect.stringMatching(/not supported yet/)] });

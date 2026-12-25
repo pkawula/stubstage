@@ -1,7 +1,7 @@
 import { randomBytes } from 'node:crypto';
 import type { BrowserContext, CDPSession, Frame, Page, Request } from '@playwright/test';
-import { changeHeaders, hasNetworkChange, networkReasons, planNetwork, runNetwork, type HeaderList, type MockFile, type NetPlan, type NetResult } from '@stubstage/core/format';
-import { isActive, type MockDef } from '@stubstage/core';
+import { changeHeaders, hasNetworkChange, planNetwork, runNetwork, type HeaderList, type MockFile, type NetPlan, type NetResult } from '@stubstage/core/format';
+import { isActive, unsupportedReasons, type MockDef } from '@stubstage/core';
 
 // Redirects, address and query changes and header changes, which the extension leaves to Chrome's network rules. The same
 // rules (core `planNetwork`) are done here through one browser-wide DevTools session. Playwright's own `route` is no use: it
@@ -103,7 +103,7 @@ function trackFrames() {
 }
 
 /** The mocks whose network changes can be made. */
-export const networkMocks = (file: MockFile) => file.mocks.filter((m) => isActive(m, file.scenes) && hasNetworkChange(m) && networkReasons(m).length === 0);
+export const networkMocks = (file: MockFile) => file.mocks.filter((m) => isActive(m, file.scenes) && hasNetworkChange(m) && unsupportedReasons(m).length === 0);
 
 /** Makes the network changes of the file for the target. False when this browser cannot do it (only Chromium can). */
 export async function installNetwork(target: Page | BrowserContext, file: MockFile, warn: (line: string) => void): Promise<boolean> {

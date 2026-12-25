@@ -20,3 +20,6 @@ apps/extension/.i18n-work/
 # Promo videos (apps/website/scripts/promo.mjs)
 apps/website/.promo/
 brand/shorts/
+
+# Made by the package build (packages/stubstage/scripts/build.mjs)
+packages/stubstage/THIRD_PARTY_NOTICES.txt

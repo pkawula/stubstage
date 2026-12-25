@@ -1,9 +1,15 @@
 {
   "name": "stubstage",
-  "version": "0.0.1",
-  "private": true,
+  "version": "0.1.0",
   "license": "AGPL-3.0-only",
   "description": "Play a Stubstage mock file in a Playwright browser, with no extension.",
+  "homepage": "https://stubstage.com/docs/playwright",
+  "bugs": "https://github.com/pkawula/stubstage/issues",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/pkawula/stubstage.git",
+    "directory": "packages/stubstage"
+  },
   "type": "module",
   "engines": {
     "node": ">=22"
@@ -17,7 +23,10 @@
   "typesVersions": {
     "*": { "playwright": ["./types/playwright.d.cts"] }
   },
-  "files": ["dist", "types"],
+  "files": ["dist", "types", "skills", "THIRD_PARTY_NOTICES.txt"],
+  "publishConfig": {
+    "access": "public"
+  },
   "scripts": {
     "build": "node scripts/build.mjs",
     "typecheck": "tsc --noEmit",

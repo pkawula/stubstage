@@ -1,7 +1,7 @@
 import { readFile, stat } from 'node:fs/promises';
 import { resolve } from 'node:path';
-import { isActive } from '@stubstage/core';
-import { MAX_IMPORT_BYTES, networkReasons, pageMocks, parseImport, problem, tooBig, type LoadError, type MockDef, type MockFile, type SceneDef } from '@stubstage/core/format';
+import { isActive, unsupportedReasons } from '@stubstage/core';
+import { MAX_IMPORT_BYTES, pageMocks, parseImport, problem, tooBig, type LoadError, type MockDef, type MockFile, type SceneDef } from '@stubstage/core/format';
 // The panel's English words for the problems core reports; only this part of the file is bundled.
 import { problem as texts } from '../../../apps/extension/shared/text/locales/en.json';
 
@@ -51,7 +51,7 @@ function withScene(file: MockFile, wanted: string, path: string): MockFile {
 /** The mocks that are skipped as a whole, with the reasons the panel shows. */
 const warningsOf = (file: MockFile): string[] =>
   file.mocks.flatMap((m) => {
-    const reasons = isActive(m, file.scenes) ? networkReasons(m) : [];
+    const reasons = isActive(m, file.scenes) ? unsupportedReasons(m) : [];
     return reasons.length > 0 ? [`Mock "${m.name}": skipped as a whole, as in the panel: ${reasons.join('; ')}`] : [];
   });
 

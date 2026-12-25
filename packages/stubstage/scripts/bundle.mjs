@@ -1,0 +1,39 @@
+// Bundles the page engine as one script, then the Node entry that carries it, as ESM and as CommonJS, and lists the bundled packages.
+// Everything is bundled, so the package needs nothing but the user's own Playwright.
+import { readFileSync } from 'node:fs';
+import { join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { build } from 'esbuild';
+import { buildNotices, installed, readExpected } from '../../../apps/extension/scripts/notices.mjs';
+
+const root = fileURLToPath(new URL('..', import.meta.url));
+const { version } = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8'));
+const common = { absWorkingDir: root, bundle: true, metafile: true, tsconfig: join(root, 'tsconfig.json'), legalComments: 'inline' };
+
+/** Writes the entries to `outdir`. Returns the files whose code is in them. */
+export async function bundle(outdir) {
+  const page = await build({ ...common, entryPoints: ['src/page.ts'], write: false, format: 'iife', platform: 'browser', target: 'es2022', minify: true });
+  const results = [page];
+  for (const [format, ext] of [['esm', 'mjs'], ['cjs', 'cjs']]) {
+    results.push(
+      await build({
+        ...common,
+        entryPoints: ['src/playwright.ts'],
+        outfile: join(outdir, `playwright.${ext}`),
+        format,
+        platform: 'node',
+        target: 'node22',
+        define: { __PAGE_SCRIPT__: JSON.stringify(page.outputFiles[0].text), __VERSION__: JSON.stringify(version) },
+      }),
+    );
+  }
+  // esbuild adds its own helpers (`__export` and others) and does not list them.
+  const ids = new Set([join(installed('esbuild', root), 'package.json')]);
+  for (const { metafile } of results)
+    for (const { inputs } of Object.values(metafile.outputs)) for (const [file, { bytesInOutput }] of Object.entries(inputs)) if (bytesInOutput > 0) ids.add(resolve(root, file));
+  return ids;
+}
+
+/** The text of THIRD_PARTY_NOTICES.txt. Throws when the packages differ from notices-data/expected-packages.json or a licence text is missing. */
+export const packageNotices = (ids, expected = readExpected(join(root, 'scripts/notices-data'))) =>
+  buildNotices(ids, { root, repo: join(root, '../..'), expected, fallbacks: [] });
