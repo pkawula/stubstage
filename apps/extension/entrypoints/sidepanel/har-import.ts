@@ -4,6 +4,7 @@ import type { RecordedCall } from '@stubstage/core/har';
 import type { MockFile } from '@stubstage/core/format';
 import { problem } from '@stubstage/core/format';
 import type { HarIn, HarOut, HarPreview, HarSummary } from '../../shared/har-session';
+import type { Done } from '../../shared/import-done';
 import { uniqueScenes } from '../../shared/import-view';
 import { panelText, type Problem } from '../../shared/problem-text';
 import { store } from '../../shared/store';
@@ -51,7 +52,7 @@ const EMPTY: HarPhase = { kind: 'empty' };
 /** Told when a read fails or a create is done (the import screen shows both, #28). */
 export interface HarEvents {
   onFailed?(errors: Problem[]): void;
-  onDone?(status: string): void;
+  onDone?(done: Done): void;
 }
 
 /** `site`: the panel's allowed site (a match pattern), the page URL of a file's mocks when the file does not say better (#150). */
@@ -215,8 +216,7 @@ export function useHarImport(events: HarEvents = {}, site?: string): HarImport {
       const r = await store().importFile(current.value, incoming, {});
       if (!r.ok) return setFailure(r.error.message);
       clear();
-      const status = text.openapi.created({ n: incoming.mocks.length, scene: incoming.scenes[0]?.name ?? scene });
-      on.current.onDone?.(status);
+      on.current.onDone?.({ text: text.openapi.created({ n: incoming.mocks.length, scene: incoming.scenes[0]?.name ?? scene }), ids: r.value.ids });
     } finally {
       setBusy(false);
     }

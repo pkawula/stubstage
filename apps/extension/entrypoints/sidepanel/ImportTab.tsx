@@ -1,11 +1,13 @@
-import { useEffect, useId, useRef, useState, type ClipboardEvent, type RefObject } from 'react';
+import { useEffect, useId, useRef, useState, type ClipboardEvent, type ReactNode, type RefObject } from 'react';
 import type { MockFile } from '@stubstage/core/format';
 import { readOpenApi } from '@stubstage/core/openapi';
 import { DropFile } from '../../shared/DropFile';
 import { chipOf, detectText, excerpt, isTextField, looksLike, PASTE_BOX_MAX, byteSize, type Chip } from '../../shared/import-view';
 import { ExportLinks, MockPreview } from '../../shared/Share';
+import type { StoreResult } from '../../shared/store';
 import { text as ui } from '../../shared/text/text';
 import { importKinds, importOther, importerFacts } from '../../shared/text/compose';
+import { DoneBox } from './DoneBox';
 import { ImportHar } from './ImportHar';
 import { ImportOpenApi } from './ImportOpenApi';
 import { ImportAsyncApi } from './ImportAsyncApi';
@@ -64,15 +66,25 @@ function HiddenInput({ input, disabled, onFile }: { input: RefObject<HTMLInputEl
   );
 }
 
-function Start({ imp, blocked, onPaste }: { imp: Importer; blocked: boolean; onPaste: () => void }) {
+function Start({ imp, blocked, onPaste, done }: { imp: Importer; blocked: boolean; onPaste: () => void; /** What the last import made. */ done: ReactNode }) {
   return (
     <>
-      {imp.done && (
-        <p role="status" className="notice ok">
-          {imp.done}
-        </p>
-      )}
-      <DropFile hideLabel label={ui.importer.file} prompt={ui.importer.drop} accept={ACCEPT} disabled={blocked} onFile={imp.openFile} />
+      {done}
+      <DropFile
+        hideLabel
+        label={ui.importer.file}
+        prompt={ui.importer.drop}
+        accept={ACCEPT}
+        disabled={blocked}
+        onFile={imp.openFile}
+        beside={
+          <button type="button" className="secondary" disabled={blocked} onClick={onPaste}>
+            {ui.importer.pasteOpen}
+          </button>
+        }
+      >
+        <span className="muted hint">{ui.importer.local}</span>
+      </DropFile>
       <h3 id="import-kinds" className="h-section">
         {ui.importer.kindsTitle}
       </h3>
@@ -86,13 +98,7 @@ function Start({ imp, blocked, onPaste }: { imp: Importer; blocked: boolean; onP
           </li>
         ))}
       </ul>
-      <p className="notice">{ui.importer.local}</p>
-      <div className="stack tight-s">
-        <button className="secondary wide" disabled={blocked} onClick={onPaste}>
-          {ui.importer.pasteOpen}
-        </button>
-        <p className="muted hint">{ui.importer.pasteHint({ mac: isMac() })}</p>
-      </div>
+      <p className="muted hint">{ui.importer.pasteHint({ mac: isMac() })}</p>
     </>
   );
 }
@@ -244,8 +250,8 @@ function Mocks({ imp }: { imp: Importer }) {
   if (!m.opened || !imp.origin) return null;
   const incoming = m.opened.incoming;
   const confirm = async () => {
-    const status = await m.confirm();
-    if (status) imp.finish(status);
+    const done = await m.confirm();
+    if (done) imp.finish(done);
   };
   return (
     <div className="stack flow">
@@ -271,7 +277,7 @@ function Mocks({ imp }: { imp: Importer }) {
 }
 
 /** The Import tab (#28): one drop area for every file, paste, the matching flow (#25: AsyncAPI too), and export below. */
-export function ImportTab({ imp, file, blocked }: { imp: Importer; file: MockFile | undefined; blocked?: string }) {
+export function ImportTab({ imp, file, blocked, confirmed, save, onShow }: { imp: Importer; file: MockFile | undefined; blocked?: string; confirmed: readonly string[]; save(run: () => Promise<StoreResult<unknown>>): Promise<boolean>; /** "Show mocks": the list, at this mock. */ onShow(first: string): void }) {
   const section = useRef<HTMLElement>(null);
   const box = useRef<HTMLTextAreaElement>(null);
   const input = useRef<HTMLInputElement>(null);
@@ -331,7 +337,7 @@ export function ImportTab({ imp, file, blocked }: { imp: Importer; file: MockFil
           </p>
         )}
         {view !== 'start' && <HiddenInput input={input} disabled={!!blocked} onFile={imp.openFile} />}
-        {view === 'start' && <Start imp={imp} blocked={!!blocked} onPaste={openPaste} />}
+        {view === 'start' && <Start imp={imp} blocked={!!blocked} onPaste={openPaste} done={imp.done && <DoneBox done={imp.done} file={file} confirmed={confirmed} save={save} onShow={onShow} />} />}
         {view === 'paste' && <Paste imp={imp} box={box} top={section} blocked={!!blocked} onChoose={choose} />}
         {view === 'error' && <Failed imp={imp} blocked={!!blocked} onChoose={choose} />}
         {view === 'openapi' && <ImportOpenApi api={imp.api} onClear={imp.clear} onFail={imp.fail} onDone={imp.finish} />}

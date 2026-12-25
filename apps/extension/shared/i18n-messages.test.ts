@@ -138,6 +138,21 @@ describe('plurals (AC-5)', () => {
 
 // --- AC-6: numbers, sizes, durations, lists and dates through Intl ---
 
+describe('the words of the clearer screens (#211)', () => {
+  it('a save names the mock, and a count of requests says what was dropped only when something was', () => {
+    expect(text.editor.saved({ name: 'Order' })).toBe('Saved “Order”');
+    expect(text.log.seen({ seen: 1, dropped: 0 })).toBe('1 request');
+    expect(text.log.seen({ seen: 1200, dropped: 200 })).toBe('1200 requests, 200 dropped');
+    expect(text.importer.doneOff({ n: 1 })).toBe('It is off, so your page has not changed yet.');
+  });
+  it('the line of a closed part joins what it holds and leaves out what it does not', () => {
+    expect(compose.foldLine(['No delay', false, undefined, '', 'Repeat 3'])).toBe('No delay · Repeat 3');
+  });
+  it('the time of a request has seconds and 24 hours', () => {
+    expect(createIntl(i18n).timeOfDay(new Date(2026, 0, 1, 15, 4, 5).getTime())).toBe('15:04:05');
+  });
+});
+
 describe('Intl in the active language (AC-6)', () => {
   const german = async () => {
     const de = createI18n(english());

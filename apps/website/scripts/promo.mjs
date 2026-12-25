@@ -205,9 +205,9 @@ function flowsFor(lang) {
     switch: {
       act: async ({ page, panel }) => {
         await sleep(900);
-        await panel.getByRole('checkbox', { name: t.rx('mocks.sceneOn', { name: SCENE_NAMES.happy }) }).click();
+        await panel.getByRole('switch', { name: t.rx('mocks.sceneOn', { name: SCENE_NAMES.happy }) }).click();
         await sleep(500);
-        await panel.getByRole('checkbox', { name: t.rx('mocks.sceneOn', { name: SCENE_NAMES.error }) }).click();
+        await panel.getByRole('switch', { name: t.rx('mocks.sceneOn', { name: SCENE_NAMES.error }) }).click();
         await sleep(1100);
         await runCase(page);
         await sleep(2500);

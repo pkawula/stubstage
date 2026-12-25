@@ -231,7 +231,7 @@ test.describe('the live switch (AC-4, AC-5, AC-8)', () => {
     await panel.getByRole('tab').first().click();
     for (const start of [0, 2, 5]) {
       await panel.getByRole('button', { name: /^Ñéŵ ṁóçķ/ }).first().click();
-      await panel.getByRole('menuitem').nth(start).click();
+      await panel.locator('button.way').nth(start).click();
       const editor = panel.getByRole('region', { name: /^Ṁóçķ éďíťóŕ/ });
       await expect(editor).toBeVisible();
       expect(await staleEnglish(panel), `editor ${start}`).toEqual([]);
@@ -271,7 +271,7 @@ test.describe('the live switch (AC-4, AC-5, AC-8)', () => {
 
     // an open tab and an unsaved draft
     await panel.getByRole('button', { name: 'New mock' }).first().click();
-    await panel.getByRole('menuitem', { name: 'Answer it' }).click();
+    await panel.getByRole('button', { name: 'Answer it' }).click();
     await panel.getByLabel('Address', { exact: true }).fill('/api/draft-text');
     await panel.getByRole('tab', { name: 'Log' }).click();
     await setLang(worker, PSEUDO);

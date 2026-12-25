@@ -234,7 +234,7 @@ test.describe('AC-12, AC-13: create, and nothing leaves the computer', () => {
     await s.getByRole('checkbox', { name: 'GET /api/me', exact: true }).check();
     await s.getByRole('checkbox', { name: 'GET /api/ping', exact: true }).check();
     await s.getByRole('button', { name: 'Import 3 requests' }).click();
-    await expect(s.getByRole('status').filter({ hasText: 'Created 3 mocks in the scene "checkout.har", switched off.' })).toBeVisible();
+    await expect(s.getByRole('status').filter({ hasText: '3 mocks added to the scene “checkout.har”' })).toBeVisible();
     await expect(card(s)).toHaveCount(0);
     await expect(s.getByRole('group', { name: DROP })).toBeVisible();
     context.off('request', watch);

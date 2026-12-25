@@ -46,7 +46,7 @@ export default {
           await openTab(panel, 'Mocks');
           await sleep(600);
           await panel.getByRole('button', { name: t.rx('common.newMock') }).first().click();
-          await panel.getByRole('menuitem', { name: t.rx('editor.starts.answer') }).click();
+          await panel.getByRole('button', { name: t.start('editor.starts.answer') }).click();
           const editor = panel.getByRole('region', { name: t.rx('editor.label') });
           await editor.waitFor();
           await sleep(500);
@@ -60,7 +60,7 @@ export default {
           await sleep(700);
           const save = panel.getByRole('button', { name: t.rx('common.save') });
           await save.click();
-          await panel.getByRole('status').filter({ hasText: t.rx('editor.saved') }).first().waitFor();
+          await panel.getByRole('status').filter({ hasText: t.start('editor.saved') }).first().waitFor();
           await panelTo(editor.getByRole('heading').first(), 20);
           const saved = await worker.evaluate(() => chrome.storage.local.get(null));
           if (!JSON.stringify(saved).includes(ADDRESS)) throw new Error('the mock was not saved');

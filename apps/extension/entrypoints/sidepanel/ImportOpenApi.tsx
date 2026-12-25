@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'react';
 import type { OpenApiEndpoint } from '@stubstage/core/openapi';
 import { groupEndpoints } from '../../shared/openapi-remote';
+import type { Done } from '../../shared/import-done';
 import { extraName, remoteUsers } from '../../shared/openapi-view';
 import { chipClass, CloseIcon, ExplainedBox, FileIcon, PathText, type Problem } from './import-parts';
 import type { OpenApiImport } from './openapi-import';
@@ -44,7 +45,7 @@ export function ImportOpenApi({
   api: OpenApiImport;
   onClear: () => void;
   onFail: (p: Problem[]) => void;
-  onDone: (s: string) => void;
+  onDone: (done: Done) => void;
 }) {
   const { loaded, picked, busy } = api;
   const root = useRef<HTMLDivElement>(null);

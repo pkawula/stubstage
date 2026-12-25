@@ -22,6 +22,8 @@ export interface Ctx {
   scenes: readonly SceneDef[];
   /** The cue (from 1) that last answered in this tab, when the mock is as saved. */
   played?: number;
+  /** A mock that is not saved yet: what its start is about is shown, not folded. */
+  fresh?: boolean;
   /** "Fill body" (issue 27): the endpoints of the kept API file and the seed of this editor. */
   fill?: Fill;
 }

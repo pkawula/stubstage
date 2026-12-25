@@ -3,6 +3,7 @@ import { createRequire } from 'node:module';
 import type { BrowserContext } from '@playwright/test';
 import { expect, stored, type Page, type Worker } from './fixtures';
 import { open, test } from './rig';
+import { savedNote } from './ui';
 
 // Issue 25 chunks b and c: AsyncAPI files and OpenAPI 3.2 streams in the Import tab (AC-9 to AC-11), and stream steps checked
 // against the kept files (AC-12 to AC-15).
@@ -220,7 +221,7 @@ test.describe('AC-9, AC-10: the AsyncAPI picker', () => {
     await msg(p, 'Stock updates', 'soldOut').check();
     await s.getByRole('button', { name: 'Import 2 messages' }).click();
     // #24's done state
-    await expect(s.getByRole('status').filter({ hasText: 'Created 1 mock in the scene "Live events", switched off.' })).toContainText('Mocks are now checked against live-events.yaml.');
+    await expect(s.getByRole('status').filter({ hasText: '1 mock added to the scene “Live events”' })).toContainText('Mocks are now checked against live-events.yaml.');
     await expect(s.getByRole('group', { name: 'Drop a HAR, OpenAPI, AsyncAPI or Stubstage file' })).toBeVisible();
     const saved = await data(worker);
     expect(saved.scenes.map((x) => x.name)).toEqual(['Live events']);
@@ -289,7 +290,7 @@ test.describe('AC-11: errors and OpenAPI 3.2 streams', () => {
     await fits(p);
     await shots(p, 'openapi32-picker');
     await s.getByRole('button', { name: 'Import 3 endpoints' }).click();
-    await expect(s.getByRole('status').filter({ hasText: 'Created 3 mocks' })).toBeVisible();
+    await expect(s.getByRole('status').filter({ hasText: '3 mocks added' })).toBeVisible();
     const cues = Object.fromEntries((await data(worker)).mocks.map((m) => [m.match.url.value, m.sequence.cues[0]]));
     expect(cues['/api/events']).toEqual({ type: 'stream', kind: 'eventsource', steps: [{ do: 'send', event: 'tick', text: '{"n":1}' }, { do: 'send', event: 'tick', text: '{"n":2}' }], end: 'never' });
     expect(cues['/api/rows']).toMatchObject({ type: 'stream', kind: 'fetch', status: 200, format: 'ndjson', headers: { 'content-type': 'application/jsonl' }, steps: [{ do: 'send', text: '{"id":1}' }], end: 'close' });
@@ -323,8 +324,8 @@ test.describe('AC-12, AC-13: WebSocket mocks checked against the kept AsyncAPI f
     const e = p.getByRole('region', { name: 'Mock editor' });
     // a good mock saves as today
     await e.getByRole('button', { name: 'Save', exact: true }).click();
-    await expect(e.getByRole('status').filter({ hasText: /^Saved$/ })).toBeVisible();
-    await e.getByRole('button', { name: 'Back' }).click();
+    await expect(savedNote(p)).toBeVisible();
+    await e.getByRole('button', { name: 'Back', exact: true }).click();
     await p.getByRole('button', { name: 'Open Stock bad' }).click();
     await expect(e.getByRole('group', { name: 'Checked against live-events.yaml' })).toContainText('1 problem');
     await e.getByLabel('Name', { exact: true }).fill('Stock bad 2');
@@ -340,9 +341,9 @@ test.describe('AC-12, AC-13: WebSocket mocks checked against the kept AsyncAPI f
     expect((await data(worker)).mocks.find((m) => m.id === 'bad')!.name).toBe('Stock bad');
     await box.getByRole('button', { name: 'Keep on purpose' }).click();
     await box.getByRole('button', { name: 'Save', exact: true }).click();
-    await expect(e.getByRole('status').filter({ hasText: /^Saved$/ })).toBeVisible();
+    await expect(savedNote(p)).toBeVisible();
     expect((await keptOf(worker))!.asyncapi!.marks).toEqual([{ mock: 'bad', status: 0, field: 'steps[0].stock' }]);
-    await e.getByRole('button', { name: 'Back' }).click();
+    await e.getByRole('button', { name: 'Back', exact: true }).click();
     await expect(row(p, 'Stock bad 2').locator('.chip', { hasText: CHIPS })).toHaveText(['On purpose']);
   });
 });
@@ -353,7 +354,7 @@ test.describe('AC-14: OpenAPI 3.2 stream cues checked', () => {
     const p = await importTab(context, worker, rig.url + '/');
     await choose(p, 'live-api.yaml', STREAMS);
     await importer(p).getByRole('button', { name: 'Import 3 endpoints' }).click();
-    await expect(importer(p).getByRole('status').filter({ hasText: 'Created 3 mocks' })).toBeVisible();
+    await expect(importer(p).getByRole('status').filter({ hasText: '3 mocks added' })).toBeVisible();
     await p.getByRole('tab', { name: 'Mocks' }).click();
     await expect(apiCard(p, 'live-api.yaml')).toContainText('All checked mocks match it.');
     // break one SSE event: its data must be {"n": integer}
@@ -376,7 +377,7 @@ test.describe('AC-15: one kept file per kind', () => {
     const p = await importTab(context, worker, rig.url + '/');
     await choose(p, 'live-events.yaml', LIVE);
     await importer(p).getByRole('button', { name: 'Import 2 messages' }).click();
-    await expect(importer(p).getByRole('status').filter({ hasText: 'Created 1 mock' })).toBeVisible();
+    await expect(importer(p).getByRole('status').filter({ hasText: '1 mock added' })).toBeVisible();
     const kept = (await keptOf(worker))!;
     expect(kept.name).toBe('orders-api.yaml');
     expect(kept.asyncapi!.name).toBe('live-events.yaml');

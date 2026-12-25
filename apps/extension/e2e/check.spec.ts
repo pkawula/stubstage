@@ -3,6 +3,7 @@ import { createRequire } from 'node:module';
 import type { BrowserContext } from '@playwright/test';
 import { expect, stored, type Page, type Worker } from './fixtures';
 import { open, test } from './rig';
+import { pick, savedNote, unsaved } from './ui';
 
 // #26 chunk b: mocks checked against the kept API file, in the panel (AC-10 to AC-17).
 const require = createRequire(import.meta.url);
@@ -137,7 +138,7 @@ test.describe('AC-10: the import keeps the file', () => {
     const input = p.getByLabel('Import a file (.har, .json, .yaml, .yml)');
     await input.setInputFiles({ name: 'new.yaml', mimeType: 'text/yaml', buffer: Buffer.from(API()) });
     await p.getByRole('button', { name: 'Import 2 endpoints' }).click();
-    await expect(p.getByRole('status').filter({ hasText: 'Created 2 mocks' })).toContainText('Mocks are now checked against new.yaml.');
+    await expect(p.getByRole('status').filter({ hasText: '2 mocks added' })).toContainText('Mocks are now checked against new.yaml.');
     expect((await keptOf(worker))!.name).toBe('new.yaml');
     await input.setInputFiles({ name: 'third.yaml', mimeType: 'text/yaml', buffer: Buffer.from(API()) });
     await p.getByRole('checkbox', { name: 'Check my mocks against this file' }).uncheck();
@@ -146,7 +147,7 @@ test.describe('AC-10: the import keeps the file', () => {
     await expect(p.getByRole('button', { name: 'Import 0 endpoints' })).toBeDisabled();
     await p.getByRole('button', { name: 'Select all', exact: true }).click();
     await p.getByRole('button', { name: 'Import 2 endpoints' }).click();
-    await expect(p.getByRole('status').filter({ hasText: 'Created 2 mocks' })).not.toContainText('checked against');
+    await expect(p.getByRole('status').filter({ hasText: '2 mocks added' })).not.toContainText('checked against');
     expect((await keptOf(worker))!.name).toBe('new.yaml');
   });
 });
@@ -233,12 +234,12 @@ test.describe('AC-13, AC-14: the editor', () => {
     await expect(box).toContainText('No problems left');
     await axe(p, 'editor box kept');
     await box.getByRole('button', { name: 'Save', exact: true }).click();
-    await expect(e.getByRole('status').filter({ hasText: /^Saved$/ })).toBeVisible();
+    await expect(savedNote(p)).toBeVisible();
     const saved = (await data(worker)).mocks[0]!;
     expect(saved.name).toBe('Order status 2');
     expect(saved.sequence.cues[0]!.json).toEqual({ id: 1042, status: 'lost', total: 49.9 });
     expect((await keptOf(worker))!.marks).toEqual([{ mock: 'order', status: 200, field: 'status' }]);
-    await e.getByRole('button', { name: 'Back' }).click();
+    await e.getByRole('button', { name: 'Back', exact: true }).click();
     await expect(row(p, 'Order status 2').locator('.chip', { hasText: CHIPS })).toHaveText(['On purpose']);
   });
 
@@ -257,13 +258,13 @@ test.describe('AC-13, AC-14: the editor', () => {
     await expect(e.getByRole('group', { name: 'Checked against orders-api.yaml' })).toContainText('1 problem');
     expect((await data(worker)).mocks[0]!.sequence.cues[0]!.json).toEqual({ id: 1042, status: 'shipped', total: '49.90' });
     expect((await keptOf(worker))!.marks).toEqual([]);
-    await e.getByRole('button', { name: 'Back' }).click();
+    await e.getByRole('button', { name: 'Back', exact: true }).click();
     await expect(row(p, 'Order status').locator('.chip', { hasText: CHIPS })).toHaveText(["Doesn't match"]);
     // a mock with no problems: no box, saved
     await p.getByRole('button', { name: 'Open Empty cart' }).click();
     await e.getByLabel('Name', { exact: true }).fill('Cart');
     await e.getByRole('button', { name: 'Save', exact: true }).click();
-    await expect(e.getByRole('status').filter({ hasText: /^Saved$/ })).toBeVisible();
+    await expect(savedNote(p)).toBeVisible();
     await expect(e.locator('.check-box')).toHaveCount(0);
     expect((await data(worker)).mocks[1]!.name).toBe('Cart');
   });
@@ -299,8 +300,8 @@ test.describe('AC-13, AC-14: the editor, with Save and confirm and Back', () => 
     const e = editor(p);
     const opened = e.getByRole('group', { name: 'Checked against orders-api.yaml' });
     await opened.getByRole('button', { name: 'Keep on purpose' }).first().click();
-    await expect(e.getByText('Unsaved changes')).toBeVisible();
-    await e.getByRole('button', { name: 'Back' }).click();
+    await expect(unsaved(p)).toBeVisible();
+    await e.getByRole('button', { name: 'Back', exact: true }).click();
     const leave = p.getByRole('dialog', { name: 'Leave with unsaved changes?' });
     await expect(leave).toBeVisible();
     await leave.getByRole('button', { name: 'Discard' }).click();
@@ -310,8 +311,8 @@ test.describe('AC-13, AC-14: the editor, with Save and confirm and Back', () => 
     await p.getByRole('button', { name: 'Open Order status' }).click();
     await opened.getByRole('button', { name: 'Keep on purpose' }).first().click();
     await opened.getByRole('button', { name: 'Undo' }).click();
-    await expect(e.getByText('Unsaved changes')).toHaveCount(0);
-    await e.getByRole('button', { name: 'Back' }).click();
+    await expect(unsaved(p)).toBeHidden();
+    await e.getByRole('button', { name: 'Back', exact: true }).click();
     await expect(p.getByRole('dialog')).toHaveCount(0);
     await expect(editor(p)).toHaveCount(0);
   });
@@ -382,7 +383,7 @@ test.describe('AC-15, AC-16, AC-17: replace, remove, delete, storage', () => {
     await open(context, worker, rig, MOCKS);
     await keep(worker, KEPT({ marks: [{ mock: 'order', status: 200, field: 'status' }, { mock: 'cart', status: 200, field: 'x' }] }));
     const p = await panel(context, worker, rig.url + '/');
-    await p.getByRole('button', { name: 'Delete Order status' }).click();
+    await pick(p, 'More for Order status', 'Delete');
     await p.getByRole('dialog').getByRole('button', { name: 'Delete' }).click();
     await expect(row(p, 'Order status')).toHaveCount(0);
     expect((await keptOf(worker))!.marks).toEqual([{ mock: 'cart', status: 200, field: 'x' }]);

@@ -162,7 +162,8 @@ export async function startCapture({ register, tmp }) {
       await panel.locator('[data-open="checkout"]').click();
       await panel.locator('section.editor').waitFor();
       // The cues of a form are a screen tall each; the JSON view of the mock, scrolled to its end, shows the whole sequence (200, 500, 200) at once.
-      await panel.getByRole('button', { name: flat['editor.editAsJson'] }).click();
+      await panel.locator('.ed-head button[aria-haspopup="menu"]').click();
+      await panel.getByRole('menuitem', { name: flat['editor.editAsJson'] }).click();
       const json = panel.locator('textarea').first();
       await json.waitFor();
       // A language with a longer button row makes the page taller: the picture is as tall as the page, so the editor and its Save row are whole.
@@ -177,8 +178,8 @@ export async function startCapture({ register, tmp }) {
       const log = await open(`${base}sidepanel.html?tab=${tab}`, 420, 800, (p) => p.locator('[data-open="checkout"]').waitFor());
       await log.locator('#tab-Log').click();
       await log.locator('.logrow').first().waitFor();
-      // From the Clear button (a clean start, no cut control) to the end of the page: the filters' buttons and every request.
-      const from = await log.getByRole('button', { name: flat['common.clear'], exact: true }).first().evaluate((el) => Math.max(0, Math.floor(el.getBoundingClientRect().top + window.scrollY) - 4));
+      // From the heading of the log (a clean start, no cut control) to the end of the page: the filters' buttons and every request.
+      const from = await log.locator('.log-head').evaluate((el) => Math.max(0, Math.floor(el.getBoundingClientRect().top + window.scrollY) - 4));
       const whole = await log.evaluate(() => document.documentElement.scrollHeight);
       await log.setViewportSize({ width: 420, height: Math.max(800, whole - from) });
       await log.evaluate((y) => window.scrollTo(0, y), from);

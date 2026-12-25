@@ -24,6 +24,8 @@ export function createIntl(i18n: I18n, preferred: () => readonly string[] = brow
       const s = Math.max(0, Math.floor(ms / 1000));
       return i18n.text.common.clock({ minutes: Math.floor(s / 60), seconds: s % 60 });
     },
+    /** "12:04:06": the time of day of a request, with seconds. */
+    timeOfDay: (when: number): string => new Intl.DateTimeFormat(i18n.language, { hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23' }).format(when),
     /**
      * "Dec 8" or "8 Dec": the browser's own locale (`en-US`, `en-GB`) when its base language is the UI language, else the UI language.
      * Only dates follow the browser's region; numbers and lists stay on the UI language.
@@ -37,4 +39,4 @@ export function createIntl(i18n: I18n, preferred: () => readonly string[] = brow
   };
 }
 
-export const { list, fileSize, clock, dayMonth } = createIntl(active);
+export const { list, fileSize, clock, dayMonth, timeOfDay } = createIntl(active);
