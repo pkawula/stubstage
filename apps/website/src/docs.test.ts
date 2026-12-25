@@ -273,9 +273,10 @@ describe('docs content (AC-5, AC-6)', () => {
     expect(text.indexOf('<Ui>Try again</Ui>')).toBeLessThan(text.indexOf('<Ui>Add 3 scenarios</Ui>'));
     for (const line of ['Each scenario becomes its own scene. Only the first starts on.', 'Nothing is added until you review it.', '<Ui>Cancel</Ui> and <Ui>Discard</Ui>', 'Discard these 6 scenarios?', 'appears below those lists, above <Ui>Try again</Ui> and the add button', '<Ui>Retry 2 slots</Ui>', '<Ui>Note for the AI</Ui>']) expect(text, line).toContain(line);
   });
-  it('Playwright shows the API, page and context, scenes and the log, and says it is not on npm yet (gh-161 AC-21)', () => {
+  it('Playwright shows the API, page and context, scenes and the log, and how to install it from npm (gh-161 AC-21)', () => {
     const text = page('playwright.mdx');
-    for (const part of ["import { stubstage } from 'stubstage/playwright';", 'await stubstage(page, {', 'await stubstage(context, {', 'scene:', 'await stage.log()', 'stage.warnings', 'not on npm yet']) expect(text, part).toContain(part);
+    for (const part of ["import { stubstage } from 'stubstage/playwright';", 'await stubstage(page, {', 'await stubstage(context, {', 'scene:', 'await stage.log()', 'stage.warnings', 'npm install --save-dev stubstage @playwright/test']) expect(text, part).toContain(part);
+    expect(text).not.toContain('not on npm yet');
     expect(docsTitle('Playwright')).toBe('Playwright: Stubstage docs');
   });
   it('Playwright lists every gap, and Limits links to it (gh-161 AC-22)', () => {
