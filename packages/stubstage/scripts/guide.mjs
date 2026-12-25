@@ -2,7 +2,11 @@
 import { readFileSync } from 'node:fs';
 
 export const GUIDE = 'skills/stubstage/SKILL.md';
-export const readGuide = () => readFileSync(new URL(`../${GUIDE}`, import.meta.url), 'utf8');
+/** The part on the MCP server, which GUIDE names. */
+export const MCP_GUIDE = 'skills/stubstage/mcp.md';
+const read = (path) => readFileSync(new URL(`../${path}`, import.meta.url), 'utf8');
+export const readGuide = () => read(GUIDE);
+export const readMcpGuide = () => read(MCP_GUIDE);
 
 const FENCE = /^(`{3,}|~{3,})([^\n]*)\n([\s\S]*?)^\1[ \t]*$/gm;
 

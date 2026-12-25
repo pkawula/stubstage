@@ -10,7 +10,7 @@ import { tmpdir } from 'node:os';
 import { basename, isAbsolute, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { NOTICES_FILE, parseNotices, readExpected } from '../../../apps/extension/scripts/notices.mjs';
-import { examples, GUIDE, readGuide } from './guide.mjs';
+import { examples, GUIDE, MCP_GUIDE, readGuide } from './guide.mjs';
 
 const here = fileURLToPath(new URL('..', import.meta.url));
 const { devDependencies } = JSON.parse(readFileSync(join(here, 'package.json'), 'utf8'));
@@ -19,7 +19,7 @@ if (keep && !isAbsolute(keep)) throw new Error('the folder for the tarball must 
 const root = mkdtempSync(join(tmpdir(), 'stubstage-pack-'));
 const run = (cwd, cmd, ...args) => execFileSync(cmd, args, { cwd, stdio: ['ignore', 'pipe', 'inherit'], encoding: 'utf8' });
 
-const FILES = ['LICENSE', 'README.md', NOTICES_FILE, 'dist/cli.mjs', 'dist/playwright.cjs', 'dist/playwright.mjs', 'package.json', GUIDE, 'types/playwright.d.cts', 'types/playwright.d.mts'];
+const FILES = ['LICENSE', 'README.md', NOTICES_FILE, 'dist/cli.mjs', 'dist/playwright.cjs', 'dist/playwright.mjs', 'package.json', GUIDE, MCP_GUIDE, 'types/playwright.d.cts', 'types/playwright.d.mts'];
 
 /** Unpacks a tarball into a new folder and checks that it holds exactly FILES. Returns the folder of the package. */
 function unpack(tarball, name) {
@@ -180,7 +180,7 @@ try {
   const own = Object.keys({ ...manifest.dependencies, ...manifest.peerDependencies, ...manifest.optionalDependencies }).filter((n) => n.startsWith('@stubstage/'));
   if (own.length > 0) throw new Error(`runtime or peer dependency on ${own.join(', ')}`);
 
-  if (!readFileSync(join(pkg, GUIDE)).equals(readFileSync(join(here, GUIDE)))) throw new Error(`${GUIDE} differs from the one of the repo`);
+  for (const f of [GUIDE, MCP_GUIDE]) if (!readFileSync(join(pkg, f)).equals(readFileSync(join(here, f)))) throw new Error(`${f} differs from the one of the repo`);
 
   // With no node_modules to be found, only `open` needs Playwright.
   const bare = join(pkg, 'dist/cli.mjs');
