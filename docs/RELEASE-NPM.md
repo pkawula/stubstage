@@ -76,7 +76,7 @@ npm does not check these values when you save them. A typing mistake shows only 
 3. Check that the stage is yours. **Approve only a stage that comes from a run on `main`.** The last step of its `stage` job prints the version and the stage id. Both are the same on npm.
 4. On npmjs.com, open **Staged Packages**, look at the files, then approve with 2FA. In a terminal: `npm stage list stubstage`, then `npm stage approve <stage-id>`. Reject a stage you do not know.
 5. Check it: `npm view stubstage version`. npm can need a few minutes.
-6. On GitHub, open **Releases** and the draft. Its notes come from the commit titles since the last release (`feat`, `fix`, `perf` and breaking changes of the package and core). Edit them, then publish. Leave **Set as the latest release** off: that is for the extension.
+6. On GitHub, open **Releases** and the draft. Its notes come from the commit titles since the last release (`feat`, `fix`, `perf`, and `!` for a breaking change) that touch the package or core. Reverted changes stay in the list. Edit them, then publish. Make sure **Set as the latest release** is off: that is for the extension.
 
 To run only the checks, start **Release npm** by hand on another branch. On `main` it also stages the version when that is new. Its `check` job prints the notes as they are so far.
 
@@ -87,9 +87,10 @@ To run only the checks, start **Release npm** by hand on another branch. On `mai
 | `check` failed for a temporary reason, such as a network error or a test that hit its time limit | Re-run the failed jobs on GitHub. |
 | `check` failed because of the code | Nothing was staged. Fix it on `main`, then start **Release npm** by hand on `main`. |
 | The run skipped `stage` | The `check` job says why: the version is on npm already, or it has a tag and was staged before. |
+| `stage` failed, but the version is in `npm stage list stubstage` | npm took it before the job failed. Reject it, then re-run the failed jobs. |
 | `tag` failed after `stage` | The version is staged. Re-run the failed jobs: that does not stage it again. |
 | `stage` failed with a login error (`ENEEDAUTH`) | The trusted publisher is missing, wrong or expired. Compare it with the table in step 2, save it again, then re-run the failed jobs. |
-| The staged version is bad | Reject it: **Staged Packages** on npmjs.com, or `npm stage reject <stage-id>`. Delete the draft release and the tag (below), so that the next notes include its changes. Fix it on `main` and release the next version number. |
+| The staged version is bad | Reject it: **Staged Packages** on npmjs.com, or `npm stage reject <stage-id>`. Delete the draft release and the tag (below), so that the next notes include its changes. Change the version to the next number in the same PR as the fix: without its tag, the old number would be staged again. |
 | Trusted publisher expired | Remove it on npmjs.com, add it again (step 2), then re-run the failed jobs. Approve within 2 days. |
 | The version is already on npm | A published version cannot be replaced. Release the next version number. |
 

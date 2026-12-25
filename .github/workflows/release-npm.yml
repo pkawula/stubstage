@@ -93,4 +93,6 @@ jobs:
           if [ -z "$sha" ]; then sha=$(gh api "repos/$GH_REPO/git/refs" -f "ref=refs/tags/$TAG" -f "sha=$GITHUB_SHA" --jq .object.sha); fi
           if [ "$sha" != "$GITHUB_SHA" ]; then echo "$TAG is on another commit: $sha"; exit 1; fi
       - name: Draft the release
-        run: gh release view "$TAG" || gh release create "$TAG" --draft --verify-tag --latest=false --title "stubstage ${TAG#npm-v} (npm)" --notes-file notes.md
+        run: |
+          found=$(gh release list --limit 100 --json tagName --jq ".[] | select(.tagName == \"$TAG\") | .tagName")
+          if [ -z "$found" ]; then gh release create "$TAG" --draft --verify-tag --latest=false --title "stubstage ${TAG#npm-v} (npm)" --notes-file notes.md; fi
