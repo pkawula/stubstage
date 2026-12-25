@@ -1,5 +1,13 @@
 [
+  "@modelcontextprotocol/sdk",
+  "ajv",
+  "ajv-formats",
   "esbuild",
+  "fast-deep-equal",
+  "fast-uri",
+  "json-schema-traverse",
   "re2js",
-  "valibot"
+  "valibot",
+  "zod",
+  "zod-to-json-schema"
 ]

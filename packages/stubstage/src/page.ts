@@ -1,7 +1,8 @@
 import { decode, forOrigin, installStage, type Tally } from '@stubstage/core';
 
 // Runs in the page as a Playwright init script, before any page script, with the mocks already there (no 300 ms wait).
-declare const __STUBSTAGE_CONFIG__: { binding: string; mocks: string };
+// `live`: the property under which new mocks arrive (the MCP server).
+declare const __STUBSTAGE_CONFIG__: { binding: string; mocks: string; live?: string };
 
 const NAMES = ['fetch', 'XMLHttpRequest', 'EventSource', 'WebSocket'] as const;
 // Private copies, taken before page code can replace them.
@@ -9,6 +10,18 @@ const send = (window as unknown as Record<string, (...args: unknown[]) => Promis
 const stringify = JSON.stringify;
 // As the extension: only documents with a web address. Read at each call, the document of a window can change.
 const web = () => location.protocol === 'http:' || location.protocol === 'https:';
+
+type Slot = { rev: number; mocks: string; apply?: () => void };
+
+/** The same shape as `give` in install.ts makes. */
+function slot(key: string): Slot {
+  let found = (window as unknown as Record<string, Slot | undefined>)[key];
+  if (!found) Object.defineProperty(window, key, { value: (found = { rev: 0, mocks: '' }) });
+  if (found.rev === 0) found.mocks = __STUBSTAGE_CONFIG__.mocks;
+  return found;
+}
+
+const live = __STUBSTAGE_CONFIG__.live;
 
 function start(): void {
   const origin = location.origin;
@@ -19,7 +32,25 @@ function start(): void {
     // Sent at once, one by one, so an entry is out before a navigation starts.
     onLog: (item) => void send('log', doc, origin, stringify(item)).catch(() => {}),
   });
-  stage.setMocks(forOrigin(decode(__STUBSTAGE_CONFIG__.mocks) ?? [], origin));
+  const box = live ? slot(live) : undefined;
+  const apply = () => stage.setMocks(forOrigin(decode(box ? box.mocks : __STUBSTAGE_CONFIG__.mocks) ?? [], origin));
+  if (box) box.apply = apply;
+  apply();
+}
+
+/** Asks for mocks changed since this document's scripts were made. */
+function hello(key: string): void {
+  const box = slot(key);
+  void send('hello', box.rev).then(
+    (got) => {
+      const next = got as { rev: number; mocks: string } | null;
+      if (!next || next.rev <= box.rev) return;
+      box.rev = next.rev;
+      box.mocks = next.mocks;
+      box.apply?.();
+    },
+    () => {},
+  );
 }
 
 /**
@@ -57,6 +88,8 @@ function startLater(): void {
   }
 }
 
-if (web()) start();
 // `origin` is inherited from the opener or parent; a page with no web origin (`setContent`, a new tab) is left alone.
-else if (location.href === 'about:blank' && /^https?:/.test(origin)) startLater();
+const later = location.href === 'about:blank' && /^https?:/.test(origin);
+if (web()) start();
+else if (later) startLater();
+if (live && (web() || later)) hello(live);

@@ -71,9 +71,9 @@ describe('docs menu (AC-2)', () => {
     expect(readFileSync(here('./styles/docs.css'), 'utf8')).not.toContain('details-content');
     expect(readFileSync(here('./scripts/docs.ts'), 'utf8')).toContain('menu.open = wide.matches');
   });
-  it('lists the 12 pages in design order, Install at /docs', () => {
+  it('lists the 13 pages in design order, Install at /docs', () => {
     expect(DOCS_PAGES.map((p) => p.label)).toEqual([
-      'Install', 'Your first mock', 'Test lab', 'Sequences', 'Streams', 'Match requests', 'Record and import', 'API checks', 'AI scenarios', 'Where keys are kept', 'Playwright', 'Limits',
+      'Install', 'Your first mock', 'Test lab', 'Sequences', 'Streams', 'Match requests', 'Record and import', 'API checks', 'AI scenarios', 'Where keys are kept', 'Playwright', 'MCP server', 'Limits',
     ]);
     expect(DOCS_PAGES.map((p) => docsHref(p.slug)).slice(0, 3)).toEqual(['/docs', '/docs/first-mock', '/docs/test-lab']);
   });
@@ -180,7 +180,7 @@ describe('docs lab links (AC-5)', () => {
     'record-and-import.mdx': ['basics/fetch-json'],
     'limits.mdx': ['limits/web-worker-fetch', 'limits/service-worker-fetch', 'limits/html-page', 'limits/blank-iframe-fetch', 'limits/hidden-tab-timers', 'cookies/mock-set-cookie'],
   };
-  const noCallout = ['install.mdx', 'ai-scenarios.mdx', 'where-keys-are-kept.mdx', 'playwright.mdx'];
+  const noCallout = ['install.mdx', 'ai-scenarios.mdx', 'where-keys-are-kept.mdx', 'playwright.mdx', 'mcp.mdx'];
   it('the lab list is pinned to the lab commit of the e2e lock', () => {
     expect(labCases.commit).toBe(lock.commit);
     expect(labCases.cases.length).toBeGreaterThan(0);
@@ -285,6 +285,11 @@ describe('docs content (AC-5, AC-6)', () => {
     expect(page('limits.mdx')).toContain('](/docs/playwright)');
     expect(text).not.toContain('what is not applied');
     expect(text).toContain('work as in the side panel');
+  });
+  it('MCP server has the setup of both agents, the tools and the limits, and Playwright links to it (gh-163 AC-26)', () => {
+    const text = page('mcp.mdx');
+    for (const part of ['claude mcp add stubstage -- npx stubstage mcp', 'codex mcp add stubstage -- npx stubstage mcp', '--name stubstage', '--endpoint stubstage', 'open_browser', 'list_mocks', 'create_mock', 'update_mock', 'delete_mock', 'switch_scene', 'read_log', 'validate_file', '## Two agents at once', 'NAME_IN_USE', '## A closed browser', '## Limits', 'write the change to the mock file', 'gives control of the browser', 'Only mocked answers have a `status`', 'not in version 0.1.0']) expect(text, part).toContain(part);
+    expect(page('playwright.mdx')).toContain('](/docs/mcp)');
   });
   it('Where keys are kept covers the six rules in plain words', () => {
     const text = page('where-keys-are-kept.mdx').toLowerCase();

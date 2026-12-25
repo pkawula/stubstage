@@ -38,6 +38,8 @@ export async function bundle(outdir) {
       platform: 'node',
       target: 'node22',
       external: ['@playwright/test'],
+      // Parts of the MCP SDK are CommonJS and load Node's own modules.
+      banner: { js: "import { createRequire } from 'node:module';\nconst require = createRequire(import.meta.url);" },
       define: { __PAGE_SCRIPT__: JSON.stringify(page.outputFiles[0].text), __VERSION__: JSON.stringify(version) },
     }),
   );

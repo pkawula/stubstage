@@ -9,7 +9,7 @@ npm install --save-dev stubstage @playwright/test
 npx playwright install chromium
 ```
 
-Needs Node 22 or newer.
+Needs Node 22 or newer and Playwright 1.66 or newer.
 
 ## Use
 
@@ -113,6 +113,17 @@ Its tabs and popups are mocked from their first request. The mocks and the scene
 
 - The endpoint gives control of the browser. Do not share it.
 - `browser_close` closes the mocked browser and ends the run.
+
+## MCP server
+
+`stubstage mcp` gives an agent tools to change mocks in an open browser and to read its log. The agent drives the page with Playwright MCP. In Claude Code:
+
+```sh
+claude mcp add stubstage -- npx stubstage mcp mocks.stubstage.json
+claude mcp add playwright -- npx @playwright/mcp@latest --endpoint stubstage
+```
+
+Changes are written to the mock file. Setup for Codex CLI, the tools and the limits are in the [MCP server guide](https://stubstage.com/docs/mcp). `mcp` is not in version 0.1.0.
 
 ## For AI agents
 

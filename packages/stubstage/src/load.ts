@@ -1,7 +1,7 @@
 import { readFile, stat } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { isActive, unsupportedReasons } from '@stubstage/core';
-import { MAX_IMPORT_BYTES, pageMocks, parseImport, problem, tooBig, type LoadError, type MockDef, type MockFile, type SceneDef } from '@stubstage/core/format';
+import { loadMockFile, MAX_IMPORT_BYTES, pageMocks, parseImport, problem, tooBig, type LoadError, type ParseResult, type MockDef, type MockFile, type SceneDef } from '@stubstage/core/format';
 // The panel's English words for the problems core reports; only this part of the file is bundled.
 import { problem as texts } from '../../../apps/extension/shared/text/locales/en.json';
 
@@ -21,12 +21,25 @@ export function words(e: LoadError): string {
 /** What the command line needs to know about a refusal; the message stays the runner's. Not listed when the error is printed. */
 export type Failure = Error & { kind?: 'UNREADABLE_FILE' | 'BAD_FILE' | 'BAD_SCENE'; problems?: LoadError[] | undefined };
 
-const failure = (message: string, kind: NonNullable<Failure['kind']>, problems?: LoadError[]): Failure =>
+export const failure = (message: string, kind: NonNullable<Failure['kind']>, problems?: LoadError[]): Failure =>
   Object.defineProperties(new Error(message), { kind: { value: kind }, problems: { value: problems } });
 
 const refuse = (path: string, errors: LoadError[]) => failure(`Cannot load ${path}:\n${errors.map((e) => `  ${e.path}: ${words(e)}`).join('\n')}`, 'BAD_FILE', errors);
 
-async function read(path: string): Promise<MockFile> {
+/** `empty`: a file with no mocks and no scenes is fine (the MCP server's own; the command line and the extension refuse it). */
+function parse(text: string, empty: boolean): ParseResult {
+  const parsed = parseImport(text);
+  // Only a whole, valid file without mocks and scenes gets this code; a blank one is still refused.
+  if (empty && !parsed.ok && parsed.errors[0]?.code === 'NOTHING_TO_IMPORT' && text.trim() !== '') return loadMockFile(text.replace(/^\uFEFF/, '')) as ParseResult;
+  return parsed;
+}
+
+export async function read(path: string, empty = false): Promise<MockFile> {
+  return (await readText(path, empty)).file;
+}
+
+/** The checked file and the text it came from. */
+export async function readText(path: string, empty = false): Promise<{ file: MockFile; text: string }> {
   let text: string;
   try {
     const info = await stat(path);
@@ -36,13 +49,20 @@ async function read(path: string): Promise<MockFile> {
   } catch (e) {
     throw (e as Failure).kind ? e : failure(`Cannot read ${path}: ${(e as Error).message}`, 'UNREADABLE_FILE');
   }
-  const parsed = parseImport(text);
+  const parsed = parse(text, empty);
+  if (!parsed.ok) throw refuse(path, parsed.errors);
+  return { file: parsed.file, text };
+}
+
+/** Checks the text of a mock file, as `read` does for a file on disk. */
+export function checkText(path: string, text: string): MockFile {
+  const parsed = parse(text, true);
   if (!parsed.ok) throw refuse(path, parsed.errors);
   return parsed.file;
 }
 
 /** The named scene (id first, then exact name) on, all others off. */
-function withScene(file: MockFile, wanted: string, path: string): MockFile {
+export function withScene(file: MockFile, wanted: string, path: string): MockFile {
   const list = (scenes: readonly SceneDef[]) => scenes.map((s) => `"${s.name}" (id ${s.id})`).join(', ');
   const byId = file.scenes.find((s) => s.id === wanted);
   const named = byId ? [byId] : file.scenes.filter((s) => s.name === wanted);

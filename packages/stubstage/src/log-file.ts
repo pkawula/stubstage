@@ -1,6 +1,6 @@
 import { randomBytes } from 'node:crypto';
 import { constants } from 'node:fs';
-import { access, lstat, readFile, realpath, rename, rm, stat, writeFile } from 'node:fs/promises';
+import { access, chmod, lstat, readFile, realpath, rename, rm, stat, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { LOG_EXPORT_FORMAT, type LogExport } from '@stubstage/core';
 
@@ -31,15 +31,29 @@ async function ownedFile(path: string): Promise<string> {
   return target;
 }
 
-/** Replaces the whole file at once, so a reader never gets a part of it. Whose file it is is checked at every write. */
-export async function writeLog(path: string, log: LogExport): Promise<void> {
-  const target = await ownedFile(path);
+/** Writes beside the target and renames, so a reader never gets a part of the file. `mode`: the permissions to keep. */
+async function replace(target: string, text: string, mode?: number): Promise<void> {
   const temp = join(dirname(target), `.stubstage-${randomBytes(6).toString('hex')}.tmp`);
   try {
-    await writeFile(temp, `${JSON.stringify(log, null, 2)}\n`, { flag: 'wx' });
+    await writeFile(temp, text, { flag: 'wx' });
+    if (mode !== undefined) await chmod(temp, mode);
     await rename(temp, target);
   } catch (e) {
     await rm(temp, { force: true }).catch(() => {});
     throw e;
   }
+}
+
+/** Replaces the whole file at once. Whose file it is is checked at every write. */
+export async function writeLog(path: string, log: LogExport): Promise<void> {
+  await replace(await ownedFile(path), `${JSON.stringify(log, null, 2)}\n`);
+}
+
+/** Replaces a file at once, or creates it (its folder must exist). A link stays and its target is written; a link to nothing is refused. */
+export async function writeKeeping(path: string, text: string): Promise<void> {
+  const target = (await lstat(path).catch(missing))?.isSymbolicLink() ? await realpath(path) : path;
+  const info = await stat(target).catch(missing);
+  // A rename would replace a file that is write protected.
+  if (info) await access(target, constants.W_OK);
+  await replace(target, text, info ? info.mode & 0o777 : undefined);
 }

@@ -26,7 +26,9 @@
   "devDependencies": {
     "@fontsource/noto-sans-jp": "5.3.0",
     "@formatjs/cli": "6.23.4",
-    "@playwright/test": "1.64.1",
+    "@modelcontextprotocol/sdk": "1.32.3",
+    "@playwright/mcp": "0.0.88",
+    "@playwright/test": "1.66.0",
     "@types/chrome": "^0.3.9",
     "@types/react": "^19.3.3",
     "@types/react-dom": "^19.3.0",

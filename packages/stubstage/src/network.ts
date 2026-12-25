@@ -54,7 +54,7 @@ const frameOf = (request: Request): Frame | undefined => {
 };
 
 /** Tells which frame made a paused request. The DevTools event has only an id Playwright does not show, so the two are matched by method and address. */
-function trackFrames() {
+function trackFrames(shared: boolean) {
   const open = new Map<Request, Frame>();
   const known = new Map<string, Frame>();
   const lost = new Set<string>();
@@ -73,7 +73,10 @@ function trackFrames() {
     const all = [...open].filter(([r]) => r.method() === method && bare(r.url()) === url);
     const mine = known.get(id);
     const others = new Set([...known].filter(([key]) => key !== id).map(([, frame]) => frame));
-    const fit = mine ? all.filter(([, f]) => f === mine) : all.filter(([, f]) => !others.has(f));
+    let fit = mine ? all.filter(([, f]) => f === mine) : all.filter(([, f]) => !others.has(f));
+    // A popup still on `about:blank` can ask under the id of the page that opened it: with the file changed live, that id must
+    // not stay with the popup.
+    if (shared && mine && fit.length === 0) fit = all.filter(([, f]) => !others.has(f));
     const got = fit[0];
     if (!got) return undefined;
     if (!keep) open.delete(got[0]);
@@ -105,20 +108,25 @@ function trackFrames() {
 /** The mocks whose network changes can be made. */
 export const networkMocks = (file: MockFile) => file.mocks.filter((m) => isActive(m, file.scenes) && hasNetworkChange(m) && unsupportedReasons(m).length === 0);
 
-/** Makes the network changes of the file for the target. False when this browser cannot do it (only Chromium can). */
-export async function installNetwork(target: Page | BrowserContext, file: MockFile, warn: (line: string) => void): Promise<boolean> {
+export interface Network {
+  /** The changes of another file, from the next request on. Those of a request already on its way stay. */
+  update(file: MockFile): void;
+}
+
+/** Makes the network changes of the file for the target. Undefined when this browser cannot do it (only Chromium can). `live`: the file can change. */
+export async function installNetwork(target: Page | BrowserContext, file: MockFile, warn: (line: string) => void, live = false): Promise<Network | undefined> {
   const page = 'context' in target ? target : undefined;
   const context = page ? page.context() : (target as BrowserContext);
   const browser = context.browser();
   let session: CDPSession;
   try {
-    if (!browser) return false;
+    if (!browser) return undefined;
     session = await browser.newBrowserCDPSession();
   } catch {
-    return false;
+    return undefined;
   }
 
-  const frames = trackFrames();
+  const frames = trackFrames(live);
   // The session gets the requests of the whole browser: those of other pages are only let through.
   for (const c of browser.contexts()) frames.watch(c);
   browser.on('context', frames.watch);
@@ -197,5 +205,10 @@ export async function installNetwork(target: Page | BrowserContext, file: MockFi
   };
   if (page) page.once('close', stop);
   else context.once('close', stop);
-  return true;
+  return {
+    update(next) {
+      file = next;
+      plans.clear();
+    },
+  };
 }

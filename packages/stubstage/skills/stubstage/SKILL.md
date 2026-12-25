@@ -142,6 +142,8 @@ Check a file you wrote or edited with `npx stubstage validate shop.stubstage.jso
 
 To try a page without a test, run this in the background: `npx stubstage open shop.stubstage.json http://localhost:3000 --log log.json` (options `--scene`, `--headed`). It prints a line with `ok`, `url`, `status`, `scene`, `endpoint`, `log`, `pid` and `warnings`, then runs until the browser closes or `pid` gets SIGTERM. The log file holds the entries described above, and is the only place where mocked requests show. It replaces only an empty file or an earlier log. Playwright MCP joins with `--endpoint` and the `endpoint` value, which gives control of the browser; `browser_close` ends the run.
 
+`npx stubstage mcp <file>` is an MCP server that changes mocks live: https://stubstage.com/docs/mcp.
+
 ## Gaps
 
 - Chromium only.
