@@ -1,0 +1,111 @@
+import { resolve } from 'node:path';
+import { parseArgs } from 'node:util';
+import { isActive } from '@stubstage/core';
+import { CliError, usage } from './cli-error';
+import { loadStage, warningsOf, words, type Failure } from './load';
+import { open, type Runner } from './open';
+
+// `stubstage validate | list | open`. Each result is one JSON line, errors too; only `--help` is plain text.
+
+export const HELP = `Usage:
+  stubstage validate <file>
+  stubstage list <file>
+  stubstage open <file> <url> --log <path> [--scene <id or exact name>] [--headed]
+  stubstage --help
+
+validate  check a mock file
+list      show its scenes and mocks
+open      open the url in Chromium with the mocks; it runs until the browser closes or it is stopped
+
+Options of open:
+  --log <path>    where the request log is written (needed)
+  --scene <name>  switch this scene on and all others off
+  --headed        show the browser
+
+Each result is one JSON object on one line.
+
+Exit codes:
+  0  done
+  1  the mock file or scene is not usable
+  2  wrong command, argument or option
+  3  open could not start or go on
+`;
+
+/** The arguments of each command, and the options it takes besides --help. */
+const COMMANDS: Record<string, { args: string[]; options: string[] }> = {
+  validate: { args: ['<file>'], options: [] },
+  list: { args: ['<file>'], options: [] },
+  open: { args: ['<file>', '<url>'], options: ['log', 'scene', 'headed'] },
+};
+
+function parse(argv: string[]) {
+  try {
+    return parseArgs({
+      args: argv,
+      allowPositionals: true,
+      options: { help: { type: 'boolean' }, log: { type: 'string' }, scene: { type: 'string' }, headed: { type: 'boolean' } },
+    });
+  } catch (e) {
+    throw usage((e as Error).message);
+  }
+}
+
+async function command(argv: string[], runner: Runner): Promise<void> {
+  const { values, positionals } = parse(argv);
+  if (values.help) return runner.print(HELP.trimEnd());
+  const [name, ...args] = positionals;
+  if (name === undefined) throw usage('No command. See stubstage --help');
+  const wanted = Object.hasOwn(COMMANDS, name) ? COMMANDS[name]! : undefined;
+  if (!wanted) throw usage(`Unknown command "${name}". See stubstage --help`);
+  const other = Object.keys(values).find((o) => !wanted.options.includes(o));
+  if (other !== undefined) throw usage(`${name} has no option --${other}`);
+  if (args.length < wanted.args.length) throw usage(`${name} needs ${wanted.args.slice(args.length).join(' ')}`);
+  if (args.length > wanted.args.length) throw usage(`Extra argument "${args[wanted.args.length]}" for ${name}`);
+  const path = args[0]!;
+
+  if (name === 'open') {
+    const url = args[1]!;
+    if (!/^https?:\/\//i.test(url) || !URL.canParse(url)) throw usage(`The url must be a whole http:// or https:// address, not "${url}"`);
+    if (!values.log) throw usage('open needs --log <path>');
+    return open({ path, url, log: values.log, scene: values.scene, headed: values.headed === true }, runner);
+  }
+
+  const { file } = await loadStage(path);
+  const head = { ok: true, file: resolve(path) };
+  if (name === 'validate') return runner.print(JSON.stringify({ ...head, warnings: warningsOf(file, true) }));
+  const scenes = file.scenes.map(({ id, name, enabled }) => ({ id, name, enabled }));
+  const mocks = file.mocks.map((m) => ({
+    id: m.id,
+    name: m.name,
+    enabled: m.enabled,
+    active: isActive(m, file.scenes),
+    // Left out of the line when the mock does not have them.
+    sceneId: m.sceneId,
+    methods: m.match.methods,
+    url: m.match.url,
+  }));
+  runner.print(JSON.stringify({ ...head, scenes, mocks }));
+}
+
+/** The error of a refused file or scene, or of anything else. */
+function known(e: unknown): CliError {
+  if (e instanceof CliError) return e;
+  const { kind, problems, message } = e as Failure;
+  if (!kind) return new CliError(3, 'FAILED', message);
+  if (!problems) return new CliError(1, kind, message);
+  const count = `${problems.length} problem${problems.length === 1 ? '' : 's'}`;
+  // The runner's first line is "Cannot load <absolute path>:".
+  return new CliError(1, kind, `${message.split('\n', 1)[0]} ${count}`, problems.map((p) => ({ path: p.path, code: p.code, message: words(p) })));
+}
+
+/** Runs one command and gives its exit code. */
+export async function run(argv: string[], runner: Runner): Promise<number> {
+  try {
+    await command(argv, runner);
+    return 0;
+  } catch (e) {
+    const { exit, code, message, problems } = known(e);
+    runner.print(JSON.stringify({ ok: false, error: { code, message, problems } }));
+    return exit;
+  }
+}

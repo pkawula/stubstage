@@ -31,7 +31,7 @@ test('the product list recovers after a server error', async ({ page }) => {
 - Call `stubstage` before `page.goto`. After a load, the mocks apply only from the next navigation or reload.
 - Pass a page, or a browser context to cover every page opened later and popups. One call per page or context; a page of a mocked context needs none (a second call is refused).
 - `file` is relative to the working directory (where you run the tests), not to the test file.
-- A bad file makes `stubstage` reject with each problem and its path in the file. This is how to check a file.
+- A bad file makes `stubstage` reject with each problem and its path in the file.
 
 ## Mock file
 
@@ -135,6 +135,12 @@ const page = await context.newPage();
 `mock` is logged when the cue is chosen, before `delay`: it is also the value for a `timeout` fault or a request cancelled during the delay.
 
 Wait for the UI with `expect` before you read the log. Filter entries by path and assert the whole list with `who`, as the test above does: `entries.every(...)` passes on an empty log. Also assert `stage.warnings`. It lists mocks that are skipped as a whole, and redirect, query and header changes that cannot be made.
+
+## Command line
+
+Check a file you wrote or edited with `npx stubstage validate shop.stubstage.json`. `npx stubstage list shop.stubstage.json` shows its scenes and mocks. Each prints one JSON line. Exit codes: 0 done, 1 bad file or scene (`error.code`, `problems`), 2 wrong usage, 3 `open` failed.
+
+To try a page without a test, run this in the background: `npx stubstage open shop.stubstage.json http://localhost:3000 --log log.json` (options `--scene`, `--headed`). It prints a line with `ok`, `url`, `status`, `scene`, `endpoint`, `log`, `pid` and `warnings`, then runs until the browser closes or `pid` gets SIGTERM. The log file holds the entries described above, and is the only place where mocked requests show. It replaces only an empty file or an earlier log. Playwright MCP joins with `--endpoint` and the `endpoint` value, which gives control of the browser; `browser_close` ends the run.
 
 ## Gaps
 

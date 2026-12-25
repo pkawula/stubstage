@@ -1,8 +1,9 @@
 // Install check (issue 161, AC-19): packs the package, installs the tarball with npm in new folders outside the repo (one
-// CommonJS, one ESM), type-checks a TypeScript test that imports `stubstage/playwright` and runs it headless.
+// CommonJS, one ESM), type-checks a TypeScript test that imports `stubstage/playwright` and runs it headless, and runs the
+// command line there with `npx stubstage` (issue 164). The unpacked package, with no Playwright, runs it too.
 // Before that it checks the files in the tarball (issue 194). With a folder as argument, the tested tarball is kept there.
 // Needs the npm registry (for Playwright and TypeScript) and Playwright's Chromium. Not part of CI; the npm release runs it.
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawn, spawnSync } from 'node:child_process';
 import { copyFileSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { basename, isAbsolute, join } from 'node:path';
@@ -17,7 +18,7 @@ if (keep && !isAbsolute(keep)) throw new Error('the folder for the tarball must 
 const root = mkdtempSync(join(tmpdir(), 'stubstage-pack-'));
 const run = (cwd, cmd, ...args) => execFileSync(cmd, args, { cwd, stdio: ['ignore', 'pipe', 'inherit'], encoding: 'utf8' });
 
-const FILES = ['LICENSE', 'README.md', NOTICES_FILE, 'dist/playwright.cjs', 'dist/playwright.mjs', 'package.json', GUIDE, 'types/playwright.d.cts', 'types/playwright.d.mts'];
+const FILES = ['LICENSE', 'README.md', NOTICES_FILE, 'dist/cli.mjs', 'dist/playwright.cjs', 'dist/playwright.mjs', 'package.json', GUIDE, 'types/playwright.d.cts', 'types/playwright.d.mts'];
 
 /** Unpacks a tarball into a new folder and checks that it holds exactly FILES. Returns the folder of the package. */
 function unpack(tarball, name) {
@@ -93,6 +94,45 @@ ${body}  }
 }
 `;
 
+/** The one JSON line of a command, with its exit code. */
+function result(cwd, cmd, ...args) {
+  const { status, stdout, stderr } = spawnSync(cmd, args, { cwd, encoding: 'utf8' });
+  if (stderr) throw new Error(`stubstage ${args.join(' ')} wrote to stderr: ${stderr}`);
+  return { status, ...JSON.parse(stdout) };
+}
+const expect = (ok, what, got) => {
+  if (!ok) throw new Error(`${what}: ${JSON.stringify(got)}`);
+};
+function validateAndList(cwd, file, cmd, ...first) {
+  for (const command of ['validate', 'list']) {
+    const got = result(cwd, cmd, ...first, command, file);
+    expect(got.status === 0 && got.ok, command, got);
+  }
+}
+
+/** `open` from start line to SIGTERM, against the app of the folder. */
+async function openAndStop(dir, port) {
+  const app = spawn('node', ['app.mjs', String(port)], { cwd: dir, stdio: 'ignore' });
+  let child;
+  try {
+    for (let i = 0; i < 100 && !(await fetch(`http://127.0.0.1:${port}`).catch(() => undefined)); i++) await new Promise((done) => setTimeout(done, 100));
+    child = spawn('npx', ['stubstage', 'open', guide.file, `http://127.0.0.1:${port}`, '--log', 'log.json'], { cwd: dir, stdio: ['ignore', 'pipe', 'inherit'] });
+    let out = '';
+    child.stdout.on('data', (d) => (out += d));
+    const exit = new Promise((done) => child.on('close', done));
+    for (let i = 0; i < 600 && !out.includes('\n') && child.exitCode === null; i++) await new Promise((done) => setTimeout(done, 100));
+    const start = JSON.parse(out.split('\n')[0] || 'null');
+    expect(start?.ok, 'open', out);
+    // The pid of the command itself: npx stands between.
+    process.kill(start.pid, 'SIGTERM');
+    expect((await exit) === 0, 'open stopped with SIGTERM', out);
+    expect(JSON.parse(readFileSync(start.log, 'utf8')).format === 'stubstage-log', 'log of open', start.log);
+  } finally {
+    child?.kill('SIGTERM');
+    app.kill();
+  }
+}
+
 try {
   run(here, 'pnpm', 'build');
   run(here, 'pnpm', 'pack', '--pack-destination', root);
@@ -109,6 +149,14 @@ try {
   if (own.length > 0) throw new Error(`runtime or peer dependency on ${own.join(', ')}`);
 
   if (!readFileSync(join(pkg, GUIDE)).equals(readFileSync(join(here, GUIDE)))) throw new Error(`${GUIDE} differs from the one of the repo`);
+
+  // With no node_modules to be found, only `open` needs Playwright.
+  const bare = join(pkg, 'dist/cli.mjs');
+  const mocks = join(root, guide.file);
+  writeFileSync(mocks, guide.mocks);
+  validateAndList(root, mocks, 'node', bare);
+  const without = result(root, 'node', bare, 'open', mocks, 'http://127.0.0.1:9', '--log', join(root, 'log.json'));
+  expect(without.status === 3 && without.error.code === 'NO_PLAYWRIGHT' && without.error.message.includes('npm install --save-dev @playwright/test'), 'open without Playwright', without);
 
   // The release stages the unpacked folder, which npm packs again: the files must stay the same.
   const repack = join(root, 'repack');
@@ -132,6 +180,8 @@ try {
     run(dir, 'npm', 'install', '--no-audit', '--no-fund', tarball, `@playwright/test@${devDependencies['@playwright/test']}`, 'typescript@~6.0.3', '@types/node@^24');
     run(dir, 'npx', 'tsc');
     run(dir, 'npx', 'playwright', 'test');
+    validateAndList(dir, guide.file, 'npx', 'stubstage');
+    await openAndStop(dir, port);
     console.log(`${kind}: installed, type-checked and passed`);
   }
   if (keep) {

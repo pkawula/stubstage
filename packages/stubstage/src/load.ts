@@ -18,7 +18,13 @@ export function words(e: LoadError): string {
   return text.replace(/\{(\w+)\}/g, (all, name: string) => String((e.params as Record<string, unknown>)[name] ?? all));
 }
 
-const refuse = (path: string, errors: LoadError[]) => new Error(`Cannot load ${path}:\n${errors.map((e) => `  ${e.path}: ${words(e)}`).join('\n')}`);
+/** What the command line needs to know about a refusal; the message stays the runner's. Not listed when the error is printed. */
+export type Failure = Error & { kind?: 'UNREADABLE_FILE' | 'BAD_FILE' | 'BAD_SCENE'; problems?: LoadError[] | undefined };
+
+const failure = (message: string, kind: NonNullable<Failure['kind']>, problems?: LoadError[]): Failure =>
+  Object.defineProperties(new Error(message), { kind: { value: kind }, problems: { value: problems } });
+
+const refuse = (path: string, errors: LoadError[]) => failure(`Cannot load ${path}:\n${errors.map((e) => `  ${e.path}: ${words(e)}`).join('\n')}`, 'BAD_FILE', errors);
 
 async function read(path: string): Promise<MockFile> {
   let text: string;
@@ -28,8 +34,7 @@ async function read(path: string): Promise<MockFile> {
     if (info.isFile() && tooBig(info.size)) throw refuse(path, [problem('(file)', 'TOO_BIG', { mb: MAX_IMPORT_BYTES / 1024 / 1024 })]);
     text = await readFile(path, 'utf8');
   } catch (e) {
-    const message = (e as Error).message;
-    throw message.startsWith('Cannot load ') ? e : new Error(`Cannot read ${path}: ${message}`);
+    throw (e as Failure).kind ? e : failure(`Cannot read ${path}: ${(e as Error).message}`, 'UNREADABLE_FILE');
   }
   const parsed = parseImport(text);
   if (!parsed.ok) throw refuse(path, parsed.errors);
@@ -42,16 +47,16 @@ function withScene(file: MockFile, wanted: string, path: string): MockFile {
   const byId = file.scenes.find((s) => s.id === wanted);
   const named = byId ? [byId] : file.scenes.filter((s) => s.name === wanted);
   if (named.length === 0) {
-    throw new Error(`Unknown scene "${wanted}" in ${path}. ${file.scenes.length > 0 ? `Its scenes: ${list(file.scenes)}` : 'The file has no scenes.'}`);
+    throw failure(`Unknown scene "${wanted}" in ${path}. ${file.scenes.length > 0 ? `Its scenes: ${list(file.scenes)}` : 'The file has no scenes.'}`, 'BAD_SCENE');
   }
-  if (named.length > 1) throw new Error(`Several scenes are named "${wanted}" in ${path}: ${list(named)}. Pass the id.`);
+  if (named.length > 1) throw failure(`Several scenes are named "${wanted}" in ${path}: ${list(named)}. Pass the id.`, 'BAD_SCENE');
   return { ...file, scenes: file.scenes.map((s) => ({ ...s, enabled: s.id === named[0]!.id })) };
 }
 
-/** The mocks that are skipped as a whole, with the reasons the panel shows. */
-const warningsOf = (file: MockFile): string[] =>
+/** The mocks that are skipped as a whole, with the reasons the panel shows: the active ones, or `every` one. */
+export const warningsOf = (file: MockFile, every = false): string[] =>
   file.mocks.flatMap((m) => {
-    const reasons = isActive(m, file.scenes) ? unsupportedReasons(m) : [];
+    const reasons = every || isActive(m, file.scenes) ? unsupportedReasons(m) : [];
     return reasons.length > 0 ? [`Mock "${m.name}": skipped as a whole, as in the panel: ${reasons.join('; ')}`] : [];
   });
 

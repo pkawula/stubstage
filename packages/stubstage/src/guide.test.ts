@@ -76,8 +76,27 @@ describe('agent guide', () => {
     expect(parseImport(mocks).ok).toBe(true);
   });
 
-  it('AC-7: names no command line or agent server feature', () => {
-    expect(guide).not.toMatch(/npx\s+stubstage|\bstubstage\s+(validate|list|open|run)\b|\bMCP\b/i);
+  // Issue 164 AC-22.
+  it('AC-7: names validate, list and open, and no command or agent server that does not exist', () => {
+    for (const command of ['validate', 'list', 'open']) expect(guide).toContain(`npx stubstage ${command} `);
+    for (const part of ['--log', '--scene', '--headed', '--endpoint', 'Exit codes', '`ok`', '`url`', '`status`', '`scene`', '`endpoint`', '`log`', '`pid`', '`warnings`', 'browser_close']) expect(guide, part).toContain(part);
+    expect(guide).toContain('Check a file you wrote or edited with `npx stubstage validate');
+    expect(guide).not.toMatch(/\bstubstage\s+(run|log|mcp)\b|Stubstage MCP/i);
+  });
+
+  // Issue 164 AC-21.
+  it.each([['packages/stubstage/README.md'], ['apps/website/src/content/docs/playwright.mdx']])('%s has a section on the command line', (path) => {
+    const section = /^## Command line\n[\s\S]*?(?=^## )/m.exec(read(path))?.[0] ?? '';
+    for (const part of ['npx stubstage validate ', 'npx stubstage list ', 'npx stubstage open ', '--log', '--scene', '--headed', '--endpoint', 'gives control of the browser', '`browser_close`', 'only in', 'left as it is']) expect(section, part).toContain(part);
+    if (path.endsWith('.md')) {
+      const lines = fences(section).filter((b) => b.lang === 'json').map((b) => JSON.parse(b.body) as { ok: boolean });
+      expect(lines).toHaveLength(4);
+      for (const code of ['| 0 |', '| 1 |', '| 2 |', '| 3 |']) expect(section).toContain(code);
+    } else {
+      expect(section).toContain('not in version 0.1.0');
+      expect(section).toContain('https://github.com/pkawula/stubstage/blob/main/packages/stubstage/README.md#command-line');
+      expect(fences(section)).toEqual([]);
+    }
   });
 
   it.each([['apps/website/src/content/docs/playwright.mdx'], ['packages/stubstage/README.md']])('AC-9: %s links the guide in a section on AI agents', (path) => {
