@@ -288,7 +288,7 @@ describe('docs content (AC-5, AC-6)', () => {
   });
   it('MCP server has the setup of both agents, the tools and the limits, and Playwright links to it (gh-163 AC-26)', () => {
     const text = page('mcp.mdx');
-    for (const part of ['claude mcp add stubstage -- npx stubstage mcp', 'codex mcp add stubstage -- npx stubstage mcp', '--name stubstage', '--endpoint stubstage', 'open_browser', 'list_mocks', 'create_mock', 'update_mock', 'delete_mock', 'switch_scene', 'read_log', 'validate_file', '## Two agents at once', 'NAME_IN_USE', '## A closed browser', '## Limits', 'write the change to the mock file', 'gives control of the browser', 'Only mocked answers have a `status`', '`mcp` needs a version newer than 0.2.0.', '](/docs/playwright#for-ai-agents)']) expect(text, part).toContain(part);
+    for (const part of ['claude mcp add stubstage -- npx stubstage mcp', 'codex mcp add stubstage -- npx stubstage mcp', '--name stubstage', '--endpoint stubstage', 'open_browser', 'list_mocks', 'create_mock', 'update_mock', 'delete_mock', 'switch_scene', 'read_log', 'validate_file', '## Two agents at once', 'NAME_IN_USE', '## A closed browser', '## Limits', 'write the change to the mock file', 'gives control of the browser', 'Only mocked answers have a `status`', '`mcp` needs version 0.3.0 or newer.', '](/docs/playwright#for-ai-agents)']) expect(text, part).toContain(part);
     expect(page('playwright.mdx')).toContain('](/docs/mcp)');
     expect(page('playwright.mdx')).toContain('\n## For AI agents\n');
     expect(text).not.toContain('not in version 0.1.0');
