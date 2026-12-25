@@ -23,6 +23,18 @@ npm install --save-dev stubstage@${version} @playwright/test
     nothing: 'No changes for users of the extension.',
     closing: () => '[Install the extension](https://stubstage.com/install)',
   },
+  website: {
+    tagPrefix: 'website-v',
+    versionFile: 'apps/website/package.json',
+    paths: ['apps/website', 'packages/core', 'brand'],
+    skipScopes: ['headless', 'extension'],
+    nothing: 'No changes for visitors.',
+    closing: () => '[stubstage.com](https://stubstage.com)',
+    // The release is published by the run that makes the tag: a re-run on the tagged commit finishes it, and its notes start before that tag.
+    resume: true,
+    // Said instead of a list when there is no earlier tag. Without it, a missing tag is an error.
+    first: 'This is the first versioned release of the website.',
+  },
 };
 
 export function findProduct(name = 'npm') {

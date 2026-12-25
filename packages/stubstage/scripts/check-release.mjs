@@ -36,6 +36,16 @@ export function hasTag(tag, cwd = here) {
   return status === 0;
 }
 
+/** Whether the tag, which must exist, is on the checked-out commit. */
+function tagIsHere(tag, cwd) {
+  const commitOf = (name) => {
+    const { status, stdout, stderr } = spawnSync('git', ['rev-parse', '--verify', `${name}^{commit}`], { cwd, encoding: 'utf8' });
+    if (status !== 0) throw new Error(`cannot read the commit of ${name}: ${stderr}`);
+    return stdout.trim();
+  };
+  return commitOf(`refs/tags/${tag}`) === commitOf('HEAD');
+}
+
 /**
  * Whether this commit has a new version to stage. Only in `main`, and only when the version is neither on npm nor staged before:
  * the workflow makes the tag right after it staged a version.
@@ -56,7 +66,10 @@ export function checkTagRelease({ version, ref, cwd = here, product }) {
   if (ref !== 'refs/heads/main') return { release: false, tag, why: `${ref || 'this checkout'} is not main: checks only` };
   checkVersion(version);
   checkInMain(cwd);
-  if (hasTag(tag, cwd)) return { release: false, tag, why: `the tag ${tag} exists, so ${version} was released before: checks only` };
+  if (hasTag(tag, cwd)) {
+    if (product.resume && tagIsHere(tag, cwd)) return { release: true, tag, why: `the tag ${tag} is on this commit: whatever is missing of the release will be made` };
+    return { release: false, tag, why: `the tag ${tag} exists, so ${version} was released before: checks only` };
+  }
   return { release: true, tag, why: `${version} is new: it will be released` };
 }
 

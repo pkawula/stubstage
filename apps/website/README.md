@@ -16,6 +16,17 @@ From the repo root (or `pnpm --filter @stubstage/website <script>`):
 
 Visit counts come from Cloudflare Web Analytics, which Cloudflare adds at the edge (step 8). No script or token is in this repo.
 
+## Versions
+
+The website version is `version` in `apps/website/package.json`. Raise it in your PR when visitors should hear about the change: the minor number for a new page or feature, the patch number for fixes. A merge without a new version still goes live, and the next version's notes list it.
+
+After the merge into `main`, the `Release website` workflow (`.github/workflows/release-website.yml`) runs the checks and waits for the Cloudflare build (`Workers Builds: stubstage`) of that commit, at most 30 minutes. When the build succeeds, it makes the tag `website-v<version>` and publishes a GitHub release with the changes. There is nothing to approve.
+
+If it fails:
+
+- The Cloudflare build failed, was cancelled or took too long: retry the build in Cloudflare, then re-run the workflow.
+- The fix needs a code change: merge it into `main`, then start the workflow by hand on `main`. The new commit gets the tag.
+
 ## Going live: steps for Piotr (Cloudflare dashboard)
 
 Nothing here is done by code or CI. Do the steps in order.

@@ -1,0 +1,95 @@
+name: Release website
+# A new version of the website in `main` is checked. After Cloudflare built and deployed that commit, it gets its tag and a published GitHub release.
+# Nothing to approve. Steps: "Versions" in apps/website/README.md. On another branch, started by hand, it runs only the checks.
+# The rules of this file are tested in apps/website/scripts/ci-workflow.test.ts.
+on:
+  push:
+    branches: [main]
+    paths: [apps/website/package.json]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: release-website-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  check:
+    if: github.repository == 'pkawula/stubstage'
+    runs-on: ubuntu-latest
+    outputs:
+      release: ${{ steps.version.outputs.release }}
+      tag: ${{ steps.version.outputs.tag }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          fetch-depth: 0 # origin/main, the tags and the commits for the notes
+          persist-credentials: false
+      # No dependency cache.
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version-file: .node-version
+      - name: Is there a new version to release?
+        id: version
+        run: node packages/stubstage/scripts/check-release.mjs website
+      - run: node packages/stubstage/scripts/release-notes.mjs "$NOTES" website
+        env:
+          NOTES: ${{ runner.temp }}/notes.md
+      # The checks of ci.yml.
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm lint
+      - run: pnpm typecheck
+      - run: git diff --exit-code -- apps/extension/shared/text/messages.generated.ts
+      - run: pnpm test
+      - run: pnpm --filter @stubstage/website build
+      - run: node apps/website/scripts/check-dist.mjs
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: release-notes
+          path: ${{ runner.temp }}/notes.md
+          if-no-files-found: error
+  # Runs code of the repo, so its token only reads.
+  wait:
+    needs: check
+    if: github.repository == 'pkawula/stubstage' && github.ref == 'refs/heads/main' && needs.check.outputs.release == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 40 # the script gives up after 30 and says why
+    permissions:
+      contents: read
+      checks: read # the Cloudflare build of this commit
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version-file: .node-version
+      - name: Wait for the Cloudflare build
+        run: node apps/website/scripts/wait-cloudflare.mjs
+        env:
+          GH_TOKEN: ${{ github.token }}
+  # Runs no code of the repo: it has a token that can write to it.
+  release:
+    needs: [check, wait]
+    if: github.repository == 'pkawula/stubstage' && github.ref == 'refs/heads/main' && needs.check.outputs.release == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write # the tag and the release
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      TAG: ${{ needs.check.outputs.tag }}
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: release-notes
+      # Both steps can run again after a failure.
+      - name: Tag the deployed commit
+        run: |
+          sha=$(gh api "repos/$GH_REPO/git/matching-refs/tags/$TAG" --jq ".[] | select(.ref == \"refs/tags/$TAG\") | .object.sha")
+          if [ -z "$sha" ]; then sha=$(gh api "repos/$GH_REPO/git/refs" -f "ref=refs/tags/$TAG" -f "sha=$GITHUB_SHA" --jq .object.sha); fi
+          if [ "$sha" != "$GITHUB_SHA" ]; then echo "$TAG is on another commit: $sha"; exit 1; fi
+      - name: Publish the release
+        run: |
+          found=$(gh release list --limit 100 --json tagName --jq ".[] | select(.tagName == \"$TAG\") | .tagName")
+          if [ -z "$found" ]; then gh release create "$TAG" --verify-tag --latest=false --title "stubstage.com ${TAG#website-v}" --notes-file notes.md; fi
