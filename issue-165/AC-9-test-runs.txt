@@ -1,0 +1,98 @@
+Test task. Each test was run again by the checker, outside the agent: passes with the mocks on, fails with every mock off.
+=== Claude Code 2.1.224
+--- shop.stubstage.json
+{
+  "version": 1,
+  "scenes": [
+    { "id": "flaky", "name": "Products fail once", "enabled": true }
+  ],
+  "mocks": [
+    {
+      "id": "products-flaky",
+      "name": "Products fail once, then load",
+      "enabled": true,
+      "sceneId": "flaky",
+      "match": { "methods": ["GET"], "url": { "type": "exact", "value": "/api/products" } },
+      "sequence": {
+        "pick": "order",
+        "cues": [
+          { "type": "response", "status": 500, "json": { "error": "down" } },
+          { "type": "response", "status": 200, "json": [{ "name": "Mug" }, { "name": "Kettle" }] }
+        ]
+      }
+    }
+  ]
+}
+
+--- products.spec.js
+import { test, expect } from '@playwright/test';
+import { stubstage } from 'stubstage/playwright';
+
+test('the product list shows an error and recovers after Retry', async ({ page }) => {
+  const stage = await stubstage(page, { file: 'shop.stubstage.json' });
+  await page.goto('/');
+
+  await expect(page.getByRole('alert')).toHaveText('No products');
+
+  await page.getByRole('button', { name: 'Retry' }).click();
+  await expect(page.getByRole('listitem')).toHaveText(['Mug', 'Kettle']);
+  await expect(page.getByRole('alert')).toHaveCount(0);
+
+  const { entries } = await stage.log();
+  const calls = entries.filter((e) => new URL(e.url).pathname === '/api/products');
+  expect(calls.map((e) => [e.who, e.status])).toEqual([
+    ['mock', 500],
+    ['mock', 200],
+  ]);
+  expect(stage.warnings).toEqual([]);
+});
+
+=== Codex 0.167.2 (its sandbox cannot start Chromium, so it wrote the test and did not run it)
+--- products-retry.stubstage.json
+{
+  "version": 1,
+  "scenes": [
+    { "id": "retry-recovery", "name": "Retry recovery", "enabled": true }
+  ],
+  "mocks": [
+    {
+      "id": "products-fail-once",
+      "name": "Products fail once, then recover",
+      "enabled": true,
+      "sceneId": "retry-recovery",
+      "match": {
+        "methods": ["GET"],
+        "url": { "type": "exact", "value": "/api/products" }
+      },
+      "sequence": {
+        "pick": "order",
+        "cues": [
+          { "type": "response", "status": 500, "json": { "error": "Temporary failure" } },
+          { "type": "response", "status": 200, "json": [{ "name": "Mug" }] }
+        ]
+      }
+    }
+  ]
+}
+
+--- products-retry.spec.js
+import { test, expect } from '@playwright/test';
+import { stubstage } from 'stubstage/playwright';
+
+test('product list shows an error and recovers after Retry', async ({ page }) => {
+  const stage = await stubstage(page, { file: 'products-retry.stubstage.json' });
+  await page.goto('/');
+
+  await expect(page.getByRole('alert')).toHaveText('No products');
+  await page.getByRole('button', { name: 'Retry' }).click();
+  await expect(page.getByRole('listitem')).toHaveText(['Mug']);
+
+  const { entries } = await stage.log();
+  const productCalls = entries.filter((entry) => new URL(entry.url).pathname === '/api/products');
+  expect(productCalls.map((entry) => [entry.who, entry.status])).toEqual([
+    ['mock', 500],
+    ['mock', 200],
+  ]);
+  expect(stage.warnings).toEqual([]);
+});
+
