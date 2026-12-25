@@ -27,6 +27,13 @@ describe('chipOf', () => {
 });
 
 describe('listView', () => {
+  it('says when the groups are not in the order mocks answer (#211)', () => {
+    const two = [{ id: 's1', name: 'One', enabled: true }, { id: 's2', name: 'Two', enabled: true }];
+    const at = (...scenes: string[]) => listView({ version: 1, scenes: two, mocks: scenes.map((sceneId, i) => ({ id: `m${i}`, name: `m${i}`, enabled: true, sceneId, match: { url: { type: 'exact', value: '/' } }, sequence: { pick: 'order', cues: [{ type: 'response', status: 200 }] } })) } as MockFile, '').mixed;
+    expect(at('s1', 's1', 's2')).toBe(false);
+    expect(at('s1', 's2', 's1')).toBe(true);
+    expect(at('s2', 's1')).toBe(true);
+  });
   const f = file(
     [mock('a', { sceneId: 's2' }), mock('b'), mock('c', { sceneId: 's1' }), mock('d', { sceneId: 's2' }), mock('e', { sceneId: 's2' })],
     [{ id: 's1', name: 'One', enabled: true }, { id: 's2', name: 'Two', enabled: false }],

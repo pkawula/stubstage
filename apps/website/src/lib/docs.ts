@@ -63,8 +63,25 @@ export const labCase = (list: LabCases, id: string) => list.cases.find((c) => c.
 export function uiPatterns(source: string): RegExp[] {
   const esc = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
   const strings = (tree: unknown): string[] => (typeof tree === 'string' ? [tree] : tree && typeof tree === 'object' ? Object.values(tree).flatMap(strings) : []);
+  // a message that is one `select` shows one of its texts, so each of them counts
+  const branches = (message: string): string[] => {
+    const select = /^\{\w+, select, ([\s\S]*)\}$/.exec(message);
+    if (!select) return [message];
+    const texts: string[] = [];
+    let depth = 0;
+    let here = '';
+    for (const c of select[1] ?? '') {
+      if (c === '}' && --depth === 0) {
+        texts.push(here);
+        here = '';
+      }
+      if (depth > 0) here += c;
+      if (c === '{') depth++;
+    }
+    return texts;
+  };
   const out: RegExp[] = [];
-  for (const message of strings(JSON.parse(source))) {
+  for (const message of strings(JSON.parse(source)).flatMap(branches)) {
     if (message.includes('{')) {
       // the text between the `{…}` parts of an ICU message; each part stands for any text
       const fixed: string[] = [];

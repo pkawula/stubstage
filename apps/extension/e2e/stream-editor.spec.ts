@@ -3,6 +3,7 @@ import { createRequire } from 'node:module';
 import type { BrowserContext } from '@playwright/test';
 import { expect, stored, type Page, type Worker } from './fixtures';
 import { mock, open, test } from './rig';
+import { savedNote, unfold, unsaved } from './ui';
 
 // Issue 21: the stream editor in the side panel, in a real browser (AC-1 to AC-14).
 const require = createRequire(import.meta.url);
@@ -24,9 +25,14 @@ const openMock = async (p: Page, id: string) => {
   await p.getByRole('button', { name: `Open ${id}` }).click();
   await expect(editor(p)).toBeVisible();
 };
+/** A saved mock with every part of its form open. */
+const openAll = async (p: Page, id: string) => {
+  await openMock(p, id);
+  await unfold(editor(p));
+};
 const newStream = async (p: Page) => {
   await p.getByRole('button', { name: 'New mock' }).first().click();
-  await p.getByRole('menuitem', { name: 'Stream an answer' }).click();
+  await p.getByRole('button', { name: 'Stream an answer' }).click();
   await expect(editor(p)).toBeVisible();
 };
 const addStep = async (p: Page, type?: string) => {
@@ -57,7 +63,7 @@ test.describe('AC-1, AC-2, AC-13: Stream an answer and the fields of each kind',
   test('the fields depend on the kind; steps are kept when it changes; an old Answer cue turns into a stream', async ({ context, worker, rig }) => {
     await open(context, worker, rig, [streamMock('s', '/api/s', stream({ status: 201, headers: { a: 'b' } }), { type: 'response', status: 200 })]);
     const p = await panelFor(context, worker, rig.url + '/');
-    await openMock(p, 's');
+    await openAll(p, 's');
     const c1 = editor(p).getByRole('region', { name: 'Cue 1', exact: true });
     for (const l of ['Format', 'Status']) await expect(c1.getByLabel(l, { exact: true })).toBeVisible();
     await expect(c1.getByRole('group', { name: 'Headers' })).toBeVisible();
@@ -90,7 +96,7 @@ test.describe('AC-3, AC-6, AC-7: the timeline', () => {
   test('rows show number, time, type and data; steps can be added, copied, moved and deleted; focus stays on a row', async ({ context, worker, rig }) => {
     await open(context, worker, rig, [streamMock('s', '/api/s', stream({ steps: [{ do: 'send', text: 'one' }, { do: 'wait', ms: 120 }, { do: 'send', text: 'two', event: 'tok', id: '9', retry: 5 }, { do: 'error' }] }))]);
     const p = await panelFor(context, worker, rig.url + '/');
-    await openMock(p, 's');
+    await openAll(p, 's');
     await expect(editor(p).getByText('4 steps, 120 ms')).toBeVisible();
     await expect(rows(p).nth(0)).toContainText('at 0 ms');
     await expect(rows(p).nth(2)).toContainText('at 120 ms');
@@ -181,7 +187,7 @@ test.describe('AC-3, AC-6, AC-7: the timeline', () => {
     await p.getByRole('button', { name: 'Save', exact: true }).click();
     await expect(rows(p).nth(0)).toContainText('real and receive apply only to kind websocket');
     await expect(rows(p).nth(1)).not.toContainText('apply only');
-    await expect(e.getByRole('group', { name: 'These stop the save' })).toContainText('real and receive apply only to kind websocket');
+    await expect(savedNote(p)).toHaveCount(0);
     expect((await saved(worker))[0]!.sequence!.cues[0]).toEqual(ws);
     await e.getByRole('radio', { name: 'WebSocket' }).check();
     // a bad regex, a negative wait, an empty match
@@ -199,7 +205,7 @@ test.describe('AC-3, AC-6, AC-7: the timeline', () => {
     await rows(p).nth(0).getByLabel('Pattern (step 1)').fill('a+');
     await rows(p).nth(1).getByLabel('Wait (ms) (step 2)').fill('5');
     await p.getByRole('button', { name: 'Save', exact: true }).click();
-    await expect(p.getByRole('status').filter({ hasText: /^Saved$/ })).toBeVisible();
+    await expect(savedNote(p)).toBeVisible();
   });
 
   test('an empty timeline says so; 200 steps stay usable: typing updates within 100 ms', async ({ context, worker, rig }) => {
@@ -228,7 +234,7 @@ test.describe('AC-3, AC-6, AC-7: the timeline', () => {
       return Math.max(...times);
     });
     expect(ms).toBeLessThan(100);
-    await expect(p.getByText('Unsaved changes')).toBeVisible();
+    await expect(unsaved(p)).toBeVisible();
   });
 });
 
@@ -251,7 +257,7 @@ test.describe('AC-8: paste a recorded stream', () => {
     await expect(d).toHaveCount(0);
     await expect(opener).toBeFocused();
     await expect(rows(p)).toHaveCount(2);
-    await expect(p.getByText('Unsaved changes')).toHaveCount(0);
+    await expect(unsaved(p)).toBeHidden();
     await opener.click();
     await d.getByLabel('Recorded stream').fill(SSE);
     await d.getByRole('button', { name: 'Replace 2 steps' }).click();
@@ -322,7 +328,7 @@ test.describe('AC-10, AC-11, AC-12: a stream built in the form plays like the sa
     await newStream(p);
     let e = editor(p);
     await e.getByLabel('Name', { exact: true }).fill('form sse');
-    await e.getByLabel('Address type').selectOption({ label: 'Contains' });
+    await e.getByLabel('Address match').selectOption({ label: 'Contains' });
     await e.getByLabel('Address', { exact: true }).fill('/api/formed');
     await rows(p).nth(0).getByLabel('Message (step 1)').fill('Hel');
     await rows(p).nth(0).getByLabel('Event (step 1)').fill('token');
@@ -337,7 +343,7 @@ test.describe('AC-10, AC-11, AC-12: a stream built in the form plays like the sa
     await newStream(p);
     e = editor(p);
     await e.getByLabel('Name', { exact: true }).fill('form ws');
-    await e.getByLabel('Address type').selectOption({ label: 'Contains' });
+    await e.getByLabel('Address match').selectOption({ label: 'Contains' });
     await e.getByLabel('Address', { exact: true }).fill('/formed-ws');
     await e.getByRole('radio', { name: 'WebSocket' }).check();
     await rows(p).nth(0).getByLabel('Message (step 1)').fill('hello');

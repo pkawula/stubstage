@@ -1,8 +1,8 @@
 {
   "comment": "Messages shown in tabs, chips and buttons: the maximum length is hard for these keys (and for manifest.*), a soft hint (about as long as English, at most 1.5x) for the rest. Maximum = max(ceil(1.5 x English), English + 6) characters.",
   "keys": [
-    "common.cancel", "common.save", "common.delete", "common.open", "common.copy", "common.up", "common.down", "common.add", "common.remove",
-    "common.all", "common.on", "common.off", "common.close", "common.clear", "common.fail", "common.stream", "common.mock", "common.scene", "common.cue",
+    "common.cancel", "common.save", "common.delete", "common.copy", "common.add", "common.remove",
+    "common.on", "common.off", "common.close", "common.clear", "common.fail", "common.stream", "common.mock", "common.scene", "common.cue",
     "common.newMock", "common.status", "common.headers", "common.address", "common.name", "common.method",
     "panel.tabs.Mocks", "panel.tabs.Log", "panel.tabs.Import", "panel.tabs.AI",
     "ai.unlockedChip", "ai.signIn.button", "ai.gen.chip.kept", "ai.gen.chip.broken", "ai.gen.chip.checking", "ai.gen.chip.dropped", "ai.gen.chip.failed", "ai.gen.reviewScreen.chipNotChecked",

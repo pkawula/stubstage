@@ -8,13 +8,13 @@ export type Text = {
     cancel: string;
     save: string;
     delete: string;
-    open: string;
     copy: string;
-    up: string;
-    down: string;
+    moveUp: string;
+    moveDown: string;
+    more: (params: { name: string | number }) => string;
+    closeMessage: string;
     add: string;
     remove: string;
-    all: string;
     on: string;
     off: string;
     text: string;
@@ -685,6 +685,9 @@ export type Text = {
     restartedAll: string;
     restartFailed: string;
     startAll: string;
+    notSaved: string;
+    notSavedFull: string;
+    notSavedFullHelp: string;
     newerData: string;
     broken: (params: { message: string | number }) => string;
     draftNotKept: (params: { message: string | number }) => string;
@@ -737,19 +740,12 @@ export type Text = {
       "cut-body": string;
     };
     priority: string;
+    moreScene: (params: { name: string | number }) => string;
     use: (params: { name: string | number }) => string;
     openLabel: (params: { name: string | number }) => string;
-    copyLabel: (params: { name: string | number }) => string;
-    deleteLabel: (params: { name: string | number }) => string;
-    moveUp: (params: { name: string | number }) => string;
-    moveDown: (params: { name: string | number }) => string;
     sceneName: string;
     sceneOn: (params: { name: string | number }) => string;
-    renameScene: (params: { name: string | number }) => string;
     rename: string;
-    moveSceneUp: (params: { name: string | number }) => string;
-    moveSceneDown: (params: { name: string | number }) => string;
-    deleteScene: (params: { name: string | number }) => string;
     addScene: string;
     find: string;
     findPlaceholder: string;
@@ -759,8 +755,13 @@ export type Text = {
     newSceneName: string;
     deleteTitle: (params: { name: string | number }) => string;
     deleteSceneTitle: (params: { name: string | number }) => string;
-    deleteMockText: string;
+    deleteMockText: (params: { n: number }) => string;
     deleteSceneText: string;
+    keepIt: string;
+    deleteMockYes: string;
+    deleteSceneYes: string;
+    copied: (params: { name: string | number }) => string;
+    deleted: (params: { name: string | number }) => string;
   };
   network: {
     heading: string;
@@ -784,9 +785,11 @@ export type Text = {
       missed: string;
       aborted: string;
     };
-    seen: (params: { seen: string | number; dropped: string | number }) => string;
+    seen: (params: { seen: number; dropped: number }) => string;
     missedCount: (params: { n: string | number }) => string;
     filter: string;
+    more: string;
+    anyAnswer: string;
     showing: (params: { shown: string | number; fit: string | number }) => string;
     requests: string;
     stepsPlayed: string;
@@ -1024,6 +1027,10 @@ export type Text = {
     otherTitle: string;
     exportTitle: string;
     confirm: string;
+    showMocks: string;
+    turnOn: (params: { n: number }) => string;
+    doneOff: (params: { n: number }) => string;
+    doneOn: (params: { n: number }) => string;
     waitNote: (params: { n: number }) => string;
     kind1About: string;
     kind2Name: string;
@@ -1081,6 +1088,7 @@ export type Text = {
   };
   record: {
     start: string;
+    startHint: string;
     blockedOff: string;
     blockedNotOn: string;
     blockedCannot: string;
@@ -1130,12 +1138,24 @@ export type Text = {
       slow: string;
       fail: string;
     };
+    startHints: {
+      answer: string;
+      order: string;
+      stream: string;
+      slow: string;
+      fail: string;
+      change: string;
+    };
+    pickStart: string;
+    orRecord: string;
     fillAddress: string;
     mustBeObject: string;
     cuePath: (params: { n: string | number }) => string;
     stepPath: (params: { cue: string | number; step: string | number }) => string;
-    saved: string;
-    savedNew: string;
+    saved: (params: { name: string | number }) => string;
+    savedNew: (params: { name: string | number }) => string;
+    answersNext: string;
+    savedOff: string;
     restarted: string;
     playAgainDirty: string;
     playAgainNoTab: string;
@@ -1179,6 +1199,12 @@ export type Text = {
     delayMs: string;
     delayFrom: string;
     delayTo: string;
+    statusIs: (params: { status: string | number }) => string;
+    moreTitle: (params: { kind: "all" | "headers" | "repeat" | "streamAll" | "stream" | "other" }) => string;
+    delayIs: (params: { ms: number }) => string;
+    delayBetween: (params: { from: number; to: number }) => string;
+    repeatIs: (params: { n: number }) => string;
+    extraHeaders: (params: { n: number }) => string;
     lastPlayed: string;
     cueType: string;
     cueTypes: {
@@ -1194,10 +1220,6 @@ export type Text = {
       "cut-body": string;
     };
     bytes: string;
-    cueUp: (params: { n: string | number }) => string;
-    cueDown: (params: { n: string | number }) => string;
-    cueCopy: (params: { n: string | number }) => string;
-    cueDelete: (params: { n: string | number }) => string;
     methods: string;
     anyMethodHint: string;
     addressType: string;
@@ -1230,8 +1252,13 @@ export type Text = {
       page: string;
       tab: string;
     };
+    countsIn: {
+      page: string;
+      tab: string;
+    };
     counterBy: string;
     counterByHint: string;
+    orderTitle: string;
     addCue: string;
     removeAllCues: string;
     changeTypes: {
@@ -1246,6 +1273,10 @@ export type Text = {
     otherRequestChanges: string;
     changeRequestBody: string;
     changeAnswer: string;
+    changesTitle: string;
+    nothingChanged: string;
+    requestChanged: string;
+    answerChanged: string;
     newStatus: string;
     answerBody: string;
     headerChanges: string;
@@ -1261,7 +1292,11 @@ export type Text = {
     kinds: {
       fetch: string;
     };
-    kindsHint: string;
+    kindHints: {
+      fetch: string;
+      eventsource: string;
+      websocket: string;
+    };
     format: string;
     formats: {
       sse: string;
