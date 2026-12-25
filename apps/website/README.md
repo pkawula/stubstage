@@ -26,6 +26,7 @@ If it fails:
 
 - The Cloudflare build failed, was cancelled or took too long: retry the build in Cloudflare, then re-run the workflow.
 - The fix needs a code change: merge it into `main`, then start the workflow by hand on `main`. The new commit gets the tag.
+- The tag is there but the release is not: re-run that same workflow run. A new run on a later commit skips the version.
 
 ## Going live: steps for Piotr (Cloudflare dashboard)
 
