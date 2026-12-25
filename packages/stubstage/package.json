@@ -36,10 +36,11 @@
     "check:pack": "node scripts/check-pack.mjs"
   },
   "peerDependencies": {
-    "@playwright/test": "^1.64.1"
+    "@playwright/test": "^1.66.0"
   },
   "devDependencies": {
-    "@playwright/test": "1.64.1",
+    "@modelcontextprotocol/sdk": "1.32.3",
+    "@playwright/test": "1.66.0",
     "@stubstage/core": "workspace:*",
     "esbuild": "0.28.2"
   }

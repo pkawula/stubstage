@@ -4,7 +4,7 @@ import type { MockFile } from '@stubstage/core/format';
 /** At most this many entries for each page, as for a tab in the extension; the oldest go first. */
 export const MAX_ENTRIES = 1000;
 
-interface Entry extends LogExportInput {
+export interface Entry extends LogExportInput {
   /** The order of arrival, over all pages. */
   order: number;
   /** Document and request number: tells a request apart. */
@@ -21,10 +21,13 @@ interface PageLog {
 const short = (v: unknown, max: number): v is string => typeof v === 'string' && v.length <= max;
 
 /** The request log of one stage, kept in the test process so it survives navigations and closed pages. */
-export function createLogStore() {
+export function createLogStore(nextOrder?: () => number) {
   const pages = new Map<object, PageLog>();
   let order = 0;
+  const take = nextOrder ?? (() => ++order);
   return {
+    /** The entries still kept, in no order; `order` is that of arrival. */
+    entries: (): Entry[] => [...pages.values()].flatMap((p) => p.entries),
     /** One item sent by a page (which page code could fake): a bad one is ignored. */
     add(page: object, doc: unknown, origin: unknown, text: unknown): void {
       if (!short(doc, 64) || !short(origin, 2000)) return;
@@ -41,7 +44,7 @@ export function createLogStore() {
       const key = `${doc}:${n}`;
       const url = maskUrl(fields.url);
       if (url === '' || log.index.has(key)) return;
-      const entry: Entry = { ...fields, url, origin, key, order: ++order };
+      const entry: Entry = { ...fields, url, origin, key, order: take() };
       log.entries.push(entry);
       log.index.set(key, entry);
       log.seen++;

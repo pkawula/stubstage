@@ -1,6 +1,7 @@
 // Install check (issue 161, AC-19): packs the package, installs the tarball with npm in new folders outside the repo (one
 // CommonJS, one ESM), type-checks a TypeScript test that imports `stubstage/playwright` and runs it headless, and runs the
-// command line there with `npx stubstage` (issue 164). The unpacked package, with no Playwright, runs it too.
+// command line there with `npx stubstage` (issue 164) and its MCP server (issue 163). The unpacked package, with no Playwright, runs
+// them too.
 // Before that it checks the files in the tarball (issue 194). With a folder as argument, the tested tarball is kept there.
 // Needs the npm registry (for Playwright and TypeScript) and Playwright's Chromium. Not part of CI; the npm release runs it.
 import { execFileSync, spawn, spawnSync } from 'node:child_process';
@@ -110,6 +111,37 @@ function validateAndList(cwd, file, cmd, ...first) {
   }
 }
 
+/** `mcp` from start to end: a handshake and one `list_mocks`, over stdin and stdout. */
+function handshake(cwd, file, cmd, ...first) {
+  const input = [
+    { id: 1, method: 'initialize', params: { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 'check', version: '1' } } },
+    { method: 'notifications/initialized' },
+    { id: 2, method: 'tools/call', params: { name: 'list_mocks', arguments: {} } },
+  ].map((m) => `${JSON.stringify({ jsonrpc: '2.0', ...m })}\n`);
+  // Stdin stays open until the answer came: its end stops the server.
+  return new Promise((done, fail) => {
+    const child = spawn(cmd, [...first, 'mcp', file], { cwd, stdio: ['pipe', 'pipe', 'inherit'] });
+    let out = '';
+    const limit = setTimeout(() => (child.kill('SIGKILL'), fail(new Error(`mcp did not answer: ${out}`))), 60_000);
+    child.stdout.on('data', (d) => {
+      out += d;
+      if (out.split('\n').length > 2) child.stdin.end();
+    });
+    child.on('close', (status) => {
+      clearTimeout(limit);
+      try {
+        const answers = out.split('\n').filter(Boolean).map((l) => JSON.parse(l));
+        const listed = JSON.parse(answers.find((a) => a.id === 2).result.content[0].text);
+        expect(status === 0 && listed.ok && listed.total > 0, 'mcp list_mocks', out);
+        done();
+      } catch (e) {
+        fail(e);
+      }
+    });
+    child.stdin.write(input.join(''));
+  });
+}
+
 /** `open` from start line to SIGTERM, against the app of the folder. */
 async function openAndStop(dir, port) {
   const app = spawn('node', ['app.mjs', String(port)], { cwd: dir, stdio: 'ignore' });
@@ -155,6 +187,7 @@ try {
   const mocks = join(root, guide.file);
   writeFileSync(mocks, guide.mocks);
   validateAndList(root, mocks, 'node', bare);
+  await handshake(root, mocks, 'node', bare);
   const without = result(root, 'node', bare, 'open', mocks, 'http://127.0.0.1:9', '--log', join(root, 'log.json'));
   expect(without.status === 3 && without.error.code === 'NO_PLAYWRIGHT' && without.error.message.includes('npm install --save-dev @playwright/test'), 'open without Playwright', without);
 
@@ -181,6 +214,7 @@ try {
     run(dir, 'npx', 'tsc');
     run(dir, 'npx', 'playwright', 'test');
     validateAndList(dir, guide.file, 'npx', 'stubstage');
+    await handshake(dir, guide.file, 'npx', 'stubstage');
     await openAndStop(dir, port);
     console.log(`${kind}: installed, type-checked and passed`);
   }

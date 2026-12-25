@@ -77,11 +77,13 @@ describe('agent guide', () => {
   });
 
   // Issue 164 AC-22.
-  it('AC-7: names validate, list and open, and no command or agent server that does not exist', () => {
+  it('AC-7: names validate, list, open and mcp, and no command that does not exist', () => {
     for (const command of ['validate', 'list', 'open']) expect(guide).toContain(`npx stubstage ${command} `);
     for (const part of ['--log', '--scene', '--headed', '--endpoint', 'Exit codes', '`ok`', '`url`', '`status`', '`scene`', '`endpoint`', '`log`', '`pid`', '`warnings`', 'browser_close']) expect(guide, part).toContain(part);
     expect(guide).toContain('Check a file you wrote or edited with `npx stubstage validate');
-    expect(guide).not.toMatch(/\bstubstage\s+(run|log|mcp)\b|Stubstage MCP/i);
+    // Issue 163: the MCP server exists now.
+    expect(guide).toContain('npx stubstage mcp ');
+    expect(guide).not.toMatch(/\bstubstage\s+(run|log)\b/i);
   });
 
   // Issue 164 AC-21.
