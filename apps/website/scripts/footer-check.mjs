@@ -93,7 +93,7 @@ export async function checkDocs(baseUrl, opts = {}) {
           weight: cur ? getComputedStyle(cur).fontWeight : '',
         };
       });
-      if (d.heights.length !== 12) errors.push(`${path} 1280: ${d.heights.length} docs links, want 12`);
+      if (d.heights.length !== 13) errors.push(`${path} 1280: ${d.heights.length} docs links, want 13`);
       if (d.heights.some((/** @type {number} */ h) => h < 44)) errors.push(`${path} 1280: a docs link is under 44 px tall`);
       if (!d.visible || !d.side) errors.push(`${path} 1280: the docs menu is not a visible side column`);
       if (d.bg !== 'rgb(255, 226, 122)' || Number(d.weight) < 700) errors.push(`${path} 1280: the current link is not #FFE27A and bold (${d.bg}, ${d.weight})`);
