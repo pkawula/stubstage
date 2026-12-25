@@ -2,7 +2,7 @@ MCP task, tool calls and answers, from the transcripts. Clean project, only the 
 
 === Claude Code 2.1.224
 > mcp__stubstage__list_mocks {}
-  < ERR Exit code 1 | . | .. | .agents | .claude | .git | .gitignore | app.mjs | node_modules | package-lock.json | package.json | --- | ---
+  <  {"ok":true,"scenes":[],"mocks":[],"total":0}
 > mcp__stubstage__create_mock {"mock": {"id": "products-down", "name": "Products API down", "enabled": true, "match": {"methods": ["GET"], "url": {"type": "exact", "value": "/api/products"}}, "sequence": {"pick": "order", "cues": [{"type": "response", "status": 500, "json": {"error": "down"}}]}}}
   <  {"ok":true,"id":"products-down","live":false,"warnings":[]}
 > mcp__stubstage__open_browser {}

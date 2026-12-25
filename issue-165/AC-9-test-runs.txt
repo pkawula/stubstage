@@ -47,7 +47,7 @@ test('the product list shows an error and recovers after Retry', async ({ page }
   expect(stage.warnings).toEqual([]);
 });
 
-=== Codex 0.167.2 (its sandbox cannot start Chromium, so it wrote the test and did not run it)
+=== Codex 0.167.2 (it wrote the test, did not try to run it, and told the user the command)
 --- products-retry.stubstage.json
 {
   "version": 1,
