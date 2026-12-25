@@ -21,6 +21,7 @@ To run only the checks, start **Release extension** by hand on another branch. O
 | `check` failed because of the code | Nothing was tagged. Fix it on `main`, then start **Release extension** by hand on `main`. |
 | The run skipped `release` | The `check` job says why: the version has a tag already, or the run is not on `main`. |
 | `release` failed | Use **Re-run failed jobs**, not **Re-run all jobs**: once the tag exists, `check` skips `release`. It adds what is missing: the draft, or the zip. A draft that has the zip, and a published release, stay as they are. |
+| `release` keeps failing because of the workflow itself | A re-run uses the old workflow. Fix it on `main`, delete the draft and the tag if they exist (below), then start **Release extension** by hand on `main`. |
 | `release` says the tag is on another commit | Nothing was changed. If that tag is wrong, delete it and its draft (below), then start **Release extension** by hand on `main`. |
 | The store rejects the version | Delete the draft release and the tag (below), so that the next notes include its changes. Fix it, and change the version to the next number in the same PR: without its tag, the old number would be released again. |
 
