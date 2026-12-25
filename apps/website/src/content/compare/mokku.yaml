@@ -9,27 +9,27 @@ rows:
     them:
       text: Yes, MIT licence
       source: https://github.com/mukuljainx/Mokku
-      checked: "2026-12-10"
+      checked: "2026-12-25"
     edge: same
   - need: Responses written as JavaScript
     stubstage: { text: "No" }
     them:
       text: Yes, JavaScript functions
       source: https://github.com/mukuljainx/Mokku
-      checked: "2026-12-10"
+      checked: "2026-12-25"
     edge: them
   - need: Where it lives
     stubstage: { text: The Chrome side panel, docs: record-and-import }
     them:
       text: A tab in the DevTools panel
       source: https://github.com/mukuljainx/Mokku
-      checked: "2026-12-10"
+      checked: "2026-12-25"
     edge: them
   - need: Answers in order
     stubstage: { text: Built in, docs: sequences }
     them:
       text: Not documented
-      checked: "2026-12-10"
+      checked: "2026-12-25"
       searched:
         - https://github.com/mukuljainx/Mokku
         - https://github.com/mukuljainx/Mokku/releases
@@ -39,7 +39,7 @@ rows:
     stubstage: { text: Built in, docs: streams }
     them:
       text: Not documented
-      checked: "2026-12-10"
+      checked: "2026-12-25"
       searched:
         - https://github.com/mukuljainx/Mokku
         - https://github.com/mukuljainx/Mokku/issues
@@ -48,7 +48,7 @@ rows:
     stubstage: { text: Built in, docs: streams }
     them:
       text: Not documented
-      checked: "2026-12-10"
+      checked: "2026-12-25"
       searched:
         - https://github.com/mukuljainx/Mokku
         - https://github.com/mukuljainx/Mokku/issues
@@ -57,7 +57,7 @@ rows:
     stubstage: { text: Import a HAR file, docs: record-and-import }
     them:
       text: Not documented
-      checked: "2026-12-10"
+      checked: "2026-12-25"
       searched:
         - https://github.com/mukuljainx/Mokku
         - https://github.com/mukuljainx/Mokku/releases
@@ -68,33 +68,33 @@ rows:
     them:
       text: A delay for each mock
       source: https://github.com/mukuljainx/Mokku
-      checked: "2026-12-10"
+      checked: "2026-12-25"
     edge: same
   - need: GraphQL
     stubstage: { text: Supported via request-body condition, docs: match-requests }
     them:
       text: Queries and mutations
       source: https://github.com/mukuljainx/Mokku
-      checked: "2026-12-10"
+      checked: "2026-12-25"
     edge: same
   - need: Addresses with parameters
     stubstage: { text: "With :params addresses", docs: match-requests }
     them:
       text: Patterns like goals/:goalId
       source: https://github.com/mukuljainx/Mokku
-      checked: "2026-12-10"
+      checked: "2026-12-25"
     edge: same
   - need: Team sharing
     stubstage: { text: Share a mock file, docs: record-and-import }
     them:
       text: Export and import by project
       source: https://github.com/mukuljainx/Mokku
-      checked: "2026-12-10"
+      checked: "2026-12-25"
     edge: same
   - need: Browsers
     stubstage: { text: Chrome 116 or newer, docs: limits }
     them:
       text: Chrome
       source: https://github.com/mukuljainx/Mokku
-      checked: "2026-12-10"
+      checked: "2026-12-25"
     edge: same
