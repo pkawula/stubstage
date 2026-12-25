@@ -32,7 +32,7 @@ test.describe('AC-6, AC-13: the direction of the page', () => {
     }
     // an unsaved draft
     await panel.getByRole('button', { name: 'New mock' }).first().click();
-    await panel.getByRole('menuitem', { name: 'Stream an answer' }).click();
+    await panel.getByRole('button', { name: 'Stream an answer' }).click();
     let address = panel.getByLabel('Address', { exact: true });
     await address.fill('/api/draft-text');
     const id = await address.evaluate((el) => el.id);

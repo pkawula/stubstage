@@ -147,6 +147,18 @@ describe('saving (AC-7)', () => {
   });
 });
 
+describe('switching on what was just added (#211)', () => {
+  it('switches on the named mocks in one write, leaves the others, and skips one that is gone', async () => {
+    const { store, state } = fake({ version: 1, scenes: [], mocks: ['a', 'b', 'c'].map((id) => mock(id, { enabled: false })) });
+    await store.read();
+    const before = state.writes;
+    expect(await store.enableMocks(['a', 'c', 'gone'])).toMatchObject({ ok: true });
+    expect(state.writes - before).toBeLessThanOrEqual(2); // the data and its page copy
+    const r = await store.read();
+    expect(r.ok && r.value.mocks.map((m) => [m.id, m.enabled])).toEqual([['a', true], ['b', false], ['c', true]]);
+  });
+});
+
 describe('what the page gets (AC-8)', () => {
   it('leaves out mocks that are off and mocks in scenes that are off, and brings them back when on', async () => {
     const { store, data } = fake();

@@ -2,6 +2,7 @@ import { useRef, useState } from 'react';
 import { MAX_IMPORT_BYTES } from '@stubstage/core/format';
 import { detectImport, SNIFF_CHARS, type Detected } from '@stubstage/core/detect';
 import { byteSize, detectText, errorLine, PASTE_BOX_MAX } from '../../shared/import-view';
+import type { Done } from '../../shared/import-done';
 import { panelText, type Problem } from '../../shared/problem-text';
 import { explain, explainDetected, type Explained, type ReadBy } from '../../shared/openapi-view';
 import { useMockImport, type MockImport } from '../../shared/Share';
@@ -44,8 +45,8 @@ export interface Importer {
   big?: { text: string; size: number };
   /** "Only the first file is read". */
   note?: string;
-  /** The status after an import. */
-  done?: string;
+  /** What the last import made. */
+  done?: Done;
   har: HarImport;
   api: OpenApiImport;
   asyncApi: AsyncApiImport;
@@ -57,8 +58,8 @@ export interface Importer {
   setText(t: string): void;
   /** Back to the start. */
   clear(): void;
-  /** A flow is done: back to the start with its status. */
-  finish(status: string): void;
+  /** A flow is done: back to the start, which says what came in. */
+  finish(done: Done): void;
   fail(errors: Problem[]): void;
 }
 
@@ -72,7 +73,7 @@ export function useImport(confirmed: string[], site?: string): Importer {
   const [text, setTextState] = useState('');
   const [big, setBig] = useState<{ text: string; size: number }>();
   const [note, setNote] = useState<string>();
-  const [done, setDone] = useState<string>();
+  const [done, setDone] = useState<Done>();
   // The latest read: an older one that answers late changes nothing.
   const gen = useRef(0);
   const originRef = useRef<Origin | undefined>(undefined);
@@ -111,7 +112,7 @@ export function useImport(confirmed: string[], site?: string): Importer {
       }
       failWith(errors, 'har');
     },
-    onDone: (status) => finish(status),
+    onDone: (made) => finish(made),
   }, site);
   const api = useOpenApiImport();
   const asyncApi = useAsyncApiImport();
@@ -230,9 +231,9 @@ export function useImport(confirmed: string[], site?: string): Importer {
     setView('start');
   };
 
-  const finish = (status: string) => {
+  const finish = (made: Done) => {
     clear();
-    setDone(status);
+    setDone(made);
   };
 
   // A HAR read that was stopped (or a flow that ended) shows the start again.

@@ -1,6 +1,7 @@
 import type { BrowserContext, Frame, Page } from '@playwright/test';
 import { expect, file, seed, stored, type Worker } from './fixtures';
 import { test, type Rig } from './rig';
+import { editorMenu } from './ui';
 
 // #150: mocks made from Record and a HAR file work only on the site they came from (AC-6, AC-7, AC-8). Sites A (127.0.0.1) and B (two.localhost) are both allowed.
 const BODY = 'RECORDED-BODY-7731';
@@ -58,7 +59,7 @@ test.describe('AC-6, AC-8: Record', () => {
     await a.goto(rig.url + '/');
     const panel = await panelFor(context, worker, rig.url + '/');
     await panel.getByRole('button', { name: 'New mock' }).click();
-    await panel.getByRole('menuitem', { name: 'Record this page' }).click();
+    await panel.getByRole('button', { name: 'Record this page' }).click();
     const caught = panel.getByRole('list', { name: 'Requests caught so far' });
     await expect(panel.getByRole('region', { name: 'Recording' })).toBeVisible();
     // Starting may still reload the tab: call until the call is caught.
@@ -77,7 +78,7 @@ test.describe('AC-6, AC-8: Record', () => {
     // The mock editor shows the page URL, and it can be cleared.
     await panel.getByRole('button', { name: 'Open GET /api/echo' }).click();
     const editor = panel.getByRole('region', { name: 'Mock editor' });
-    await editor.getByRole('button', { name: 'Edit as JSON' }).click();
+    await editorMenu(panel, 'Edit as JSON');
     const box = editor.getByLabel('Mock as JSON');
     expect(JSON.parse(await box.inputValue()).match.pageUrl).toEqual({ type: 'wildcard', value: 'http://127.0.0.1*' });
     const edited = JSON.parse(await box.inputValue());

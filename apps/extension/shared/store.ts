@@ -246,17 +246,17 @@ export function createStore(api: StoreApi) {
 
     /**
      * One locked save of data and page copy. `base` is the data the preview was made from: if what is saved differs, nothing is saved.
-     * Broken or newer data is refused with the usual error.
+     * Broken or newer data is refused with the usual error. `ids`: the mocks it added or replaced.
      */
     importFile: (base: MockFile, incoming: MockFile, choices: Choices) =>
-      change<Pick<ImportPlan, 'counts' | 'notes'>>((file, confirmed) => {
+      change<Pick<ImportPlan, 'counts' | 'notes'> & { ids: string[] }>((file, confirmed) => {
         if (!deepEqual(file, base)) return conflict();
         const plan = planImport(file, incoming, choices, newId);
         // Mocks that may send requests to another site come in switched off until confirmed (gh-55, D3).
         const held = new Set(heldAfterImport(file, plan.file, confirmed).map((m) => m.id));
         const mocks = plan.file.mocks.map((m) => (held.has(m.id) ? { ...m, enabled: false } : m));
         const touched = mocks.filter((m) => !file.mocks.some((x) => x.id === m.id && deepEqual(x, m))).map((m) => m.id);
-        return ok({ ...plan.file, mocks }, { counts: plan.counts, notes: plan.notes }, touched);
+        return ok({ ...plan.file, mocks }, { counts: plan.counts, notes: plan.notes, ids: touched }, touched);
       }),
 
     /**
@@ -320,6 +320,9 @@ export function createStore(api: StoreApi) {
 
     deleteMock: (id: string) =>
       change((file) => (file.mocks.some((m) => m.id === id) ? ok({ ...file, mocks: file.mocks.filter((m) => m.id !== id) }, undefined, [id]) : missing(text.common.mock))),
+
+    /** Switches mocks on in one write (after an import). A mock that is gone by now is left out. */
+    enableMocks: (ids: readonly string[]) => change((file) => ok({ ...file, mocks: file.mocks.map((m) => (ids.includes(m.id) ? { ...m, enabled: true } : m)) }, undefined)),
 
     /** Puts one mock at a new place in the priority order. */
     moveMock: (id: string, index: number) =>

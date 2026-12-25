@@ -3,6 +3,7 @@ import { createRequire } from 'node:module';
 import type { BrowserContext } from '@playwright/test';
 import { expect, file, seed, stored, type Worker } from './fixtures';
 import { cue, open, reply, test, type Rig } from './rig';
+import { editorMenu, pick, unsaved } from './ui';
 
 // gh-55: a mock that sends requests to another site shows where, everywhere a mock shows, and waits for a confirm.
 const require = createRequire(import.meta.url);
@@ -110,7 +111,7 @@ test('AC-8, AC-11: the editor warns live (form and JSON); a new destination or a
   await expect(warning).toContainText('(Confirmed)');
   // The warning comes before the fields.
   expect(await warning.evaluate((w) => !!(w.compareDocumentPosition(document.querySelector('[aria-label="Mock editor"] input, [aria-label="Mock editor"] textarea')!) & Node.DOCUMENT_POSITION_FOLLOWING))).toBe(true);
-  await e.getByRole('button', { name: 'Edit as JSON' }).click();
+  await editorMenu(p, 'Edit as JSON');
   const box = e.getByLabel('Mock as JSON');
   const json = async (redirect: string) => box.fill(JSON.stringify({ ...away, request: { redirect } }, null, 2));
   await json('https://evil.test/x');
@@ -134,7 +135,7 @@ test('AC-8, AC-11: the editor warns live (form and JSON); a new destination or a
   await expect(e.getByText('This mock changed elsewhere')).toHaveCount(0);
   await p.getByRole('button', { name: 'Back to the list' }).click();
   // A copy has its own id: it waits.
-  await p.getByRole('button', { name: 'Copy Away' }).click();
+  await pick(p, 'More for Away', 'Copy');
   await expect(p.getByRole('button', { name: `Confirm ${rig.other} for mock Away (copy)` }).first()).toBeVisible();
   await p.waitForTimeout(300);
   expect(await redirects(worker)).toEqual([`${rig.other}/api/echo`]);
@@ -241,7 +242,7 @@ test('A2: Save and confirm saves the draft and its confirmation in one write; it
   const e = p.getByRole('region', { name: 'Mock editor' });
   // The form's warning is in a live region, so a change is announced.
   expect(await e.locator('[aria-live="polite"]').filter({ has: p.locator('#editor-warn') }).count()).toBe(1);
-  await e.getByRole('button', { name: 'Edit as JSON' }).click();
+  await editorMenu(p, 'Edit as JSON');
   const box = e.getByLabel('Mock as JSON');
   await box.fill(JSON.stringify({ ...away, response: { status: 99 }, request: { redirect: `${rig.other}/api/echo` } }, null, 2));
   const button = e.getByRole('button', { name: /^Save and confirm/ });
@@ -255,7 +256,7 @@ test('A2: Save and confirm saves the draft and its confirmation in one write; it
   await expect.poll(() => redirects(worker), { timeout: 1000 }).toEqual([`${rig.other}/api/echo`]);
   expect(await confirmed(worker)).toEqual([`away|${rig.other}`]);
   expect((await mocks(worker))[0]).toMatchObject({ enabled: true, request: { redirect: `${rig.other}/api/echo` } });
-  await expect(e.getByText('Unsaved changes')).toHaveCount(0);
+  await expect(unsaved(p)).toBeHidden();
   await expect(e.getByText('This mock changed elsewhere')).toHaveCount(0);
 });
 
@@ -272,7 +273,7 @@ test('A1 (R-1): a confirmed unknown destination is held again when `with` change
   // A JSON edit of `with`, saved: no rule until confirmed again.
   await p.getByRole('button', { name: 'Open Rep' }).click();
   const e = p.getByRole('region', { name: 'Mock editor' });
-  await e.getByRole('button', { name: 'Edit as JSON' }).click();
+  await editorMenu(p, 'Edit as JSON');
   await e.getByLabel('Mock as JSON').fill(JSON.stringify(rep('evil'), null, 2));
   await expect(e.getByRole('button', { name: 'Save and confirm an unknown site for mock Rep' })).toBeVisible();
   await p.getByRole('button', { name: 'Save', exact: true }).click();

@@ -94,7 +94,7 @@ Redirects, changes of a request's address or query, and header changes of reques
 
 ## Command line
 
-The package also has a command, for agents and scripts that need no test. It is not in version 0.1.0.
+The package also has a command, for agents and scripts that need no test. It needs version 0.2.0 or newer.
 
 - `npx stubstage validate <file>` checks a mock file. A mock that is skipped as a whole is a warning.
 - `npx stubstage list <file>` shows its scenes and mocks, and which mocks are active.
@@ -115,12 +115,13 @@ For agents there is also `stubstage mcp`: tools to change mocks in an open brows
 
 ## For AI agents
 
-The package ships a [short guide for AI agents](https://github.com/pkawula/stubstage/blob/main/packages/stubstage/skills/stubstage/SKILL.md) to the file format and its use here. Once installed, it is at `node_modules/stubstage/skills/stubstage/SKILL.md` and fits your version.
+The package ships a [short guide for AI agents](https://github.com/pkawula/stubstage/blob/main/packages/stubstage/skills/stubstage/SKILL.md) to the file format, tests, the command line and the MCP server. Once installed, it is at `node_modules/stubstage/skills/stubstage/SKILL.md`.
 
-For Claude Code, link it as a skill. It then updates with the package:
+Add it to your agents as a skill with the [`skills` CLI](https://github.com/vercel-labs/skills):
 
 ```sh
-mkdir -p .claude/skills && ln -s ../../node_modules/stubstage/skills/stubstage .claude/skills/stubstage
+npx skills sync                     # recommended: fits the installed version
+npx skills add pkawula/stubstage    # follows `main`, which can be ahead of npm
 ```
 
 For other agents, paste this line in `AGENTS.md`:
@@ -128,5 +129,3 @@ For other agents, paste this line in `AGENTS.md`:
 ```md
 To mock API answers in Playwright tests with Stubstage, read `node_modules/stubstage/skills/stubstage/SKILL.md` first.
 ```
-
-On Windows, or without symlinks, use that line or copy the folder.

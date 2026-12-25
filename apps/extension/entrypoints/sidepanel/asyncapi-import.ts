@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { asyncToMockFile, readAsyncApi, type AsyncApiFile } from '@stubstage/core/asyncapi';
 import { keptFromAsync } from '../../shared/api-keep';
+import type { Done } from '../../shared/import-done';
 import { uniqueScenes } from '../../shared/import-view';
 import { store } from '../../shared/store';
 import { text as ui } from '../../shared/text/text';
@@ -24,7 +25,7 @@ export interface AsyncApiImport {
   start(text: string, name: string): Problem[] | undefined;
   toggle(id: string, on: boolean): void;
   /** Keeps the file for checks (replacing the kept AsyncAPI file only), then creates the mocks. Gives the status line when done. */
-  create(): Promise<string | undefined>;
+  create(): Promise<Done | undefined>;
   clear(): void;
 }
 
@@ -61,7 +62,7 @@ export function useAsyncApiImport(): AsyncApiImport {
       return next;
     });
 
-  const create = async (): Promise<string | undefined> => {
+  const create = async (): Promise<Done | undefined> => {
     if (!loaded || picked.size === 0) return undefined;
     setFailure(undefined);
     setBusy(true);
@@ -76,7 +77,7 @@ export function useAsyncApiImport(): AsyncApiImport {
       const r = await store().importFile(current.value, incoming, {});
       if (!r.ok) return void setFailure(r.error.message);
       clear();
-      return `${ui.openapi.created({ n: incoming.mocks.length, scene: incoming.scenes[0]?.name ?? loaded.file.title })} ${ui.check.keptFor({ name: loaded.name })}`;
+      return { text: ui.openapi.created({ n: incoming.mocks.length, scene: incoming.scenes[0]?.name ?? loaded.file.title }), more: ui.check.keptFor({ name: loaded.name }), ids: r.value.ids };
     } finally {
       setBusy(false);
     }

@@ -1,13 +1,27 @@
 ---
 name: stubstage
-description: Write a Stubstage mock file and use it to mock API answers in a Playwright test (errors, delays, sequences, scenes) with the `stubstage` npm package. Use when a Playwright test or script needs chosen answers from fetch or XHR instead of the real server, or when you edit a `.stubstage.json` file.
+description: Use Stubstage to mock API answers for QA of a page or in a Playwright test (errors, delays, sequences, scenes), through the `stubstage` npm package, `stubstage open` or the Stubstage MCP server, and check the log. Use when a page or test needs chosen answers from fetch or XHR instead of the real server, when Stubstage MCP tools are used, or to write or edit a Stubstage mock file (`.stubstage.json`).
 ---
 
-# Stubstage mocks in Playwright
+# Stubstage: mocks for tests and QA
 
-A mock file is plain JSON. The `stubstage` package plays it in a Chromium page driven by Playwright, so the requests a page makes get the answers from the file. Install it next to `@playwright/test`.
+The `stubstage` package plays a mock file (plain JSON) in a Chromium page driven by Playwright.
 
-## Test
+```sh
+npm install --save-dev stubstage @playwright/test
+npx playwright install chromium
+```
+
+Which one to use: a Playwright test for a check that must run again; `open` for one page load; the MCP server to click through a page and change mocks as you go.
+
+For MCP, read `mcp.md` (next to this file) before you set it up or call its tools.
+
+## QA with a test
+
+1. Mock: write the file (below).
+2. Run: `npx playwright test`.
+3. Read the log: `await stage.log()`, after `expect` has seen the result on the page.
+4. Assert: the whole list of calls with `who` and `status`, and `stage.warnings`.
 
 ```ts
 import { test, expect } from '@playwright/test';
@@ -28,14 +42,35 @@ test('the product list recovers after a server error', async ({ page }) => {
 });
 ```
 
-- Call `stubstage` before `page.goto`. After a load, the mocks apply only from the next navigation or reload.
-- Pass a page, or a browser context to cover every page opened later and popups. One call per page or context; a page of a mocked context needs none (a second call is refused).
-- `file` is relative to the working directory (where you run the tests), not to the test file.
-- A bad file makes `stubstage` reject with each problem and its path in the file.
+- Call `stubstage` before `page.goto`, or the mocks wait for the next load.
+- Pass a page, or a browser context to cover popups and later `context.newPage()` pages. One call per page or context; a page of a mocked context needs none (a second call is refused).
+- `file` is relative to where you run the tests, not to the test file.
+- A bad file makes `stubstage` reject, naming each problem.
+
+## QA with `open`
+
+1. Mock: the file. Check a file you wrote or edited with `npx stubstage validate shop.stubstage.json`.
+2. Run: start `open` in the background and wait for its line.
+3. Read the log: `log.json`, up to date within a second.
+4. Assert: `ok` and empty `warnings` in the line; in `entries` of the log, each call you expect with `who` and `status`.
+
+```sh
+rm -f open.json
+npx stubstage open shop.stubstage.json http://localhost:3000 --log log.json > open.json &
+until [ -s open.json ]; do sleep 1; done; sleep 2
+cat open.json log.json
+kill "$(node -p "require('./open.json').pid")"
+```
+
+- Options: `--scene <id or exact name>`, `--headed`. The line has `ok`, `url`, `status`, `scene`, `endpoint`, `log`, `pid` and `warnings`. `open` runs until the browser closes or `pid` gets SIGTERM.
+- `open` only loads the page. To click in it, let Playwright MCP join with `--endpoint` and the `endpoint` value, which gives control of the browser; `browser_close` ends the run.
+- `--log` replaces only an empty file or an earlier log.
+- `npx stubstage list shop.stubstage.json` shows scenes and mocks. `validate` and `list` print one JSON line each. Exit codes: 0 done, 1 bad file or scene (`error.code`, `problems`), 2 wrong usage, 3 `open` failed.
+- `npx stubstage mcp <file>` starts MCP.
 
 ## Mock file
 
-`shop.stubstage.json`, used by the test above:
+`shop.stubstage.json`, used by the test above. Copy the shape of a real answer you can see (call the API or read a saved answer), and make one scene for each test case.
 
 ```json
 {
@@ -78,25 +113,25 @@ test('the product list recovers after a server error', async ({ page }) => {
 
 ### match
 
-Conditions: `methods`, `url`, `query`, `headers`, `body`, `pageUrl`. An omitted one accepts anything.
+Conditions: `methods`, `url`, `query`, `headers`, `body`, `pageUrl`; an omitted one accepts anything.
 
 - `url` and `pageUrl` take `type` and `value`. Types:
   - `exact` and `wildcard` (`*`): a value that starts with `/` is compared with the path on any site, else with the full address. The query counts only if the value has `?`.
   - `contains` and `regex`: tried on the full address with its query. Regex has no lookaround or backreferences.
   - `param`: a path such as `/api/users/:id`.
 - `query` and `headers`: each name has one or more of `equals`, `contains`, `regex`, `present` (true), `absent` (true).
-- `headers` on fetch and XHR sees only headers the page code set, not those the browser adds (`Cookie`, `User-Agent`, `Referer`, `Origin`, `Accept`). So `absent` on `cookie` always holds and `present` never does.
+- `headers` on fetch and XHR sees only headers the page code set, not the browser's own (`Cookie`, `User-Agent`, `Referer`, `Origin`, `Accept`). So `absent` on `cookie` always holds and `present` never does.
 - `body`: one or more of `equals`, `contains`, `regex`, `json`; all given must hold. `json`: each listed key must be there with that value (objects may have more keys, arrays must be exactly equal).
 
 ### sequence and cues
 
-`pick` is required, normally `order`: each matching request takes the next cue. Every request counts, also a double fetch of a dev build or an automatic retry.
+`pick` is required, normally `order`: each matching request takes the next cue. Every request counts, also a double fetch or a retry.
 
 - `after` (when the cues are used up): `last` (default, repeats the last cue), `loop`, `real` (real server).
 - A cue may have `repeat` (times it plays) and `delay` (ms, or an object with `min` and `max`).
 - Counters start again in every new document (reload, `goto`, a full page load), unless `count` is `tab`. Each page counts alone.
-- To assert a loading state, give the cue a `delay` such as 1000 and `expect` the loading text before the result.
-- Other values of `pick`: `random` (cue `weight`), `call` (cue `calls`), `time` (cue `time`). `calls` and `time` are ranges with `from` and `to`, ends included: calls count from 1, time is ms since the first call. With `call` and `time`, the first cue that fits plays (one without a range always fits), none means the real server, and `repeat` and `after` are ignored.
+- To assert a loading state, give the cue a `delay` such as 1000.
+- Other values of `pick`: `random` (cue `weight`), `call` (cue `calls`), `time` (cue `time`). `calls` and `time` are ranges with `from` and `to`, ends included: calls count from 1, time is ms since the first call. With `call` and `time`, the first cue that fits plays (one without a range always fits), none means the real server, and `repeat` and `after` do nothing.
 
 Cue `type`:
 
@@ -104,58 +139,39 @@ Cue `type`:
 - `fault`: `kind` is `network-error` or `block` (the request fails), `timeout` (no answer until the page aborts) or `cut-body` (needs `bytes`; the body breaks off after them). `cut-body` may have `json`, `text` or `base64`, and then `status` and `headers`. Without a body it calls the real server and cuts that answer.
 - `real`: this call goes to the real server.
 
-A mock's own `response` field (next to `sequence`) is not an answer: it changes what the real server sends. For a made-up answer use a `response` cue.
+A mock's own `response` field is not an answer: it changes what the real server sends. For a made-up answer use a `response` cue.
 
 ## Scenes
 
-One scene for each situation of the app. To run a test with one scene, name it by id or exact name. It is switched on and all other scenes off; mocks without a scene stay as saved.
+A scene named by id or exact name is switched on and all others off; mocks without a scene stay as saved.
 
 ```ts
 const stage = await stubstage(page, { file: 'shop.stubstage.json', scene: 'offline' });
 ```
 
-With a context:
-
-```ts
-const stage = await stubstage(context, { file: 'shop.stubstage.json' });
-const page = await context.newPage();
-```
-
 ## Log
 
-`await stage.log()` returns an object with `entries`, one for each fetch, XHR, EventSource or WebSocket request, oldest first: `method`, `url` (full address, secret query values masked), `who`, `status` (mocked `response` and `stream` cues only), `mock.id` and `mock.cue` (when a mock matched; counted from 1), `scene` (`id` and `name`). It keeps entries across reloads and navigations (the newest 1,000 of each page). The types `Stage`, `LogExport` and `LogExportEntry` are exported from `stubstage/playwright`.
+`entries` has one item for each fetch, XHR, EventSource or WebSocket request, oldest first: `method`, `url` (full address, secret query values masked), `who`, `status` (`response` and `stream` cues only), `mock.id` and `mock.cue` (when a mock matched; counted from 1), `scene` (`id` and `name`). It keeps them across reloads (the newest 1,000 of each page).
 
 `who` says who answered:
 
-- `mock`: a mock of the file.
+- `mock`: a mock of the file, also for a `timeout` fault or a request cancelled during `delay`.
 - `real`: the real server.
 - `missed`: meant for a mock that was not ready, so the real server answered.
 - `aborted`: the page stopped the request before a cue was chosen.
 
-`mock` is logged when the cue is chosen, before `delay`: it is also the value for a `timeout` fault or a request cancelled during the delay.
-
-Wait for the UI with `expect` before you read the log. Filter entries by path and assert the whole list with `who`, as the test above does: `entries.every(...)` passes on an empty log. Also assert `stage.warnings`. It lists mocks that are skipped as a whole, and redirect, query and header changes that cannot be made.
-
-## Command line
-
-Check a file you wrote or edited with `npx stubstage validate shop.stubstage.json`. `npx stubstage list shop.stubstage.json` shows its scenes and mocks. Each prints one JSON line. Exit codes: 0 done, 1 bad file or scene (`error.code`, `problems`), 2 wrong usage, 3 `open` failed.
-
-To try a page without a test, run this in the background: `npx stubstage open shop.stubstage.json http://localhost:3000 --log log.json` (options `--scene`, `--headed`). It prints a line with `ok`, `url`, `status`, `scene`, `endpoint`, `log`, `pid` and `warnings`, then runs until the browser closes or `pid` gets SIGTERM. The log file holds the entries described above, and is the only place where mocked requests show. It replaces only an empty file or an earlier log. Playwright MCP joins with `--endpoint` and the `endpoint` value, which gives control of the browser; `browser_close` ends the run.
-
-`npx stubstage mcp <file>` is an MCP server that changes mocks live: https://stubstage.com/docs/mcp.
+Assert the whole list of one path: `entries.every(...)` passes on an empty log. `warnings` lists mocks that are skipped as a whole, and redirect, query and header changes that cannot be made.
 
 ## Gaps
 
-- Chromium only.
+Chromium only.
+
 - Requests inside web workers, shared workers and service workers get no mocked answers.
-- Only fetch, XHR, EventSource and WebSocket are mocked. Not the HTML page, images, scripts, styles, form posts, navigations, `sendBeacon` or server-side requests (SSR).
-- `about:blank` and `page.setContent` pages are not mocked. Open a page from a local server.
-- Popups of a page are not mocked: pass the context.
-- A request a mock answers itself (not `real`, not `cut-body` without a body) never reaches the network: it is not in `page.on('request')`, `waitForResponse`, traces or HAR. Use the log.
-- Redirects and header changes in a file apply to every site the page asks. Check a file that is not yours before you use it.
+- Only fetch, XHR, EventSource and WebSocket are mocked. Not the HTML page, images and other files, form posts, `sendBeacon` or server-side requests.
+- `about:blank`, `page.setContent` pages and popups of a mocked page are not mocked. Open a page from a local server; for popups pass the context.
+- A request a mock answers itself (not `real`, not `cut-body` without a body) is not in `page.on('request')`, `waitForResponse`, traces or HAR. Use the log.
+- Redirects and header changes apply to every site the page asks. Check a file that is not yours first.
 
 ## More
 
-- Streams (`stream` cues for chunked fetch and EventSource answers): see https://github.com/pkawula/stubstage/blob/main/docs/FORMAT.md
-- WebSocket (`stream` cues of kind `websocket`): see https://github.com/pkawula/stubstage/blob/main/docs/FORMAT.md
-- Changes to real requests and responses (the mock's `request` and `response` fields): see https://github.com/pkawula/stubstage/blob/main/docs/FORMAT.md
+Streams (`stream` cues for fetch and EventSource), WebSocket (`stream` cues of kind `websocket`) and changes to real requests and responses (the mock's `request` and `response` fields): see https://github.com/pkawula/stubstage/blob/main/docs/FORMAT.md

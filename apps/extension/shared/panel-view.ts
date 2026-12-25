@@ -61,6 +61,8 @@ export interface ListView {
   total: number;
   /** An "On purpose" chip shows: the note under the list explains it. */
   onPurpose: boolean;
+  /** The rows are not in the order the mocks win (scenes mix): each row then shows its number. */
+  mixed: boolean;
 }
 
 /** The kept API file's verdicts (issue 26). */
@@ -141,7 +143,9 @@ export function listView(file: MockFile, query: string, confirmed: readonly stri
   const visible = words === '' ? groups : groups.filter((g) => g.rows.length > 0);
   const shown = groups.reduce((n, g) => n + g.rows.length, 0);
   const onPurpose = visible.some((g) => g.rows.some((r) => r.check?.text === text.check.chipPurpose));
-  return { state: file.mocks.length === 0 && file.scenes.length === 0 ? 'empty' : words !== '' && shown === 0 ? 'nomatch' : 'list', groups: visible, shown, total: file.mocks.length, onPurpose };
+  const played = groups.flatMap((g) => members.get(g.key) ?? []);
+  const mixed = played.some((at, i) => i > 0 && at < played[i - 1]!);
+  return { state: file.mocks.length === 0 && file.scenes.length === 0 ? 'empty' : words !== '' && shown === 0 ? 'nomatch' : 'list', groups: visible, shown, total: file.mocks.length, onPurpose, mixed };
 }
 
 // --- the header ---

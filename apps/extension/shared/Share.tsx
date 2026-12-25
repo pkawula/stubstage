@@ -14,6 +14,7 @@ import {
   type Selection,
 } from '@stubstage/core/format';
 import { DropFile } from './DropFile';
+import type { Done } from './import-done';
 import { useLanguage } from './language-react';
 import { warnView } from './network-view';
 import { text as ui } from './text/text';
@@ -72,8 +73,8 @@ export interface MockImport {
   /** Reads a mock file's text. Gives the problems when it cannot be imported. */
   openText(text: string): Promise<Problem[] | undefined>;
   setChoice(key: string, c: Choice): void;
-  /** Imports with the choices. Gives the status line when done. */
-  confirm(): Promise<string | undefined>;
+  /** Imports with the choices. Gives what came in when done. */
+  confirm(): Promise<Done | undefined>;
   reset(): void;
   setProblems(p: Problem[]): void;
   setDone(s: string | undefined): void;
@@ -120,7 +121,7 @@ export function useMockImport(confirmed: string[]): MockImport {
   // Mocks that come in switched off until their destination is confirmed (gh-55, D3): the store works out the same list.
   const waiting = useMemo(() => (opened && plan ? heldAfterImport(opened.base, plan.file, confirmed).length : 0), [opened, plan, confirmed]);
 
-  const confirm = async (): Promise<string | undefined> => {
+  const confirm = async (): Promise<Done | undefined> => {
     if (!opened) return undefined;
     const r = await store().importFile(opened.base, opened.incoming, choices);
     if (!r.ok) {
@@ -132,7 +133,7 @@ export function useMockImport(confirmed: string[]): MockImport {
     reset();
     const status = ui.share.imported({ added: c.added, replaced: c.replaced, copied: c.copied, skipped: c.skipped });
     setDone(status);
-    return status;
+    return { text: status, ids: r.value.ids };
   };
 
   const setChoice = (key: string, c: Choice) => setChoices((old) => ({ ...old, [key]: c }));

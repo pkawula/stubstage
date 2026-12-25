@@ -48,6 +48,9 @@ export const aiErrors = {
   }),
 };
 
+/** The values a closed part of the form holds, in one line: "No delay · No extra headers". */
+export const foldLine = (parts: readonly (string | false | undefined)[]): string => parts.filter(Boolean).join(' · ');
+
 /** What was removed before sending, in words ("2 headers, 1 cookie"), or "Nothing removed". */
 export function removedBy(by: { headers: number; cookies: number; tokens: number; other: number }): string {
   const parts = [

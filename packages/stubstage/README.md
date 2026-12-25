@@ -123,16 +123,17 @@ claude mcp add stubstage -- npx stubstage mcp mocks.stubstage.json
 claude mcp add playwright -- npx @playwright/mcp@latest --endpoint stubstage
 ```
 
-Changes are written to the mock file. Setup for Codex CLI, the tools and the limits are in the [MCP server guide](https://stubstage.com/docs/mcp). `mcp` is not in version 0.1.0.
+Changes are written to the mock file. Setup for Codex CLI, the tools and the limits are in the [MCP server guide](https://stubstage.com/docs/mcp). `mcp` needs a version newer than 0.2.0.
 
 ## For AI agents
 
-The package ships a [short guide for AI agents](https://github.com/pkawula/stubstage/blob/main/packages/stubstage/skills/stubstage/SKILL.md) to the file format and its use here. Once installed, it is at `node_modules/stubstage/skills/stubstage/SKILL.md` and fits your version.
+The package ships a [short guide for AI agents](https://github.com/pkawula/stubstage/blob/main/packages/stubstage/skills/stubstage/SKILL.md) to the file format, tests, the command line and the MCP server. Once installed, it is at `node_modules/stubstage/skills/stubstage/SKILL.md`.
 
-For Claude Code, link it as a skill. It then updates with the package:
+Add it to your agents as a skill with the [`skills` CLI](https://github.com/vercel-labs/skills):
 
 ```sh
-mkdir -p .claude/skills && ln -s ../../node_modules/stubstage/skills/stubstage .claude/skills/stubstage
+npx skills sync                     # recommended: fits the installed version
+npx skills add pkawula/stubstage    # follows `main`, which can be ahead of npm
 ```
 
 For other agents, paste this line in `AGENTS.md`:
@@ -140,8 +141,6 @@ For other agents, paste this line in `AGENTS.md`:
 ```md
 To mock API answers in Playwright tests with Stubstage, read `node_modules/stubstage/skills/stubstage/SKILL.md` first.
 ```
-
-On Windows, or without symlinks, use that line or copy the folder.
 
 ## Limits
 
