@@ -1,0 +1,79 @@
+throwaway clone: version=0.0.6, origin/main = HEAD; tags: npm-v0.2.0 v0.0.5 
+$ [check] Is there a new version to release?
+0.0.6 is new: it will be released
+-> exit 0
+outputs: release=true tag=v0.0.6 
+$ [check] node packages/stubstage/scripts/release-notes.mjs "$NOTES" extension
+## Fixed
+
+- Run the translation checker over unchecked pl, de, es and ja texts
+- Correct one German and two Japanese texts left by the translation check
+- Skip WebSocket mocks with request or response changes, and warn about skipped ones
+
+[Install the extension](https://stubstage.com/install)
+
+-> exit 0
+$ [check] pnpm install --frozen-lockfile
+Scope: all 5 workspace projects
+Lockfile is up to date, resolution step is skipped
+Already up to date
+[WARN] Failed to create bin at <clone>/apps/extension/node_modules/.bin/stubstage. ENOENT: no such file or directory, open '<clone>/packages/stubstage/dist/cli.mjs'
+
+[WARN] Failed to create bin at <clone>/apps/extension/node_modules/.bin/stubstage. ENOENT: no such file or directory, open '<clone>/apps/extension/node_modules/stubstage/dist/cli.mjs'
+Done in 3.8s using pnpm v11.1.2
+-> exit 0
+$ [check] git diff --exit-code -- apps/extension/shared/text/messages.generated.ts
+-> exit 0
+$ [check] pnpm --filter @stubstage/extension zip
+$ node scripts/i18n.mjs compile && wxt zip
+
+WXT 0.21.5
+i Building chrome-mv3 for production with Vite 8.4.1
+Σ Total size: 2.85 MB                                                      
+i Zipping extension...
+√ Zipped extension in 313 ms
+  └─ .output/stubstageextension-0.0.6-chrome.zip  837.77 kB
+Σ Total size: 837.77 kB                         
+√ Finished in 2.391 s
+-> exit 0
+apps/extension/.output/stubstageextension-0.0.6-chrome.zip
+$ [check] Keep the one zip
+-> exit 0
+handed on: stubstageextension-0.0.6-chrome.zip
+manifest version in it: 0.0.6
+
+=== Keep the one zip, bad inputs (AC-7)
+-- no zip
+$ [check] Keep the one zip
+expected one zip in apps/extension/.output, found 0
+-> exit 1
+-- two zips
+$ [check] Keep the one zip
+expected one zip in apps/extension/.output, found 2
+-> exit 1
+-- wrong version
+$ [check] Keep the one zip
+the zip has version 0.0.6, the release is v0.0.7
+-> exit 1
+nothing copied
+
+=== local tag v0.0.6 exists (on an older commit)
+$ [check] Is there a new version to release?
+the tag v0.0.6 exists, so 0.0.6 was released before: checks only
+-> exit 0
+outputs: release=false tag=v0.0.6 
+Deleted tag 'v0.0.6' (was 55d057b)
+
+=== other products' tags do not count
+$ [check] Is there a new version to release?
+0.0.6 is new: it will be released
+-> exit 0
+outputs: release=true tag=v0.0.6 
+Deleted tag 'npm-v0.0.6' (was 91dcaed)
+Deleted tag 'website-v0.0.6' (was 91dcaed)
+
+=== main, version not plain X.Y.Z (AC-3)
+$ [check] Is there a new version to release?
+check-release: package version "0.0.6-beta.1": only plain X.Y.Z versions are released
+-> exit 1
+outputs: 

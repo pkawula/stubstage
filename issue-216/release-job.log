@@ -1,0 +1,253 @@
+commit=91dcaed other=55d057b TAG=v0.0.6 zip=stubstageextension-0.0.6-chrome.zip
+
+=== 1 new version (AC-8)
+$ [release] Tag the checked commit
+-> exit 0
+$ [release] Draft the release
+https://example.invalid/v0.0.6
+-> exit 0
+job result: success
+state changed: yes
+calls:
+  gh api repos/pkawula/stubstage/git/matching-refs/tags/v0.0.6 --jq .\[\]\ \|\ select\(.ref\ ==\ \"refs/tags/v0.0.6\"\)\ \|\ .object.sha [GH_REPO=pkawula/stubstage token=set]
+  gh api repos/pkawula/stubstage/git/refs -f ref=refs/tags/v0.0.6 -f sha=91dcaeda2fd9df5a58a7d419e29e8c1dd807cb85 --jq .object.sha [GH_REPO=pkawula/stubstage token=set]
+  gh release list --limit 100 --json tagName\,isDraft --jq .\[\]\ \|\ select\(.tagName\ ==\ \"v0.0.6\"\)\ \|\ .isDraft [GH_REPO=pkawula/stubstage token=set]
+  gh release create v0.0.6 stubstageextension-0.0.6-chrome.zip --draft --verify-tag --title stubstage\ 0.0.6\ \(extension\) --notes-file notes.md [GH_REPO=pkawula/stubstage token=set]
+tags: [{"ref":"refs/tags/v0.0.6","sha":"91dcaed"}]
+releases: [{"tagName":"v0.0.6","isDraft":true,"title":"stubstage 0.0.6 (extension)","body":"## Fixed\n\n- Run the translatio","assets":[{"name":"stubstageextension-0.0.6-chrome.zip","state":"uploaded"}]}]
+notes identical to file: yes
+
+=== 1b same job run again (draft with zip)
+$ [release] Tag the checked commit
+-> exit 0
+$ [release] Draft the release
+-> exit 0
+job result: success
+state changed: no
+calls:
+  gh api repos/pkawula/stubstage/git/matching-refs/tags/v0.0.6 --jq .\[\]\ \|\ select\(.ref\ ==\ \"refs/tags/v0.0.6\"\)\ \|\ .object.sha [GH_REPO=pkawula/stubstage token=set]
+  gh release list --limit 100 --json tagName\,isDraft --jq .\[\]\ \|\ select\(.tagName\ ==\ \"v0.0.6\"\)\ \|\ .isDraft [GH_REPO=pkawula/stubstage token=set]
+  gh release view v0.0.6 --json assets --jq .assets\[\]\ \|\ select\(.name\ ==\ \"stubstageextension-0.0.6-chrome.zip\"\ and\ .state\ ==\ \"uploaded\"\)\ \|\ .name [GH_REPO=pkawula/stubstage token=set]
+tags: [{"ref":"refs/tags/v0.0.6","sha":"91dcaed"}]
+releases: [{"tagName":"v0.0.6","isDraft":true,"title":"stubstage 0.0.6 (extension)","body":"## Fixed\n\n- Run the translatio","assets":[{"name":"stubstageextension-0.0.6-chrome.zip","state":"uploaded"}]}]
+
+=== 2 tag on this commit, no release (AC-9)
+$ [release] Tag the checked commit
+-> exit 0
+$ [release] Draft the release
+https://example.invalid/v0.0.6
+-> exit 0
+job result: success
+state changed: yes
+calls:
+  gh api repos/pkawula/stubstage/git/matching-refs/tags/v0.0.6 --jq .\[\]\ \|\ select\(.ref\ ==\ \"refs/tags/v0.0.6\"\)\ \|\ .object.sha [GH_REPO=pkawula/stubstage token=set]
+  gh release list --limit 100 --json tagName\,isDraft --jq .\[\]\ \|\ select\(.tagName\ ==\ \"v0.0.6\"\)\ \|\ .isDraft [GH_REPO=pkawula/stubstage token=set]
+  gh release create v0.0.6 stubstageextension-0.0.6-chrome.zip --draft --verify-tag --title stubstage\ 0.0.6\ \(extension\) --notes-file notes.md [GH_REPO=pkawula/stubstage token=set]
+tags: [{"ref":"refs/tags/v0.0.6","sha":"91dcaed"}]
+releases: [{"tagName":"v0.0.6","isDraft":true,"title":"stubstage 0.0.6 (extension)","body":"## Fixed\n\n- Run the translatio","assets":[{"name":"stubstageextension-0.0.6-chrome.zip","state":"uploaded"}]}]
+
+=== 3 draft without the zip: zip added, notes stay
+$ [release] Tag the checked commit
+-> exit 0
+$ [release] Draft the release
+-> exit 0
+job result: success
+state changed: yes
+calls:
+  gh api repos/pkawula/stubstage/git/matching-refs/tags/v0.0.6 --jq .\[\]\ \|\ select\(.ref\ ==\ \"refs/tags/v0.0.6\"\)\ \|\ .object.sha [GH_REPO=pkawula/stubstage token=set]
+  gh release list --limit 100 --json tagName\,isDraft --jq .\[\]\ \|\ select\(.tagName\ ==\ \"v0.0.6\"\)\ \|\ .isDraft [GH_REPO=pkawula/stubstage token=set]
+  gh release view v0.0.6 --json assets --jq .assets\[\]\ \|\ select\(.name\ ==\ \"stubstageextension-0.0.6-chrome.zip\"\ and\ .state\ ==\ \"uploaded\"\)\ \|\ .name [GH_REPO=pkawula/stubstage token=set]
+  gh release upload v0.0.6 stubstageextension-0.0.6-chrome.zip --clobber [GH_REPO=pkawula/stubstage token=set]
+tags: [{"ref":"refs/tags/v0.0.6","sha":"91dcaed"}]
+releases: [{"tagName":"v0.0.6","isDraft":true,"title":"t","body":"owner-edited notes","assets":[{"name":"stubstageextension-0.0.6-chrome.zip","state":"uploaded"}]}]
+
+=== 4 draft with a half-uploaded zip: replaced
+$ [release] Tag the checked commit
+-> exit 0
+$ [release] Draft the release
+-> exit 0
+job result: success
+state changed: yes
+calls:
+  gh api repos/pkawula/stubstage/git/matching-refs/tags/v0.0.6 --jq .\[\]\ \|\ select\(.ref\ ==\ \"refs/tags/v0.0.6\"\)\ \|\ .object.sha [GH_REPO=pkawula/stubstage token=set]
+  gh release list --limit 100 --json tagName\,isDraft --jq .\[\]\ \|\ select\(.tagName\ ==\ \"v0.0.6\"\)\ \|\ .isDraft [GH_REPO=pkawula/stubstage token=set]
+  gh release view v0.0.6 --json assets --jq .assets\[\]\ \|\ select\(.name\ ==\ \"stubstageextension-0.0.6-chrome.zip\"\ and\ .state\ ==\ \"uploaded\"\)\ \|\ .name [GH_REPO=pkawula/stubstage token=set]
+  gh release upload v0.0.6 stubstageextension-0.0.6-chrome.zip --clobber [GH_REPO=pkawula/stubstage token=set]
+tags: [{"ref":"refs/tags/v0.0.6","sha":"91dcaed"}]
+releases: [{"tagName":"v0.0.6","isDraft":true,"title":"t","body":"owner-edited notes","assets":[{"name":"stubstageextension-0.0.6-chrome.zip","state":"uploaded"}]}]
+
+=== 5 draft with the zip: nothing changes
+$ [release] Tag the checked commit
+-> exit 0
+$ [release] Draft the release
+-> exit 0
+job result: success
+state changed: no
+calls:
+  gh api repos/pkawula/stubstage/git/matching-refs/tags/v0.0.6 --jq .\[\]\ \|\ select\(.ref\ ==\ \"refs/tags/v0.0.6\"\)\ \|\ .object.sha [GH_REPO=pkawula/stubstage token=set]
+  gh release list --limit 100 --json tagName\,isDraft --jq .\[\]\ \|\ select\(.tagName\ ==\ \"v0.0.6\"\)\ \|\ .isDraft [GH_REPO=pkawula/stubstage token=set]
+  gh release view v0.0.6 --json assets --jq .assets\[\]\ \|\ select\(.name\ ==\ \"stubstageextension-0.0.6-chrome.zip\"\ and\ .state\ ==\ \"uploaded\"\)\ \|\ .name [GH_REPO=pkawula/stubstage token=set]
+tags: [{"ref":"refs/tags/v0.0.6","sha":"91dcaed"}]
+releases: [{"tagName":"v0.0.6","isDraft":true,"title":"t","body":"owner-edited notes","assets":[{"name":"stubstageextension-0.0.6-chrome.zip","state":"uploaded"}]}]
+
+=== 6 published release: nothing changes
+$ [release] Tag the checked commit
+-> exit 0
+$ [release] Draft the release
+-> exit 0
+job result: success
+state changed: no
+calls:
+  gh api repos/pkawula/stubstage/git/matching-refs/tags/v0.0.6 --jq .\[\]\ \|\ select\(.ref\ ==\ \"refs/tags/v0.0.6\"\)\ \|\ .object.sha [GH_REPO=pkawula/stubstage token=set]
+  gh release list --limit 100 --json tagName\,isDraft --jq .\[\]\ \|\ select\(.tagName\ ==\ \"v0.0.6\"\)\ \|\ .isDraft [GH_REPO=pkawula/stubstage token=set]
+tags: [{"ref":"refs/tags/v0.0.6","sha":"91dcaed"}]
+releases: [{"tagName":"v0.0.6","isDraft":false,"title":"t","body":"owner-edited notes","assets":[{"name":"stubstageextension-0.0.6-chrome.zip","state":"uploaded"}]}]
+
+=== 6b published release without zip: nothing changes
+$ [release] Tag the checked commit
+-> exit 0
+$ [release] Draft the release
+-> exit 0
+job result: success
+state changed: no
+calls:
+  gh api repos/pkawula/stubstage/git/matching-refs/tags/v0.0.6 --jq .\[\]\ \|\ select\(.ref\ ==\ \"refs/tags/v0.0.6\"\)\ \|\ .object.sha [GH_REPO=pkawula/stubstage token=set]
+  gh release list --limit 100 --json tagName\,isDraft --jq .\[\]\ \|\ select\(.tagName\ ==\ \"v0.0.6\"\)\ \|\ .isDraft [GH_REPO=pkawula/stubstage token=set]
+tags: [{"ref":"refs/tags/v0.0.6","sha":"91dcaed"}]
+releases: [{"tagName":"v0.0.6","isDraft":false,"title":"t","body":"owner-edited notes","assets":[]}]
+
+=== 7 tag on another commit: fails, nothing changes
+$ [release] Tag the checked commit
+v0.0.6 is on another commit: 55d057bf4409d1c5d2e2402979b7863d5aeba214
+-> exit 1
+job result: FAILURE
+state changed: no
+calls:
+  gh api repos/pkawula/stubstage/git/matching-refs/tags/v0.0.6 --jq .\[\]\ \|\ select\(.ref\ ==\ \"refs/tags/v0.0.6\"\)\ \|\ .object.sha [GH_REPO=pkawula/stubstage token=set]
+tags: [{"ref":"refs/tags/v0.0.6","sha":"55d057b"}]
+releases: []
+
+=== 7b tag on another commit, draft exists: fails, nothing changes
+$ [release] Tag the checked commit
+v0.0.6 is on another commit: 55d057bf4409d1c5d2e2402979b7863d5aeba214
+-> exit 1
+job result: FAILURE
+state changed: no
+calls:
+  gh api repos/pkawula/stubstage/git/matching-refs/tags/v0.0.6 --jq .\[\]\ \|\ select\(.ref\ ==\ \"refs/tags/v0.0.6\"\)\ \|\ .object.sha [GH_REPO=pkawula/stubstage token=set]
+tags: [{"ref":"refs/tags/v0.0.6","sha":"55d057b"}]
+releases: [{"tagName":"v0.0.6","isDraft":true,"title":"t","body":"owner-edited notes","assets":[]}]
+
+=== 8 cannot read refs: fails
+$ [release] Tag the checked commit
+gh: HTTP 500
+-> exit 1
+job result: FAILURE
+state changed: no
+calls:
+  gh api repos/pkawula/stubstage/git/matching-refs/tags/v0.0.6 --jq .\[\]\ \|\ select\(.ref\ ==\ \"refs/tags/v0.0.6\"\)\ \|\ .object.sha [GH_REPO=pkawula/stubstage token=set]
+tags: []
+releases: []
+
+=== 9 cannot list releases: fails
+$ [release] Tag the checked commit
+-> exit 0
+$ [release] Draft the release
+gh: HTTP 500
+-> exit 1
+job result: FAILURE
+state changed: no
+calls:
+  gh api repos/pkawula/stubstage/git/matching-refs/tags/v0.0.6 --jq .\[\]\ \|\ select\(.ref\ ==\ \"refs/tags/v0.0.6\"\)\ \|\ .object.sha [GH_REPO=pkawula/stubstage token=set]
+  gh release list --limit 100 --json tagName\,isDraft --jq .\[\]\ \|\ select\(.tagName\ ==\ \"v0.0.6\"\)\ \|\ .isDraft [GH_REPO=pkawula/stubstage token=set]
+tags: [{"ref":"refs/tags/v0.0.6","sha":"91dcaed"}]
+releases: []
+
+=== 10 cannot view the draft: fails
+$ [release] Tag the checked commit
+-> exit 0
+$ [release] Draft the release
+gh: HTTP 500
+-> exit 1
+job result: FAILURE
+state changed: no
+calls:
+  gh api repos/pkawula/stubstage/git/matching-refs/tags/v0.0.6 --jq .\[\]\ \|\ select\(.ref\ ==\ \"refs/tags/v0.0.6\"\)\ \|\ .object.sha [GH_REPO=pkawula/stubstage token=set]
+  gh release list --limit 100 --json tagName\,isDraft --jq .\[\]\ \|\ select\(.tagName\ ==\ \"v0.0.6\"\)\ \|\ .isDraft [GH_REPO=pkawula/stubstage token=set]
+  gh release view v0.0.6 --json assets --jq .assets\[\]\ \|\ select\(.name\ ==\ \"stubstageextension-0.0.6-chrome.zip\"\ and\ .state\ ==\ \"uploaded\"\)\ \|\ .name [GH_REPO=pkawula/stubstage token=set]
+tags: [{"ref":"refs/tags/v0.0.6","sha":"91dcaed"}]
+releases: [{"tagName":"v0.0.6","isDraft":true,"title":"t","body":"owner-edited notes","assets":[]}]
+
+=== 11 tag creation refused: fails
+$ [release] Tag the checked commit
+gh: HTTP 403
+-> exit 1
+job result: FAILURE
+state changed: no
+calls:
+  gh api repos/pkawula/stubstage/git/matching-refs/tags/v0.0.6 --jq .\[\]\ \|\ select\(.ref\ ==\ \"refs/tags/v0.0.6\"\)\ \|\ .object.sha [GH_REPO=pkawula/stubstage token=set]
+  gh api repos/pkawula/stubstage/git/refs -f ref=refs/tags/v0.0.6 -f sha=91dcaeda2fd9df5a58a7d419e29e8c1dd807cb85 --jq .object.sha [GH_REPO=pkawula/stubstage token=set]
+tags: []
+releases: []
+
+=== 12a create fails during upload (draft left with half zip)
+$ [release] Tag the checked commit
+-> exit 0
+$ [release] Draft the release
+gh: upload failed
+-> exit 1
+job result: FAILURE
+state changed: yes
+calls:
+  gh api repos/pkawula/stubstage/git/matching-refs/tags/v0.0.6 --jq .\[\]\ \|\ select\(.ref\ ==\ \"refs/tags/v0.0.6\"\)\ \|\ .object.sha [GH_REPO=pkawula/stubstage token=set]
+  gh api repos/pkawula/stubstage/git/refs -f ref=refs/tags/v0.0.6 -f sha=91dcaeda2fd9df5a58a7d419e29e8c1dd807cb85 --jq .object.sha [GH_REPO=pkawula/stubstage token=set]
+  gh release list --limit 100 --json tagName\,isDraft --jq .\[\]\ \|\ select\(.tagName\ ==\ \"v0.0.6\"\)\ \|\ .isDraft [GH_REPO=pkawula/stubstage token=set]
+  gh release create v0.0.6 stubstageextension-0.0.6-chrome.zip --draft --verify-tag --title stubstage\ 0.0.6\ \(extension\) --notes-file notes.md [GH_REPO=pkawula/stubstage token=set]
+tags: [{"ref":"refs/tags/v0.0.6","sha":"91dcaed"}]
+releases: [{"tagName":"v0.0.6","isDraft":true,"title":"stubstage 0.0.6 (extension)","body":"## Fixed\n\n- Run the translatio","assets":[{"name":"stubstageextension-0.0.6-chrome.zip","state":"starter"}]}]
+
+=== 12b re-run of failed job
+$ [release] Tag the checked commit
+-> exit 0
+$ [release] Draft the release
+-> exit 0
+job result: success
+state changed: yes
+calls:
+  gh api repos/pkawula/stubstage/git/matching-refs/tags/v0.0.6 --jq .\[\]\ \|\ select\(.ref\ ==\ \"refs/tags/v0.0.6\"\)\ \|\ .object.sha [GH_REPO=pkawula/stubstage token=set]
+  gh release list --limit 100 --json tagName\,isDraft --jq .\[\]\ \|\ select\(.tagName\ ==\ \"v0.0.6\"\)\ \|\ .isDraft [GH_REPO=pkawula/stubstage token=set]
+  gh release view v0.0.6 --json assets --jq .assets\[\]\ \|\ select\(.name\ ==\ \"stubstageextension-0.0.6-chrome.zip\"\ and\ .state\ ==\ \"uploaded\"\)\ \|\ .name [GH_REPO=pkawula/stubstage token=set]
+  gh release upload v0.0.6 stubstageextension-0.0.6-chrome.zip --clobber [GH_REPO=pkawula/stubstage token=set]
+tags: [{"ref":"refs/tags/v0.0.6","sha":"91dcaed"}]
+releases: [{"tagName":"v0.0.6","isDraft":true,"title":"stubstage 0.0.6 (extension)","body":"## Fixed\n\n- Run the translatio","assets":[{"name":"stubstageextension-0.0.6-chrome.zip","state":"uploaded"}]}]
+
+=== 13a zip upload fails
+$ [release] Tag the checked commit
+-> exit 0
+$ [release] Draft the release
+gh: HTTP 500
+-> exit 1
+job result: FAILURE
+state changed: no
+calls:
+  gh api repos/pkawula/stubstage/git/matching-refs/tags/v0.0.6 --jq .\[\]\ \|\ select\(.ref\ ==\ \"refs/tags/v0.0.6\"\)\ \|\ .object.sha [GH_REPO=pkawula/stubstage token=set]
+  gh release list --limit 100 --json tagName\,isDraft --jq .\[\]\ \|\ select\(.tagName\ ==\ \"v0.0.6\"\)\ \|\ .isDraft [GH_REPO=pkawula/stubstage token=set]
+  gh release view v0.0.6 --json assets --jq .assets\[\]\ \|\ select\(.name\ ==\ \"stubstageextension-0.0.6-chrome.zip\"\ and\ .state\ ==\ \"uploaded\"\)\ \|\ .name [GH_REPO=pkawula/stubstage token=set]
+  gh release upload v0.0.6 stubstageextension-0.0.6-chrome.zip --clobber [GH_REPO=pkawula/stubstage token=set]
+tags: [{"ref":"refs/tags/v0.0.6","sha":"91dcaed"}]
+releases: [{"tagName":"v0.0.6","isDraft":true,"title":"t","body":"owner-edited notes","assets":[]}]
+
+=== 13b re-run of failed job
+$ [release] Tag the checked commit
+-> exit 0
+$ [release] Draft the release
+-> exit 0
+job result: success
+state changed: yes
+calls:
+  gh api repos/pkawula/stubstage/git/matching-refs/tags/v0.0.6 --jq .\[\]\ \|\ select\(.ref\ ==\ \"refs/tags/v0.0.6\"\)\ \|\ .object.sha [GH_REPO=pkawula/stubstage token=set]
+  gh release list --limit 100 --json tagName\,isDraft --jq .\[\]\ \|\ select\(.tagName\ ==\ \"v0.0.6\"\)\ \|\ .isDraft [GH_REPO=pkawula/stubstage token=set]
+  gh release view v0.0.6 --json assets --jq .assets\[\]\ \|\ select\(.name\ ==\ \"stubstageextension-0.0.6-chrome.zip\"\ and\ .state\ ==\ \"uploaded\"\)\ \|\ .name [GH_REPO=pkawula/stubstage token=set]
+  gh release upload v0.0.6 stubstageextension-0.0.6-chrome.zip --clobber [GH_REPO=pkawula/stubstage token=set]
+tags: [{"ref":"refs/tags/v0.0.6","sha":"91dcaed"}]
+releases: [{"tagName":"v0.0.6","isDraft":true,"title":"t","body":"owner-edited notes","assets":[{"name":"stubstageextension-0.0.6-chrome.zip","state":"uploaded"}]}]

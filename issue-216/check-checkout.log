@@ -1,0 +1,33 @@
+HEAD=55d057b version=0.0.5
+
+=== GITHUB_REF=refs/heads/issue-216-extension-releases
+$ [check] Is there a new version to release?
+refs/heads/issue-216-extension-releases is not main: checks only
+-> exit 0
+outputs: release=false tag=v0.0.5 
+$ [check] node packages/stubstage/scripts/release-notes.mjs "$NOTES" extension
+## Fixed
+
+- Run the translation checker over unchecked pl, de, es and ja texts
+- Correct one German and two Japanese texts left by the translation check
+- Skip WebSocket mocks with request or response changes, and warn about skipped ones
+
+[Install the extension](https://stubstage.com/install)
+
+-> exit 0
+
+=== GITHUB_REF=refs/heads/main
+$ [check] Is there a new version to release?
+check-release: the commit is not in main
+-> exit 1
+outputs: 
+$ [check] node packages/stubstage/scripts/release-notes.mjs "$NOTES" extension
+## Fixed
+
+- Run the translation checker over unchecked pl, de, es and ja texts
+- Correct one German and two Japanese texts left by the translation check
+- Skip WebSocket mocks with request or response changes, and warn about skipped ones
+
+[Install the extension](https://stubstage.com/install)
+
+-> exit 0

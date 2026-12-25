@@ -1,0 +1,47 @@
+=== AC-10/11 extra cases, throwaway clone
+-- synthetic commits
+$ [check] node packages/stubstage/scripts/release-notes.mjs "$NOTES" extension
+## Breaking changes
+- Breaking one
+## New
+- Mixed scopes @​someone
+- No scope
+## Fixed
+- Run the translation checker over unchecked pl, de, es and ja texts
+- Correct one German and two Japanese texts left by the translation check
+- Skip WebSocket mocks with request or response changes, and warn about skipped ones
+- Core only
+## Faster
+- Faster one
+[Install the extension](https://stubstage.com/install)
+-> exit 0
+-- website-v/npm-v tags on HEAD do not move the starting point
+$ [check] node packages/stubstage/scripts/release-notes.mjs "$NOTES" extension
+## Breaking changes
+- Breaking one
+## New
+- Mixed scopes @​someone
+- No scope
+## Fixed
+- Run the translation checker over unchecked pl, de, es and ja texts
+- Correct one German and two Japanese texts left by the translation check
+- Skip WebSocket mocks with request or response changes, and warn about skipped ones
+- Core only
+## Faster
+- Faster one
+[Install the extension](https://stubstage.com/install)
+-> exit 0
+same
+-- no user-visible change
+$ [check] node packages/stubstage/scripts/release-notes.mjs "$NOTES" extension
+No changes for users of the extension.
+[Install the extension](https://stubstage.com/install)
+-> exit 0
+-- no v* tag
+$ [check] node packages/stubstage/scripts/release-notes.mjs "$NOTES" extension
+file://<clone>/packages/stubstage/scripts/release-notes.mjs:43
+  if (!last) throw new Error(`no ${tagPrefix}* tag to start from`);
+                   ^
+Error: no v* tag to start from
+Node.js v22.24.0
+-> exit 1
