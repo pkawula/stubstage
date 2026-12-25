@@ -2,7 +2,6 @@
 
 Phases run in order, with no dates or estimates. The website (phase 5) may run beside phases 2 to 4. v1 is phases 0 to 6.
 
-- Board: https://github.com/users/pkawula/projects/2
 - Designs (private): https://claude.ai/artifact/4RvDdGsTqpPGEYPnF3jafd
 
 ## 0. Proof

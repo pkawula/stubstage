@@ -27,7 +27,7 @@ No account, no tracking, no analytics, no remote code. Mocks stay on your comput
 
 ## Status
 
-Early development, not yet in the Chrome Web Store. See [docs/ROADMAP.md](docs/ROADMAP.md) and the [project board](https://github.com/users/pkawula/projects/2).
+Early development. [Install it from the Chrome Web Store](https://stubstage.com/install). See [docs/ROADMAP.md](docs/ROADMAP.md) for what comes next.
 
 ## Development
 

@@ -442,7 +442,8 @@ describe('privacy page: data that leaves the browser (#149)', () => {
     expect(priv).toMatch(/AI[^.]*provider you choose/);
     expect(priv).toContain('https://stubstage.com/privacy');
     const status = readme.slice(readme.indexOf('## Status'), readme.indexOf('## Development'));
-    expect(status).toContain('Early development, not yet in the Chrome Web Store');
+    expect(status).toContain('[Install it from the Chrome Web Store](https://stubstage.com/install)');
+    expect(status).not.toContain('not yet in the Chrome Web Store');
     expect(status).toContain('docs/ROADMAP.md');
     expect(status).not.toMatch(/planned/);
     expect(read('../../../docs/MARKETING.md')).not.toContain('collects nothing');
