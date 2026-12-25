@@ -172,6 +172,11 @@ test.describe('#211: the list', () => {
     expect(await p.getByRole('menu').evaluate((e) => { const r = e.getBoundingClientRect(); return r.top >= 0 && r.bottom <= innerHeight && r.left >= 0 && r.right <= innerWidth; })).toBe(true);
     await p.keyboard.press('Escape');
     await expect(more(p, 'More for Mock 11')).toBeFocused();
+    // a message that is showing never covers an open menu
+    await pick(p, 'More for Mock 11', 'Copy');
+    await expect(p.locator('.toast.on')).toBeVisible();
+    await openMore(p, 'More for Mock 11');
+    for (const item of await items.all()) expect(await item.evaluate((e) => { const r = e.getBoundingClientRect(); return e.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)); })).toBe(true);
   });
 });
 

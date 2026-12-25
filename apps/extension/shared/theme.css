@@ -487,7 +487,7 @@ textarea.box[aria-invalid='true'] { border-width: 1px; box-shadow: inset 0 0 0 1
 .more { position: relative; flex: none; }
 .more > button.icon { color: var(--ink); }
 .more > button.icon:hover, .more > button.icon[aria-expanded='true'] { background: var(--sub); }
-.more-menu { position: absolute; z-index: 6; inset-inline-end: 0; display: flex; flex-direction: column; width: max-content; min-width: min(200px, calc(100vw - 32px)); max-width: calc(100vw - 32px); padding: 6px 0; border: 1px solid var(--muted); border-radius: 10px; background: var(--bg); box-shadow: 0 6px 20px rgb(33 10 27 / 0.25); }
+.more-menu { position: absolute; z-index: 9; inset-inline-end: 0; display: flex; flex-direction: column; width: max-content; min-width: min(200px, calc(100vw - 32px)); max-width: calc(100vw - 32px); padding: 6px 0; border: 1px solid var(--muted); border-radius: 10px; background: var(--bg); box-shadow: 0 6px 20px rgb(33 10 27 / 0.25); }
 .more-menu.down { top: calc(100% + 4px); }
 .more-menu.up { bottom: calc(100% + 4px); }
 .more-menu button { padding: 6px 16px; border: 0; border-radius: 0; background: transparent; color: var(--ink); font-weight: 600; text-align: start; }
