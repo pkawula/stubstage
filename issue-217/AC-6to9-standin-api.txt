@@ -1,0 +1,77 @@
+## failure
+wait-cloudflare: the Cloudflare build ended with "failure"
+exit 1
+request 1: GET /repos/pkawula/stubstage/commits/<sha>/check-runs?check_name=Workers%20Builds%3A%20stubstage&filter=all&per_page=100 -> 200
+
+## cancelled
+wait-cloudflare: the Cloudflare build ended with "cancelled"
+exit 1
+request 1: GET /repos/pkawula/stubstage/commits/<sha>/check-runs?check_name=Workers%20Builds%3A%20stubstage&filter=all&per_page=100 -> 200
+
+## skipped
+wait-cloudflare: the Cloudflare build ended with "skipped"
+exit 1
+request 1: GET /repos/pkawula/stubstage/commits/<sha>/check-runs?check_name=Workers%20Builds%3A%20stubstage&filter=all&per_page=100 -> 200
+
+## neutral
+wait-cloudflare: the Cloudflare build ended with "neutral"
+exit 1
+request 1: GET /repos/pkawula/stubstage/commits/<sha>/check-runs?check_name=Workers%20Builds%3A%20stubstage&filter=all&per_page=100 -> 200
+
+## timed_out
+wait-cloudflare: the Cloudflare build ended with "timed_out"
+exit 1
+request 1: GET /repos/pkawula/stubstage/commits/<sha>/check-runs?check_name=Workers%20Builds%3A%20stubstage&filter=all&per_page=100 -> 200
+
+## other-app-newer
+wait-cloudflare: the Cloudflare build ended with "failure"
+exit 1
+request 1: GET /repos/pkawula/stubstage/commits/<sha>/check-runs?check_name=Workers%20Builds%3A%20stubstage&filter=all&per_page=100 -> 200
+
+## retry-newest-ok
+the Cloudflare build succeeded
+exit 0
+request 1: GET /repos/pkawula/stubstage/commits/<sha>/check-runs?check_name=Workers%20Builds%3A%20stubstage&filter=all&per_page=100 -> 200
+
+## retry-newest-bad
+wait-cloudflare: the Cloudflare build ended with "failure"
+exit 1
+request 1: GET /repos/pkawula/stubstage/commits/<sha>/check-runs?check_name=Workers%20Builds%3A%20stubstage&filter=all&per_page=100 -> 200
+
+## pending-then-success
+the Cloudflare build is in_progress
+the Cloudflare build succeeded
+exit 0
+request 1: GET /repos/pkawula/stubstage/commits/<sha>/check-runs?check_name=Workers%20Builds%3A%20stubstage&filter=all&per_page=100 -> 200
+request 2: GET /repos/pkawula/stubstage/commits/<sha>/check-runs?check_name=Workers%20Builds%3A%20stubstage&filter=all&per_page=100 -> 200
+
+## queued-then-success
+the Cloudflare build is queued
+the Cloudflare build succeeded
+exit 0
+request 1: GET /repos/pkawula/stubstage/commits/<sha>/check-runs?check_name=Workers%20Builds%3A%20stubstage&filter=all&per_page=100 -> 200
+request 2: GET /repos/pkawula/stubstage/commits/<sha>/check-runs?check_name=Workers%20Builds%3A%20stubstage&filter=all&per_page=100 -> 200
+
+## api-500-then-success
+cannot read the check runs: GitHub answered 500
+the Cloudflare build succeeded
+exit 0
+request 1: GET /repos/pkawula/stubstage/commits/<sha>/check-runs?check_name=Workers%20Builds%3A%20stubstage&filter=all&per_page=100 -> 500
+request 2: GET /repos/pkawula/stubstage/commits/<sha>/check-runs?check_name=Workers%20Builds%3A%20stubstage&filter=all&per_page=100 -> 200
+
+## missing-then-success
+the Cloudflare build is missing
+the Cloudflare build succeeded
+exit 0
+request 1: GET /repos/pkawula/stubstage/commits/<sha>/check-runs?check_name=Workers%20Builds%3A%20stubstage&filter=all&per_page=100 -> 200
+request 2: GET /repos/pkawula/stubstage/commits/<sha>/check-runs?check_name=Workers%20Builds%3A%20stubstage&filter=all&per_page=100 -> 200
+
+## other-app-only
+the Cloudflare build is missing
+the Cloudflare build is missing
+the Cloudflare build is missing
+exit 124 (cut off by the harness after 75s; still polling)
+request 1: GET /repos/pkawula/stubstage/commits/<sha>/check-runs?check_name=Workers%20Builds%3A%20stubstage&filter=all&per_page=100 -> 200
+request 2: GET /repos/pkawula/stubstage/commits/<sha>/check-runs?check_name=Workers%20Builds%3A%20stubstage&filter=all&per_page=100 -> 200
+request 3: GET /repos/pkawula/stubstage/commits/<sha>/check-runs?check_name=Workers%20Builds%3A%20stubstage&filter=all&per_page=100 -> 200
+

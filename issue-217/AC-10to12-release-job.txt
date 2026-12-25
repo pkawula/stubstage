@@ -1,0 +1,88 @@
+GITHUB_SHA=f6acfd40d2388d43d2f09985e97f7184134eed46 TAG=website-v0.1.0
+
+## new version (a look-alike tag website-v0.1.0-rc exists on another commit)
+step 1: exit 0
+https://github.com/pkawula/stubstage/releases/tag/website-v0.1.0
+step 2: exit 0
+calls:
+  gh api repos/pkawula/stubstage/git/matching-refs/tags/website-v0.1.0 --jq '.[] | select(.ref == "refs/tags/website-v0.1.0") | .object.sha'
+  gh api repos/pkawula/stubstage/git/refs -f ref=refs/tags/website-v0.1.0 -f sha=f6acfd40d2388d43d2f09985e97f7184134eed46 --jq .object.sha
+  gh release list --limit 100 --json tagName --jq '.[] | select(.tagName == "website-v0.1.0") | .tagName'
+  gh release create website-v0.1.0 --verify-tag --latest=false --title 'stubstage.com 0.1.0' --notes-file notes.md
+state after: {"tags":{"website-v0.1.0-rc":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb","website-v0.1.0":"f6acfd40d2388d43d2f09985e97f7184134eed46"},"releases":[{"tag":"website-v0.1.0","title":"stubstage.com 0.1.0","draft":false,"prerelease":false,"latestFlag":"--latest=false"}]}
+
+## tag exists on this commit, release missing
+step 1: exit 0
+https://github.com/pkawula/stubstage/releases/tag/website-v0.1.0
+step 2: exit 0
+calls:
+  gh api repos/pkawula/stubstage/git/matching-refs/tags/website-v0.1.0 --jq '.[] | select(.ref == "refs/tags/website-v0.1.0") | .object.sha'
+  gh release list --limit 100 --json tagName --jq '.[] | select(.tagName == "website-v0.1.0") | .tagName'
+  gh release create website-v0.1.0 --verify-tag --latest=false --title 'stubstage.com 0.1.0' --notes-file notes.md
+state after: {"tags":{"website-v0.1.0":"f6acfd40d2388d43d2f09985e97f7184134eed46"},"releases":[{"tag":"website-v0.1.0","title":"stubstage.com 0.1.0","draft":false,"prerelease":false,"latestFlag":"--latest=false"}]}
+
+## both exist
+step 1: exit 0
+step 2: exit 0
+calls:
+  gh api repos/pkawula/stubstage/git/matching-refs/tags/website-v0.1.0 --jq '.[] | select(.ref == "refs/tags/website-v0.1.0") | .object.sha'
+  gh release list --limit 100 --json tagName --jq '.[] | select(.tagName == "website-v0.1.0") | .tagName'
+state after: {"tags":{"website-v0.1.0":"f6acfd40d2388d43d2f09985e97f7184134eed46"},"releases":[{"tag":"website-v0.1.0"}]}
+
+## tag on another commit
+website-v0.1.0 is on another commit: bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
+step 1: exit 1
+calls:
+  gh api repos/pkawula/stubstage/git/matching-refs/tags/website-v0.1.0 --jq '.[] | select(.ref == "refs/tags/website-v0.1.0") | .object.sha'
+state after: {"tags":{"website-v0.1.0":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"},"releases":[]}
+
+## tag appears on another commit at the time of tagging
+gh: Reference already exists (HTTP 422)
+step 1: exit 1
+calls:
+  gh api repos/pkawula/stubstage/git/matching-refs/tags/website-v0.1.0 --jq '.[] | select(.ref == "refs/tags/website-v0.1.0") | .object.sha'
+  gh api repos/pkawula/stubstage/git/refs -f ref=refs/tags/website-v0.1.0 -f sha=f6acfd40d2388d43d2f09985e97f7184134eed46 --jq .object.sha
+state after: {"tags":{"website-v0.1.0":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"},"releases":[]}
+
+## API failure: reading tags
+gh: HTTP 502 (stand-in)
+step 1: exit 1
+calls:
+  gh api repos/pkawula/stubstage/git/matching-refs/tags/website-v0.1.0 --jq '.[] | select(.ref == "refs/tags/website-v0.1.0") | .object.sha'
+state after: {"tags":{},"releases":[]}
+
+## API failure: creating tag
+gh: HTTP 502 (stand-in)
+step 1: exit 1
+calls:
+  gh api repos/pkawula/stubstage/git/matching-refs/tags/website-v0.1.0 --jq '.[] | select(.ref == "refs/tags/website-v0.1.0") | .object.sha'
+  gh api repos/pkawula/stubstage/git/refs -f ref=refs/tags/website-v0.1.0 -f sha=f6acfd40d2388d43d2f09985e97f7184134eed46 --jq .object.sha
+state after: {"tags":{},"releases":[]}
+
+## API failure: listing releases (tag exists)
+step 1: exit 0
+gh: HTTP 502 (stand-in)
+step 2: exit 1
+calls:
+  gh api repos/pkawula/stubstage/git/matching-refs/tags/website-v0.1.0 --jq '.[] | select(.ref == "refs/tags/website-v0.1.0") | .object.sha'
+  gh release list --limit 100 --json tagName --jq '.[] | select(.tagName == "website-v0.1.0") | .tagName'
+state after: {"tags":{"website-v0.1.0":"f6acfd40d2388d43d2f09985e97f7184134eed46"},"releases":[]}
+
+## API failure: creating release
+step 1: exit 0
+gh: HTTP 502 (stand-in)
+step 2: exit 1
+calls:
+  gh api repos/pkawula/stubstage/git/matching-refs/tags/website-v0.1.0 --jq '.[] | select(.ref == "refs/tags/website-v0.1.0") | .object.sha'
+  gh release list --limit 100 --json tagName --jq '.[] | select(.tagName == "website-v0.1.0") | .tagName'
+  gh release create website-v0.1.0 --verify-tag --latest=false --title 'stubstage.com 0.1.0' --notes-file notes.md
+state after: {"tags":{"website-v0.1.0":"f6acfd40d2388d43d2f09985e97f7184134eed46"},"releases":[]}
+
+{
+  "tag": "website-v0.1.0",
+  "title": "stubstage.com 0.1.0",
+  "draft": false,
+  "prerelease": false,
+  "latestFlag": "--latest=false",
+  "notes": "This is the first versioned release of the website.\n\n[stubstage.com](https://stubstage.com)\n"
+}

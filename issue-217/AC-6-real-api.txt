@@ -1,0 +1,9 @@
+## real GitHub API, read-only, commit 5d6a58c59420f7fa124b9af328f6497c8c207c4a
+$ GITHUB_REPOSITORY=pkawula/stubstage GITHUB_SHA=5d6a58c59420f7fa124b9af328f6497c8c207c4a NODE_USE_ENV_PROXY=1 GH_TOKEN=*** bash -e <wait step 1>
+(node:20549) [UNDICI-EHPA] Warning: EnvHttpProxyAgent is experimental, expect them to change at any time.
+(Use `node --trace-warnings ...` to show where the warning was created)
+the Cloudflare build succeeded
+exit 0
+
+## the same check runs as GitHub returns them
+160135110955	Workers Builds: stubstage	cloudflare-workers-and-pages	85455	completed	success

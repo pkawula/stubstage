@@ -1,0 +1,33 @@
+## triggers, permissions, concurrency, job conditions (parsed YAML)
+on: {"push": {"branches": ["main"], "paths": ["apps/website/package.json"]}, "workflow_dispatch": null}
+permissions: {'contents': 'read'} concurrency: {'group': 'release-website-${{ github.ref }}', 'cancel-in-progress': False}
+job check | if: github.repository == 'pkawula/stubstage' | needs: None | permissions: inherits
+     actions/checkout@11d5960a326750d5838078e36cf38b85af677262  
+     pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1  
+     actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020  
+     run: node packages/stubstage/scripts/check-release.mjs website  
+     run: node packages/stubstage/scripts/release-notes.mjs "$NOTES" website  
+     run: pnpm install --frozen-lockfile  
+     run: pnpm lint  
+     run: pnpm typecheck  
+     run: git diff --exit-code -- apps/extension/shared/text/messages.generated.ts  
+     run: pnpm test  
+     run: pnpm --filter @stubstage/website build  
+     run: node apps/website/scripts/check-dist.mjs  
+     actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02  
+job wait | if: github.repository == 'pkawula/stubstage' && github.ref == 'refs/heads/main' && needs.check.outputs.release == 'true' | needs: check | permissions: {'contents': 'read', 'checks': 'read'}
+     actions/checkout@11d5960a326750d5838078e36cf38b85af677262  
+     actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020  
+     run: node apps/website/scripts/wait-cloudflare.mjs  
+job release | if: github.repository == 'pkawula/stubstage' && github.ref == 'refs/heads/main' && needs.check.outputs.release == 'true' | needs: ['check', 'wait'] | permissions: {'contents': 'write'}
+     actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093  
+     run: sha=$(gh api "repos/$GH_REPO/git/matching-refs/tags/$TAG" --jq ".[] | select(.re  
+     run: found=$(gh release list --limit 100 --json tagName --jq ".[] | select(.tagName =  
+ci.yml run steps: 7 | missing from check job: []
+secrets./cache/cloudflare token refs: 0
+website version: 0.1.0
+
+## 30-minute limit, fake clock (no real waiting)
+always missing -> the Cloudflare build "Workers Builds: stubstage" was missing after 30 minutes [60 pauses, 30 min]
+always unfinished -> the Cloudflare build "Workers Builds: stubstage" was unfinished after 30 minutes [60 pauses, 30 min]
+API always failing -> the Cloudflare build "Workers Builds: stubstage" could not be read: GitHub answered 500 after 30 minutes [60 pauses, 30 min]

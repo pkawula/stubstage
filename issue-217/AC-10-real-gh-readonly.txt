@@ -1,0 +1,21 @@
+## real gh, read-only: the release job's two queries
+matching-refs, absent tag website-v0.1.0 -> [] exit 0
+matching-refs, existing tag npm-v0.2.0 -> [c844eaf48364d5304e234be2c779113a203228ec] exit 0
+(gh release list uses GraphQL, which this sandbox blocks with 403: NOT verified here)
+release list, absent website-v0.1.0 -> [] exit 1
+(gh release list uses GraphQL, which this sandbox blocks with 403: NOT verified here)
+release list, all tag names: not read
+gh release create flags:
+Use `--verify-tag` to abort the release if the tag doesn't already exist.
+  -d, --draft                        Save the release as a draft instead of publishing it
+      --latest                       Mark this release as "Latest" (default [automatic based on date and version]). --latest=false to explicitly NOT set as latest
+  -F, --notes-file file              Read release notes from file (use "-" to read from standard input)
+  -p, --prerelease                   Mark the release as a prerelease
+  -t, --title string                 Release title
+      --verify-tag                   Abort in case the git tag doesn't already exist in the remote repository
+  $ gh release create v1.2.3 --latest=false
+gh release list --help, JSON fields:
+JSON FIELDS
+  createdAt, isDraft, isImmutable, isLatest, isPrerelease, name, publishedAt,
+  tagName
+REST (read-only) releases: npm-v0.2.0 

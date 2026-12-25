@@ -1,0 +1,158 @@
+## A branch ref: checks only
+$ GITHUB_REF=refs/heads/issue-217-website-releases  HEAD=f6acfd4 Merge branch 'issue-216-extension-releases' into issue-217-website-releases
+refs/heads/issue-217-website-releases is not main: checks only
+version step: exit 0
+outputs: release=false tag=website-v0.1.0 
+notes step: exit 0
+--- notes.md
+This is the first versioned release of the website.
+
+[stubstage.com](https://stubstage.com)
+---
+
+## B main, 0.1.0, no website tag
+$ GITHUB_REF=refs/heads/main  HEAD=f6acfd4 Merge branch 'issue-216-extension-releases' into issue-217-website-releases
+0.1.0 is new: it will be released
+version step: exit 0
+outputs: release=true tag=website-v0.1.0 
+notes step: exit 0
+--- notes.md
+This is the first versioned release of the website.
+
+[stubstage.com](https://stubstage.com)
+---
+
+## C website-v0.1.0 on this commit (re-run)
+$ GITHUB_REF=refs/heads/main  HEAD=f6acfd4 Merge branch 'issue-216-extension-releases' into issue-217-website-releases
+the tag website-v0.1.0 is on this commit: whatever is missing of the release will be made
+version step: exit 0
+outputs: release=true tag=website-v0.1.0 
+notes step: exit 0
+--- notes.md
+This is the first versioned release of the website.
+
+[stubstage.com](https://stubstage.com)
+---
+
+## D later commit without a bump
+$ GITHUB_REF=refs/heads/main  HEAD=b55f1a8 fix(website): later fix without bump
+the tag website-v0.1.0 exists, so 0.1.0 was released before: checks only
+version step: exit 0
+outputs: release=false tag=website-v0.1.0 
+notes step: exit 0
+--- notes.md
+This is the first versioned release of the website.
+
+[stubstage.com](https://stubstage.com)
+---
+
+## E bump 0.1.1 after mixed commits (plus npm-v/v tags in between, ignored)
+commits since website-v0.1.0:
+
+  fix(website): later fix without bump | b55f1a8
+  apps/website/scripts/facts.mjs
+   feat(website): add a pricing page for @someone | ee18f67
+  apps/website/zz1
+   fix(core): handle empty scenarios | db22ad7
+  packages/core/zz2
+   perf(brand): smaller logo | 7c0e5b0
+  brand/zz3
+   feat(website,extension): shared wording | 15a4bbf
+  apps/website/zz4
+   fix: unscoped website fix | ff19f0b
+  apps/website/zz5
+   feat(extension): extension only, touches extension | 981825a
+  apps/extension/zz6
+   fix(extension): extension scope but touches website | be1d3da
+  apps/website/zz7
+   feat(headless): headless only, touches package | b037af8
+  packages/stubstage/zz8
+   fix(headless): headless scope but touches core | a293553
+  packages/core/zz9
+   feat: unscoped, touches extension only | 3d3da7e
+  apps/extension/zz10
+   chore(website): tidy | f855de8
+  apps/website/zz11
+   feat(website)!: new address for the docs | 647f824
+  brand/zz12
+   chore(website): 0.1.1 | b218a86
+  apps/website/package.json
+$ GITHUB_REF=refs/heads/main  HEAD=b218a86 chore(website): 0.1.1
+0.1.1 is new: it will be released
+version step: exit 0
+outputs: release=true tag=website-v0.1.1 
+notes step: exit 0
+--- notes.md
+## Breaking changes
+
+- New address for the docs
+
+## New
+
+- Add a pricing page for @​someone
+- Shared wording
+
+## Fixed
+
+- Later fix without bump
+- Handle empty scenarios
+- Unscoped website fix
+
+## Faster
+
+- Smaller logo
+
+[stubstage.com](https://stubstage.com)
+---
+
+## F re-run after website-v0.1.1 exists on the commit: same notes
+$ GITHUB_REF=refs/heads/main  HEAD=b218a86 chore(website): 0.1.1
+the tag website-v0.1.1 is on this commit: whatever is missing of the release will be made
+version step: exit 0
+outputs: release=true tag=website-v0.1.1 
+notes step: exit 0
+--- notes.md
+## Breaking changes
+
+- New address for the docs
+
+## New
+
+- Add a pricing page for @​someone
+- Shared wording
+
+## Fixed
+
+- Later fix without bump
+- Handle empty scenarios
+- Unscoped website fix
+
+## Faster
+
+- Smaller logo
+
+[stubstage.com](https://stubstage.com)
+---
+notes identical
+
+## G commit not in origin/main
+$ GITHUB_REF=refs/heads/main  HEAD=b218a86 chore(website): 0.1.1
+check-release: the commit is not in main
+version step: exit 1
+
+## H version 0.2.0-beta.1 on main
+$ GITHUB_REF=refs/heads/main  HEAD=572017b chore(website): bad
+check-release: package version "0.2.0-beta.1": only plain X.Y.Z versions are released
+version step: exit 1
+
+## I no listed change (bump only)
+$ GITHUB_REF=refs/heads/main  HEAD=0523bca chore(website): 0.1.2
+0.1.2 is new: it will be released
+version step: exit 0
+outputs: release=true tag=website-v0.1.2 
+notes step: exit 0
+--- notes.md
+No changes for visitors.
+
+[stubstage.com](https://stubstage.com)
+---
