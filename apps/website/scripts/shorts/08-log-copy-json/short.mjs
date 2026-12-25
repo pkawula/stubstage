@@ -69,14 +69,16 @@ export default {
         act: async (/** @type {any} */ { panel, context }) => {
           await context.grantPermissions(['clipboard-read', 'clipboard-write']).catch(() => {});
           await sleep(600);
-          const copy = panel.getByRole('button', { name: t.rx('log.copyJson') });
-          await panelTo(copy, 20);
+          const more = panel.getByRole('button', { name: t.rx('log.more') });
+          await panelTo(more, 20);
+          await more.click();
+          const copy = panel.getByRole('menuitem', { name: t.rx('log.copyJson') });
+          await copy.waitFor();
           await sleep(800);
           await copy.click();
           const copied = new RegExp([1, 2, 3, 4, 5].map((n) => t.rx('log.jsonCopied', { n }).source).join('|'), 'u');
           const toast = panel.getByRole('status').filter({ hasText: copied }).first();
           await toast.waitFor();
-          await panelTo(toast, 110);
           await sleep(2500);
         },
       },

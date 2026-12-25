@@ -1,6 +1,7 @@
 import type { Page, Worker } from '@playwright/test';
 import { badge, expect, file, seed, stored } from './fixtures';
 import { cue, mock, open, reply, test } from './rig';
+import { LOG_MENU, more, openMore, pick } from './ui';
 
 // Issue 15 (run B): the request log, in a real browser (AC-9 to AC-17).
 
@@ -198,7 +199,7 @@ test.describe('AC-12: where the log lives', () => {
     const bed = await context.newPage();
     await bed.goto(`chrome-extension://${extensionId(live)}/sidepanel.html?tab=${tab}`);
     await bed.getByRole('tab', { name: 'Log' }).click();
-    await bed.getByRole('button', { name: 'Clear' }).click();
+    await pick(bed, LOG_MENU, 'Clear');
     await expect.poll(async () => (await recordOf(live, tab)).seen).toBe(0);
     await expect(bed.getByText('No requests yet')).toBeVisible();
     // new requests count again; closing the tab removes the log
@@ -286,7 +287,7 @@ test.describe('AC-14: 10,000 requests', () => {
       await bed.getByRole('tab', { name: 'Log' }).click();
       await expect(bed.getByRole('list', { name: 'Requests' }).getByRole('listitem').first()).toBeVisible();
       expect(await bed.getByRole('list', { name: 'Requests' }).getByRole('listitem').count()).toBe(200);
-      await expect(bed.getByRole('status')).toContainText(`${seen} requests seen, ${seen - 1000} dropped`);
+      await expect(bed.getByRole('status')).toContainText(`${seen} requests, ${seen - 1000} dropped`);
     });
   }
 });
@@ -374,15 +375,15 @@ test.describe('AC-16 and AC-17: the side panel', () => {
     await expect(rows(bed)).toHaveCount(3, { timeout: 1000 });
     await expect(rows(bed).nth(0)).toContainText('third=1');
     await expect(rows(bed).nth(2)).toContainText('first=1');
-    await expect(bed.getByRole('status')).toContainText('3 requests seen, 0 dropped');
+    await expect(bed.getByRole('status')).toContainText('3 requests');
     // filters
-    await bed.getByLabel('Filter').fill('SECOND');
+    await bed.getByLabel('Find a request').fill('SECOND');
     await expect(rows(bed)).toHaveCount(1);
     await expect(rows(bed).first()).toContainText('POST');
-    await bed.getByLabel('Filter').fill('no such request');
+    await bed.getByLabel('Find a request').fill('no such request');
     await expect(rows(bed)).toHaveCount(0);
     await expect(bed.getByText('No requests fit the filter')).toBeVisible();
-    await bed.getByLabel('Filter').fill('');
+    await bed.getByLabel('Find a request').fill('');
     await bed.getByLabel('Method').selectOption('POST');
     await expect(rows(bed)).toHaveCount(1);
     await bed.getByLabel('Method').selectOption('');
@@ -402,8 +403,11 @@ test.describe('AC-16 and AC-17: the side panel', () => {
     await expect(details).toContainText('first=1');
     await bed.keyboard.press('Space');
     await expect(details).toHaveCount(0);
-    // keyboard reaches the filter, the selects, Clear and the rows in order
-    await bed.getByLabel('Filter').focus();
+    // keyboard reaches the menu, the filter, the selects and the rows in order
+    await more(bed, LOG_MENU).focus();
+    await bed.keyboard.press('Tab');
+    await expect(bed.getByLabel('Find a request')).toBeFocused();
+    await bed.getByLabel('Find a request').focus();
     await bed.keyboard.type('echo');
     await expect(rows(bed)).toHaveCount(2);
     await bed.keyboard.press('Tab');
@@ -411,9 +415,7 @@ test.describe('AC-16 and AC-17: the side panel', () => {
     await bed.keyboard.press('Tab');
     expect(await bed.evaluate(() => document.activeElement?.tagName)).toBe('SELECT');
     await bed.keyboard.press('Tab');
-    expect(await bed.evaluate(() => document.activeElement?.textContent)).toBe('Clear');
-    await bed.keyboard.press('Tab');
-    expect(await bed.evaluate(() => document.activeElement?.tagName)).toBe('BUTTON');
+    await expect(rows(bed).nth(0).getByRole('button')).toBeFocused();
   });
 
   test('a missed request has a warning with the reason, and a count', async ({ context, worker, rig }) => {
@@ -431,14 +433,14 @@ test.describe('AC-16 and AC-17: the side panel', () => {
     await expect(rows(bed)).toHaveCount(1);
   });
 
-  test('Create mock saves one switched-off mock with that method, exact host and path and an empty 200 text answer; errors are shown; help says what is kept', async ({ context, worker, rig }) => {
+  test('Mock this request saves one switched-off mock with that method, exact host and path and an empty 200 text answer; errors are shown; help says what is kept', async ({ context, worker, rig }) => {
     const page = await open(context, worker, rig, [], '/create');
     const tab = await tabOf(worker, rig.url + '/create');
     await page.evaluate((b) => fetch(`${b}/api/doc?token=secret-1&x=2`, { method: 'PUT', body: 'x' }).catch(() => {}), rig.url);
     await waitSeen(worker, tab, 1);
     const bed = await panel(context, worker, tab);
     await rows(bed).first().getByRole('button').click();
-    await bed.getByRole('button', { name: 'Create mock' }).click();
+    await bed.getByRole('button', { name: 'Mock this request' }).click();
     // The new mock opens in the editor (gh-13-14 AC-22).
     await expect(bed.getByRole('region', { name: 'Mock editor' })).toBeVisible();
     const data = (await stored(worker)) as { mocks: { enabled: boolean; match: unknown; sequence: unknown }[] };
@@ -453,7 +455,7 @@ test.describe('AC-16 and AC-17: the side panel', () => {
     await bed.getByRole('button', { name: 'Back to the list' }).click();
     await bed.getByRole('tab', { name: 'Log' }).click();
     await rows(bed).first().getByRole('button').click();
-    await bed.getByRole('button', { name: 'Create mock' }).click();
+    await bed.getByRole('button', { name: 'Mock this request' }).click();
     await expect(bed.getByRole('alert')).toBeVisible();
     // help
     await bed.getByText('Help', { exact: true }).click();
@@ -507,7 +509,7 @@ test.describe('issue 166: the log as JSON', () => {
     const { tab, rec } = await setup(context, worker, rig, '/copy166');
     const bed = await panel(context, worker, tab);
     await spy(bed);
-    await bed.getByRole('button', { name: 'Copy as JSON' }).click();
+    await pick(bed, LOG_MENU, 'Copy as JSON');
     await expect(bed.getByRole('status').filter({ hasText: 'entries copied' })).toContainText('3 entries copied');
     const text = await clipboard(bed);
     expect(text).toBe(JSON.stringify(JSON.parse(text), null, 2));
@@ -523,7 +525,7 @@ test.describe('issue 166: the log as JSON', () => {
 
     // A filter: only what fits, and the filter is recorded.
     await bed.getByLabel('Answered by').selectOption('mock');
-    await bed.getByRole('button', { name: 'Copy as JSON' }).click();
+    await pick(bed, LOG_MENU, 'Copy as JSON');
     await expect(bed.getByRole('status').filter({ hasText: 'copied' })).toContainText('1 entry copied');
     const one = JSON.parse(await clipboard(bed)) as Out;
     expect(one.filter).toEqual({ who: 'mock' });
@@ -539,9 +541,9 @@ test.describe('issue 166: the log as JSON', () => {
       [`stubstage:log:${tab}`, rig.url] as const,
     );
     await bed.getByLabel('Answered by').selectOption('real');
-    await bed.getByLabel('Filter').fill('bulk.test');
+    await bed.getByLabel('Find a request').fill('bulk.test');
     await expect(rows(bed)).toHaveCount(200);
-    await bed.getByRole('button', { name: 'Copy as JSON' }).click();
+    await pick(bed, LOG_MENU, 'Copy as JSON');
     await expect(bed.getByRole('status').filter({ hasText: 'copied' })).toContainText('250 entries copied');
     const many = JSON.parse(await clipboard(bed)) as Out;
     expect(many.entries).toHaveLength(250);
@@ -554,9 +556,9 @@ test.describe('issue 166: the log as JSON', () => {
     const { tab } = await setup(context, worker, rig, '/export166');
     const bed = await panel(context, worker, tab);
     await spy(bed);
-    await bed.getByRole('button', { name: 'Copy as JSON' }).click();
+    await pick(bed, LOG_MENU, 'Copy as JSON');
     const copied = JSON.parse(await clipboard(bed)) as Out;
-    const [download] = await Promise.all([bed.waitForEvent('download'), bed.getByRole('button', { name: 'Export JSON' }).click()]);
+    const [download] = await Promise.all([bed.waitForEvent('download'), pick(bed, LOG_MENU, 'Export JSON')]);
     expect(download.suggestedFilename()).toMatch(/^stubstage-log-\d{8}-\d{6}\.json$/);
     const path = await download.path();
     const fs = await import('node:fs/promises');
@@ -564,21 +566,21 @@ test.describe('issue 166: the log as JSON', () => {
     expect({ ...saved, exportedAt: '' }).toEqual({ ...copied, exportedAt: '' });
   });
 
-  test('AC-8: both buttons are disabled when the log is empty or nothing fits', async ({ context, worker, rig }) => {
+  test('AC-8: Copy and Export are off when the log is empty or nothing fits', async ({ context, worker, rig }) => {
     const page = await open(context, worker, rig, [echo()], '/empty166');
     const tab = await tabOf(worker, rig.url + '/empty166');
     const bed = await panel(context, worker, tab);
-    const copy = bed.getByRole('button', { name: 'Copy as JSON' });
-    const exp = bed.getByRole('button', { name: 'Export JSON' });
-    await expect(copy).toBeDisabled();
-    await expect(exp).toBeDisabled();
+    const usable = async (yes: boolean) => {
+      await openMore(bed, LOG_MENU);
+      for (const name of ['Copy as JSON', 'Export JSON']) await (yes ? expect(bed.getByRole('menuitem', { name })).toBeEnabled() : expect(bed.getByRole('menuitem', { name })).toBeDisabled());
+      await bed.keyboard.press('Escape');
+    };
+    await usable(false);
     await page.evaluate((b) => fetch(`${b}/api/echo`), rig.url);
     await expect(rows(bed)).toHaveCount(1);
-    await expect(copy).toBeEnabled();
-    await expect(exp).toBeEnabled();
-    await bed.getByLabel('Filter').fill('no such request');
-    await expect(copy).toBeDisabled();
-    await expect(exp).toBeDisabled();
+    await usable(true);
+    await bed.getByLabel('Find a request').fill('no such request');
+    await usable(false);
   });
 
   test('AC-9: a failing clipboard gives an alert and nothing else changes', async ({ context, worker, rig }) => {
@@ -588,9 +590,10 @@ test.describe('issue 166: the log as JSON', () => {
     await waitSeen(worker, tab, 1);
     const bed = await panel(context, worker, tab);
     await bed.evaluate(() => void (navigator.clipboard.writeText = () => Promise.reject(new Error('denied'))));
-    await bed.getByRole('button', { name: 'Copy as JSON' }).click();
+    await pick(bed, LOG_MENU, 'Copy as JSON');
     await expect(bed.getByRole('alert')).toContainText('Copying failed');
     await expect(rows(bed)).toHaveCount(1);
-    await expect(bed.getByRole('button', { name: 'Copy as JSON' })).toBeEnabled();
+    await openMore(bed, LOG_MENU);
+    await expect(bed.getByRole('menuitem', { name: 'Copy as JSON' })).toBeEnabled();
   });
 });

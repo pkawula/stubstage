@@ -116,7 +116,7 @@ test.describe('AC-5: the empty state', () => {
       /^Stubstage file.*Mocks exported from Stubstage$/,
     ]);
     await expect(s.getByText('Files are read on this computer. Nothing is sent anywhere.')).toBeVisible();
-    await expect(s.getByRole('button', { name: 'Paste file text' })).toBeVisible();
+    await expect(s.getByRole('button', { name: 'Paste text' })).toBeVisible();
     await expect(s.getByText(/^Or press (⌘V|Ctrl\+V) anywhere in this tab\. Works for OpenAPI, AsyncAPI, HAR and Stubstage text\.$/)).toBeVisible();
     // the three old sections are gone
     for (const old of ['Share mocks', 'Import an API file', 'Import a network log', 'Import a mock file']) await expect(p.getByText(old, { exact: true })).toHaveCount(0);
@@ -125,12 +125,12 @@ test.describe('AC-5: the empty state', () => {
     const exp = p.getByRole('region', { name: 'Export mocks' });
     await expect(exp.getByRole('link', { name: 'Export all' })).toBeVisible();
     await expect(exp.getByRole('link', { name: 'Export mock a' })).toBeVisible();
-    expect((await exp.boundingBox())!.y).toBeGreaterThan((await s.getByRole('button', { name: 'Paste file text' }).boundingBox())!.y);
+    expect((await exp.boundingBox())!.y).toBeGreaterThan((await s.getByRole('button', { name: 'Paste text' }).boundingBox())!.y);
     expect(await noOverflow(p)).toBe(true);
     await axe(p, 'empty');
   });
 
-  test('keyboard: Tab reaches Choose file, then Paste file text; Enter opens the chooser', async ({ context, worker, rig }) => {
+  test('keyboard: Tab reaches Choose file, then Paste text; Enter opens the chooser', async ({ context, worker, rig }) => {
     await open(context, worker, rig, []);
     const p = await importTab(context, worker, rig.url + '/');
     await p.getByRole('tab', { name: 'Import' }).focus();
@@ -149,7 +149,7 @@ test.describe('AC-5: the empty state', () => {
     // #92 AC-10: focus goes to the control that took the card's place, the drop area's button
     await expect(dropArea(p).getByRole('button', { name: 'Choose file' })).toBeFocused();
     await p.keyboard.press('Tab');
-    await expect(importer(p).getByRole('button', { name: 'Paste file text' })).toBeFocused();
+    await expect(importer(p).getByRole('button', { name: 'Paste text' })).toBeFocused();
   });
 });
 
@@ -209,8 +209,8 @@ test.describe('AC-7, AC-10: the paste view', () => {
     const p = await importTab(context, worker, rig.url + '/');
     await p.setViewportSize({ width: 420, height: 860 });
     const s = importer(p);
-    await s.getByRole('button', { name: 'Paste file text' }).click();
-    await expect(s.getByRole('heading', { name: 'Paste file text' })).toBeVisible();
+    await s.getByRole('button', { name: 'Paste text' }).click();
+    await expect(s.getByRole('heading', { name: 'Paste text' })).toBeVisible();
     const box = s.getByLabel('File text');
     await expect(box).toBeFocused();
     await expect(box).toHaveCSS('font-family', /Martian Mono/);
@@ -233,7 +233,7 @@ test.describe('AC-7, AC-10: the paste view', () => {
     await open(context, worker, rig, []);
     const p = await importTab(context, worker, rig.url + '/');
     const s = importer(p);
-    await s.getByRole('button', { name: 'Paste file text' }).click();
+    await s.getByRole('button', { name: 'Paste text' }).click();
     const box = s.getByLabel('File text');
     await box.fill('Order:\n  type: object\n  required: [id, status]\n  properties:\n    id: { type: integer }\n');
     await expect(s.getByRole('status', { name: 'What the text looks like' })).toContainText('Part of an API file');
@@ -272,7 +272,7 @@ test.describe('AC-7, AC-10: the paste view', () => {
     await open(context, worker, rig, []);
     const p = await importTab(context, worker, rig.url + '/');
     const s = importer(p);
-    await s.getByRole('button', { name: 'Paste file text' }).click();
+    await s.getByRole('button', { name: 'Paste text' }).click();
     await s.getByLabel('File text').fill('hello');
     await s.getByRole('button', { name: 'Clear' }).click();
     await expect(dropArea(p)).toBeVisible();
@@ -291,7 +291,7 @@ test.describe('AC-8, AC-9: ⌘V anywhere in the tab', () => {
     await expect(s.getByRole('group').getByRole('checkbox')).toHaveCount(3);
     await s.getByRole('button', { name: 'Remove file' }).click();
     // inside the paste box the text is pasted as text, not read
-    await s.getByRole('button', { name: 'Paste file text' }).click();
+    await s.getByRole('button', { name: 'Paste text' }).click();
     await clip(p, 'openapi');
     await expect(card(p)).toHaveCount(0);
     await expect(s.getByLabel('File text')).toBeVisible();
@@ -319,7 +319,7 @@ test.describe('AC-8, AC-9: ⌘V anywhere in the tab', () => {
     await expect(card(p)).toContainText(/Pasted text.*HAR from Chrome · 1 request/);
     await s.getByRole('checkbox', { name: 'GET /api/orders/1', exact: true }).check();
     await s.getByRole('button', { name: 'Import 1 request', exact: true }).click();
-    await expect(s.getByRole('status').filter({ hasText: 'Created 1 mock in the scene "Pasted text"' })).toBeVisible();
+    await expect(s.getByRole('status').filter({ hasText: '1 mock added to the scene “Pasted text”' })).toBeVisible();
   });
 });
 
@@ -426,15 +426,15 @@ test.describe('AC-14: nothing leaves the computer', () => {
     // OpenAPI from a file
     await choose(p, 'api.yaml', API);
     await s.getByRole('button', { name: 'Import 3 endpoints' }).click();
-    await expect(s.getByRole('status').filter({ hasText: 'Created 3 mocks' })).toBeVisible();
+    await expect(s.getByRole('status').filter({ hasText: '3 mocks added' })).toBeVisible();
     // HAR from pasted text
     await clip(p, har('/api/other'));
     await s.getByRole('button', { name: 'See the calls of GET /api/other' }).click();
     await s.getByRole('button', { name: 'Use this request' }).click();
     await s.getByRole('button', { name: 'Import 1 request', exact: true }).click();
-    await expect(s.getByRole('status').filter({ hasText: 'Created 1 mock' })).toBeVisible();
+    await expect(s.getByRole('status').filter({ hasText: '1 mock added' })).toBeVisible();
     // Stubstage file by paste
-    await s.getByRole('button', { name: 'Paste file text' }).click();
+    await s.getByRole('button', { name: 'Paste text' }).click();
     await s.getByLabel('File text').fill(JSON.stringify(STUB));
     await s.getByRole('button', { name: 'Read text' }).click();
     await s.getByRole('button', { name: 'Confirm import' }).click();
@@ -462,7 +462,7 @@ test.describe('saved mocks that cannot be used', () => {
     await choose(failed, 'orders-api.yaml', BROKEN_API);
     await expect(importer(failed).getByRole('button', { name: 'Choose another file' })).toBeEnabled();
     const pasted = await importTab(context, worker, rig.url + '/');
-    await importer(pasted).getByRole('button', { name: 'Paste file text' }).click();
+    await importer(pasted).getByRole('button', { name: 'Paste text' }).click();
     await importer(pasted).getByLabel('File text').fill('Order:\n  type: object\n');
     await importer(pasted).getByRole('button', { name: 'Read text' }).click();
     await expect(importer(pasted).getByRole('button', { name: 'Choose a file instead' })).toBeEnabled();
@@ -501,7 +501,7 @@ test.describe('#92 AC-10: focus after Read text and Remove file', () => {
     const p = await importTab(context, worker, rig.url + '/');
     await p.setViewportSize({ width: 420, height: 860 });
     const s = importer(p);
-    await s.getByRole('button', { name: 'Paste file text' }).focus();
+    await s.getByRole('button', { name: 'Paste text' }).focus();
     await p.keyboard.press('Enter');
     await expect(s.getByLabel('File text')).toBeFocused();
     await p.keyboard.insertText(API);

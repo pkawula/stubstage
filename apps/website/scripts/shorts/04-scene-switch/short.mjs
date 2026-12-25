@@ -26,7 +26,7 @@ export default {
     /** @param {any} stage @param {string|null} from @param {string} to @param {string} status @param {string} size */
     const step = async ({ page, panel }, from, to, status, size) => {
       await sleep(600);
-      const box = (/** @type {string} */ name) => panel.getByRole('checkbox', { name: t.rx('mocks.sceneOn', { name }) });
+      const box = (/** @type {string} */ name) => panel.getByRole('switch', { name: t.rx('mocks.sceneOn', { name }) });
       await panelTo(box(to), 70);
       if (from) await box(from).click();
       await sleep(400);
@@ -57,7 +57,7 @@ export default {
           const cells = await first(page).locator('td').allInnerTexts();
           if (cells[2].trim() !== '200' || cells[4].trim() === '0') throw new Error(`happy scene should answer 200 with a body, got ${cells[2]} / ${cells[4]}`);
           await sleep(2000);
-          await panelTo(panel.getByRole('checkbox', { name: t.rx('mocks.sceneOn', { name: SCENES.happy }) }), 70);
+          await panelTo(panel.getByRole('switch', { name: t.rx('mocks.sceneOn', { name: SCENES.happy }) }), 70);
           await sleep(1500);
         },
       },

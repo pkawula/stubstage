@@ -51,7 +51,7 @@ const DROP = 'Drop a HAR, OpenAPI, AsyncAPI or Stubstage file';
 type Section = ReturnType<typeof section>;
 /** "Paste file text" opens the box (if it is not open yet), then the text is read. */
 async function paste(s: Section, text: string) {
-  const opener = s.getByRole('button', { name: 'Paste file text' });
+  const opener = s.getByRole('button', { name: 'Paste text' });
   if (await opener.isVisible()) await opener.click();
   await s.getByLabel('File text').fill(text);
   await s.getByRole('button', { name: 'Read text' }).click();
@@ -102,7 +102,7 @@ test.describe('AC-9, AC-10, AC-11: pick and create', () => {
     await expect(s.getByRole('button', { name: 'Import 0 endpoints' })).toHaveAccessibleDescription('Pick at least one endpoint to import.');
     await s.getByRole('button', { name: 'Select all in pets' }).click();
     await s.getByRole('button', { name: 'Import 2 endpoints' }).click();
-    await expect(s.getByRole('status').filter({ hasText: 'Created 2 mocks' })).toContainText('Pets API');
+    await expect(s.getByRole('status').filter({ hasText: '2 mocks added' })).toContainText('Pets API');
     // back to the start, with the drop area again
     await expect(card(s)).toHaveCount(0);
     await expect(s.getByRole('group', { name: DROP })).toBeVisible();
@@ -158,7 +158,7 @@ test.describe('AC-9, AC-10, AC-11: pick and create', () => {
     await expect(s.getByRole('group').getByRole('checkbox')).toHaveCount(0);
     await expect(s.getByRole('button', { name: /^Import \d/ })).toHaveCount(0);
     await expect(s.getByRole('group', { name: DROP })).toBeVisible();
-    await expect(s.getByRole('button', { name: 'Paste file text' })).toBeVisible();
+    await expect(s.getByRole('button', { name: 'Paste text' })).toBeVisible();
     // #92 AC-10: focus goes to the control that took the card's place
     await expect(s.getByRole('group', { name: DROP }).getByRole('button', { name: 'Choose file' })).toBeFocused();
     expect((await data(worker))?.mocks ?? []).toEqual([]);
@@ -222,7 +222,7 @@ test.describe('Design: drop areas, paste anywhere, selects', () => {
     const p = await importTab(context, worker, rig.url + '/');
     const s = section(p);
     await expect(s.getByText(/^Or press (⌘V|Ctrl\+V) anywhere in this tab\./)).toBeVisible();
-    await s.getByRole('button', { name: 'Paste file text' }).focus();
+    await s.getByRole('button', { name: 'Paste text' }).focus();
     await p.evaluate((t) => {
       const dt = new DataTransfer();
       dt.setData('text/plain', t);
@@ -344,7 +344,7 @@ test.describe('AC-12: remote refs', () => {
     await expect(s.getByRole('group').getByRole('checkbox')).toHaveCount(1);
     await expect(s.getByText('could not be loaded')).toHaveCount(0);
     await s.getByRole('button', { name: 'Import 1 endpoint' }).click();
-    await expect(s.getByRole('status').filter({ hasText: 'Created 1 mock' })).toBeVisible();
+    await expect(s.getByRole('status').filter({ hasText: '1 mock added' })).toBeVisible();
     expect((await data(worker)).mocks[0]!.sequence.cues[0]!.json).toEqual({ n: 7 });
   });
 
@@ -492,7 +492,7 @@ test.describe('#92 AC-11: an import never reuses a scene name', () => {
     ] as const) {
       await s.getByLabel(FILE).setInputFiles({ name: 'api.yaml', mimeType: 'text/yaml', buffer: Buffer.from(API) });
       await s.getByRole('button', { name: 'Import 3 endpoints' }).click();
-      await expect(s.getByRole('status').filter({ hasText: `Created 3 mocks in the scene "${name}"` })).toBeVisible();
+      await expect(s.getByRole('status').filter({ hasText: `3 mocks added to the scene “${name}”` })).toBeVisible();
       const d = await data(worker);
       expect(d.scenes.map((x) => x.name)).toEqual(['Pets API', 'Pets API (2)', 'Pets API (3)'].slice(0, n + 1));
       expect(d.mocks.filter((m) => m.sceneId === 's1').map((m) => m.name)).toEqual(['old']);

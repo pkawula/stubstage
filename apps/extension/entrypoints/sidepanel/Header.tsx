@@ -5,6 +5,7 @@ import { headerView, type HeaderState } from '../../shared/panel-view';
 import { requestSite, type SiteApi } from '../../shared/site';
 import { text } from '../../shared/text/text';
 import type { Target } from './hooks';
+import { Switch } from './Switch';
 
 const api = browser as unknown as SiteApi;
 
@@ -50,12 +51,7 @@ export function Header({ target, state, refresh, onReport, reportRef }: { target
           {view?.text && <div className="muted">{view.text}</div>}
         </div>
         {view?.switch && (
-          <button role="switch" aria-checked={view.switch.on} aria-label={view.switch.label} className={`switch${view.switch.on ? ' on' : ''}`} onClick={() => void toggle()}>
-            <span className="track" aria-hidden="true">
-              <span className="knob" />
-            </span>
-            {view.switch.text}
-          </button>
+          <Switch on={view.switch.on} label={view.switch.label} onFlip={() => void toggle()} />
         )}
         <button ref={reportRef} className="secondary icon" aria-label={text.feedback.reportBug} title={text.feedback.reportBug} onClick={onReport}>
           <BugIcon />

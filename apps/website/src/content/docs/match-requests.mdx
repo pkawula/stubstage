@@ -3,14 +3,14 @@ title: Match requests
 description: "Say which requests a mock answers: by method, address, query, headers and body, including GraphQL by operation. Change real requests and responses too."
 order: 6
 ---
-A mock answers a request only when every condition you set holds. Conditions you leave out match anything. When more than one mock fits a request, the first one on the list that is switched on wins. The <Ui>Mocks</Ui> tab says it as: "Earlier mocks win when more than one fits a request." Use the <Ui>Up</Ui> and <Ui>Down</Ui> buttons to change the order.
+A mock answers a request only when every condition you set holds. Conditions you leave out match anything. When more than one mock fits a request, the first one on the list that is switched on wins. The <Ui>Mocks</Ui> tab says it as: "Earlier mocks win when more than one fits a request." To change the order, open the "…" menu of a mock and pick <Ui>Move up</Ui> or <Ui>Move down</Ui>.
 
 ## Method and address
 
 In the editor, the form has the two conditions most mocks need.
 
-1. Under <Ui>Methods</Ui>, tick the methods to match. Tick none to match any method.
-2. Set <Ui>Address type</Ui> and type the <Ui>Address</Ui>.
+1. Press <Ui>Methods</Ui> and tick the methods to match. Tick none to match any method.
+2. Set <Ui>Address match</Ui> and type the <Ui>Address</Ui>.
 
 | Address type | The request matches when |
 |---|---|
@@ -27,7 +27,7 @@ A regular expression runs on a linear-time engine. It can be at most 1,000 chara
 
 ## Query, header and body
 
-The form does not show these three conditions. Press <Ui>Edit as JSON</Ui> to add them, and <Ui>Edit as form</Ui> to go back.
+The form does not show these three conditions. To add them, open the "…" menu at the top of the editor and pick <Ui>Edit as JSON</Ui>. <Ui>Edit as form</Ui>, in the same menu, goes back.
 
 - **Query** and **headers** match by name. Each name takes `equals`, `contains`, `regex`, `present` or `absent`. All the checks you give must hold.
 - **Body** takes `equals`, `contains`, `regex` or `json`. The body is read only when the other conditions already hold. A `FormData` body, a stream and a body that cannot be read do not match.
@@ -55,7 +55,7 @@ A mock does not have to answer. It can let the request go to the real server, an
 
 Request changes work on the request that goes to the real server, and answer changes on the real answer. If a body cannot be changed (it is not JSON, or a patch does not fit), it is left as it is and a note says why.
 
-Redirects, address changes, query changes and header changes are written in JSON, so press <Ui>Edit as JSON</Ui>. The first mock below changes `/v1/` to `/v2/` in the address. The second patches a real answer.
+Redirects, address changes, query changes and header changes are written in JSON, so pick <Ui>Edit as JSON</Ui> in the "…" menu. The first mock below changes `/v1/` to `/v2/` in the address. The second patches a real answer.
 
 <Example file="change-sent" />
 

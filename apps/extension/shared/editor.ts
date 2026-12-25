@@ -15,8 +15,8 @@ export const isRecord = (x: unknown): x is J => typeof x === 'object' && x !== n
 // --- the ways to start ---
 export type StartKind = 'answer' | 'order' | 'stream' | 'slow' | 'fail' | 'change';
 /** The ways to start, with their words in the active language: read when it is drawn, never kept (the language can change). */
-export const starts = (): readonly { kind: StartKind; label: string }[] =>
-  (['answer', 'order', 'stream', 'slow', 'fail', 'change'] as const).map((kind) => ({ kind, label: kind === 'change' ? ui.common.changeSent : ui.editor.starts[kind] }));
+export const starts = (): readonly { kind: StartKind; label: string; hint: string }[] =>
+  (['answer', 'order', 'stream', 'slow', 'fail', 'change'] as const).map((kind) => ({ kind, label: kind === 'change' ? ui.common.changeSent : ui.editor.starts[kind], hint: ui.editor.startHints[kind] }));
 
 /** A starting mock: valid for the loader, and for saving once the address is filled in. */
 export function startMock(kind: StartKind, id: string): MockDef {

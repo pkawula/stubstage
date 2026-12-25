@@ -16,9 +16,9 @@ Chat apps stream their answers token by token. The hard bugs show up when that s
 Give the endpoint a stream mock. Each piece of the reply is a step with a place on the timeline.
 
 1. On the <Ui>Mocks</Ui> tab, press <Ui>New mock</Ui>, then pick <Ui>Stream an answer</Ui>.
-2. Under <Ui>Methods</Ui>, untick GET and tick POST, as most chat calls are posts.
-3. Set <Ui>Address type</Ui> to <Ui>Contains</Ui>, and type part of the chat address in <Ui>Address</Ui>, such as `/api/chat`.
-4. Leave <Ui>Stream kind</Ui> on <Ui>Fetch</Ui> and <Ui>Format</Ui> on <Ui>Event stream (SSE)</Ui>.
+2. Press <Ui>Methods</Ui>, untick GET and tick POST, as most chat calls are posts.
+3. Set <Ui>Address match</Ui> to <Ui>Contains</Ui>, and type part of the chat address in <Ui>Address</Ui>, such as `/api/chat`.
+4. Leave <Ui>Stream kind</Ui> on <Ui>Fetch</Ui>. The format is <Ui>Event stream (SSE)</Ui>, as the line below it says.
 5. In the <Ui>Timeline</Ui>, step 1 is a <Ui>Send</Ui> step. Type the first piece of the reply in <Ui>Message</Ui>.
 6. Press <Ui>Add step</Ui> to add more. Change a step to <Ui>Wait</Ui> to pause, and set <Ui>Wait (ms)</Ui>. Each <Ui>Send</Ui> is one chunk, and the chunks reach the page in order.
 7. Press <Ui>Save</Ui>. Then press <Ui>Play again</Ui> to restart the mock and reload the page, so the stream plays from step 1.

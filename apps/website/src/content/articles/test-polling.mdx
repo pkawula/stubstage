@@ -13,23 +13,23 @@ A page that polls asks the same address again and again until the answer changes
 
 ## 1. Find the address your page polls
 
-Open the <Ui>Log</Ui> tab of the Stubstage panel on a site you allowed, and let the page poll. The same address repeats in the list, each time with <Ui>Real server</Ui> under <Ui>Answered by</Ui>. Note its path, such as `/api/jobs/42`.
+Open the <Ui>Log</Ui> tab of the Stubstage panel on a site you allowed, and let the page poll. The same address repeats in the list, each time with <Ui>Real server</Ui> below it. Note its path, such as `/api/jobs/42`.
 
 ## 2. Answer "pending" twice, then "done"
 
 1. On the <Ui>Mocks</Ui> tab, press <Ui>New mock</Ui>, then pick <Ui>Answer in order</Ui>. The new mock has two cues: a 200 and a 500.
-2. Set <Ui>Address type</Ui> to <Ui>With :params</Ui>. In <Ui>Address</Ui>, type the path, with a name where the id changes, such as `/api/jobs/:id`.
-3. Leave <Ui>Pick a cue</Ui> on <Ui>In order</Ui>. In cue 1, set <Ui>Repeat</Ui> to 2 and write a body that says pending.
+2. Set <Ui>Address match</Ui> to <Ui>With :params</Ui>. In <Ui>Address</Ui>, type the path, with a name where the id changes, such as `/api/jobs/:id`.
+3. In cue 1, open <Ui>Delay, repeat and headers</Ui>, set <Ui>Repeat</Ui> to 2 and write a body that says pending.
 4. In cue 2, set <Ui>Status</Ui> to 200 and write a body that says done.
 5. Press <Ui>Save</Ui>, then reload the page.
 
-The first two polls get the pending answer, and the third gets done. <Ui>After the last cue</Ui> starts on <Ui>Stay on the last cue</Ui>, so every later poll gets done too. This is the whole file.
+The cues play in order. The first two polls get the pending answer, and the third gets done. <Ui>After the last cue</Ui>, under <Ui>Order and counting</Ui>, starts on <Ui>Stay on the last cue</Ui>, so every later poll gets done too. This is the whole file.
 
 <Example file="sequence-polling" />
 
 ## 3. Or pick the answer by time
 
-A poll that waits for a slow job does not care how many times you asked, only how long it took. Set <Ui>Pick a cue</Ui> to <Ui>By time since the first call</Ui>. Each cue then has a <Ui>Time (ms)</Ui> range. Here cue 1 answers pending from 0 to 999 ms, and cue 2 answers done from 1000 ms on. Time counts from the first call of the mock.
+A poll that waits for a slow job does not care how many times you asked, only how long it took. Under <Ui>Order and counting</Ui>, set <Ui>Pick a cue</Ui> to <Ui>By time since the first call</Ui>. Each cue then has a <Ui>Time (ms)</Ui> range. Here cue 1 answers pending from 0 to 999 ms, and cue 2 answers done from 1000 ms on. Time counts from the first call of the mock.
 
 <Example file="polling-by-time" />
 
@@ -37,7 +37,7 @@ A page that polls every 400 ms gets pending at 0, 400 and 800 ms, and done at 12
 
 ## 4. Run it again, and break it
 
-Reloading the page starts the sequence again. To start without a reload, press <Ui>Start from cue 1</Ui> in the editor, or <Ui>Start all from cue 1</Ui> on the <Ui>Mocks</Ui> tab.
+Reloading the page starts the sequence again. To start without a reload, pick <Ui>Start from cue 1</Ui> in the "…" menu of the editor, or <Ui>Start all from cue 1</Ui> on the <Ui>Mocks</Ui> tab.
 
 To see what your page does when a poll fails, set <Ui>Cue type</Ui> of cue 2 to <Ui>Fail</Ui> and pick a <Ui>Failure</Ui> such as <Ui>Network error</Ui>. To poll a job that finishes and starts again, set <Ui>After the last cue</Ui> to <Ui>Start again</Ui>. [Sequences](/docs/sequences) lists the other ways to pick a cue and to count calls.
 

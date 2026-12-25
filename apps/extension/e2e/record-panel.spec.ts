@@ -96,7 +96,7 @@ async function runShop(shop: Page) {
   await shop.waitForFunction(() => typeof (window as unknown as { shop?: unknown }).shop === 'function');
   await shop.evaluate(() => (window as unknown as { shop(): Promise<void> }).shop());
 }
-const menuItem = (p: Page) => p.getByRole('menuitem', { name: 'Record this page' });
+const menuItem = (p: Page) => p.getByRole('button', { name: 'Record this page' });
 async function startRecording(p: Page) {
   await p.getByRole('button', { name: 'New mock' }).click();
   await menuItem(p).click();
@@ -117,7 +117,7 @@ async function recordShop(context: BrowserContext, worker: Worker, lab: Lab) {
   return { shop, panel };
 }
 
-test.describe('AC-9: start from the New menu', () => {
+test.describe('AC-9: start from New mock', () => {
   test('"Record this page" starts recording the panel\'s tab; the banner shows on every tab', async ({ context, worker, lab }) => {
     const { panel } = await setup(context, worker, lab);
     await panel.getByRole('button', { name: 'New mock' }).click();
@@ -137,14 +137,13 @@ test.describe('AC-9: start from the New menu', () => {
     expect(tabs! < bar! && bar! < body!).toBe(true);
   });
 
-  test('on a site that is off, or not allowed, the item is disabled with the reason', async ({ context, worker, lab }) => {
+  test('on a site that is off, or not allowed, it cannot start and says why', async ({ context, worker, lab }) => {
     const { panel } = await setup(context, worker, lab, []);
     await panel.getByRole('switch').click();
     await expect(panel.getByRole('switch')).toHaveAttribute('aria-checked', 'false');
-    // The empty list's menu (opens down).
     await panel.getByRole('button', { name: 'New mock' }).click();
     await expect(menuItem(panel)).toHaveAttribute('aria-disabled', 'true');
-    await expect(menuItem(panel)).toHaveAccessibleDescription('Turn Stubstage on for this site to record it.');
+    await expect(menuItem(panel)).toHaveAccessibleName('Record this page Turn Stubstage on for this site to record it.');
     await menuItem(panel).click({ force: true });
     await expect(banner(panel)).toHaveCount(0);
     // A site Stubstage was not given (the test build lets the panel be told the address).
@@ -152,7 +151,7 @@ test.describe('AC-9: start from the New menu', () => {
     await p2.goto(`${panelUrl(worker)}?tab=${await tabOf(worker, lab.url + '/shop')}&url=${encodeURIComponent('http://not-allowed.test/')}`);
     await expect(p2.getByRole('button', { name: /Turn on and reload/ })).toBeVisible();
     await p2.getByRole('button', { name: 'New mock' }).click();
-    await expect(menuItem(p2)).toHaveAccessibleDescription('Stubstage is not on for this site. Turn it on to record it.');
+    await expect(menuItem(p2)).toHaveAccessibleName('Record this page Stubstage is not on for this site. Turn it on to record it.');
     await menuItem(p2).click({ force: true });
     await expect(banner(p2)).toHaveCount(0);
   });
@@ -256,7 +255,7 @@ test.describe('AC-12, AC-14: make mocks; nothing stored before', () => {
     expect(JSON.stringify(await stored(worker))).toBe(JSON.stringify(before));
     await panel.getByLabel('Save as scene').fill('My checkout');
     await panel.getByRole('button', { name: 'Make 4 mocks' }).click();
-    await expect(panel.getByRole('status').filter({ hasText: 'Created 4 mocks in the scene "My checkout", switched off.' })).toBeVisible();
+    await expect(panel.getByRole('status').filter({ hasText: '4 mocks added to the scene “My checkout”' })).toBeVisible();
     await expect(picker(panel)).toHaveCount(0);
     await expect(panel.getByRole('button', { name: 'New mock' })).toBeFocused();
     expect(panel.workers()).toEqual([]);
@@ -401,11 +400,11 @@ test.describe('AC-15: keyboard, accessibility, 420 px', () => {
     await context.addInitScript({ content: AXE });
     const { shop, panel } = await setup(context, worker, lab);
     await panel.setViewportSize({ width: 420, height: 880 });
-    // Open the menu from the keyboard, go to the last item, start.
+    // Open "New mock" from the keyboard, Tab to the last way to start, start.
     await panel.getByRole('button', { name: 'New mock' }).focus();
     await panel.keyboard.press('Enter');
-    await expect(panel.getByRole('menuitem').first()).toBeFocused();
-    await panel.keyboard.press('End');
+    await expect(panel.getByRole('heading', { name: 'What should happen?' })).toBeFocused();
+    for (let i = 0; i < 7; i++) await panel.keyboard.press('Tab');
     await expect(menuItem(panel)).toBeFocused();
     await axe(panel, 'record-menu');
     await panel.keyboard.press('Enter');
@@ -436,7 +435,7 @@ test.describe('AC-15: keyboard, accessibility, 420 px', () => {
     await panel.keyboard.press('Space');
     await panel.getByRole('button', { name: 'Make 3 mocks' }).focus();
     await panel.keyboard.press('Enter');
-    await expect(panel.getByRole('status').filter({ hasText: /Created 3 mocks/ })).toBeVisible();
+    await expect(panel.getByRole('status').filter({ hasText: /3 mocks added/ })).toBeVisible();
     // Empty stop view
     await startRecording(panel);
     await banner(panel).getByRole('button', { name: 'Stop and pick requests' }).press('Enter');
@@ -457,7 +456,7 @@ test.describe('#92 AC-12: a recorded socket keeps one name', () => {
     await expect(picker(panel).locator('.ep-path')).toHaveText(['WS /api/live']);
     await expect(picker(panel).getByRole('checkbox')).toHaveAccessibleName(/WS \/api\/live/);
     await panel.getByRole('button', { name: 'Make 1 mock' }).click();
-    await expect(panel.getByRole('status').filter({ hasText: 'Created 1 mock' })).toBeVisible();
+    await expect(panel.getByRole('status').filter({ hasText: '1 mock added' })).toBeVisible();
     const d = (await stored(worker)) as Saved;
     expect(d.mocks.slice(1).map((m) => [m.name, m.sequence.cues[0]!.kind])).toEqual([['WS /api/live', 'websocket']]);
   });
