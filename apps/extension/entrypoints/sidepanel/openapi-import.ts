@@ -1,6 +1,7 @@
 import { useRef, useState } from 'react';
 import { readOpenApi, toMockFile, type OpenApiFile } from '@stubstage/core/openapi';
 import { fetchRemote } from '../../shared/openapi-remote';
+import type { Done } from '../../shared/import-done';
 import { keptFrom } from '../../shared/api-keep';
 import { uniqueScenes } from '../../shared/import-view';
 import { store } from '../../shared/store';
@@ -35,7 +36,7 @@ export interface OpenApiImport {
   load(): Promise<Problem[] | undefined>;
   toggle(ids: readonly string[], on: boolean): void;
   /** Keeps the file for checks (when `check`), then creates the mocks. Gives the status line when done. */
-  create(): Promise<string | undefined>;
+  create(): Promise<Done | undefined>;
   clear(): void;
 }
 
@@ -97,7 +98,7 @@ export function useOpenApiImport(): OpenApiImport {
       return next;
     });
 
-  const create = async (): Promise<string | undefined> => {
+  const create = async (): Promise<Done | undefined> => {
     if (!loaded) return undefined;
     setFailure(undefined);
     const current = await store().read();
@@ -107,17 +108,17 @@ export function useOpenApiImport(): OpenApiImport {
       const kept = await store().keepApi((old, saved) => keptFrom(loaded.name, loaded.file, Date.now(), saved ?? current.value.mocks, old));
       if (!kept.ok) return void setFailure(kept.error.message);
     }
-    const keptLine = check ? ui.check.keptFor({ name: loaded.name }) : '';
+    const keptLine = check ? ui.check.keptFor({ name: loaded.name }) : undefined;
     if (picked.size === 0) {
       clear();
-      return keptLine;
+      return keptLine === undefined ? undefined : { text: keptLine, ids: [] };
     }
     // A new scene, never one with a name already taken (#92).
     const incoming = uniqueScenes(toMockFile(loaded.file, [...picked]), current.value.scenes);
     const r = await store().importFile(current.value, incoming, {});
     if (!r.ok) return void setFailure(r.error.message);
     clear();
-    return `${ui.openapi.created({ n: incoming.mocks.length, scene: incoming.scenes[0]?.name ?? loaded.file.title })} ${keptLine}`.trim();
+    return { text: ui.openapi.created({ n: incoming.mocks.length, scene: incoming.scenes[0]?.name ?? loaded.file.title }), more: keptLine, ids: r.value.ids };
   };
 
   return { loaded, picked, busy, failure, check, setCheck, start, skip, load, toggle, create, clear };

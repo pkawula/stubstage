@@ -4,7 +4,6 @@ import { AiPanel } from './AiGenerate';
 import { useAiRun } from './ai-run-flow';
 import { useImport } from './import-flow';
 import { text } from '../../shared/text/text';
-import { couldNotSave } from '../../shared/text/compose';
 import { useConfirmed } from '../../shared/Warning';
 import { isDirty, startMock, type J, type StartKind } from '../../shared/editor';
 import { problemOf } from '../../shared/panel-view';
@@ -15,7 +14,9 @@ import { Feedback } from './Feedback';
 import { Header } from './Header';
 import { useApi, useData, useDraft, usePlayed, useSite, useTarget } from './hooks';
 import { checksOfFiles } from '../../shared/api-keep';
-import { NewMenu } from './NewMenu';
+import { NewMock } from './NewMock';
+import { DoneBox } from './DoneBox';
+import { ToastProvider, useSay } from './Toast';
 import { LogTab } from './LogTab';
 import { MocksTab } from './MocksTab';
 import { RecordBanner, RecordScreen } from './RecordView';
@@ -38,8 +39,9 @@ function Panel() {
   const { draft, setDraft, kept } = useDraft();
   const played = usePlayed(target.tabId);
   const [back, setBack] = useState<string>();
-  const [failure, setFailure] = useState<string>();
-  const [note, setNote] = useState<{ tab: number | undefined; text: string }>();
+  // "New mock" was pressed: the screen that asks what should happen, in place of the list.
+  const [picking, setPicking] = useState(false);
+  const say = useSay();
   const tabs = useRef<HTMLDivElement>(null);
   // The feedback form (#59) shows over the tabs; they stay mounted (hidden), so an open editor and its draft are untouched.
   const [feedback, setFeedback] = useState<FeedbackType>();
@@ -79,6 +81,7 @@ function Panel() {
     onStart: () => {
       const s = site.state;
       if (blocked || target.tabId === undefined || (s?.kind !== 'allowed' && s?.kind !== 'wider')) return;
+      setPicking(false);
       rec.start(target.tabId, s.site.host, s.site.pattern);
     },
   };
@@ -98,21 +101,23 @@ function Panel() {
   const checks = useMemo(() => (anyApi && file ? checksOfFiles(file.mocks, apiFiles) : undefined), [anyApi, apiFiles, file]);
   const api = useMemo(() => (anyApi && checks ? { files: apiFiles, checks } : undefined), [anyApi, apiFiles, checks]);
 
-  /** Runs one save. A failure is shown in plain words; the saved data is never touched by a refused save. */
+  /** Runs one save. A failure is said in plain words, in view at any scroll position; the saved data is never touched by a refused save. */
   const save = useCallback(
     async (run: () => Promise<StoreResult<unknown>>): Promise<boolean> => {
       try {
         const r = await run();
-        setFailure(r.ok ? undefined : problemOf(r.error).text);
+        if (r.ok) say.clearBad();
+        else if (r.error.type === 'storage-full') say.bad(text.panel.notSavedFull, text.panel.notSavedFullHelp);
+        else say.bad(text.panel.notSaved, problemOf(r.error).text);
         // The list is read again before the editor moves its base, so it never sees its own save as a change made elsewhere.
         await reload();
         return r.ok;
       } catch (e) {
-        setFailure(couldNotSave(e instanceof Error ? e.message : String(e)));
+        say.bad(text.panel.notSaved, e instanceof Error ? e.message : String(e));
         return false;
       }
     },
-    [reload],
+    [reload, say],
   );
   const fileRef = useRef(file);
   useEffect(() => {
@@ -131,6 +136,7 @@ function Panel() {
   );
   const onNew = useCallback(
     (kind: StartKind) => {
+      setPicking(false);
       const mock = startMock(kind, crypto.randomUUID()) as unknown as J;
       setDraft({ id: mock.id as string, isNew: true, start: mock, mock, view: 'form' });
     },
@@ -145,7 +151,10 @@ function Panel() {
         opened = true;
         return { id: mock.id, isNew: false, start: mock as unknown as J, mock: mock as unknown as J, view: 'form' };
       });
-      if (opened) setTab('Mocks');
+      if (opened) {
+        setPicking(false);
+        setTab('Mocks');
+      }
       return opened;
     },
     [setDraft],
@@ -153,24 +162,33 @@ function Panel() {
   const onRestored = useCallback(() => setBack(undefined), []);
   // The AI review added scenes (#35): the Mocks tab shows them, focus goes to the first new one, and the count is announced.
   const [announce, setAnnounce] = useState('');
+  /** The list, with focus on this mock. An editor with changes stays open. */
+  const showMock = useCallback(
+    (id: string) => {
+      void reload();
+      setPicking(false);
+      setDraft((old) => (old && isDirty(old) ? old : undefined));
+      setTab('Mocks');
+      setBack(id);
+      setQuery('');
+    },
+    [reload, setDraft],
+  );
   const onAdded = useCallback(
     (firstMock: string, scenes: number) => {
-      void reload();
-      setTab('Mocks');
-      setBack(firstMock);
-      setQuery('');
+      showMock(firstMock);
       setAnnounce(text.ai.gen.reviewScreen.added({ n: scenes }));
     },
-    [reload],
+    [showMock],
   );
 
   const restart = async () => {
     if (target.tabId === undefined) return;
     try {
       await browser.runtime.sendMessage({ type: 'restart', tabId: target.tabId });
-      setNote({ tab: target.tabId, text: text.panel.restartedAll });
+      say.ok(text.panel.restartedAll);
     } catch {
-      setNote({ tab: target.tabId, text: text.panel.restartFailed });
+      say.bad(text.panel.restartFailed);
     }
   };
 
@@ -186,7 +204,7 @@ function Panel() {
     tabs.current?.querySelectorAll<HTMLElement>('[role=tab]')[at]?.focus();
   };
 
-  const footer = tab === 'Mocks' && !draft && !recording && file && (file.mocks.length > 0 || file.scenes.length > 0);
+  const footer = tab === 'Mocks' && !draft && !recording && !picking && file && (file.mocks.length > 0 || file.scenes.length > 0);
 
   return (
     <div className="panel">
@@ -229,11 +247,6 @@ function Panel() {
                 {data.problem.text}
               </p>
             )}
-            {failure && (
-              <p role="alert" className="notice bad">
-                {failure}
-              </p>
-            )}
             {kept && (
               <p role="alert" className="notice bad">
                 {kept}
@@ -250,6 +263,7 @@ function Panel() {
                 save={save}
                 confirmed={confirmed}
                 files={apiFiles}
+                live={site.state?.kind === 'allowed' || site.state?.kind === 'wider' ? !site.state.off : undefined}
                 onLeave={(to) => {
                   setBack(to);
                   setQuery('');
@@ -257,20 +271,20 @@ function Panel() {
               />
             ) : data.status === 'loading' ? null : recording ? (
               <RecordScreen rec={rec} />
+            ) : picking && !locked && file ? (
+              <NewMock
+                onPick={onNew}
+                record={record}
+                onCancel={() => {
+                  setPicking(false);
+                  setBack('new');
+                }}
+              />
             ) : (
               <>
-                {rec.note && (
-                  <p role="status" className="notice ok">
-                    {rec.note}
-                  </p>
-                )}
-                <MocksTab file={file} locked={locked || !file} query={query} setQuery={setQuery} onOpen={onOpen} onNew={onNew} restore={back} onRestored={onRestored} save={save} confirmed={confirmed} api={api} record={record} />
+                {rec.note && <DoneBox done={rec.note} file={file} confirmed={confirmed} save={save} />}
+                <MocksTab file={file} locked={locked || !file} query={query} setQuery={setQuery} onOpen={onOpen} onNew={() => setPicking(true)} restore={back} onRestored={onRestored} save={save} confirmed={confirmed} api={api} />
               </>
-            )}
-            {note && note.tab === target.tabId && (
-              <p role="status" className="notice ok">
-                {note.text}
-              </p>
             )}
           </>
         )}
@@ -279,7 +293,7 @@ function Panel() {
           <AiPanel flow={ai} api={apiFiles.openapi} site={site.state && site.state.kind !== 'unsupported' && site.state.kind !== 'hidden' && site.state.kind !== 'none' && site.state.kind !== 'allow' ? site.state.site : undefined} onImport={() => setTab('Import')} onDone={() => setTab('Mocks')} onAdded={onAdded} />
         )}
         {tab === 'Import' && (
-          <ImportTab imp={imp} file={file} blocked={data.status === 'problem' ? data.problem.text : undefined} />
+          <ImportTab imp={imp} file={file} blocked={data.status === 'problem' ? data.problem.text : undefined} confirmed={confirmed} save={save} onShow={showMock} />
         )}
       </div>
       {footer && (
@@ -287,7 +301,9 @@ function Panel() {
           <button className="secondary" disabled={target.tabId === undefined} onClick={() => void restart()}>
             {text.panel.startAll}
           </button>
-          <NewMenu up disabled={locked} onPick={onNew} record={record} />
+          <button data-new disabled={locked} onClick={() => setPicking(true)}>
+            {text.common.newMock}
+          </button>
         </div>
       )}
       <div className="p-more" hidden={!!feedback}>
@@ -299,4 +315,8 @@ function Panel() {
   );
 }
 
-mount(Panel);
+mount(() => (
+  <ToastProvider>
+    <Panel />
+  </ToastProvider>
+));

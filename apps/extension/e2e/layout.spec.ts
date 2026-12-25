@@ -2,6 +2,7 @@ import type { Page, Worker } from '@playwright/test';
 import { expect, file, seed } from './fixtures';
 import { cue, mock, open, reply, test } from './rig';
 import { axeBoth, clipping, CLIPS_ON_PURPOSE, HAR, importInput, m, OPENAPI, panelFor, panelTab, popupFor, scenes, settingsPage, shot, speak, stream, two } from './layout';
+import { pick } from './ui';
 
 // gh-58d2 AC-4, AC-11: long words (en-XL), accented text (en-XA) and right to left (ar-XB), in a real browser.
 // gh-58e2 AC-4: the same walk in German (long words) and Japanese (no spaces: lines break between characters).
@@ -69,10 +70,10 @@ test.describe('AC-4, AC-11: the Mocks tab', () => {
     await expect(p.getByRole('button', { name: 'Open Order status' })).toHaveCount(0);
     await check(worker, p, 'mocks-nomatch', PANEL);
     await p.getByRole('button', { name: 'Clear search' }).click();
-    await p.getByRole('button', { name: 'Delete Card declined' }).click();
+    await pick(p, 'More for Card declined', 'Delete');
     await expect(p.getByRole('dialog')).toBeVisible();
     await check(worker, p, 'mocks-dialog', PANEL);
-    await p.getByRole('button', { name: 'Cancel' }).click();
+    await p.getByRole('button', { name: 'Keep it' }).click();
     await p.getByRole('button', { name: 'Open Card declined' }).click();
     await expect(p.getByRole('region', { name: 'Mock editor' })).toBeVisible();
     await check(worker, p, 'mocks-editor', PANEL);

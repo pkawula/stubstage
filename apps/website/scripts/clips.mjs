@@ -352,7 +352,7 @@ async function scrollBy(/** @type {import('@playwright/test').Page} */ page, /**
 async function showLog(/** @type {import('@playwright/test').Page} */ panel, /** @type {string} */ filter) {
   await panel.getByRole('tab', { name: 'Log' }).click();
   await sleep(400);
-  await panel.getByLabel('Filter', { exact: true }).pressSequentially(filter, { delay: 60 });
+  await panel.getByLabel('Find a request', { exact: true }).pressSequentially(filter, { delay: 60 });
   await sleep(300);
   await panel.evaluate(() => {
     const list = document.querySelector('ul.log');
@@ -382,7 +382,7 @@ async function importFile(panel, name, text, pause = 0) {
   await confirm.waitFor();
   await sleep(pause);
   await confirm.click();
-  await panel.getByRole('status').filter({ hasText: /Imported|Added|Created/ }).first().waitFor();
+  await panel.getByRole('status').filter({ hasText: /Imported| added/ }).first().waitFor();
 }
 
 /**
@@ -466,7 +466,7 @@ const FLOWS = {
       await sleep(800);
       await panel.getByRole('button', { name: 'New mock' }).click();
       await sleep(600);
-      await panel.getByRole('menuitem', { name: 'Record this page' }).click();
+      await panel.getByRole('button', { name: 'Record this page' }).click();
       await sleep(900);
       await runCase(page);
       await sleep(1100);
@@ -480,7 +480,7 @@ const FLOWS = {
       await picker.getByRole('listitem').filter({ hasText: '/api/sample/greeting' }).getByRole('checkbox').check();
       await sleep(900);
       await panel.getByRole('button', { name: /^Make 1 mock$/ }).click();
-      await panel.getByRole('status').filter({ hasText: /^Created 1 mock/ }).waitFor();
+      await panel.getByRole('status').filter({ hasText: /^1 mock added/ }).waitFor();
       await sleep(2000);
     },
   },

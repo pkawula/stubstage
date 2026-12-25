@@ -23,7 +23,7 @@ Open the page you want to mock, click the Stubstage icon and press <Ui>Turn on a
 
 1. Click the Stubstage icon and press <Ui>Open panel</Ui>.
 2. On the <Ui>Mocks</Ui> tab, press <Ui>New mock</Ui>, then pick <Ui>Answer it</Ui>.
-3. Set <Ui>Address type</Ui> to <Ui>Contains</Ui>. In <Ui>Address</Ui>, type part of the address your page asks for, such as `/api/orders/`.
+3. Set <Ui>Address match</Ui> to <Ui>Contains</Ui>. In <Ui>Address</Ui>, type part of the address your page asks for, such as `/api/orders/`.
 4. Leave <Ui>Status</Ui> at 200. Write the answer in <Ui>Body (JSON)</Ui>, for example an order with a status.
 5. Press <Ui>Save</Ui>.
 
@@ -37,8 +37,8 @@ Saved, the mock is one entry in a mock file. If your address was `/api/orders/` 
 
 A mock answers a request only when every condition you set holds. The form has the two conditions most mocks need.
 
-- Under <Ui>Methods</Ui>, tick the methods to match. The new mock has GET ticked. Tick none to match any method.
-- <Ui>Address type</Ui> says how your text is compared with the address: <Ui>Exactly</Ui>, <Ui>Contains</Ui>, <Ui>Wildcard</Ui>, <Ui>Regex</Ui> or <Ui>With :params</Ui>. <Ui>Any address</Ui> matches every request.
+- Press <Ui>Methods</Ui> and tick the methods to match. The new mock has GET ticked. Tick none to match any method.
+- <Ui>Address match</Ui> says how your text is compared with the address: <Ui>Exactly</Ui>, <Ui>Contains</Ui>, <Ui>Wildcard</Ui>, <Ui>Regex</Ui> or <Ui>With :params</Ui>. <Ui>Any address</Ui> matches every request.
 
 With <Ui>With :params</Ui>, a part of the path that changes can be a name with a colon. This mock answers `/api/jobs/1`, `/api/jobs/2` and every other job.
 
@@ -48,7 +48,7 @@ When more than one mock fits a request, the first one on the list that is switch
 
 ## 4. Check that it answered
 
-Open the <Ui>Log</Ui> tab. It lists each request the page made. <Ui>Answered by</Ui> says <Ui>Mock</Ui> or <Ui>Real server</Ui>, and names the mock.
+Open the <Ui>Log</Ui> tab. It lists each request the page made. Each one says who answered: the name of your mock and its cue, or <Ui>Real server</Ui>.
 
 A mocked request does not show in the Network tab of Chrome DevTools. The page gets the answer without the network, so the log is where you see it.
 

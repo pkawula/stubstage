@@ -7,7 +7,7 @@ import {
 } from '../../shared/stream-editor';
 import { text as ui } from '../../shared/text/text';
 import { alsoHas } from '../../shared/text/compose';
-import { Area, Headers, idOf, key, Num, Pick, Text, useErr, useForm } from './fields';
+import { Area, idOf, key, Num, Pick, Text, useErr, useForm } from './fields';
 import { PasteDialog } from './Paste';
 
 // The stream cue in the form: the head (kind and what depends on it) and the timeline with its ending.
@@ -19,35 +19,39 @@ const sr = (text: string, n: number): ReactNode => (
   </>
 );
 
-/** Kind, and the fields of that kind: fetch has format, status and headers; WebSocket "Real server too". */
+/** The fields of a fetch stream, in the fold of its cue. */
+export function StreamFields({ path, cue }: { path: Path; cue: J }) {
+  const { set } = useForm();
+  return (
+    <>
+      <Pick path={[...path, 'format']} label={ui.stream.format} value={typeof cue.format === 'string' ? cue.format : ''} options={formats()} onChange={(v) => set([...path, 'format'], v)} />
+      <Num path={[...path, 'status']} label={ui.common.status} optional />
+    </>
+  );
+}
+
+/** Kind, one card a line with what it is for; WebSocket has "Real server too". */
 export function StreamHead({ path, cue, i }: { path: Path; cue: J; i: number }) {
   const { reshape, set } = useForm();
   const kind = (cue.kind as StreamKind) ?? 'fetch';
   const e = useErr([...path, 'kind']);
   return (
     <>
-      <fieldset className="kinds" aria-describedby={`${e.id}-hint`}>
+      <fieldset className="kinds">
         <legend>{ui.stream.kind}</legend>
-        <div className="row tight">
-          {kinds().map(([k, label]) => (
-            <label key={k} className={`kind${kind === k ? ' on' : ''}`}>
-              <input type="radio" name={`kind-${i}`} checked={kind === k} onChange={() => reshape(path, switchKind(cue, k))} />
-              {label}
-            </label>
-          ))}
-        </div>
-        <span id={`${e.id}-hint`} className="muted hint">
-          {ui.stream.kindsHint}
-        </span>
+        {kinds().map(([k, label]) => (
+          <label key={k} className={`kind${kind === k ? ' on' : ''}`}>
+            <input type="radio" name={`kind-${i}`} checked={kind === k} aria-labelledby={`${e.id}-${k}`} aria-describedby={`${e.id}-${k}-hint`} onChange={() => reshape(path, switchKind(cue, k))} />
+            <span className="grow">
+              <strong id={`${e.id}-${k}`}>{label}</strong>
+              <span id={`${e.id}-${k}-hint`} className="muted">
+                {ui.stream.kindHints[k]}
+              </span>
+            </span>
+          </label>
+        ))}
         {e.note}
       </fieldset>
-      {kind === 'fetch' && (
-        <>
-          <Pick path={[...path, 'format']} label={ui.stream.format} value={typeof cue.format === 'string' ? cue.format : ''} options={formats()} onChange={(v) => set([...path, 'format'], v)} />
-          <Num path={[...path, 'status']} label={ui.common.status} optional />
-          <Headers path={[...path, 'headers']} label={ui.common.headers} />
-        </>
-      )}
       {kind === 'websocket' && (
         <label className="check box">
           <input type="checkbox" checked={cue.real === true} onChange={(ev) => set([...path, 'real'], ev.target.checked ? true : undefined)} />

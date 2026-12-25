@@ -63,10 +63,19 @@ export function viewOf(record: LogRecord, filter: LogFilter): LogView {
   };
 }
 
-/** One line for a row. */
-export function summary(e: Stored): string {
-  const who = e.who === 'mock' ? summaryMock(e.mockName ?? e.mockId, e.cue, e.status) : e.who === 'real' && e.mockId ? ui.log.summaryReal({ name: e.mockName ?? e.mockId }) : whoText(e.who);
-  return `${e.method} ${e.url}: ${who}`;
+/** The address of a row: the path when it is on the page's own site, else all of it. */
+export function shortUrl(url: string, pageUrl: string | undefined): string {
+  try {
+    const u = new URL(url);
+    return pageUrl !== undefined && u.origin === new URL(pageUrl).origin ? url.slice(u.origin.length) || '/' : url;
+  } catch {
+    return url;
+  }
+}
+
+/** Who answered, in one line for a row. */
+export function answerOf(e: Stored): string {
+  return e.who === 'mock' ? summaryMock(e.mockName ?? e.mockId, e.cue, e.status) : e.who === 'real' && e.mockId ? ui.log.summaryReal({ name: e.mockName ?? e.mockId }) : whoText(e.who);
 }
 
 /** The warning of a missed request, with the reason. */

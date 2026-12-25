@@ -3,6 +3,7 @@ import { createRequire } from 'node:module';
 import type { BrowserContext } from '@playwright/test';
 import { expect, file, seed, stored, type Page, type Worker } from './fixtures';
 import { mock, open, test } from './rig';
+import { editorMenu, openMore, pick, savedNote, startMock, unfold, unsaved } from './ui';
 
 // gh-13-14 run C: new mock and the editor, in a real browser (AC-16 to AC-22, and AC-23, AC-24 for them).
 const require = createRequire(import.meta.url);
@@ -35,25 +36,26 @@ const m = (id: string, over: Record<string, unknown> = {}) => ({
   sequence: { pick: 'order', cues: [{ type: 'response', status: 200 }, { type: 'response', status: 500 }] },
   ...over,
 });
-const newMock = async (p: Page, label: string) => {
-  await p.getByRole('button', { name: 'New mock' }).first().click();
-  await p.getByRole('menuitem', { name: label }).click();
-  await expect(editor(p)).toBeVisible();
-};
+const newMock = startMock;
 const address = (p: Page, value: string) => editor(p).getByLabel('Address', { exact: true }).fill(value);
 
 test.describe('AC-16: New mock', () => {
-  test('offers exactly six ways to start; Escape closes it and gives focus back', async ({ context, worker, rig }) => {
+  test('is a screen with six ways to start, each with what it does, and Record; Escape and Cancel go back and give focus back', async ({ context, worker, rig }) => {
     await open(context, worker, rig, []);
     const p = await panelFor(context, worker, rig.url + '/');
     const button = p.getByRole('button', { name: 'New mock' });
     await button.click();
-    await expect(p.getByRole('menuitem')).toHaveText(['Answer it', 'Answer in order', 'Stream an answer', 'Slow it down', 'Make it fail', 'Change what is sent', 'Record this page']);
-    await expect(p.getByRole('menuitem').first()).toBeFocused();
-    await p.keyboard.press('ArrowUp');
-    await expect(p.getByRole('menuitem').last()).toBeFocused();
+    await expect(p.getByRole('heading', { name: 'What should happen?' })).toBeFocused();
+    const ways = p.locator('button.way');
+    await expect(ways.locator('strong')).toHaveText(['Answer it', 'Answer in order', 'Stream an answer', 'Slow it down', 'Make it fail', 'Change what is sent', 'Record this page']);
+    for (const way of await ways.all()) await expect(way).toHaveAccessibleName(/^(Answer it|Answer in order|Stream an answer|Slow it down|Make it fail|Change what is sent|Record this page) \S+ \S+/);
+    await expect(p.getByLabel('Find a mock')).toHaveCount(0); // it has the panel to itself
     await p.keyboard.press('Escape');
-    await expect(p.getByRole('menuitem')).toHaveCount(0);
+    await expect(ways).toHaveCount(0);
+    await expect(button).toBeFocused();
+    await button.click();
+    await p.getByRole('button', { name: 'Cancel' }).click();
+    await expect(ways).toHaveCount(0);
     await expect(button).toBeFocused();
   });
 
@@ -79,11 +81,15 @@ test.describe('AC-16: New mock', () => {
       // again: an empty address is refused, then it is valid
       await newMock(p, label);
       await p.getByRole('button', { name: 'Save' }).click();
-      await expect(p.getByRole('group', { name: 'These stop the save' })).toContainText('Address: Fill in the address');
+      const box = editor(p).getByLabel('Address', { exact: true });
+      await expect(box).toBeFocused(); // the message is beside the field, and the cursor is in it
+      await expect(box).toHaveAccessibleDescription(/Fill in the address/);
+      await expect(p.getByRole('group', { name: 'These stop the save' })).toHaveCount(0);
+      await expect(savedNote(p)).toHaveCount(0);
       expect((await saved(worker)).mocks).toEqual([]);
       await address(p, '/api/start');
       await p.getByRole('button', { name: 'Save' }).click();
-      await expect(p.getByRole('status').filter({ hasText: /^Saved$/ })).toBeVisible();
+      await expect(savedNote(p)).toBeVisible();
       const all = (await saved(worker)).mocks;
       expect(all).toHaveLength(1);
       expect(all[0]).toMatchObject({ name: 'New mock', enabled: true, match: { url: { type: 'exact', value: '/api/start' } } });
@@ -103,8 +109,13 @@ test.describe('AC-17: the form', () => {
     const e = editor(p);
     await e.getByLabel('Name', { exact: true }).fill('Orders');
     await e.getByLabel('Scene', { exact: true }).selectOption({ label: 'Checkout' });
+    await e.getByRole('button', { name: 'Methods' }).click();
     await e.getByRole('checkbox', { name: 'POST' }).check();
-    await e.getByLabel('Address type').selectOption({ label: 'Contains' });
+    await e.getByRole('button', { name: 'Methods' }).click();
+    await expect(e.getByRole('checkbox', { name: 'POST' })).toBeHidden();
+    await expect(e.getByRole('button', { name: 'Methods' })).toContainText('GET, POST');
+    await unfold(e);
+    await e.getByLabel('Address match').selectOption({ label: 'Contains' });
     await address(p, '/api/orders');
     // order: repeat and after apply; call numbers do not
     await expect(e.getByLabel('After the last cue')).toBeVisible();
@@ -140,6 +151,7 @@ test.describe('AC-17: the form', () => {
     await c2.getByLabel('Calls from').fill('2');
     await c2.getByLabel('Cue type').selectOption({ label: 'Fail' });
     await expect(c2.getByLabel('Bytes to send')).toHaveCount(0);
+    await unfold(e);
     await c2.getByLabel('Failure').selectOption({ label: 'Cut the body short' });
     await c2.getByLabel('Bytes to send').fill('5');
     await c2.getByLabel('Status', { exact: true }).fill('200');
@@ -148,16 +160,18 @@ test.describe('AC-17: the form', () => {
     // add, copy, delete and move cues
     await e.getByRole('button', { name: 'Add cue' }).click();
     await expect(cueOf(p, 3)).toBeVisible();
-    await e.getByRole('button', { name: 'Copy cue 3' }).click();
+    await pick(p, 'More for Cue 3', 'Copy');
     await expect(cueOf(p, 4)).toBeVisible();
-    await e.getByRole('button', { name: 'Delete cue 4' }).click();
+    await pick(p, 'More for Cue 4', 'Delete');
     await expect(cueOf(p, 4)).toHaveCount(0);
-    await e.getByRole('button', { name: 'Move cue 3 up' }).click();
+    await pick(p, 'More for Cue 3', 'Move up');
     await expect(cueOf(p, 2).getByLabel('Status', { exact: true })).toHaveValue('200');
     await expect(cueOf(p, 3).getByLabel('Failure')).toHaveValue('cut-body');
-    await expect(e.getByRole('button', { name: 'Move cue 1 up' })).toBeDisabled();
+    await openMore(p, 'More for Cue 1');
+    await expect(p.getByRole('menuitem', { name: 'Move up' })).toBeDisabled();
+    await p.keyboard.press('Escape');
     await p.getByRole('button', { name: 'Save' }).click();
-    await expect(p.getByRole('status').filter({ hasText: /^Saved$/ })).toBeVisible();
+    await expect(savedNote(p)).toBeVisible();
     const [s] = (await saved(worker)).mocks;
     expect(s).toMatchObject({
       name: 'Orders',
@@ -183,7 +197,10 @@ test.describe('AC-17: the form', () => {
     await newMock(p, 'Answer it');
     const e = editor(p);
     await address(p, '/api/x');
-    await expect(e.getByRole('button', { name: 'Delete cue 1' })).toBeDisabled();
+    await openMore(p, 'More for Cue 1');
+    await expect(p.getByRole('menuitem', { name: 'Delete' })).toBeDisabled();
+    await p.keyboard.press('Escape');
+    await unfold(e);
     await e.getByLabel('Repeat').fill('3');
     await e.getByLabel('Delay', { exact: true }).selectOption({ label: 'Random between (ms)' });
     await e.getByLabel('Delay from (ms)').fill('10');
@@ -192,7 +209,7 @@ test.describe('AC-17: the form', () => {
     await e.getByLabel('Cue type').selectOption({ label: 'Real server' });
     await expect(e.getByLabel('Status', { exact: true })).toHaveCount(0);
     await p.getByRole('button', { name: 'Save' }).click();
-    await expect(p.getByRole('status').filter({ hasText: /^Saved$/ })).toBeVisible();
+    await expect(savedNote(p)).toBeVisible();
     expect((await saved(worker)).mocks[0]!.sequence).toEqual({ pick: 'order', after: 'loop', cues: [{ type: 'real', repeat: 3, delay: { min: 10, max: 20 } }] });
   });
 
@@ -209,7 +226,8 @@ test.describe('AC-17: the form', () => {
     await expect(e.getByText(/Not valid JSON/)).toBeVisible();
     await expect(e.getByLabel('Operations (JSON list)')).toHaveValue('[{"op":"add","path":"/a",');
     await p.getByRole('button', { name: 'Save' }).click();
-    await expect(p.getByRole('group', { name: 'These stop the save' })).toContainText('Not valid JSON');
+    await expect(e.getByLabel('Operations (JSON list)')).toBeFocused();
+    await expect(savedNote(p)).toHaveCount(0);
     expect((await saved(worker)).mocks).toEqual([]);
     await e.getByLabel('Operations (JSON list)').fill('[{"op":"add","path":"/a","value":1}]');
     await expect(e.getByText(/Not valid JSON/)).toHaveCount(0);
@@ -218,7 +236,7 @@ test.describe('AC-17: the form', () => {
     await e.getByLabel('Answer body', { exact: true }).selectOption({ label: 'Merge Patch' });
     await e.getByLabel('Patch (JSON)').fill('{"x":true}');
     await p.getByRole('button', { name: 'Save' }).click();
-    await expect(p.getByRole('status').filter({ hasText: /^Saved$/ })).toBeVisible();
+    await expect(savedNote(p)).toBeVisible();
     const [s] = (await saved(worker)).mocks;
     expect(s!.request).toEqual({ body: { type: 'json-patch', ops: [{ op: 'add', path: '/a', value: 1 }] } });
     expect(s!.response).toEqual({ status: 404, body: { type: 'merge-patch', patch: { x: true } } });
@@ -285,26 +303,26 @@ test.describe('AC-18: Edit as JSON', () => {
     const p = await panelFor(context, worker, rig.url + '/');
     await p.getByRole('button', { name: 'Open rich' }).click();
     const e = editor(p);
-    await e.getByRole('button', { name: 'Edit as JSON' }).click();
+    await editorMenu(p, 'Edit as JSON');
     const box = e.getByLabel('Mock as JSON');
     const before = await box.inputValue();
     expect(JSON.parse(before)).toEqual(rich);
     expect(before).toContain('"query"');
-    await expect(p.getByText('Unsaved changes')).toHaveCount(0);
-    await e.getByRole('button', { name: 'Edit as form' }).click();
+    await expect(unsaved(p)).toBeHidden();
+    await editorMenu(p, 'Edit as form');
     await expect(e.getByLabel('Name', { exact: true })).toHaveValue('rich');
-    await e.getByRole('button', { name: 'Edit as JSON' }).click();
+    await editorMenu(p, 'Edit as JSON');
     expect(await box.inputValue()).toBe(before);
-    await expect(p.getByText('Unsaved changes')).toHaveCount(0);
+    await expect(unsaved(p)).toBeHidden();
     // an edit in the JSON shows in the form; a form edit shows in the JSON
     await box.fill(before.replace('"name": "rich"', '"name": "from json"'));
-    await expect(p.getByText('Unsaved changes')).toBeVisible();
-    await e.getByRole('button', { name: 'Edit as form' }).click();
+    await expect(unsaved(p)).toBeVisible();
+    await editorMenu(p, 'Edit as form');
     await expect(e.getByLabel('Name', { exact: true })).toHaveValue('from json');
     await cueOf(p, 1).getByLabel('Status', { exact: true }).fill('202');
-    await e.getByRole('button', { name: 'Edit as JSON' }).click();
+    await editorMenu(p, 'Edit as JSON');
     expect(JSON.parse(await box.inputValue()).sequence.cues[0].status).toBe(202);
-    await e.getByRole('button', { name: 'Edit as form' }).click();
+    await editorMenu(p, 'Edit as form');
     await p.getByRole('button', { name: 'Save' }).click();
     await expect.poll(async () => (await saved(worker)).mocks[0]!.name).toBe('from json');
     const [s] = (await saved(worker)).mocks;
@@ -317,12 +335,12 @@ test.describe('AC-18: Edit as JSON', () => {
     const p = await panelFor(context, worker, rig.url + '/');
     await p.getByRole('button', { name: 'Open rich' }).click();
     const e = editor(p);
-    await e.getByRole('button', { name: 'Edit as JSON' }).click();
+    await editorMenu(p, 'Edit as JSON');
     const box = e.getByLabel('Mock as JSON');
     await box.fill('{"id": "rich", ');
     await expect(e.getByText(/Not valid JSON/)).toBeVisible();
     await expect(box).toHaveValue('{"id": "rich", ');
-    await e.getByRole('button', { name: 'Edit as form' }).click();
+    await editorMenu(p, 'Edit as form');
     await expect(e.getByText('The form cannot show this mock yet')).toBeVisible();
     await expect(e.getByLabel('Mock as JSON')).toBeVisible();
     await p.getByRole('button', { name: 'Save' }).click();
@@ -333,7 +351,7 @@ test.describe('AC-18: Edit as JSON', () => {
     await box.fill(JSON.stringify({ ...rich, extra: 1 }));
     await p.getByRole('button', { name: 'Save' }).click();
     await expect(p.getByRole('group', { name: 'These stop the save' })).toContainText('extra: Unknown field');
-    await e.getByRole('button', { name: 'Edit as form' }).click();
+    await editorMenu(p, 'Edit as form');
     await expect(e.getByText('The form cannot show this mock yet')).toBeVisible();
     // an id that changed is refused
     await box.fill(JSON.stringify({ ...rich, id: 'other' }));
@@ -344,18 +362,18 @@ test.describe('AC-18: Edit as JSON', () => {
 });
 
 test.describe('AC-19: save checks with the loader', () => {
-  test('errors show beside their field and in a summary that gets focus; a saved mock works on the open page within 1 second', async ({ context, worker, rig }) => {
+  test('errors show beside their field and in a summary, the first field gets focus; a saved mock works on the open page within 1 second', async ({ context, worker, rig }) => {
     const page = await open(context, worker, rig, []);
     const p = await panelFor(context, worker, rig.url + '/');
     await newMock(p, 'Answer it');
     const e = editor(p);
     await e.getByLabel('Name', { exact: true }).fill('Echo');
-    await e.getByLabel('Address type').selectOption({ label: 'Regex' });
+    await e.getByLabel('Address match').selectOption({ label: 'Regex' });
     await address(p, '(?=a)');
     await cueOf(p, 1).getByLabel('Status', { exact: true }).fill('99');
     await p.getByRole('button', { name: 'Save' }).click();
     const summary = p.getByRole('group', { name: 'These stop the save' });
-    await expect(summary).toBeFocused();
+    await expect(e.getByLabel('Address', { exact: true })).toBeFocused();
     await expect(summary).toContainText('Address:');
     await expect(summary).toContainText('Cue 1 status:');
     // beside the fields
@@ -364,13 +382,13 @@ test.describe('AC-19: save checks with the loader', () => {
     await expect(cueOf(p, 1).getByLabel('Status', { exact: true })).toHaveAttribute('aria-invalid', 'true');
     expect((await saved(worker)).mocks).toEqual([]);
     // fixed: the errors go and the save works
-    await e.getByLabel('Address type').selectOption({ label: 'Exactly' });
+    await e.getByLabel('Address match').selectOption({ label: 'Exactly' });
     await address(p, '/api/echo');
     await cueOf(p, 1).getByLabel('Status', { exact: true }).fill('207');
     await expect(summary).toHaveCount(0);
     const t0 = Date.now();
     await p.getByRole('button', { name: 'Save' }).click();
-    await expect(p.getByRole('status').filter({ hasText: /^Saved$/ })).toBeVisible();
+    await expect(savedNote(p)).toBeVisible();
     await expect.poll(() => page.evaluate((b) => fetch(`${b}/api/echo`).then((r) => r.status), rig.url), { timeout: 1000 }).toBe(207);
     expect(Date.now() - t0).toBeLessThan(2500);
     expect((await saved(worker)).mocks).toHaveLength(1);
@@ -390,13 +408,13 @@ test.describe('AC-19: save checks with the loader', () => {
 test.describe('AC-20: drafts', () => {
   const draftKey = (worker: Worker) => worker.evaluate(async () => ({ session: 'stubstage:draft' in (await chrome.storage.session.get()), local: 'stubstage:draft' in (await chrome.storage.local.get()) }));
 
-  test('shows Unsaved changes; leaving asks save, discard or stay; the draft is only in storage.session', async ({ context, worker, rig }) => {
+  test('shows Unsaved; leaving asks save, discard or stay; the draft is only in storage.session', async ({ context, worker, rig }) => {
     await open(context, worker, rig, [m('a')]);
     const p = await panelFor(context, worker, rig.url + '/');
     await p.getByRole('button', { name: 'Open a' }).click();
-    await expect(p.getByText('Unsaved changes')).toHaveCount(0);
+    await expect(unsaved(p)).toBeHidden();
     await editor(p).getByLabel('Name', { exact: true }).fill('a2');
-    await expect(p.getByText('Unsaved changes')).toBeVisible();
+    await expect(unsaved(p)).toBeVisible();
     await expect.poll(() => draftKey(worker)).toEqual({ session: true, local: false });
     // Stay
     await p.getByRole('button', { name: 'Back to the list' }).click();
@@ -444,17 +462,17 @@ test.describe('AC-20: drafts', () => {
     await worker.evaluate((t) => chrome.tabs.update(t, { active: true }), other);
     await expect(p.getByText('two.localhost', { exact: true })).toBeVisible({ timeout: 2000 });
     await expect(editor(p).getByLabel('Name', { exact: true })).toHaveValue('Draft one');
-    await expect(p.getByText('Unsaved changes')).toBeVisible();
+    await expect(unsaved(p)).toBeVisible();
     await expect.poll(() => draftKey(worker)).toEqual({ session: true, local: false });
     // close and reopen
     await p.close();
     const again = await windowWith(context, worker, viewer);
     await expect(editor(again).getByLabel('Name', { exact: true })).toHaveValue('Draft one');
     await expect(editor(again).getByLabel('Address', { exact: true })).toHaveValue('/api/draft');
-    await expect(again.getByText('Unsaved changes')).toBeVisible();
+    await expect(unsaved(again)).toBeVisible();
     expect((await saved(worker)).mocks.map((x) => x.id)).toEqual(['a']);
     await again.getByRole('button', { name: 'Save' }).click();
-    await expect(again.getByRole('status').filter({ hasText: /^Saved$/ })).toBeVisible();
+    await expect(savedNote(again)).toBeVisible();
     expect((await saved(worker)).mocks.map((x) => x.name)).toEqual(['a', 'Draft one']);
     await expect.poll(() => draftKey(worker)).toEqual({ session: false, local: false });
   });
@@ -464,13 +482,13 @@ test.describe('AC-20: drafts', () => {
     const url = rig.url + '/';
     const p = await panelFor(context, worker, url);
     await p.getByRole('button', { name: 'Open a' }).click();
-    await editor(p).getByRole('button', { name: 'Edit as JSON' }).click();
+    await editorMenu(p, 'Edit as JSON');
     await editor(p).getByLabel('Mock as JSON').fill('{"half": ');
     await expect.poll(() => draftKey(worker)).toEqual({ session: true, local: false });
     await p.close();
     const again = await panelFor(context, worker, url);
     await expect(editor(again).getByLabel('Mock as JSON')).toHaveValue('{"half": ');
-    await expect(again.getByText('Unsaved changes')).toBeVisible();
+    await expect(unsaved(again)).toBeVisible();
   });
 
   test('says so when a draft cannot be kept', async ({ context, worker, rig }) => {
@@ -515,7 +533,7 @@ test.describe('AC-21: changed or deleted elsewhere', () => {
     await expect.poll(async () => (await saved(worker)).mocks.map((x) => x.name)).toEqual(['theirs', 'b', 'my draft']);
     expect((await saved(worker)).mocks[2]!.id).not.toBe('a');
     await expect(banner).toHaveCount(0);
-    await expect(p.getByText('Unsaved changes')).toHaveCount(0);
+    await expect(unsaved(p)).toBeHidden();
   });
 
   test('Load the saved one replaces the draft with what is saved', async ({ context, worker, rig }) => {
@@ -526,7 +544,7 @@ test.describe('AC-21: changed or deleted elsewhere', () => {
     await change(worker, 'a', 'theirs');
     await p.getByRole('button', { name: 'Load the saved one' }).click();
     await expect(editor(p).getByLabel('Name', { exact: true })).toHaveValue('theirs');
-    await expect(p.getByText('Unsaved changes')).toHaveCount(0);
+    await expect(unsaved(p)).toBeHidden();
     await expect(p.getByRole('alert').filter({ hasText: 'elsewhere' })).toHaveCount(0);
     await editor(p).getByLabel('Name', { exact: true }).fill('mine again');
     await p.getByRole('button', { name: 'Save', exact: true }).click();
@@ -547,11 +565,11 @@ test.describe('AC-21: changed or deleted elsewhere', () => {
     await newMock(p, 'Answer it');
     await address(p, '/api/own');
     await p.getByRole('button', { name: 'Save', exact: true }).click();
-    await expect(p.getByRole('status').filter({ hasText: /^Saved$/ })).toBeVisible();
+    await expect(savedNote(p)).toBeVisible();
     await editor(p).getByLabel('Name', { exact: true }).fill('second');
     await p.getByRole('button', { name: 'Save', exact: true }).click();
     await expect.poll(async () => (await saved(worker)).mocks.map((x) => x.name)).toEqual(['a', 'second']);
-    await expect(p.getByText('Unsaved changes')).toHaveCount(0);
+    await expect(unsaved(p)).toBeHidden();
     await p.waitForTimeout(300);
     expect(await p.evaluate(() => (window as unknown as { seen: number }).seen)).toBe(0);
     // a conflict, then Save as a new mock: the banner shows once for the conflict and not again
@@ -605,7 +623,7 @@ test.describe('AC-22: Start from cue 1, Last played, Create mock', () => {
     await expect(editor(p).getByText('Last played')).toHaveCount(1);
     expect(await hit(one, rig.url)).toBe(203);
     await expect(cueOf(p, 3).getByText('Last played')).toBeVisible();
-    await p.getByRole('button', { name: 'Start from cue 1' }).click();
+    await editorMenu(p, 'Start from cue 1');
     await expect(editor(p).getByText('Last played')).toHaveCount(0);
     await expect(p.getByRole('status').filter({ hasText: 'starts from cue 1 again' })).toBeVisible();
     expect(await hit(one, rig.url)).toBe(201);
@@ -626,23 +644,23 @@ test.describe('AC-22: Start from cue 1, Last played, Create mock', () => {
     await editor(p).getByLabel('Name', { exact: true }).fill('renamed');
     await expect(editor(p).getByText('Last played')).toHaveCount(0); // unsaved changes: the cues may have moved
     await p.getByRole('button', { name: 'Save', exact: true }).click();
-    await expect(p.getByRole('status').filter({ hasText: /^Saved$/ })).toBeVisible();
+    await expect(savedNote(p)).toBeVisible();
     await expect(editor(p).getByText('Last played')).toHaveCount(0);
   });
 
-  test('Create mock in the log opens the new mock in the editor', async ({ context, worker, rig }) => {
+  test('Mock this request in the log opens the new mock in the editor', async ({ context, worker, rig }) => {
     const page = await open(context, worker, rig, [], '/log');
     await page.evaluate((b) => fetch(`${b}/api/doc?x=1`).catch(() => {}), rig.url);
     const p = await panelFor(context, worker, rig.url + '/log');
     await p.getByRole('tab', { name: 'Log' }).click();
     const row = p.getByRole('list', { name: 'Requests' }).getByRole('listitem').first();
     await row.getByRole('button').click();
-    await p.getByRole('button', { name: 'Create mock' }).click();
+    await p.getByRole('button', { name: 'Mock this request' }).click();
     await expect(p.getByRole('tab', { name: 'Mocks' })).toHaveAttribute('aria-selected', 'true');
     await expect(editor(p).getByLabel('Name', { exact: true })).toHaveValue(/GET .*\/api\/doc/);
     await expect(editor(p).getByLabel('Address', { exact: true })).toHaveValue(`${rig.url}/api/doc`);
     expect((await saved(worker)).mocks).toHaveLength(1);
-    await expect(p.getByText('Unsaved changes')).toHaveCount(0);
+    await expect(unsaved(p)).toBeHidden();
   });
 });
 
@@ -670,7 +688,7 @@ test.describe('AC-23 and AC-24: the editor looks right and is accessible', () =>
     const p = await panelFor(context, worker, rig.url + '/');
     await expect(p.getByText('rich', { exact: true })).toBeVisible();
     await p.getByRole('button', { name: 'New mock' }).last().click();
-    await both(p, 'menu');
+    await both(p, 'new mock');
     await p.keyboard.press('Escape');
     await p.getByRole('button', { name: 'Open rich' }).click();
     await expect(editor(p)).toBeVisible();
@@ -682,16 +700,16 @@ test.describe('AC-23 and AC-24: the editor looks right and is accessible', () =>
     await both(p, 'leave dialog');
     await p.getByRole('button', { name: 'Stay' }).click();
     await address(p, '');
-    await p.getByRole('button', { name: 'Edit as JSON' }).click();
+    await editorMenu(p, 'Edit as JSON');
     await both(p, 'json');
     await editor(p).getByLabel('Mock as JSON').fill('{');
     await both(p, 'bad json');
-    await p.getByRole('button', { name: 'Edit as form' }).click();
+    await editorMenu(p, 'Edit as form');
     await both(p, 'blocked');
     await editor(p).getByLabel('Mock as JSON').fill(JSON.stringify({ ...rich, name: 'x', match: { url: { type: 'exact', value: '' } } }));
     await p.getByRole('button', { name: 'Save' }).click();
     await both(p, 'errors summary');
-    await p.getByRole('button', { name: 'Edit as form' }).click();
+    await editorMenu(p, 'Edit as form');
     await p.getByRole('button', { name: 'Save' }).click();
     await both(p, 'errors beside fields');
     await worker.evaluate(() => (globalThis as unknown as { stubstage: { deleteMock(id: string): Promise<unknown> } }).stubstage.deleteMock('rich'));
@@ -705,6 +723,10 @@ test.describe('AC-23 and AC-24: the editor looks right and is accessible', () =>
     await p.getByRole('button', { name: 'Open a' }).focus();
     await p.keyboard.press('Enter');
     await expect(editor(p).getByRole('heading', { name: 'a', exact: true })).toBeFocused();
+    // everything open, so every control is looked at
+    await editor(p).getByRole('button', { name: 'Methods' }).click();
+    await unfold(editor(p));
+    await p.keyboard.press('Tab'); // back to the keyboard: focus shows its outline again
     const bad = await p.evaluate(() => {
       const out: string[] = [];
       for (const el of document.querySelectorAll<HTMLElement>('button:not(:disabled), input:not(:disabled), select, textarea, [tabindex="0"]')) {
@@ -749,7 +771,7 @@ test.describe('AC-23 and AC-24: the editor looks right and is accessible', () =>
     expect(await chip()).toBe('rgb(255, 226, 122)');
     await p.emulateMedia({ colorScheme: 'dark' });
     expect(await chip()).toBe('rgb(255, 226, 122)');
-    await p.getByRole('button', { name: 'Edit as JSON' }).click();
+    await editorMenu(p, 'Edit as JSON');
     expect(await box()).toBe('rgb(24, 6, 19)');
     await p.emulateMedia({ colorScheme: 'light' });
     expect(await box()).toBe('rgb(251, 241, 242)');
@@ -768,7 +790,7 @@ test.describe('#167: JSON editor scroll and select-all', () => {
     await p.setViewportSize({ width, height: 800 });
     await p.getByRole('button', { name: 'Open long' }).click();
     await expect(editor(p)).toBeVisible();
-    await p.getByRole('button', { name: 'Edit as JSON' }).click();
+    await editorMenu(p, 'Edit as JSON');
     const box = p.locator('#json-box');
     await expect(box).toBeVisible();
     if (tall) await box.evaluate((e) => { e.style.height = '1600px'; });
@@ -805,7 +827,7 @@ test.describe('#167: JSON editor scroll and select-all', () => {
             for (const step of ['x', 'Enter', 'Backspace', 'Backspace'] as const) {
               if (step.length === 1) await (input === 'agent' ? p.keyboard.insertText(step) : p.keyboard.type(step));
               else await p.keyboard.press(step);
-              if (step === 'x') await expect(editor(p).getByText('Unsaved')).toBeVisible();
+              if (step === 'x') await expect(unsaved(p)).toBeVisible();
               // At the very end Enter moves the caret below what is on screen, and the browser follows it (allowed).
               if (where === 'end' && step !== 'x') {
                 // The caret is at the foot of the page, under the Save bar: the browser may follow it there (allowed). Only focus is kept.
@@ -843,7 +865,7 @@ test.describe('#167: JSON editor scroll and select-all', () => {
       await p.keyboard.press('ControlOrMeta+A');
       await p.keyboard.insertText(next);
       await expect(box).toHaveValue(next);
-      await expect(editor(p).getByText('Unsaved')).toBeVisible();
+      await expect(unsaved(p)).toBeVisible();
       const outside = await p.evaluate(() => {
         const e = document.querySelector('#json-box')!;
         const sel = window.getSelection()!;

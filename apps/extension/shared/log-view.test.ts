@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { loadMockFile } from '@stubstage/core/format';
 import { createStore, DATA_KEY, LIVE_KEY, type StoreApi } from './store';
-import { createFromEntry, details, filterEntries, MAX_ROWS, mockFromEntry, NO_FILTER, summary, viewOf, warning } from './log-view';
+import { createFromEntry, details, filterEntries, MAX_ROWS, mockFromEntry, NO_FILTER, answerOf, shortUrl, viewOf, warning } from './log-view';
 import { MAX_ENTRIES, type LogRecord, type Stored } from './request-log';
 import { text } from './text/text';
 import { helpText } from './text/compose';
@@ -33,7 +33,13 @@ describe('AC-16 the list', () => {
     expect(warning(list[0]!)).toBe('Not mocked: A sync request cannot wait for the mocks');
     expect(warning(list[1]!)).toBeUndefined();
     expect(viewOf(record(list), { ...NO_FILTER, method: 'DELETE' }).missed).toBe(2);
-    expect(summary(list[0]!)).toContain('Missed');
+    expect(answerOf(list[0]!)).toBe('Missed');
+  });
+  it("a row shows the path of an address on the page's own site, and all of any other", () => {
+    expect(shortUrl('https://shop.test/api/a?x=1', 'https://shop.test/cart')).toBe('/api/a?x=1');
+    expect(shortUrl('https://api.shop.test/a', 'https://shop.test/cart')).toBe('https://api.shop.test/a');
+    expect(shortUrl('https://shop.test/a', undefined)).toBe('https://shop.test/a');
+    expect(shortUrl('not an address', 'https://shop.test/')).toBe('not an address');
   });
   it('shows total seen and dropped, and the methods for the filter', () => {
     const v = viewOf(record([e(1, { method: 'POST' }), e(2)], { seen: 1500, dropped: 1498 }), NO_FILTER);
@@ -104,7 +110,7 @@ describe('AC-17 Create mock', () => {
     expect(help).toContain('Mocked requests do not show in DevTools Network');
     expect(help).toContain('Stubstage cannot always see whether Chrome applied a redirect or header change.');
     // The chosen mock is named; that its rule ran is never claimed.
-    expect(summary({ who: 'real', method: 'GET', url: 'http://a.test/', mockId: 'm', mockName: 'M' } as never)).toBe('GET http://a.test/: Real server (mock "M" chosen)');
+    expect(answerOf({ who: 'real', method: 'GET', url: 'http://a.test/', mockId: 'm', mockName: 'M' } as never)).toBe('Real server (mock "M" chosen)');
     expect(help).toMatch(/never keeps headers, bodies or response data/);
     expect(help).toMatch(/browser memory/);
     expect(help).toMatch(/Clear, when the tab closes or when the browser closes/);

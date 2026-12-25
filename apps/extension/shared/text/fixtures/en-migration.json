@@ -19,20 +19,8 @@
   "to": "common.delete",
   "mode": "string"
  },
- "common.open": {
-  "to": "common.open",
-  "mode": "string"
- },
  "common.copy": {
   "to": "common.copy",
-  "mode": "string"
- },
- "common.up": {
-  "to": "common.up",
-  "mode": "string"
- },
- "common.down": {
-  "to": "common.down",
   "mode": "string"
  },
  "common.add": {
@@ -41,10 +29,6 @@
  },
  "common.remove": {
   "to": "common.remove",
-  "mode": "string"
- },
- "common.all": {
-  "to": "common.all",
   "mode": "string"
  },
  "common.on": {
@@ -2405,34 +2389,6 @@
    "name"
   ]
  },
- "mocks.copyLabel": {
-  "to": "mocks.copyLabel",
-  "mode": "named",
-  "params": [
-   "name"
-  ]
- },
- "mocks.deleteLabel": {
-  "to": "mocks.deleteLabel",
-  "mode": "named",
-  "params": [
-   "name"
-  ]
- },
- "mocks.moveUp": {
-  "to": "mocks.moveUp",
-  "mode": "named",
-  "params": [
-   "name"
-  ]
- },
- "mocks.moveDown": {
-  "to": "mocks.moveDown",
-  "mode": "named",
-  "params": [
-   "name"
-  ]
- },
  "mocks.sceneName": {
   "to": "mocks.sceneName",
   "mode": "string"
@@ -2444,37 +2400,9 @@
    "name"
   ]
  },
- "mocks.renameScene": {
-  "to": "mocks.renameScene",
-  "mode": "named",
-  "params": [
-   "name"
-  ]
- },
  "mocks.rename": {
   "to": "mocks.rename",
   "mode": "string"
- },
- "mocks.moveSceneUp": {
-  "to": "mocks.moveSceneUp",
-  "mode": "named",
-  "params": [
-   "name"
-  ]
- },
- "mocks.moveSceneDown": {
-  "to": "mocks.moveSceneDown",
-  "mode": "named",
-  "params": [
-   "name"
-  ]
- },
- "mocks.deleteScene": {
-  "to": "mocks.deleteScene",
-  "mode": "named",
-  "params": [
-   "name"
-  ]
  },
  "mocks.heading": {
   "to": "panel.tabs.Mocks",
@@ -2521,10 +2449,6 @@
   "params": [
    "name"
   ]
- },
- "mocks.deleteMockText": {
-  "to": "mocks.deleteMockText",
-  "mode": "string"
  },
  "mocks.deleteSceneText": {
   "to": "mocks.deleteSceneText",
@@ -3892,14 +3816,6 @@
   "compose": "stepPath",
   "to": "editor.stepPath"
  },
- "editor.saved": {
-  "to": "editor.saved",
-  "mode": "string"
- },
- "editor.savedNew": {
-  "to": "editor.savedNew",
-  "mode": "string"
- },
  "editor.restarted": {
   "to": "editor.restarted",
   "mode": "string"
@@ -4152,34 +4068,6 @@
   "to": "form.bytes",
   "mode": "string"
  },
- "form.cueUp": {
-  "to": "form.cueUp",
-  "mode": "named",
-  "params": [
-   "n"
-  ]
- },
- "form.cueDown": {
-  "to": "form.cueDown",
-  "mode": "named",
-  "params": [
-   "n"
-  ]
- },
- "form.cueCopy": {
-  "to": "form.cueCopy",
-  "mode": "named",
-  "params": [
-   "n"
-  ]
- },
- "form.cueDelete": {
-  "to": "form.cueDelete",
-  "mode": "named",
-  "params": [
-   "n"
-  ]
- },
  "form.methods": {
   "to": "form.methods",
   "mode": "string"
@@ -4406,10 +4294,6 @@
  },
  "stream.kinds.websocket": {
   "to": "common.webSocket",
-  "mode": "string"
- },
- "stream.kindsHint": {
-  "to": "stream.kindsHint",
   "mode": "string"
  },
  "stream.format": {

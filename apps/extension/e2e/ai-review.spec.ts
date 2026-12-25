@@ -254,7 +254,9 @@ test.describe('AC-5, AC-6, AC-7: Edit', () => {
     await p.getByRole('button', { name: r.editLabel({ name: s.name }) }).click();
     await p.getByLabel(text.common.name).fill('');
     await p.getByRole('button', { name: r.save }).click();
-    await expect(p.getByRole('group', { name: text.editor.stopsSave })).toContainText(r.nameNeeded);
+    await expect(p.getByText(r.nameNeeded)).toBeVisible();
+    await expect(p.getByLabel(text.common.name)).toBeFocused();
+    await expect(p.getByLabel(text.common.name)).toHaveAttribute('aria-invalid', 'true');
     expect(await pendingPack(worker)).toEqual(pack);
   });
 });
