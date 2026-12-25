@@ -21,7 +21,7 @@ codex mcp add playwright -- npx @playwright/mcp@latest --endpoint stubstage
 - `--name` and `--endpoint` take the same name.
 - `mocks.stubstage.json` is the one file the server uses. The first mock creates it; its folder must exist.
 - `--headed` shows the browser. New servers usually show up only in a new agent session.
-- `mcp` needs a version newer than 0.2.0. If `npx stubstage mcp` answers `Unknown command`, update the package (`npm install --save-dev stubstage@latest`).
+- `mcp` needs a version newer than 0.2.0. If `npx stubstage mcp` answers `Unknown command`, update the package (`npm install --save-dev stubstage@latest`). If it is still unknown, use a test or the command line.
 - If the MCP tools are not available, use a test or the command line (`SKILL.md`). Do not wait for them.
 
 ## Tools
@@ -31,13 +31,13 @@ codex mcp add playwright -- npx @playwright/mcp@latest --endpoint stubstage
 | `open_browser` | none |
 | `list_mocks` | none (scenes and mocks, 50 a page, no bodies), `offset`, or `id` for one whole mock |
 | `create_mock` | `mock`, `before` (a mock id; else it goes last) |
-| `update_mock` | `id`, then any of `name`, `enabled`, `sceneId`, `match`, `sequence`, `request`, `response`. Each replaces the whole field, null removes it |
+| `update_mock` | `id`, then any of `name`, `enabled`, `sceneId`, `match`, `sequence`, `request`, `response`. Each replaces the whole field, null removes an optional one |
 | `delete_mock` | `id` |
 | `switch_scene` | `scene` (id or exact name; it goes on, all others off; null: all off) |
 | `read_log` | `url` (part of the address), `status`, `unmatched`, `limit` (1 to 100, default 20), `cursor` (the `next` of an answer) |
 | `validate_file` | none, or `path` of another file |
 
-Each answer has `ok`; a failure has `error` with `code` and `message`, and changes nothing. Changes are written to the mock file and reach open pages without a reload. `live` false means no browser is open: only the file changed.
+Each answer has `ok`; a failure has `error` with `code` and `message`, and changes nothing unless its message says the change is in the file. Changes are written to the mock file and reach open pages without a reload. `live` false means no browser is open: only the file changed.
 
 ## QA flow
 
@@ -50,13 +50,16 @@ Call `open_browser` before the first `browser_navigate`, and again after `browse
 
 ## Reading `read_log`
 
-- Entries are newest first: `time`, `method`, `url`, `who`, `status`, `mock` (its id), `cue`. `who` is as in `SKILL.md`.
+- Entries are newest first: `time`, `method`, `url`, `who`, `status`, `mock` (its id), `cue`, `reason` (why missed), `notes` (such as a change not made). `who` is as in `SKILL.md`.
+- The answer also has `total` (all that pass the filters) and, when there are older ones, `next`.
 - Only mocked answers have a `status`. A `status` filter leaves out real ones.
 - `unmatched` true: requests no mock matched, sent to the real server.
 - Mocked requests are not in the network list of Playwright MCP. Use `read_log`.
 
 ## Limits
 
+- The endpoint gives control of the browser: any program of your user account can join it by its name.
+- Two agents that change one file can undo each other's changes. Use two files.
 - Close an open alert, confirm or prompt before you change a mock.
 - No tool creates a scene or moves a mock. Edit the file; hand edits reach the browser with the next change.
 - `NAME_IN_USE`: another browser has the name. Pass another one in `--name` and `--endpoint`.

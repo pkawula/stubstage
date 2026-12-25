@@ -42,9 +42,9 @@ test('the product list recovers after a server error', async ({ page }) => {
 });
 ```
 
-- Call `stubstage` before `page.goto`, or the mocks apply only from the next load.
-- Pass a page, or a browser context to cover popups and pages opened later with `context.newPage()`. One call per page or context.
-- `file` is relative to the working directory (where you run the tests), not to the test file.
+- Call `stubstage` before `page.goto`, or the mocks wait for the next load.
+- Pass a page, or a browser context to cover popups and later `context.newPage()` pages. One call per page or context; a page of a mocked context needs none (a second call is refused).
+- `file` is relative to where you run the tests, not to the test file.
 - A bad file makes `stubstage` reject, naming each problem.
 
 ## QA with `open`
@@ -65,7 +65,7 @@ kill "$(node -p "require('./open.json').pid")"
 - Options: `--scene <id or exact name>`, `--headed`. The line has `ok`, `url`, `status`, `scene`, `endpoint`, `log`, `pid` and `warnings`. `open` runs until the browser closes or `pid` gets SIGTERM.
 - `open` only loads the page. To click in it, let Playwright MCP join with `--endpoint` and the `endpoint` value, which gives control of the browser; `browser_close` ends the run.
 - `--log` replaces only an empty file or an earlier log.
-- `npx stubstage list shop.stubstage.json` shows scenes and mocks. Both print one JSON line. Exit codes: 0 done, 1 bad file or scene (`error.code`, `problems`), 2 wrong usage, 3 `open` failed.
+- `npx stubstage list shop.stubstage.json` shows scenes and mocks. `validate` and `list` print one JSON line each. Exit codes: 0 done, 1 bad file or scene (`error.code`, `problems`), 2 wrong usage, 3 `open` failed.
 - `npx stubstage mcp <file>` starts MCP.
 
 ## Mock file
