@@ -134,7 +134,7 @@ const page = await context.newPage();
 
 `mock` is logged when the cue is chosen, before `delay`: it is also the value for a `timeout` fault or a request cancelled during the delay.
 
-Wait for the UI with `expect` before you read the log. Filter entries by path and assert the whole list with `who`, as the test above does: `entries.every(...)` passes on an empty log. Also assert `stage.warnings`. It lists only redirect, query and header changes that cannot be made; a WebSocket mock that is skipped gives no warning.
+Wait for the UI with `expect` before you read the log. Filter entries by path and assert the whole list with `who`, as the test above does: `entries.every(...)` passes on an empty log. Also assert `stage.warnings`. It lists mocks that are skipped as a whole, and redirect, query and header changes that cannot be made.
 
 ## Gaps
 
