@@ -1,3 +1,4 @@
+import { useRef, useState, type ReactNode } from 'react';
 import type { SceneDef } from '@stubstage/core/format';
 import {
   addCue, bodyKindOf, copyCue, cuesOf, deleteCue, getIn, isRecord, moveCue, refault, retypeCue, setIn, tidy, usesCalls, usesRepeat, usesTime, usesWeight, withBody,
@@ -5,10 +6,15 @@ import {
 } from '../../shared/editor';
 import { canonStreams } from '../../shared/stream-editor';
 import { text } from '../../shared/text/text';
+import { foldLine } from '../../shared/text/compose';
 import { applyFill, fillSchema } from '../../shared/sample-fill';
 import { Area, Form_, Headers, idOf, JsonBox, Num, Pick, Text, useErr, useForm, type Fill } from './fields';
 import { FillMenu } from './FillMenu';
-import { StreamBody, StreamHead } from './Stream';
+import { Fold } from './Fold';
+import { OpenIcon } from './icons';
+import { MoreMenu } from './MoreMenu';
+import { formats } from '../../shared/stream-editor';
+import { StreamBody, StreamFields, StreamHead } from './Stream';
 
 const bodyOptions = (): readonly (readonly [string, string])[] => [
   ['json', text.form.json],
@@ -77,20 +83,62 @@ function Delay({ cue }: { cue: Path }) {
   );
 }
 
+/** What the fold of a cue holds now, in one line. */
+function moreLine(cue: J, pick: unknown, headers: boolean): string {
+  const d = cue.delay;
+  const n = isRecord(cue.headers) ? Object.keys(cue.headers).length : 0;
+  const stream = cue.type === 'stream' && cue.kind === 'fetch';
+  return foldLine([
+    stream && formats().find(([f]) => f === cue.format)?.[1],
+    stream && cue.status !== undefined && text.form.statusIs({ status: String(cue.status) }),
+    typeof d === 'number' ? text.form.delayIs({ ms: d }) : isRecord(d) ? text.form.delayBetween({ from: Number(d.min ?? 0), to: Number(d.max ?? 0) }) : text.form.noDelay,
+    usesRepeat(pick) && typeof cue.repeat === 'number' && text.form.repeatIs({ n: cue.repeat }),
+    headers && text.form.extraHeaders({ n }),
+  ]);
+}
+
 function Cue({ i, count }: { i: number; count: number }) {
-  const { mock, reshape, update, played } = useForm();
+  const { mock, reshape, update, played, fresh } = useForm();
   const path: Path = ['sequence', 'cues', i];
   const cue = cuesOf(mock)[i] ?? {};
   const pick = getIn(mock, ['sequence', 'pick']);
   const type = typeof cue.type === 'string' ? cue.type : '';
   const e = useErr(path);
   const last = played === i + 1;
+  const stream = type === 'stream' && cue.kind === 'fetch';
+  const headers = stream || type === 'response' || (type === 'fault' && cue.kind === 'cut-body');
+  const repeat = usesRepeat(pick);
+  const own = `${path.join('.')}.`;
+  // Most cues need none of these: one line says what they hold.
+  const more = (
+    <Fold
+      title={text.form.moreTitle({ kind: stream ? (repeat ? 'streamAll' : 'stream') : headers ? (repeat ? 'all' : 'headers') : repeat ? 'repeat' : 'other' })}
+      summary={moreLine(cue, pick, headers)}
+      owns={(p) => p.startsWith(own) && (/^(delay|repeat|headers)\b/.test(p.slice(own.length)) || (stream && /^(format|status)\b/.test(p.slice(own.length))))}
+      start={!!fresh && cue.delay !== undefined}
+    >
+      {stream && <StreamFields path={path} cue={cue} />}
+      <Delay cue={path} />
+      {repeat && <Num path={[...path, 'repeat']} label={text.form.repeat} optional />}
+      {headers && <Headers path={[...path, 'headers']} label={text.common.headers} />}
+    </Fold>
+  );
   return (
     <section className={`cue-block${last ? ' played' : ''}`} aria-labelledby={`${idOf(path)}-h`} id={e.id}>
       <div className="cue-head">
         <h4 id={`${idOf(path)}-h`}>{text.editor.cuePath({ n: i + 1 })}</h4>
         {last && <span className="chip cue">{text.form.lastPlayed}</span>}
+        <MoreMenu
+          label={text.common.more({ name: text.editor.cuePath({ n: i + 1 }) })}
+          items={() => [
+            { label: text.common.copy, onPick: () => update((m) => copyCue(m, i)) },
+            { label: text.common.moveUp, off: i === 0, onPick: () => update((m) => moveCue(m, i, -1)) },
+            { label: text.common.moveDown, off: i === count - 1, onPick: () => update((m) => moveCue(m, i, 1)) },
+            { label: text.common.delete, danger: true, off: count <= 1, onPick: () => update((m) => deleteCue(m, i)) },
+          ]}
+        />
       </div>
+      <div className="row pair top">
       <Pick
         path={[...path, 'type']}
         label={text.form.cueType}
@@ -103,17 +151,16 @@ function Cue({ i, count }: { i: number; count: number }) {
         ]}
         onChange={(t) => reshape(path, retypeCue(cue, t as CueKind))}
       />
+      {type === 'response' && <Num path={[...path, 'status']} label={text.common.status} />}
+      </div>
       {type === 'stream' && <StreamHead path={path} cue={cue} i={i} />}
-      <Delay cue={path} />
-      {usesRepeat(pick) && <Num path={[...path, 'repeat']} label={text.form.repeat} optional />}
       {usesWeight(pick) && <Num path={[...path, 'weight']} label={text.form.weight} optional />}
       {usesCalls(pick) && <Range path={[...path, 'calls']} label={text.form.calls} />}
       {usesTime(pick) && <Range path={[...path, 'time']} label={text.form.timeMs} />}
+      {type === 'stream' && more}
       {type === 'stream' && <StreamBody path={path} cue={cue} />}
       {type === 'response' && (
         <>
-          <Num path={[...path, 'status']} label={text.common.status} />
-          <Headers path={[...path, 'headers']} label={text.common.headers} />
           <Body holder={path} label={text.form.body} cue={i} />
         </>
       )}
@@ -135,57 +182,68 @@ function Cue({ i, count }: { i: number; count: number }) {
             <>
               <Num path={[...path, 'bytes']} label={text.form.bytes} />
               <Num path={[...path, 'status']} label={text.common.status} optional />
-              <Headers path={[...path, 'headers']} label={text.common.headers} />
               <Body holder={path} label={text.form.body} />
             </>
           )}
         </>
       )}
+      {type !== 'stream' && more}
       {e.note}
-      <div className="mock-actions">
-        <button type="button" className="secondary small" aria-label={text.form.cueUp({ n: i + 1 })} disabled={i === 0} onClick={() => update((m) => moveCue(m, i, -1))}>
-          {text.common.up}
-        </button>
-        <button type="button" className="secondary small" aria-label={text.form.cueDown({ n: i + 1 })} disabled={i === count - 1} onClick={() => update((m) => moveCue(m, i, 1))}>
-          {text.common.down}
-        </button>
-        <button type="button" className="secondary small" aria-label={text.form.cueCopy({ n: i + 1 })} onClick={() => update((m) => copyCue(m, i))}>
-          {text.common.copy}
-        </button>
-        <button type="button" className="secondary small" aria-label={text.form.cueDelete({ n: i + 1 })} disabled={count <= 1} onClick={() => update((m) => deleteCue(m, i))}>
-          {text.common.delete}
-        </button>
-      </div>
     </section>
   );
 }
 
 const METHODS = ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'HEAD', 'OPTIONS'];
 
-function Methods() {
+/** The methods (a list to tick, shown on a press) and, beside them, the address. */
+function MethodsAndAddress({ children }: { children?: ReactNode }) {
   const { mock, set } = useForm();
   const raw = getIn(mock, ['match', 'methods']);
   const chosen = Array.isArray(raw) ? raw.filter((m): m is string => typeof m === 'string') : [];
   const all = [...METHODS, ...chosen.filter((m) => !METHODS.includes(m))];
   const e = useErr(['match', 'methods']);
+  const [open, setOpen] = useState(false);
+  const button = useRef<HTMLButtonElement>(null);
+  const box = `${e.id}-box`;
   const flip = (m: string) => {
     const next = all.filter((x) => (x === m ? !chosen.includes(m) : chosen.includes(x)));
     set(['match', 'methods'], next.length === 0 ? undefined : next);
   };
   return (
-    <fieldset className="sub" id={e.id}>
-      <legend>{text.form.methods}</legend>
-      <p className="muted hint">{text.form.anyMethodHint}</p>
-      <div className="row">
-        {all.map((m) => (
-          <label className="check" key={m}>
-            <input type="checkbox" checked={chosen.includes(m)} onChange={() => flip(m)} />
-            {m}
-          </label>
-        ))}
+    <>
+      <div className="row pair top">
+        <div className="field methods">
+          <span id={`${e.id}-l`}>{text.form.methods}</span>
+          <button ref={button} type="button" {...e.props} className="pick" aria-labelledby={`${e.id}-l ${e.id}`} aria-expanded={open} aria-controls={box} onClick={() => setOpen(!open)}>
+            {chosen.length === 0 ? text.mocks.anyMethod : chosen.join(', ')}
+            <OpenIcon open={open} />
+          </button>
+          {e.note}
+        </div>
+        {children}
       </div>
-      {e.note}
-    </fieldset>
+      <fieldset
+        id={box}
+        className="method-box"
+        hidden={!open}
+        onKeyDown={(ev) => {
+          if (ev.key !== 'Escape') return;
+          setOpen(false);
+          button.current?.focus();
+        }}
+      >
+        <legend className="sr-only">{text.form.methods}</legend>
+        <p className="muted hint">{text.form.anyMethodHint}</p>
+        <div className="row">
+          {all.map((m) => (
+            <label className="check" key={m}>
+              <input type="checkbox" checked={chosen.includes(m)} onChange={() => flip(m)} />
+              {m}
+            </label>
+          ))}
+        </div>
+      </fieldset>
+    </>
   );
 }
 
@@ -198,23 +256,29 @@ const addressTypes = (): readonly (readonly [string, string])[] => [
   ['param', text.form.addressTypes.param],
 ];
 
-function Address() {
+/** Which requests: methods and address, then how the address is matched and the scene. */
+function Match({ children }: { children?: ReactNode }) {
   const { mock, reshape } = useForm();
   const url = getIn(mock, ['match', 'url']);
   const type = isRecord(url) && typeof url.type === 'string' ? url.type : 'any';
   return (
     <>
-      <Pick
-        path={['match', 'url', 'type']}
-        label={text.form.addressType}
-        value={type}
-        options={addressTypes()}
-        onChange={(t) => reshape(['match', 'url'], t === 'any' ? undefined : { type: t, value: isRecord(url) && typeof url.value === 'string' ? url.value : '' })}
-      />
-      {type !== 'any' && <Text path={['match', 'url', 'value']} label={text.common.address} />}
+      <MethodsAndAddress>{type !== 'any' && <Text path={['match', 'url', 'value']} label={text.common.address} />}</MethodsAndAddress>
+      <div className="row pair top">
+        <Pick
+          path={['match', 'url', 'type']}
+          label={text.form.addressType}
+          value={type}
+          options={addressTypes()}
+          onChange={(t) => reshape(['match', 'url'], t === 'any' ? undefined : { type: t, value: isRecord(url) && typeof url.value === 'string' ? url.value : '' })}
+        />
+        {children}
+      </div>
     </>
   );
 }
+
+const ORDER = /^sequence\.(pick|after|count|counterBy)\b/;
 
 function Sequence() {
   const { mock, set, update, reshape } = useForm();
@@ -232,9 +296,24 @@ function Sequence() {
   }
   const cues = cuesOf(mock);
   const pick = typeof seq.pick === 'string' ? seq.pick : '';
+  const picks = text.form.picks;
+  const orderLine = foldLine([
+    Object.hasOwn(picks, pick) && picks[pick as keyof typeof picks],
+    usesRepeat(pick) && text.form.afters[seq.after === 'loop' || seq.after === 'real' ? seq.after : 'last'],
+    text.form.countsIn[seq.count === 'tab' ? 'tab' : 'page'],
+  ]);
   return (
     <section className="sub" aria-labelledby="f-cues-h">
       <h3 id="f-cues-h">{text.form.answers}</h3>
+      {cues.map((_, i) => (
+        <Cue key={i} i={i} count={cues.length} />
+      ))}
+      <div className="row">
+        <button type="button" className="secondary" onClick={() => update(addCue)}>
+          {text.form.addCue}
+        </button>
+      </div>
+      <Fold title={text.form.orderTitle} summary={orderLine} owns={(p) => ORDER.test(p)}>
       <Pick
         path={['sequence', 'pick']}
         label={text.form.pickCue}
@@ -273,17 +352,10 @@ function Sequence() {
         onChange={(v) => set(['sequence', 'count'], v === '' ? undefined : v)}
       />
       <Text path={['sequence', 'counterBy']} label={text.form.counterBy} hint={text.form.counterByHint} optional />
-      {cues.map((_, i) => (
-        <Cue key={i} i={i} count={cues.length} />
-      ))}
-      <div className="row">
-        <button type="button" className="secondary" onClick={() => update(addCue)}>
-          {text.form.addCue}
-        </button>
         <button type="button" className="quiet" onClick={() => reshape(['sequence'], undefined)}>
           {text.form.removeAllCues}
         </button>
-      </div>
+      </Fold>
     </section>
   );
 }
@@ -318,11 +390,18 @@ function BodyChange({ path, label }: { path: Path; label: string }) {
 const ONLY_JSON = ['redirect', 'replaceUrl', 'query', 'headers'];
 
 function Changes() {
-  const { mock, update } = useForm();
+  const { mock, update, fresh } = useForm();
   const request = mock.request;
   const response = mock.response;
+  const changes = request !== undefined || response !== undefined;
   return (
-    <>
+    <Fold
+      title={text.form.changesTitle}
+      summary={changes ? foldLine([request !== undefined && text.form.requestChanged, response !== undefined && text.form.answerChanged]) : text.form.nothingChanged}
+      owns={(p) => /^(request|response)\b/.test(p)}
+      // Open when the mock is about it: it has no answers of its own, or was started with "Change what is sent".
+      start={changes && (!!fresh || mock.sequence === undefined)}
+    >
       <section className="sub" aria-labelledby="f-req-h">
         <h3 id="f-req-h">{text.common.changeSent}</h3>
         {isRecord(request) ? (
@@ -350,7 +429,7 @@ function Changes() {
           </button>
         )}
       </section>
-    </>
+    </Fold>
   );
 }
 
@@ -366,10 +445,11 @@ export interface FormProps {
   fill?: Fill;
   /** The AI review's editor (#35): the scenario has no scene to pick. */
   hideScene?: boolean;
+  fresh?: boolean;
 }
 
 /** The form: name, scene, methods, address, cues and their options, and body and status changes. */
-export function Form({ mock, change, errors, bad, setBad, scenes, played, fill, hideScene }: FormProps) {
+export function Form({ mock, change, errors, bad, setBad, scenes, played, fill, hideScene, fresh }: FormProps) {
   const set = (path: Path, value: unknown) => {
     let next = setIn(mock, path, value) as J;
     const last = path[path.length - 1];
@@ -383,20 +463,20 @@ export function Form({ mock, change, errors, bad, setBad, scenes, played, fill, 
   const sceneId = getIn(mock, ['sceneId']);
   const known = scenes.some((s) => s.id === sceneId);
   return (
-    <Form_.Provider value={{ mock, set, update: (fn) => change(canonStreams(tidy(fn(mock))), true), reshape: (path, value) => change(canonStreams(tidy(setIn(mock, path, value) as J)), true), errors, bad, setBad, scenes, played, fill }}>
+    <Form_.Provider value={{ mock, set, update: (fn) => change(canonStreams(tidy(fn(mock))), true), reshape: (path, value) => change(canonStreams(tidy(setIn(mock, path, value) as J)), true), errors, bad, setBad, scenes, played, fill, fresh }}>
       <div className="stack form">
         <Text path={['name']} label={text.common.name} dir="auto" />
-        {!hideScene && (
-        <Pick
-          path={['sceneId']}
-          label={text.common.scene}
-          value={typeof sceneId === 'string' ? sceneId : ''}
-          options={[['', text.common.noScene], ...scenes.map((s): [string, string] => [s.id, s.name]), ...(typeof sceneId === 'string' && !known ? [[sceneId, text.form.missing({ id: sceneId })] as [string, string]] : [])]}
-          onChange={(v) => set(['sceneId'], v === '' ? undefined : v)}
-        />
-        )}
-        <Methods />
-        <Address />
+        <Match>
+          {!hideScene && (
+          <Pick
+            path={['sceneId']}
+            label={text.common.scene}
+            value={typeof sceneId === 'string' ? sceneId : ''}
+            options={[['', text.common.noScene], ...scenes.map((s): [string, string] => [s.id, s.name]), ...(typeof sceneId === 'string' && !known ? [[sceneId, text.form.missing({ id: sceneId })] as [string, string]] : [])]}
+            onChange={(v) => set(['sceneId'], v === '' ? undefined : v)}
+          />
+          )}
+        </Match>
         <Sequence />
         <Changes />
       </div>

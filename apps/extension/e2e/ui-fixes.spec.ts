@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { expect, seed, type Page, type Worker } from './fixtures';
 import { cue, mock, open, reply, test } from './rig';
+import { pick } from './ui';
 
 // #58 UI fixes: the Delete confirm dialog is centered, Settings sections have space between them, the Share problem list is valid for axe.
 const require = createRequire(import.meta.url);
@@ -18,7 +19,7 @@ test('AC-1: the Delete confirm dialog is centered, like the stream paste dialog'
   const p = await context.newPage();
   await p.setViewportSize({ width: 420, height: 920 });
   await p.goto(`${worker.url().replace(/[^/]*$/, 'sidepanel.html')}?tab=${tab}`);
-  await p.getByRole('button', { name: 'Delete Order status' }).click();
+  await pick(p, 'More for Order status', 'Delete');
   const d = p.getByRole('dialog');
   await expect(d).toBeVisible();
   await shot(p, 'confirm-dialog');

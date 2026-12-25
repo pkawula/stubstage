@@ -1,5 +1,6 @@
 import type { AsyncApiMessage } from '@stubstage/core/asyncapi';
 import { text } from '../../shared/text/text';
+import type { Done } from '../../shared/import-done';
 import { asyncapiFacts, openapiAbout } from '../../shared/text/compose';
 import type { AsyncApiImport } from './asyncapi-import';
 import { CloseIcon, ExplainedBox, FileIcon } from './import-parts';
@@ -29,7 +30,7 @@ function Row({ m, picked, onToggle }: { m: AsyncApiMessage; picked: boolean; onT
 }
 
 /** An AsyncAPI file (issue 25): the file card, one group per WebSocket channel with its messages, and "Import N messages". */
-export function ImportAsyncApi({ api, onClear, onDone }: { api: AsyncApiImport; onClear: () => void; onDone: (s: string) => void }) {
+export function ImportAsyncApi({ api, onClear, onDone }: { api: AsyncApiImport; onClear: () => void; onDone: (done: Done) => void }) {
   const { loaded, picked, busy } = api;
   if (!loaded) return null;
   const { file } = loaded;

@@ -5,9 +5,13 @@ import { store } from '../../shared/store';
 import { emptyLog, MAX_ENTRIES, readLog, logKey, type LogRecord, type Stored } from '../../shared/request-log';
 import { text } from '../../shared/text/text';
 import { helpText, whoText } from '../../shared/text/compose';
-import { createFromEntry, details, logExport, logFileName, logWarning, MAX_ROWS, NO_FILTER, summary, viewOf, warning, type LogFilter } from '../../shared/log-view';
+import { createFromEntry, details, logExport, logFileName, logWarning, MAX_ROWS, NO_FILTER, answerOf, shortUrl, viewOf, warning, type LogFilter } from '../../shared/log-view';
 import { OffSiteWarning } from '../../shared/Warning';
 import { useLanguage } from '../../shared/language-react';
+import { timeOfDay } from '../../shared/text/intl';
+import { OpenIcon } from './icons';
+import { MoreMenu } from './MoreMenu';
+import { useSay } from './Toast';
 
 const EMPTY = emptyLog();
 /** A stable id for the warning of an entry (its key, made safe for an id). */
@@ -18,11 +22,10 @@ export function LogTab({ tabId, pageUrl, file, onCreated }: { tabId: number | un
   const [loaded, setLoaded] = useState<{ tab: number; record: LogRecord }>();
   const record = loaded && loaded.tab === tabId ? loaded.record : EMPTY;
   const [filter, setFilter] = useState<LogFilter>(NO_FILTER);
-  // What was opened or answered belongs to the tab it was for.
+  const say = useSay();
+  // What was opened belongs to the tab it was for.
   const [picked, setPicked] = useState<{ tab: number | undefined; k: string }>();
-  const [answer, setAnswer] = useState<{ tab: number | undefined; ok: boolean; lines: string[] }>();
   const open = picked && picked.tab === tabId ? picked.k : undefined;
-  const result = answer && answer.tab === tabId ? answer : undefined;
 
   const load = useCallback(() => {
     if (tabId === undefined) return;
@@ -38,7 +41,6 @@ export function LogTab({ tabId, pageUrl, file, onCreated }: { tabId: number | un
 
   const language = useLanguage(); // the words of the rows follow the language
   const view = useMemo(() => (void language, viewOf(record, filter)), [record, filter, language]);
-  const chosen = view.rows.find((e) => e.k === open);
 
   const clear = () => {
     if (tabId !== undefined) void browser.runtime.sendMessage({ type: 'clearLog', tabId });
@@ -48,8 +50,8 @@ export function LogTab({ tabId, pageUrl, file, onCreated }: { tabId: number | un
   const copyJson = () => {
     const { text: json, count } = exported();
     navigator.clipboard.writeText(json).then(
-      () => setAnswer({ tab: tabId, ok: true, lines: [text.log.jsonCopied({ n: count })] }),
-      () => setAnswer({ tab: tabId, ok: false, lines: [text.log.copyFailed] }),
+      () => say.ok(text.log.jsonCopied({ n: count })),
+      () => say.bad(text.log.copyFailed),
     );
   };
   const exportJson = () => {
@@ -73,50 +75,47 @@ export function LogTab({ tabId, pageUrl, file, onCreated }: { tabId: number | un
       crypto.randomUUID(),
     );
     if (r.ok && made && onCreated(made)) return;
-    setAnswer(r.ok ? { tab: tabId, ok: true, lines: [r.message] } : { tab: tabId, ok: false, lines: r.errors });
+    if (r.ok) say.ok(r.message);
+    else say.bad(text.panel.notSaved, r.errors.join(' '));
   };
 
   return (
     <div className="stack">
-      <h2>{text.log.heading}</h2>
-      <p role="status" className="muted">
-        {text.log.seen({ seen: view.seen, dropped: view.dropped })}
-        {view.missed > 0 && <strong>{text.log.missedCount({ n: view.missed })}</strong>}
-      </p>
+      <div className="log-head">
+        <div className="gname">
+          <h2>{text.log.heading}</h2>
+          <p role="status" className="muted">
+            {text.log.seen({ seen: view.seen, dropped: view.dropped })}
+            {view.missed > 0 && <strong>{text.log.missedCount({ n: view.missed })}</strong>}
+          </p>
+        </div>
+        <MoreMenu
+          label={text.log.more}
+          items={() => [
+            { label: text.log.copyJson, off: view.state !== 'rows', onPick: copyJson },
+            { label: text.log.exportJson, off: view.state !== 'rows', onPick: exportJson },
+            { label: text.common.clear, off: view.state === 'empty', danger: true, onPick: clear },
+          ]}
+        />
+      </div>
       <div className="filters">
-        <label>
-          {text.log.filter}
-          <input type="search" dir="auto" value={filter.text} onChange={(e) => setFilter({ ...filter, text: e.target.value })} />
-        </label>
-        <label>
-          {text.common.method}
-          <select value={filter.method} onChange={(e) => setFilter({ ...filter, method: e.target.value })}>
-            <option value="">{text.common.all}</option>
+        <input type="search" dir="auto" aria-label={text.log.filter} placeholder={text.log.filter} value={filter.text} onChange={(e) => setFilter({ ...filter, text: e.target.value })} />
+        <div className="row pair">
+          <select aria-label={text.common.method} value={filter.method} onChange={(e) => setFilter({ ...filter, method: e.target.value })}>
+            <option value="">{text.mocks.anyMethod}</option>
             {view.methods.map((m) => (
               <option key={m}>{m}</option>
             ))}
           </select>
-        </label>
-        <label>
-          {text.common.answeredBy}
-          <select value={filter.who} onChange={(e) => setFilter({ ...filter, who: e.target.value as Who | '' })}>
-            <option value="">{text.common.all}</option>
+          <select aria-label={text.common.answeredBy} value={filter.who} onChange={(e) => setFilter({ ...filter, who: e.target.value as Who | '' })}>
+            <option value="">{text.log.anyAnswer}</option>
             {(['mock', 'real', 'missed', 'aborted'] as Who[]).map((w) => (
               <option key={w} value={w}>
                 {whoText(w)}
               </option>
             ))}
           </select>
-        </label>
-        <button className="secondary" onClick={clear}>
-          {text.common.clear}
-        </button>
-        <button className="secondary" disabled={view.state !== 'rows'} onClick={copyJson}>
-          {text.log.copyJson}
-        </button>
-        <button className="secondary" disabled={view.state !== 'rows'} onClick={exportJson}>
-          {text.log.exportJson}
-        </button>
+        </div>
       </div>
       {view.state === 'empty' && <p>{text.log.empty}</p>}
       {view.state === 'filtered' && <p>{text.log.filtered}</p>}
@@ -127,9 +126,28 @@ export function LogTab({ tabId, pageUrl, file, onCreated }: { tabId: number | un
           return (
           <li key={e.k} data-who={e.who}>
             <button className="logrow" aria-expanded={open === e.k} aria-describedby={warn ? warnIdOf(e.k) : undefined} onClick={() => setPicked(open === e.k ? undefined : { tab: tabId, k: e.k })}>
-              <span className={`chip ${e.who === 'mock' ? 'cue' : e.who === 'missed' ? 'bad' : ''}`}>{whoText(e.who)}</span>
-              <span className="mono">{summary(e)}</span>
+              <span className="grow">
+                <span className="mono">
+                  {e.method} {shortUrl(e.url, pageUrl)}
+                </span>
+                <span className={`chip ${e.who === 'mock' ? 'cue' : e.who === 'missed' ? 'bad' : ''}`}>{answerOf(e)}</span>
+              </span>
+              <span className="muted at">{timeOfDay(e.time)}</span>
+              <OpenIcon open={open === e.k} />
             </button>
+            {open === e.k && (
+              <section aria-label={text.log.details} className="log-more">
+                <dl>
+                  {details(e).map(([label, value], i) => (
+                    <div key={i}>
+                      <dt>{label}</dt>
+                      <dd className="mono">{value}</dd>
+                    </div>
+                  ))}
+                </dl>
+                <button onClick={() => void create(e)}>{text.log.createMock}</button>
+              </section>
+            )}
             {(e.cueType === 'stream' || (e.notes?.length ?? 0) > 0) && (
               <ul aria-label={text.log.stepsPlayed} aria-live="polite" className="plain notes">
                 {e.notes?.map((note, i) => (
@@ -149,27 +167,6 @@ export function LogTab({ tabId, pageUrl, file, onCreated }: { tabId: number | un
           );
         })}
       </ul>
-      {chosen && (
-        <section aria-label={text.log.details} className="notice">
-          <h3>{text.log.details}</h3>
-          <dl>
-            {details(chosen).map(([label, value], i) => (
-              <div key={i}>
-                <dt>{label}</dt>
-                <dd className="mono">{value}</dd>
-              </div>
-            ))}
-          </dl>
-          <button onClick={() => void create(chosen)}>{text.log.createMock}</button>
-        </section>
-      )}
-      {result && (
-        <div role={result.ok ? 'status' : 'alert'} className={`notice ${result.ok ? 'ok' : 'bad'}`}>
-          {result.lines.map((l, i) => (
-            <p key={i}>{l}</p>
-          ))}
-        </div>
-      )}
       <details>
         <summary>{text.log.help}</summary>
         {helpText(MAX_ENTRIES, MAX_ROWS).map((h, i) => (

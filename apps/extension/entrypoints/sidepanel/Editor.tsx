@@ -4,6 +4,7 @@ import { applyFix, type MockCheck, type Problem } from '@stubstage/core/check';
 import type { Chip } from '../../shared/ai-review-view';
 import { kindOfMock, markOf, openProblems, sameMark, type KeptFiles, type Mark } from '../../shared/api-check';
 import { checkOne } from '../../shared/api-keep';
+import { idOf } from './fields';
 import { conflictOf, cuesOf, describe, isDirty, loaderErrors, parseText, pretty, saveErrors, type Draft, type FieldError, type J } from '../../shared/editor';
 import { warnView } from '../../shared/network-view';
 import { deepEqual, store, type StoreResult } from '../../shared/store';
@@ -11,6 +12,9 @@ import { text as ui } from '../../shared/text/text';
 import { OffSiteWarning } from '../../shared/Warning';
 import { CheckBox, type CheckMode } from './CheckBox';
 import { Form } from './Form';
+import { BackIcon } from './icons';
+import { MoreMenu } from './MoreMenu';
+import { useSay } from './Toast';
 import { Leave } from './Leave';
 
 /** The editor on a scenario of the AI review (#35): the scenario is saved into the pending pack, not into the mocks. */
@@ -37,16 +41,18 @@ interface Props {
   confirmed: readonly string[];
   /** The kept API files (issue 26; one per kind since issue 25): Save checks the draft against the one of its kind. */
   files?: KeptFiles;
+  /** Stubstage is on for the page this panel follows (unknown: not said). */
+  live?: boolean | undefined;
   /** The AI review's edit mode (#35). */
   ai?: AiEditing;
 }
 
 /** The editor of one mock: the form or the JSON, with checks on save, a draft that survives, and care for changes made elsewhere. */
-export function Editor({ draft, setDraft, file, locked, tabId, played, save, onLeave, confirmed, files, ai }: Props) {
+export function Editor({ draft, setDraft, file, locked, tabId, played, save, onLeave, confirmed, files, live, ai }: Props) {
   const scenes = file?.scenes ?? [];
   const [submitted, setSubmitted] = useState(false);
   const [bad, setBadState] = useState<Record<string, string>>({});
-  const [note, setNote] = useState<string>();
+  const say = useSay();
   const [blocked, setBlocked] = useState<string[]>();
   const [leaving, setLeaving] = useState(false);
   const [tick, setTick] = useState(0);
@@ -56,9 +62,9 @@ export function Editor({ draft, setDraft, file, locked, tabId, played, save, onL
   const summary = useRef<HTMLDivElement>(null);
 
   useEffect(() => title.current?.focus(), []);
-  useEffect(() => {
-    if (tick > 0) summary.current?.focus();
-  }, [tick]);
+  const form = useRef<HTMLElement>(null);
+  /** A mistake with no field of its own in the form (only the list above it can say it). */
+  const [homeless, setHomeless] = useState(false);
 
   // Checks against the kept API file (issue 26). Marks made here are kept with the mock on save only (AC-14).
   // `confirm`: the box came from "Save and confirm" (gh-55), so its Save anyway also confirms that destination.
@@ -106,7 +112,6 @@ export function Editor({ draft, setDraft, file, locked, tabId, played, save, onL
 
   const mine = (d: Draft | undefined) => (d && d.id === draft.id ? d : undefined);
   const edit = (fn: (d: Draft) => Draft) => {
-    setNote(undefined);
     setBlocked(undefined);
     setDraft((old) => (mine(old) ? fn(old!) : old));
   };
@@ -127,6 +132,21 @@ export function Editor({ draft, setDraft, file, locked, tabId, played, save, onL
   const noName: FieldError[] = ai && typeof draft.mock.name === 'string' && draft.mock.name.trim() === '' ? [{ path: 'name', message: ui.ai.gen.reviewScreen.nameNeeded }] : [];
   const errors: FieldError[] = submitted ? (jsonProblem ? [{ path: '', message: jsonProblem }] : [...saveErrors(draft.mock, scenes, draft.id), ...noName]) : [];
   const all = [...errors, ...Object.entries(bad).map(([path, message]) => ({ path, message }))];
+  // A save was stopped: focus goes to the first field with a mistake (its fold is open by now), or to the list of them.
+  const allRef = useRef(all);
+  useEffect(() => {
+    allRef.current = all;
+  });
+  useEffect(() => {
+    if (tick === 0) return;
+    const lost = allRef.current.some((e) => !document.getElementById(`${idOf(e.path.split('.'))}-err`));
+    setHomeless(lost);
+    const first = form.current?.querySelector<HTMLElement>('.form [aria-invalid="true"]');
+    if (first && !lost) {
+      first.focus();
+      first.scrollIntoView?.({ block: 'center' });
+    } else requestAnimationFrame(() => summary.current?.focus());
+  }, [tick]);
 
   const toJson = () => {
     setBadState({});
@@ -149,11 +169,18 @@ export function Editor({ draft, setDraft, file, locked, tabId, played, save, onL
     edit((d) => ({ ...d, text: value, mock: p.ok ? p.value : d.mock }));
   };
 
+  /** Says a save worked, and whether the mock answers now (#211). */
+  const said = (title: string, mock: MockDef) => {
+    const scene = scenes.find((s) => s.id === mock.sceneId);
+    say.ok(title, !mock.enabled ? ui.editor.savedOff : scene?.enabled === false ? ui.mocks.sceneOff : live ? ui.editor.answersNext : undefined);
+  };
+
   /** Checks, then saves. True when saved. `anyway`: saves with problems against the API file left (AC-13). */
   const submit = async (anyway = false): Promise<boolean> => {
     setSubmitted(true);
     const problems = jsonProblem ? [jsonProblem] : [...saveErrors(draft.mock, scenes, draft.id).map((e) => e.message), ...noName.map((e) => e.message), ...Object.values(bad)];
     if (problems.length > 0) {
+      say.clear();
       setTick((n) => n + 1);
       return false;
     }
@@ -171,12 +198,13 @@ export function Editor({ draft, setDraft, file, locked, tabId, played, save, onL
     const ok = await save(() => (ai ? ai.save(mock, keep ?? savedMarks, result) : wasNew ? store().createMock(mock, undefined, keep) : store().updateMock(start, mock, keep)));
     setSaving(undefined);
     if (ok && ai) {
+      say.ok(ui.editor.saved({ name: mock.name }));
       done(draft.id);
       return true;
     }
     if (ok) {
       setSubmitted(false);
-      setNote(ui.editor.saved);
+      said(ui.editor.saved({ name: mock.name }), mock);
       setDraft((old) => (old && old.id === draft.id ? { ...old, isNew: false, start: mock as unknown as J } : old));
       setPending(undefined);
       // Saved anyway: the problems stay in view, without Cancel / Save anyway.
@@ -216,13 +244,14 @@ export function Editor({ draft, setDraft, file, locked, tabId, played, save, onL
     const mock = { ...draft.mock, id };
     setSubmitted(true);
     if (saveErrors(mock, scenes, id).length > 0) {
+      say.clear();
       setTick((n) => n + 1);
       return;
     }
     const ok = await save(() => store().createMock(mock as unknown as MockDef));
     if (ok) {
       setSubmitted(false);
-      setNote(ui.editor.savedNew);
+      said(ui.editor.savedNew({ name: String((mock as J).name) }), mock as unknown as MockDef);
       setDraft((old) => (old && old.id === draft.id ? { id, isNew: false, start: mock, mock, view: old.view, ...(old.view === 'json' ? { text: pretty(mock) } : {}) } : old));
     }
   };
@@ -237,9 +266,9 @@ export function Editor({ draft, setDraft, file, locked, tabId, played, save, onL
     if (tabId === undefined) return;
     try {
       await browser.runtime.sendMessage({ type: 'restart', tabId, mock: draft.id });
-      setNote(ui.editor.restarted);
+      say.ok(ui.editor.restarted);
     } catch {
-      setNote(ui.panel.restartFailed);
+      say.bad(ui.panel.restartFailed);
     }
   };
 
@@ -251,9 +280,9 @@ export function Editor({ draft, setDraft, file, locked, tabId, played, save, onL
     try {
       await browser.runtime.sendMessage({ type: 'restart', tabId, mock: draft.id });
       await browser.tabs.reload(tabId);
-      setNote(ui.editor.playAgainDone);
+      say.ok(ui.editor.playAgainDone);
     } catch {
-      setNote(ui.editor.playAgainFailed);
+      say.bad(ui.editor.playAgainFailed);
     }
   };
 
@@ -293,7 +322,7 @@ export function Editor({ draft, setDraft, file, locked, tabId, played, save, onL
     const done = next as unknown as J | undefined;
     if (ok && done) {
       setSubmitted(false);
-      setNote(unsaved ? ui.editor.saved : undefined);
+      if (unsaved) said(ui.editor.saved({ name: next!.name }), next!);
       setDraft((old) => (old && old.id === draft.id ? { ...old, isNew: false, start: done, mock: done, ...(old.view === 'json' ? { text: pretty(done) } : {}) } : old));
       if (unsaved) {
         setPending(undefined);
@@ -319,7 +348,7 @@ export function Editor({ draft, setDraft, file, locked, tabId, played, save, onL
     </div>
   );
   return (
-    <section className="stack editor" aria-label={ui.editor.label}>
+    <section ref={form} className="stack editor" aria-label={ui.editor.label}>
       {ai && (
         <div>
           <button className="link back" onClick={leave}>
@@ -327,12 +356,31 @@ export function Editor({ draft, setDraft, file, locked, tabId, played, save, onL
           </button>
         </div>
       )}
-      <h2 ref={title} tabIndex={-1} className={ai ? 'sr-only' : undefined}>
-        {ai ? ui.ai.gen.reviewScreen.editTitle({ name }) : draft.isNew ? ui.common.newMock : name}
-      </h2>
-      <p role="status" className="status">
-        {dirty ? <span className="chip cue">{ui.editor.unsaved}</span> : (note ?? '')}
-      </p>
+      <div className="ed-head">
+        {!ai && (
+          <button type="button" className="icon ghost" aria-label={ui.ai.back} title={ui.ai.back} onClick={leave}>
+            <BackIcon />
+          </button>
+        )}
+        <div className="ed-title">
+          <h2 ref={title} tabIndex={-1} className={ai ? 'sr-only' : undefined}>
+            {ai ? ui.ai.gen.reviewScreen.editTitle({ name }) : draft.isNew ? ui.common.newMock : name}
+          </h2>
+          {/* It keeps its room when it is not shown, so what is below never moves (#167). */}
+          <p role="status" className="status">
+            <span className={dirty ? 'chip cue' : 'chip cue away'}>{ui.editor.unsaved}</span>
+          </p>
+        </div>
+        {!ai && (
+          <MoreMenu
+            label={ui.common.more({ name })}
+            items={() => [
+              { label: json ? ui.editor.editAsForm : ui.editor.editAsJson, onPick: json ? toForm : toJson },
+              ...(draft.isNew ? [] : [{ label: ui.editor.startFromCue, off: tabId === undefined, onPick: () => void restart() }]),
+            ]}
+          />
+        )}
+      </div>
       {conflict !== 'none' && (
         <div role="alert" className="notice bad">
           <p>{ui.editor.conflict({ deleted: conflict === 'deleted' })}</p>
@@ -348,7 +396,7 @@ export function Editor({ draft, setDraft, file, locked, tabId, played, save, onL
           </div>
         </div>
       )}
-      {all.length > 0 && submitted && (
+      {all.length > 0 && submitted && (json || homeless || all.length > 1) && (
         <div ref={summary} tabIndex={-1} className="notice bad" role="group" aria-labelledby="summary-h">
           <h3 id="summary-h">{ui.editor.stopsSave}</h3>
           <ul>
@@ -366,16 +414,13 @@ export function Editor({ draft, setDraft, file, locked, tabId, played, save, onL
           <span className={`chip ${ai.chip.tone === 'ok' ? 'ok' : ai.chip.tone === 'bad' ? 'bad' : ai.chip.tone === 'warn' ? 'cue' : ''}`.trim()}>{ai.chip.text}</span>
         </div>
       )}
-      <div className="row">
-        <button className="secondary" onClick={json ? toForm : toJson}>
-          {json ? ui.editor.editAsForm : ui.editor.editAsJson}
-        </button>
-        {!draft.isNew && !ai && (
-          <button className="secondary" disabled={tabId === undefined} onClick={() => void restart()}>
-            {ui.editor.startFromCue}
+      {ai && (
+        <div className="row">
+          <button className="secondary" onClick={json ? toForm : toJson}>
+            {json ? ui.editor.editAsForm : ui.editor.editAsJson}
           </button>
-        )}
-      </div>
+        </div>
+      )}
       {blocked && (
         <div role="alert" className="notice bad">
           <p>{ui.editor.cannotShow}</p>
@@ -399,12 +444,19 @@ export function Editor({ draft, setDraft, file, locked, tabId, played, save, onL
           {warning}
         </div>
       ) : (
-        <Form hideScene={!!ai} mock={draft.mock} change={change} errors={errors} bad={bad} setBad={setBad} scenes={scenes} played={lastPlayed} fill={kept ? { endpoints: kept.endpoints, seed, setSeed } : undefined} />
+        <Form hideScene={!!ai} fresh={draft.isNew} mock={draft.mock} change={change} errors={errors} bad={bad} setBad={setBad} scenes={scenes} played={lastPlayed} fill={kept ? { endpoints: kept.endpoints, seed, setSeed } : undefined} />
       )}
       {hasStream && (
-        <p id="pa-why" className="muted hint">
-          {playWhy ?? ui.editor.playAgainHint}
-        </p>
+        <div className="stack tight-s">
+          <div>
+            <button className="secondary" disabled={playWhy !== undefined} aria-describedby="pa-why" onClick={() => void playAgain()}>
+              {ui.editor.playAgain}
+            </button>
+          </div>
+          <p id="pa-why" className="muted hint">
+            {playWhy ?? ui.editor.playAgainHint}
+          </p>
+        </div>
       )}
       {check && kept && (
         <CheckBox
@@ -427,17 +479,12 @@ export function Editor({ draft, setDraft, file, locked, tabId, played, save, onL
         />
       )}
       {check?.mode !== 'save' && (
-      <div className="row bar">
-        {hasStream && (
-          <button className="secondary" disabled={playWhy !== undefined} aria-describedby="pa-why" onClick={() => void playAgain()}>
-            {ui.editor.playAgain}
-          </button>
-        )}
-        <button ref={saveRef} disabled={locked || conflict !== 'none'} onClick={() => void submit()}>
-          {ai ? ui.ai.gen.reviewScreen.save : ui.common.save}
-        </button>
+      <div className="row even bar">
         <button className="secondary" onClick={leave}>
           {draft.isNew || ai ? ui.common.cancel : ui.editor.back}
+        </button>
+        <button ref={saveRef} disabled={locked || conflict !== 'none'} onClick={() => void submit()}>
+          {ai ? ui.ai.gen.reviewScreen.save : ui.common.save}
         </button>
       </div>
       )}

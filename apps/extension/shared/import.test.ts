@@ -75,6 +75,7 @@ describe('AC-5: import applies the choices through the store', () => {
     const choices: Choices = { 'mock:b': 'replace', 'mock:c': 'copy' };
     const result = await must(store.importFile(base, incoming, choices));
     expect(result.counts).toEqual({ added: 1, replaced: 1, copied: 1, skipped: 0 });
+    expect(result.ids).toEqual(['b', 'new-1', 'n']); // what the file brought, so it can be shown and switched on (#211)
     const saved = mem.get(DATA_KEY) as MockFile;
     expect(saved.mocks.map((m) => [m.id, m.name])).toEqual([['a', 'Mock a'], ['b', 'B2'], ['c', 'Mock c'], ['new-1', 'C2 (copy)'], ['n', 'Mock n']]);
     expect(mem.get(LIVE_KEY)).toBe(encode(activeMocks(saved)));

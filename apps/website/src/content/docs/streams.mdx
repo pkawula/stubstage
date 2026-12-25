@@ -14,13 +14,13 @@ A stream cue answers with a reply that arrives in parts, with the timing you cho
 3. Pick the <Ui>Stream kind</Ui>: <Ui>Fetch</Ui>, <Ui>EventSource</Ui> or <Ui>WebSocket</Ui>.
 4. Build the <Ui>Timeline</Ui> with <Ui>Add step</Ui>. A step is <Ui>Send</Ui>, <Ui>Wait</Ui>, <Ui>Receive</Ui>, <Ui>Reconnect</Ui>, <Ui>Close</Ui> or <Ui>Error</Ui>. Which ones you can pick depends on the kind.
 5. Choose what happens after the last step: <Ui>Close</Ui>, <Ui>Fail</Ui> or <Ui>Stay open</Ui>.
-6. Press <Ui>Save</Ui>. Then press <Ui>Play again</Ui> to restart the mock and reload the page, so the stream plays from step 1.
+6. Press <Ui>Save</Ui>. Then press <Ui>Play again</Ui>, below the form, to restart the mock and reload the page, so the stream plays from step 1.
 
 Already have a recorded stream? Press <Ui>Paste a recorded stream</Ui> and paste event stream (SSE) text, one message per line, or a HAR entry. The gaps between messages become waits. The text stays in the panel, and nothing is replaced until you confirm.
 
 ## A chat reply over fetch
 
-A <Ui>Fetch</Ui> stream is a reply whose body arrives in parts, like the tokens of a chat. Pick a <Ui>Format</Ui>: <Ui>Event stream (SSE)</Ui>, <Ui>One JSON per line (NDJSON)</Ui> or <Ui>Plain text</Ui>. Each <Ui>Send</Ui> is one chunk, and the chunks reach the page in order. A <Ui>Wait</Ui> pauses before the next step, counted from the step before it.
+A <Ui>Fetch</Ui> stream is a reply whose body arrives in parts, like the tokens of a chat. Open <Ui>Format, status, delay, repeat and headers</Ui> to pick a <Ui>Format</Ui>: <Ui>Event stream (SSE)</Ui>, <Ui>One JSON per line (NDJSON)</Ui> or <Ui>Plain text</Ui>. Each <Ui>Send</Ui> is one chunk, and the chunks reach the page in order. A <Ui>Wait</Ui> pauses before the next step, counted from the step before it.
 
 <Example file="stream-sse" />
 

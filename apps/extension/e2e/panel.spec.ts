@@ -3,6 +3,7 @@ import { createRequire } from 'node:module';
 import type { BrowserContext } from '@playwright/test';
 import { expect, file, seed, stored, type Page, type Worker } from './fixtures';
 import { cue, mock, open, reply, test } from './rig';
+import { LOG_MENU, more, openMore, pick } from './ui';
 
 // gh-13-14 run B: the side panel frame, mock list, scenes and files, in a real browser (AC-9 to AC-15, AC-23, AC-24).
 // The panel is an extension page opened as a tab: the test build lets the address name the tab (`?tab=`) or the window (`?window=`) it follows.
@@ -134,24 +135,23 @@ test.describe('AC-10 and AC-11: the mock list', () => {
     m('Slow one', { match: { methods: ['GET', 'PUT'], url: { type: 'exact', value: '/api/slow' } }, sequence: { pick: 'order', cues: [{ type: 'real' }] } }),
   ];
 
-  test('lists all mocks in scene groups then No scene with name, method, address, box, priority and chip; shows changes made elsewhere within 1 second', async ({ context, worker, rig }) => {
+  test('lists all mocks in scene groups then No scene with name, method, address, box and chip; shows changes made elsewhere within 1 second', async ({ context, worker, rig }) => {
     await visit(context, worker, rig, file(list, scenes));
     const p = await panelFor(context, worker, rig.url + '/');
     await expect(p.getByRole('heading', { level: 3 })).toHaveText(['Checkout fails', 'Chat', 'No scene']);
     const row = (name: string) => p.getByRole('listitem').filter({ has: p.getByText(name, { exact: true }) }).first();
     await expect(row('Order status')).toContainText('GET /api/orders/:id');
-    await expect(row('Order status')).toContainText('#1');
     await expect(row('Order status')).toContainText('4 cues');
     await expect(row('Card declined')).toContainText('POST /api/payment');
     await expect(row('Card declined')).toContainText('402');
     await expect(row('Empty cart')).toContainText('Any method /api/cart');
-    await expect(row('Empty cart')).toContainText('#3');
     await expect(row('Empty cart')).toContainText('200');
     await expect(row('Slow one')).toContainText('GET, PUT /api/slow');
     await expect(row('Slow one')).toContainText('Real server');
     await expect(p.getByRole('checkbox', { name: 'Use Order status' })).toBeChecked();
     await expect(p.getByRole('checkbox', { name: 'Use Empty cart' })).not.toBeChecked();
     await expect(p.getByText('Earlier mocks win')).toBeVisible();
+    await expect(p.getByText(/^#\d/)).toHaveCount(0); // the list is in the order the mocks answer: no numbers to read
     // another page (or the worker) changes the data
     await seed(worker, file([...list, m('New one')], scenes));
     await expect(p.getByText('New one', { exact: true })).toBeVisible({ timeout: 1000 });
@@ -171,36 +171,44 @@ test.describe('AC-10 and AC-11: the mock list', () => {
     await p.getByRole('checkbox', { name: 'Use Empty cart' }).click();
     await expect.poll(async () => (await data(worker)).mocks.find((x) => x.id === 'Empty cart')!.enabled).toBe(false);
     // copy: a new mock right after the original, same scene
-    await p.getByRole('button', { name: 'Copy Card declined' }).click();
+    await pick(p, 'More for Card declined', 'Copy');
     await expect.poll(async () => (await data(worker)).mocks.map((x) => x.name)).toEqual(['Order status', 'Card declined', 'Card declined (copy)', 'Empty cart', 'Reply stops', 'Slow one']);
     expect((await data(worker)).mocks[2]!.sceneId).toBe('s1');
     // move inside the group: down twice goes to the end of the group, up twice comes back
-    await p.getByRole('button', { name: 'Move Order status down' }).click();
+    await pick(p, 'More for Order status', 'Move down');
     await expect.poll(async () => (await data(worker)).mocks.slice(0, 3).map((x) => x.name)).toEqual(['Card declined', 'Order status', 'Card declined (copy)']);
-    await p.getByRole('button', { name: 'Move Order status down' }).click();
+    await pick(p, 'More for Order status', 'Move down');
     await expect.poll(async () => (await data(worker)).mocks.slice(0, 3).map((x) => x.name)).toEqual(['Card declined', 'Card declined (copy)', 'Order status']);
-    await expect(p.getByRole('button', { name: 'Move Order status down' })).toBeDisabled();
-    await p.getByRole('button', { name: 'Move Order status up' }).click();
-    await p.getByRole('button', { name: 'Move Order status up' }).click();
+    await openMore(p, 'More for Order status');
+    await expect(p.getByRole('menuitem', { name: 'Move down' })).toBeDisabled();
+    await p.keyboard.press('Escape');
+    await expect(more(p, 'More for Order status')).toBeFocused();
+    await pick(p, 'More for Order status', 'Move up');
+    await pick(p, 'More for Order status', 'Move up');
     await expect.poll(async () => (await data(worker)).mocks[0]!.name).toBe('Order status');
-    await expect(p.getByRole('button', { name: 'Move Order status up' })).toBeDisabled();
-    // delete asks first: Cancel and Escape keep it and give focus back
-    const del = p.getByRole('button', { name: 'Delete Slow one' });
-    await del.click();
-    const dialog = p.getByRole('dialog', { name: 'Delete Slow one?' });
+    await openMore(p, 'More for Order status');
+    await expect(p.getByRole('menuitem', { name: 'Move up' })).toBeDisabled();
+    await p.keyboard.press('Escape');
+    // delete asks first: "Keep it" and Escape keep it and give focus back
+    const del = more(p, 'More for Slow one');
+    const ask = () => pick(p, 'More for Slow one', 'Delete');
+    await ask();
+    const dialog = p.getByRole('dialog', { name: 'Delete “Slow one”?' });
     await expect(dialog).toBeVisible();
-    await dialog.getByRole('button', { name: 'Cancel' }).click();
+    await dialog.getByRole('button', { name: 'Keep it' }).click();
     await expect(dialog).toHaveCount(0);
     await expect(del).toBeFocused();
-    await del.click();
+    await ask();
     await p.keyboard.press('Escape');
     await expect(dialog).toHaveCount(0);
     await expect(del).toBeFocused();
     expect(await ids(worker)).toContain('Slow one');
-    await del.click();
-    await dialog.getByRole('button', { name: 'Delete' }).click();
+    await ask();
+    await dialog.getByRole('button', { name: 'Delete mock' }).click();
     await expect.poll(() => ids(worker)).not.toContain('Slow one');
     await expect(p.getByText('Slow one', { exact: true })).toHaveCount(0);
+    await expect(p.getByRole('status').filter({ hasText: 'Deleted “Slow one”' })).toBeVisible();
+    await expect(p.getByRole('button', { name: 'Open Empty cart' })).toBeFocused(); // the row next to it, not the top of the page
   });
 });
 
@@ -218,26 +226,26 @@ test.describe('AC-12: scenes', () => {
     await expect(p.getByRole('heading', { level: 3 })).toHaveText(['One', 'Two', 'No scene']);
     await expect(p.getByText('No mocks in this scene')).toBeVisible();
     // rename
-    await p.getByRole('button', { name: 'Rename scene Two' }).click();
+    await pick(p, 'More for scene Two', 'Rename');
     await p.getByLabel('Scene name').fill('Second');
     await p.getByRole('button', { name: 'Save' }).click();
     await expect.poll(async () => (await data(worker)).scenes.map((s) => s.name)).toEqual(['One', 'Second']);
     // switch off: its on mocks are marked
-    await p.getByRole('checkbox', { name: 'Scene One on' }).click();
+    await p.getByRole('switch', { name: 'Scene One on' }).click();
     await expect.poll(async () => (await data(worker)).scenes[0]!.enabled).toBe(false);
     await expect(p.getByText('Scene is off')).toBeVisible();
-    await p.getByRole('checkbox', { name: 'Scene One on' }).click();
+    await p.getByRole('switch', { name: 'Scene One on' }).click();
     await expect(p.getByText('Scene is off')).toHaveCount(0);
     // move
-    await p.getByRole('button', { name: 'Move scene Second up' }).click();
+    await pick(p, 'More for scene Second', 'Move up');
     await expect.poll(async () => (await data(worker)).scenes.map((s) => s.name)).toEqual(['Second', 'One']);
     await expect(p.getByRole('heading', { level: 3 })).toHaveText(['Second', 'One', 'No scene']);
     // delete: asks first; the mocks stay
-    await p.getByRole('button', { name: 'Delete scene One' }).click();
-    await p.getByRole('dialog').getByRole('button', { name: 'Cancel' }).click();
+    await pick(p, 'More for scene One', 'Delete');
+    await p.getByRole('dialog').getByRole('button', { name: 'Keep it' }).click();
     expect((await data(worker)).scenes).toHaveLength(2);
-    await p.getByRole('button', { name: 'Delete scene One' }).click();
-    await p.getByRole('dialog').getByRole('button', { name: 'Delete' }).click();
+    await pick(p, 'More for scene One', 'Delete');
+    await p.getByRole('dialog').getByRole('button', { name: 'Delete scene' }).click();
     await expect.poll(async () => (await data(worker)).scenes.map((s) => s.name)).toEqual(['Second']);
     const after = await data(worker);
     expect(after.mocks.map((x) => [x.id, x.sceneId])).toEqual([['a', undefined], ['b', undefined]]);
@@ -310,8 +318,8 @@ test.describe('AC-14: messages for loading, failures, broken and newer data', ()
   });
 
   for (const [name, error, text] of [
-    ['full storage', 'QUOTA_BYTES quota exceeded', 'Storage is full. Delete some mocks and try again.'],
-    ['a failed save', 'disk on fire', 'Could not save: disk on fire'],
+    ['full storage', 'QUOTA_BYTES quota exceeded', 'Not saved: storage is full'],
+    ['a failed save', 'disk on fire', 'Not saved'],
   ] as const) {
     test(`${name} says so, and the old data stays`, async ({ context, worker, rig }) => {
       await open(context, worker, rig, [m('a')]);
@@ -365,10 +373,10 @@ test.describe('AC-15: log, import and restart', () => {
     await page.evaluate((b) => fetch(`${b}/api/echo?x=1`), rig.url);
     const rows = p.getByRole('list', { name: 'Requests' }).getByRole('listitem');
     await expect(rows).toHaveCount(1, { timeout: 1000 });
-    await expect(p.getByRole('status')).toContainText('1 requests seen, 0 dropped');
+    await expect(p.getByRole('status')).toContainText('1 request');
     await rows.first().getByRole('button').click();
     await expect(p.getByRole('region', { name: 'Details' })).toContainText('Mocked status');
-    await p.getByRole('button', { name: 'Clear' }).click();
+    await pick(p, LOG_MENU, 'Clear');
     await expect(p.getByText('No requests yet')).toBeVisible();
   });
 
@@ -382,7 +390,7 @@ test.describe('AC-15: log, import and restart', () => {
     await p.getByLabel('Import a file (.har, .json, .yaml, .yml)').setInputFiles({ name: 'in.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(incoming)) });
     await expect(p.getByRole('heading', { name: 'Preview' })).toBeVisible();
     await p.getByRole('button', { name: 'Confirm import' }).click();
-    await expect(p.getByRole('status')).toContainText('Imported: 1 added');
+    await expect(p.getByRole('status')).toContainText('1 added');
     expect((await data(worker)).mocks.map((x) => x.name)).toEqual(['a', 'From a file']);
     // files that are not Stubstage, API or HAR files (or have nothing in them) are refused: an alert, nothing imported
     for (const [name, text] of [
@@ -440,10 +448,10 @@ test.describe('AC-23 and AC-24: the panel looks right and is accessible', () => 
     const p = await panelFor(context, worker, url);
     await expect(p.getByText('Order status', { exact: true })).toBeVisible();
     await both(p, 'mocks');
-    await p.getByRole('button', { name: 'Delete Card declined' }).click();
+    await pick(p, 'More for Card declined', 'Delete');
     await expect(p.getByRole('dialog')).toBeVisible();
     await both(p, 'dialog');
-    await p.getByRole('button', { name: 'Cancel' }).click();
+    await p.getByRole('button', { name: 'Keep it' }).click();
     await p.getByRole('button', { name: 'Add scene' }).click();
     await both(p, 'add scene');
     await p.getByRole('button', { name: 'Cancel' }).click();

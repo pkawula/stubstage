@@ -26,15 +26,15 @@ Reloading the page starts the sequence again. You can also count per browser tab
 ## Build one in the side panel
 
 1. On the <Ui>Mocks</Ui> tab, press <Ui>New mock</Ui>, then pick <Ui>Answer in order</Ui>. The new mock has two cues: a 200 and a 500.
-2. Fill in <Ui>Address type</Ui> and <Ui>Address</Ui> so the mock matches your request.
-3. Under <Ui>Answers</Ui>, set <Ui>Pick a cue</Ui> to <Ui>In order</Ui>. Each cue has a <Ui>Status</Ui> and a body.
-4. Set <Ui>After the last cue</Ui> to <Ui>Stay on the last cue</Ui>, <Ui>Start again</Ui> or <Ui>Go to the real server</Ui>. These are the three rows of the table above.
+2. Fill in <Ui>Address match</Ui> and <Ui>Address</Ui> so the mock matches your request.
+3. Give each cue its <Ui>Status</Ui> and body.
+4. Open <Ui>Order and counting</Ui>. Leave <Ui>Pick a cue</Ui> on <Ui>In order</Ui>, and set <Ui>After the last cue</Ui> to <Ui>Stay on the last cue</Ui>, <Ui>Start again</Ui> or <Ui>Go to the real server</Ui>. These are the three rows of the table above.
 5. Press <Ui>Add cue</Ui> for more cues. A cue can be moved, copied or deleted with its own buttons.
 6. Press <Ui>Save</Ui>, then reload the page.
 
 ## Play one cue several times
 
-Give a cue a <Ui>Repeat</Ui> number and it plays that many times before the next cue starts. This is how a poll gets "pending, pending, then done".
+Open <Ui>Delay, repeat and headers</Ui> in a cue. Give it a <Ui>Repeat</Ui> number and it plays that many times before the next cue starts. This is how a poll gets "pending, pending, then done".
 
 <Example file="sequence-polling" />
 
@@ -42,7 +42,7 @@ Give a cue a <Ui>Repeat</Ui> number and it plays that many times before the next
 
 ## Pick cues another way
 
-Set <Ui>Pick a cue</Ui> to one of these.
+Under <Ui>Order and counting</Ui>, set <Ui>Pick a cue</Ui> to one of these.
 
 - <Ui>At random</Ui>: each cue is drawn by its <Ui>Weight</Ui>. A cue with weight 1 is the default. A cue with weight 0 never plays. If every cue has weight 0, the request goes to the real server.
 
@@ -57,18 +57,18 @@ When no cue fits, the request goes to the real server.
 
 ## Count calls
 
-<Ui>Count calls</Ui> says what a call number means.
+<Ui>Count calls</Ui>, also under <Ui>Order and counting</Ui>, says what a call number means.
 
 - <Ui>Per page</Ui> counts for each page and frame, and starts again when the page reloads. This is the default.
 - <Ui>Per browser tab</Ui> counts for the whole tab. The count survives a reload, is shared by the tab's frames, differs between tabs and goes when the tab closes.
 
 To count separately for each path, or for each value of a query key, type `path` or the key name in <Ui>Count separately by</Ui>. Leave it empty for one counter.
 
-To start again without a reload, press <Ui>Start all from cue 1</Ui> on the <Ui>Mocks</Ui> tab, or <Ui>Start from cue 1</Ui> in the editor. A mock you edit, delete or switch off starts again by itself.
+To start again without a reload, press <Ui>Start all from cue 1</Ui> on the <Ui>Mocks</Ui> tab, or pick <Ui>Start from cue 1</Ui> in the "…" menu of the editor. A mock you edit, delete or switch off starts again by itself.
 
 ## Slow answers and failures
 
-Each cue can wait before it answers. Set <Ui>Delay</Ui> to <Ui>Fixed (ms)</Ui>, or to <Ui>Random between (ms)</Ui> for a time drawn evenly between two numbers.
+Each cue can wait before it answers. Open <Ui>Delay, repeat and headers</Ui> and set <Ui>Delay</Ui> to <Ui>Fixed (ms)</Ui>, or to <Ui>Random between (ms)</Ui> for a time drawn evenly between two numbers.
 
 A cue can also fail instead of answering. Set <Ui>Cue type</Ui> to <Ui>Fail</Ui>, then pick a <Ui>Failure</Ui>.
 

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { liveRows, type RecordRow } from '../../shared/record-view';
+import type { Done } from '../../shared/import-done';
 import { browserRecordApi, MAX_RECORD_BYTES, MAX_RECORD_CALLS, recordTab, type Recording } from '../../shared/recording';
 import { text } from '../../shared/text/text';
 import { useHarImport, type HarImport } from './har-import';
@@ -21,7 +22,7 @@ export interface Recorder {
   /** The reader and picker of the stopped recording. */
   har: HarImport;
   /** What happened last (mocks made, the tab closed), shown in the Mocks tab. */
-  note?: string;
+  note?: Done;
   clearNote(): void;
   start(tabId: number, host: string, site?: string): void;
   stop(): void;
@@ -37,7 +38,7 @@ export interface Recorder {
 /** `onAutoStop`: the recording stopped by itself (a cap), so the screen can move to where the pick is. */
 export function useRecording(onAutoStop?: () => void): Recorder {
   const [phase, setPhase] = useState<RecordPhase>({ kind: 'off' });
-  const [note, setNote] = useState<string>();
+  const [note, setNote] = useState<Done>();
   const rec = useRef<Recording>(undefined);
   const focus = useRef(false);
   const autoStop = useRef(onAutoStop);
@@ -46,9 +47,9 @@ export function useRecording(onAutoStop?: () => void): Recorder {
   });
   const about = useRef<{ tabId: number; host: string; site?: string; startedAt: number; title?: string }>(undefined);
   const har = useHarImport({
-    onDone: (status) => {
+    onDone: (done) => {
       setPhase({ kind: 'off' });
-      setNote(status);
+      setNote(done);
     },
   });
   const { openCalls, clear } = har;
@@ -128,7 +129,7 @@ export function useRecording(onAutoStop?: () => void): Recorder {
     const gone = (tabId: number) => {
       if (tabId !== about.current?.tabId) return;
       discard();
-      setNote(text.record.tabClosed);
+      setNote({ text: text.record.tabClosed, ids: [] });
     };
     browser.tabs.onRemoved.addListener(gone);
     return () => browser.tabs.onRemoved.removeListener(gone);

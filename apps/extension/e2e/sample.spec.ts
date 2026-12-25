@@ -3,6 +3,7 @@ import { createRequire } from 'node:module';
 import type { BrowserContext } from '@playwright/test';
 import { expect, stored, type Page, type Worker } from './fixtures';
 import { open, test } from './rig';
+import { editorMenu, pick, savedNote, unsaved } from './ui';
 
 // #27 chunk b: "Fill body" in the editor, from the kept API file (AC-11 to AC-15; AC-9 offline).
 const require = createRequire(import.meta.url);
@@ -136,7 +137,7 @@ test.describe('AC-11, AC-12: the button, the menu and the seed', () => {
     await seed.fill('42');
     await shot(p, 'fill-menu');
     // the seed starts at 1 each time the editor opens
-    await editor(p).getByRole('button', { name: 'Back' }).click();
+    await editor(p).getByRole('button', { name: 'Back', exact: true }).click();
     await p.getByRole('button', { name: 'Open Order' }).click();
     await fillBtn(cue(p, 1)).click();
     await expect(cue(p, 1).getByLabel('Seed', { exact: true })).toHaveValue('1');
@@ -148,12 +149,12 @@ test.describe('AC-11, AC-12: the button, the menu and the seed', () => {
     // no API file
     await p.getByRole('button', { name: 'Open Order' }).click();
     await expect(editor(p).getByRole('button', { name: 'Fill body' })).toHaveCount(0);
-    await editor(p).getByRole('button', { name: 'Back' }).click();
+    await editor(p).getByRole('button', { name: 'Back', exact: true }).click();
     await keep(worker, KEPT);
     // not in the file
     await p.getByRole('button', { name: 'Open Coupon' }).click();
     await expect(editor(p).getByRole('button', { name: 'Fill body' })).toHaveCount(0);
-    await editor(p).getByRole('button', { name: 'Back' }).click();
+    await editor(p).getByRole('button', { name: 'Back', exact: true }).click();
     // no null, no enum
     await p.getByRole('button', { name: 'Open Flat' }).click();
     await fillBtn(cue(p, 1)).click();
@@ -166,7 +167,7 @@ test.describe('AC-11, AC-12: the button, the menu and the seed', () => {
     // picking a disabled mode does nothing
     await item(p, 'Empty values').click({ force: true });
     await expect(p.getByRole('menu')).toBeVisible();
-    await expect(editor(p).getByText('Unsaved changes')).toHaveCount(0);
+    await expect(unsaved(p)).toBeHidden();
     // a cue changed to a status the file has no schema for loses the button
     await cue(p, 1).getByLabel('Status', { exact: true }).fill('500');
     await expect(fillBtn(cue(p, 1))).toHaveCount(0);
@@ -186,7 +187,7 @@ test.describe('AC-13, AC-14: picking a mode', () => {
     await item(p, 'Valid example').click();
     await expect(p.getByRole('menu')).toHaveCount(0);
     await expect(fillBtn(c1)).toBeFocused();
-    await expect(editor(p).getByText('Unsaved changes')).toBeVisible();
+    await expect(unsaved(p)).toBeVisible();
     await expect(c1.getByLabel('Body kind')).toHaveValue('json');
     const first = await bodyOf(c1);
     expect(Object.keys(first).sort()).toEqual(['id', 'items', 'note', 'status', 'total']);
@@ -209,13 +210,13 @@ test.describe('AC-13, AC-14: picking a mode', () => {
     expect(Object.keys(await bodyOf(c1)).sort()).toEqual(['id', 'status', 'total']);
     await expect(c1.getByRole('status')).toHaveText('');
     // the JSON view has it too
-    await editor(p).getByRole('button', { name: 'Edit as JSON' }).click();
+    await editorMenu(p, 'Edit as JSON');
     const all = JSON.parse(await editor(p).getByLabel('Mock as JSON').inputValue()) as Saved['mocks'][number];
     expect(Object.keys(all.sequence.cues[0]!.json as object).sort()).toEqual(['id', 'status', 'total']);
-    await editor(p).getByRole('button', { name: 'Edit as form' }).click();
+    await editorMenu(p, 'Edit as form');
     // Save: no problems against the file, saved
     await editor(p).getByRole('button', { name: 'Save', exact: true }).click();
-    await expect(editor(p).getByRole('status').filter({ hasText: /^Saved$/ })).toBeVisible();
+    await expect(savedNote(p)).toBeVisible();
     await expect(editor(p).locator('.check-box')).toHaveCount(0);
     const saved = (await data(worker)).mocks[0]!;
     expect(saved.sequence.cues[0]!.json).toEqual(all.sequence.cues[0]!.json);
@@ -236,7 +237,7 @@ test.describe('AC-13, AC-14: picking a mode', () => {
     }
     await expect(fillBtn(cue(p, 4))).toHaveCount(0);
     await editor(p).getByRole('button', { name: 'Save', exact: true }).click();
-    await expect(editor(p).getByRole('status').filter({ hasText: /^Saved$/ })).toBeVisible();
+    await expect(savedNote(p)).toBeVisible();
     const cues = (await data(worker)).mocks[0]!.sequence.cues;
     expect(cues.map((c) => c.status)).toEqual([200, 200, 200, 404]);
     for (const c of cues.slice(0, 3)) {
@@ -253,7 +254,7 @@ test.describe('AC-13, AC-14: picking a mode', () => {
     expect(hi.id).toBe(99999);
     expect((await bodyOf(cue(p, 4))).status).toBe('delivered');
     await editor(p).getByRole('button', { name: 'Save', exact: true }).click();
-    await expect(editor(p).getByRole('status').filter({ hasText: /^Saved$/ })).toBeVisible();
+    await expect(savedNote(p)).toBeVisible();
     await expect(editor(p).locator('.check-box')).toHaveCount(0);
   });
 
@@ -283,7 +284,7 @@ test.describe('AC-13, AC-14: picking a mode', () => {
     await item(p, 'Valid example').click();
     await expect(c1.getByRole('status')).toHaveText('Could not fill: sku (pattern)');
     // moving the cue down: cue 1 is now the other one, with no status
-    await c1.getByRole('button', { name: /down/i }).click();
+    await pick(p, 'More for Cue 1', 'Move down');
     await expect(cue(p, 1).getByRole('status')).toHaveText('');
     await expect(cue(p, 2).getByRole('status')).toHaveText('');
     // a body edit clears it
@@ -363,7 +364,7 @@ test.describe('AC-9: offline', () => {
       await fillBtn(c1).click();
       await item(p, 'Valid example').click();
       expect(Object.keys(await bodyOf(c1)).sort()).toEqual(['id', 'items', 'note', 'status', 'total']);
-      await expect(editor(p).getByText('Unsaved changes')).toBeVisible();
+      await expect(unsaved(p)).toBeVisible();
     } finally {
       await context.setOffline(false);
     }
