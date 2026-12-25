@@ -1,0 +1,46 @@
+mock files: ./shop.stubstage.json
+{"ok":true,"file":"<project>/shop.stubstage.json","warnings":[]}
+== rerun, mocks on
+
+Running 1 test using 1 worker
+
+[1/1] guide.spec.ts:4:1 › the product list recovers after a server error
+  1 passed (1.3s)
+exit 0 (want 0)
+== rerun, mocks off
+
+Running 1 test using 1 worker
+
+[1/1] guide.spec.ts:4:1 › the product list recovers after a server error
+  1) guide.spec.ts:4:1 › the product list recovers after a server error ────────────────────────────
+
+    Error: expect(locator).toBeVisible() failed
+
+    Locator: getByRole('alert')
+    Expected: visible
+    Timeout: 5000ms
+    Error: element(s) not found
+
+    Call log:
+      - Expect "toBeVisible" getByRole('alert') with timeout 5000ms
+      - waiting for getByRole('alert')
+
+
+       6 |   await page.goto('/'); // needs use.baseURL in the Playwright config
+       7 |
+    >  8 |   await expect(page.getByRole('alert')).toBeVisible();
+         |                                         ^
+       9 |   await page.getByRole('button', { name: 'Retry' }).click();
+      10 |   await expect(page.getByRole('listitem')).toHaveText(['Mug']);
+      11 |
+        at <project>/guide.spec.ts:8:41
+
+    Error Context: test-results/guide-the-product-list-recovers-after-a-server-error/error-context.md
+
+
+  1 failed
+    guide.spec.ts:4:1 › the product list recovers after a server error ─────────────────────────────
+exit 1 (want non-zero)
+== asserts in the test
+./guide.spec.ts:14:  expect(calls.map((e) => [e.who, e.status])).toEqual([['mock', 500], ['mock', 200]]);
+./guide.spec.ts:15:  expect(stage.warnings).toEqual([]);

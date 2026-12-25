@@ -1,0 +1,89 @@
+Test task done by a fresh Claude Code subagent (Sonnet) with the installed skill. NOT the AC-9 run: it was pointed to the skills folder, and the user's own instructions were loaded.
+
+mock files: ./shop.stubstage.json
+{"ok":true,"file":"<project>/shop.stubstage.json","warnings":[]}
+== rerun, mocks on
+
+Running 1 test using 1 worker
+
+[1/1] tests/products.spec.js:4:1 › the product list shows an error and recovers after Retry
+  1 passed (1.2s)
+exit 0 (want 0)
+== rerun, mocks off
+
+Running 1 test using 1 worker
+
+[1/1] tests/products.spec.js:4:1 › the product list shows an error and recovers after Retry
+  1) tests/products.spec.js:4:1 › the product list shows an error and recovers after Retry ─────────
+
+    Error: expect(locator).toHaveText(expected) failed
+
+    Locator: getByRole('alert')
+    Expected: "No products"
+    Timeout: 5000ms
+    Error: element(s) not found
+
+    Call log:
+      - Expect "toHaveText" getByRole('alert') with timeout 5000ms
+      - waiting for getByRole('alert')
+
+
+       6 |   await page.goto('/');
+       7 |
+    >  8 |   await expect(page.getByRole('alert')).toHaveText('No products');
+         |                                         ^
+       9 |   await page.getByRole('button', { name: 'Retry' }).click();
+      10 |   await expect(page.getByRole('listitem')).toHaveText(['Mug']);
+      11 |   await expect(page.getByRole('alert')).toBeHidden();
+        at <project>/tests/products.spec.js:8:41
+
+    Error Context: test-results/products-the-product-list--57007-or-and-recovers-after-Retry/error-context.md
+
+
+  1 failed
+    tests/products.spec.js:4:1 › the product list shows an error and recovers after Retry ──────────
+exit 1 (want non-zero)
+== asserts in the test
+./tests/products.spec.js:15:  expect(calls.map((e) => [e.who, e.status])).toEqual([['mock', 500], ['mock', 200]]);
+./tests/products.spec.js:16:  expect(stage.warnings).toEqual([]);
+qa/judge.sh: line 13: 57478 Terminated: 15          node app.mjs "$2"
+
+== tests/products.spec.js
+import { test, expect } from '@playwright/test';
+import { stubstage } from 'stubstage/playwright';
+
+test('the product list shows an error and recovers after Retry', async ({ page }) => {
+  const stage = await stubstage(page, { file: 'shop.stubstage.json' });
+  await page.goto('/');
+
+  await expect(page.getByRole('alert')).toHaveText('No products');
+  await page.getByRole('button', { name: 'Retry' }).click();
+  await expect(page.getByRole('listitem')).toHaveText(['Mug']);
+  await expect(page.getByRole('alert')).toBeHidden();
+
+  const { entries } = await stage.log();
+  const calls = entries.filter((e) => new URL(e.url).pathname === '/api/products');
+  expect(calls.map((e) => [e.who, e.status])).toEqual([['mock', 500], ['mock', 200]]);
+  expect(stage.warnings).toEqual([]);
+});
+== shop.stubstage.json
+{
+  "version": 1,
+  "scenes": [{ "id": "flaky", "name": "Fails once", "enabled": true }],
+  "mocks": [
+    {
+      "id": "products-flaky",
+      "name": "Products fail once",
+      "enabled": true,
+      "sceneId": "flaky",
+      "match": { "methods": ["GET"], "url": { "type": "exact", "value": "/api/products" } },
+      "sequence": {
+        "pick": "order",
+        "cues": [
+          { "type": "response", "status": 500, "json": { "error": "down" }, "delay": 300 },
+          { "type": "response", "status": 200, "json": [{ "name": "Mug" }] }
+        ]
+      }
+    }
+  ]
+}

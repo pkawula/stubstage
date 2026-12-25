@@ -1,0 +1,15 @@
+$ env -u CI DISABLE_TELEMETRY=1 npx skills@1.12.2 sync -y -a claude-code -a codex
+◇  Found 1 skill in node_modules
+◇  Sync Summary ─────────────────────────────────────────────────────────────╮
+│    ./.agents/skills/stubstage → ./node_modules/stubstage/skills/stubstage  │
+◇  Sync complete
+◇  Synced 1 skill ───────────────╮
+│  ✓ stubstage ← stubstage       │
+└  Done! Review skills before use; they run with full agent permissions.
+
+.agents/skills/stubstage -> ../../node_modules/stubstage/skills/stubstage
+.claude/skills/stubstage -> ../../.agents/skills/stubstage
+readable, same as repo: .claude/skills/stubstage/SKILL.md
+readable, same as repo: .claude/skills/stubstage/mcp.md
+readable, same as repo: .agents/skills/stubstage/SKILL.md
+readable, same as repo: .agents/skills/stubstage/mcp.md

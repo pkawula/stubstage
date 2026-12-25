@@ -1,0 +1,52 @@
+
+> create_mock {"mock":{"id":"p","name":"products","match":{"url":{"type":"exact","value":"/api/products"}},"sequence":{"pick":"order","cues":[{"type":"response","status":500,"json":{"error":"down"}}]}}}
+{"ok":true,"id":"p","live":false,"warnings":[]}
+
+> open_browser {}
+{"ok":true,"name":"stubstage","opened":true,"warnings":[]}
+
+> browser_navigate {"url":"http://127.0.0.1:4313"}
+### Ran Playwright code
+```js
+await page.goto('http://127.0.0.1:4313');
+```
+### Page
+- Page URL: http://127.0.0.1:4313/
+### Snapshot r1
+- [Snapshot](.playwright-mcp/page-<time>.yml)
+
+> browser_snapshot {}
+### Page
+- Page URL: http://127.0.0.1:4313/
+### Snapshot r1
+```yaml
+- main [ref=e2]:
+  - alert [ref=e3]: No products
+  - button "Retry" [ref=e4]
+```
+
+> update_mock {"id":"p","sequence":{"pick":"order","cues":[{"type":"response","status":200,"json":[{"name":"Mug"}]}]}}
+{"ok":true,"id":"p","live":true,"warnings":[]}
+
+> browser_click {"element":"Retry","target":"e4","ref":"e4"}
+### Ran Playwright code
+```js
+await page.getByRole('button', { name: 'Retry' }).click();
+```
+### Page
+- Page URL: http://127.0.0.1:4313/
+### Snapshot r2
+- [Snapshot](.playwright-mcp/page-<time>.yml)
+
+> browser_snapshot {}
+### Page
+- Page URL: http://127.0.0.1:4313/
+### Snapshot r2
+```yaml
+- main [ref=e2]:
+  - list [ref=e5]:
+    - listitem [ref=e6]: Mug
+```
+
+> read_log {"url":"/api/products"}
+{"ok":true,"entries":[{"time":"2026-12-25T18:05:58.738Z","method":"GET","url":"http://127.0.0.1:4313/api/products","who":"mock","status":200,"mock":"p","cue":1},{"time":"2026-12-25T18:05:58.682Z","method":"GET","url":"http://127.0.0.1:4313/api/products","who":"mock","status":500,"mock":"p","cue":1}],"total":2}

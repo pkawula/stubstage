@@ -1,0 +1,4 @@
+codex sandbox -P :workspace (codex-cli 0.167.2, macOS), no model:
+file write: ok
+chromium.launch(): FAIL bootstrap_check_in MachPortRendezvousServer: Permission denied (1100)
+listen on 127.0.0.1: FAIL EPERM (profile without network access)
