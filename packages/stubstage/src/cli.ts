@@ -13,4 +13,8 @@ void run(process.argv.slice(2), {
   stubstage: createStubstage(__PAGE_SCRIPT__, __VERSION__),
   version: __VERSION__,
   print: (line) => void process.stdout.write(`${line}\n`),
-}).then((code) => void (process.exitCode = code));
+}).then((code) => {
+  process.exitCode = code;
+  // A browser that did not close still holds the process. Leaving it makes Playwright kill that browser.
+  setTimeout(() => process.exit(), 2000).unref();
+});

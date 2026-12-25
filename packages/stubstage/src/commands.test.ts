@@ -5,6 +5,7 @@ import { parseImport, type LoadError } from '@stubstage/core/format';
 import { afterAll, describe, expect, it } from 'vitest';
 import { run } from './commands';
 import { words } from './load';
+import { reasonOf } from './open';
 
 // Issue 164: the command line, `validate`, `list` and the arguments (AC-1 to AC-6, AC-20).
 const dir = mkdtempSync(join(tmpdir(), 'stubstage-cli-'));
@@ -145,6 +146,15 @@ describe('list (AC-6)', () => {
       ],
     });
     expect(readFileSync(path, 'utf8')).toBe(before);
+  });
+});
+
+describe('the reason of OPEN_FAILED (AC-12)', () => {
+  it('masks every address in it, and leaves out the one it repeats at the end', () => {
+    const reason = reasonOf(new Error('page.goto: Navigation to "http://a.test/?token=one" is interrupted by another navigation to "http://b.test/in?token=two"\nCall log:'));
+    expect(reason).toContain('interrupted by another navigation to "http://b.test/in?token=');
+    expect(reason).not.toMatch(/token=(one|two)/);
+    expect(reasonOf(new Error('page.goto: net::ERR_CONNECTION_REFUSED at http://a.test/?token=one'))).toBe('net::ERR_CONNECTION_REFUSED');
   });
 });
 

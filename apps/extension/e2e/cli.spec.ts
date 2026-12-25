@@ -1,5 +1,5 @@
 import { execFileSync, spawn, type ChildProcess } from 'node:child_process';
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { fileURLToPath } from 'node:url';
@@ -327,6 +327,74 @@ test('AC-15: an earlier log or an empty file is replaced; other content is left 
     expect(readFileSync(`${cli.dir}/${name}`).equals(before)).toBe(true);
   }
   await cli.clean();
+});
+
+test('AC-15: a file of another kind put at the log path during a run is not replaced', async ({ site, cli }) => {
+  // Found by a regular write, then by the last one.
+  for (const found of ['while open', 'at the end']) {
+    rmSync(`${cli.dir}/log.json`, { force: true });
+    const run = await cli.open(site.url);
+    const browser = await run.browser();
+    writeFileSync(`${cli.dir}/log.json`, 'mine');
+    if (found === 'while open') await get(browser.contexts()[0]!.pages()[0]!).catch(() => {});
+    else run.child.kill('SIGTERM');
+    expect(await run.exit, found).toBe(3);
+    expect(run.lines()).toHaveLength(2);
+    expect((await run.line(1)).error.code).toBe('LOG_FAILED');
+    expect(readFileSync(`${cli.dir}/log.json`, 'utf8')).toBe('mine');
+    await cli.clean();
+  }
+});
+
+test('AC-15: a link at the log path stays and its target is written; a link to nothing is refused', async ({ site, cli }) => {
+  mkdirSync(`${cli.dir}/real`);
+  writeFileSync(`${cli.dir}/real/log.json`, '');
+  symlinkSync(`${cli.dir}/real/log.json`, `${cli.dir}/log.json`);
+  const run = await cli.open(`${site.url}/first`);
+  expect(run.start.log).toBe(`${cli.dir}/log.json`);
+  await expect.poll(() => cli.log('real/log.json').entries.length).toBe(1);
+  run.child.kill('SIGTERM');
+  expect(await run.exit).toBe(0);
+  expect(lstatSync(`${cli.dir}/log.json`).isSymbolicLink()).toBe(true);
+  expect(cli.log('real/log.json').entries).toHaveLength(1);
+
+  symlinkSync(`${cli.dir}/nothing.json`, `${cli.dir}/dangling.json`);
+  const refused = cli.run(['open', 'mocks.stubstage.json', site.url, '--log', 'dangling.json'], { PLAYWRIGHT_BROWSERS_PATH: `${cli.dir}/none` });
+  expect(await refused.exit).toBe(3);
+  expect((await refused.line()).error.code).toBe('LOG_FAILED');
+  expect(lstatSync(`${cli.dir}/dangling.json`).isSymbolicLink()).toBe(true);
+  expect(existsSync(`${cli.dir}/nothing.json`)).toBe(false);
+});
+
+test('AC-18, AC-19: a frozen browser neither loses the log nor keeps the command alive; a second signal changes nothing', async ({ site, cli }) => {
+  test.skip(process.platform === 'win32', 'macOS and Linux');
+  const run = await cli.open(`${site.url}/first`);
+  await expect.poll(() => cli.log().entries.length).toBe(1);
+  const main = processes(cli.dir).find((l) => l.includes('--user-data-dir') && !l.includes('--type='))!;
+  const pid = Number(main.trim().split(' ')[0]);
+  process.kill(pid, 'SIGSTOP');
+  try {
+    // With no new request, only a last write brings the file back.
+    rmSync(`${cli.dir}/log.json`);
+    const from = Date.now();
+    run.child.kill('SIGTERM');
+    await expect.poll(() => existsSync(`${cli.dir}/log.json`), { timeout: 5000 }).toBe(true);
+    expect(run.child.exitCode).toBeNull();
+    run.child.kill('SIGTERM');
+    run.child.kill('SIGINT');
+    expect(await run.exit).toBe(0);
+    expect(Date.now() - from).toBeGreaterThan(9000);
+    expect(Date.now() - from).toBeLessThan(20_000);
+    expect(run.lines()).toHaveLength(1);
+    expect(paths(cli.log(), site)).toEqual(['/api/x mock']);
+    await cli.clean();
+  } finally {
+    try {
+      process.kill(pid, 'SIGKILL');
+    } catch {
+      // Gone, as it should be.
+    }
+  }
 });
 
 test('AC-16: a log path that cannot be written is LOG_FAILED before a browser starts', async ({ site, cli }) => {

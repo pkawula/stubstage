@@ -6,7 +6,7 @@ import { maskUrl } from '@stubstage/core';
 import type { Stage, StubstageOptions } from '../types/playwright.cjs';
 import { CliError } from './cli-error';
 import { loadStage } from './load';
-import { checkLog, writeLog } from './log-file';
+import { writeLog } from './log-file';
 import { createLogStore } from './log-store';
 
 export interface Runner {
@@ -29,6 +29,8 @@ export interface OpenOptions {
 const LOAD = 30_000;
 /** How often the log file is brought up to date: a request is in it within a second. */
 const EVERY = 250;
+/** How long the browser may take to close. */
+const CLOSE = 10_000;
 const SIGNALS = ['SIGINT', 'SIGTERM', 'SIGHUP'] as const;
 
 /** Why a run is over. */
@@ -44,6 +46,13 @@ async function playwright() {
     throw new CliError(3, 'NO_PLAYWRIGHT', 'open needs Playwright. Install it: npm install --save-dev @playwright/test');
   }
 }
+
+/** Playwright's reason, without its prefix and the address it repeats. Any other address is masked as in the log. */
+export const reasonOf = (e: unknown) =>
+  firstLine(e)
+    .replace(/^page\.goto: /, '')
+    .replace(/ at https?:\/\/\S+$/, '')
+    .replace(/https?:\/\/[^\s"]+/g, (address) => maskUrl(address));
 
 /** A browser with a temporary profile, and `remove` for its files once it has closed. */
 async function launch(headed: boolean): Promise<{ context: BrowserContext; remove: () => Promise<void> }> {
@@ -75,9 +84,7 @@ async function load(page: Page, url: string): Promise<{ url: string; status: num
     return { url: page.url(), status: response!.status() };
   } catch (e) {
     if (answer && firstLine(e).includes('ERR_HTTP_RESPONSE_CODE_FAILURE')) return { url: answer.url(), status: answer.status() };
-    // Without Playwright's prefix and the address it repeats.
-    const reason = firstLine(e).replace(/^page\.goto: /, '').replace(/ at https?:\/\/\S+$/, '');
-    throw new CliError(3, 'OPEN_FAILED', `Cannot open ${maskUrl(url)}: ${reason}`);
+    throw new CliError(3, 'OPEN_FAILED', `Cannot open ${maskUrl(url)}: ${reasonOf(e)}`);
   } finally {
     page.off('response', seen);
   }
@@ -107,7 +114,6 @@ export async function open(options: OpenOptions, { stubstage, version, print }: 
   await playwright();
   check();
   try {
-    await checkLog(log);
     await writeLog(log, createLogStore().export(loaded.file, { version }));
   } catch (e) {
     throw logFailed(e);
@@ -175,14 +181,23 @@ export async function open(options: OpenOptions, { stubstage, version, print }: 
   }
   stopped = true;
   clearTimeout(timer);
-  await context.close().catch(() => {});
-  await remove();
   await writing;
-  try {
-    if (stage) await save(true);
-  } catch (e) {
-    failed ??= logFailed(e);
-  }
+  const lastWrite = async () => {
+    try {
+      if (stage) await save(true);
+    } catch (e) {
+      failed ??= logFailed(e);
+    }
+  };
+  // Before the close too: a hung browser must not lose the log.
+  await lastWrite();
+  let limit: NodeJS.Timeout | undefined;
+  const hung = await Promise.race([context.close().then(() => false, () => false), new Promise<boolean>((done) => (limit = setTimeout(done, CLOSE, true)))]);
+  clearTimeout(limit);
+  // A browser that did not close has not taken its socket away.
+  if (hung) await context.browser()?.unbind().catch(() => {});
+  await remove();
+  await lastWrite();
   if (failed) throw failed;
   // A write that failed while the page was open.
   if (started && over && 'error' in over) throw logFailed(over.error);
