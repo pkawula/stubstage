@@ -78,7 +78,7 @@ interface Kit {
 }
 
 /** The registry of browsers that can be joined by name. */
-const REGISTRY = process.env['PWTEST_SERVER_REGISTRY'] || join(process.env['XDG_CACHE_HOME'] || join(homedir(), '.cache'), 'ms-playwright', 'b');
+const REGISTRY = process.env['PWTEST_SERVER_REGISTRY'] || join(process.platform === 'darwin' ? join(homedir(), 'Library', 'Caches') : process.env['XDG_CACHE_HOME'] || join(homedir(), '.cache'), 'ms-playwright', 'b');
 const endpoints = (name: string): string[] =>
   (existsSync(REGISTRY) ? readdirSync(REGISTRY) : []).flatMap((entry) => {
     try {
@@ -595,8 +595,9 @@ test('AC-14: a refused change leaves the file byte for byte and the browser as i
 
 test('AC-14: a file that cannot be written is WRITE_FAILED; nothing changes', async ({ site, kit }) => {
   // A path so long that the temporary file beside it cannot be made (this also fails for root).
+  const length = (process.platform === 'darwin' ? 1024 : 4096) - 26;
   let folder = kit.dir;
-  while (folder.length < 4070) folder += `/${'d'.repeat(Math.min(200, 4070 - folder.length))}`;
+  while (folder.length < length) folder += `/${'d'.repeat(Math.min(200, length - folder.length))}`;
   mkdirSync(folder, { recursive: true });
   const path = `${folder}/m.json`;
   writeFileSync(path, JSON.stringify({ version: 1, mocks: [mock('m', '/api/', cue(reply({ text: 'mocked' })))], scenes: [] }));
