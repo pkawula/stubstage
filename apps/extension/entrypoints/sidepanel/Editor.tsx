@@ -123,7 +123,8 @@ export function Editor({ draft, setDraft, file, locked, tabId, played, save, onL
     setDraft((old) => (mine(old) ? fn(old!) : old));
   };
   const change = (mock: J, reshape?: boolean) => {
-    if (reshape) setBadState({});
+    // The body condition's boxes stay over a reshape, so their mistakes do too (gh-51); picking another type clears them.
+    if (reshape) setBadState((old) => Object.fromEntries(Object.entries(old).filter(([k]) => k.startsWith('match.body.'))));
     edit((d) => ({ ...d, mock }));
   };
   const setBad = (path: string, message: string | undefined) =>

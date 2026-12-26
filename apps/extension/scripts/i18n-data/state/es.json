@@ -1398,17 +1398,7 @@
     "panel.notSavedFull",
     "log.anyAnswer",
     "editor.startHints.fail",
-    "editor.fillOperation",
-    "form.addressType",
-    "form.bodyMatch",
-    "form.bodyTypes.any",
-    "form.bodyTypes.graphql",
-    "form.bodyTypes.json",
-    "form.bodyTypes.kept",
-    "form.operationName",
-    "form.variables",
-    "form.bodyHasJson",
-    "form.bodyKept"
+    "form.addressType"
   ],
   "machineSince": []
 }

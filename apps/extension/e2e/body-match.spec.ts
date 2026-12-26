@@ -220,6 +220,31 @@ test.describe('gh-51 editing and errors', () => {
     await expect.poll(() => bodyOf(worker)).toEqual({ json: { operationName: 'B' } });
   });
 
+  test('AC-15: the error stays and a save is refused when another part of the form changes', async ({ context, worker, rig }) => {
+    const p = await editing(context, worker, rig, { json: { operationName: 'A' } });
+    const changes = [
+      () => editor(p).getByLabel('Address match', { exact: true }).selectOption('contains'),
+      () => editor(p).getByRole('button', { name: 'Add cue', exact: true }).click(),
+      async () => {
+        await editor(p).getByRole('button', { name: /Cue 2/ }).click();
+        await p.getByRole('menuitem', { name: 'Delete', exact: true }).click();
+      },
+    ];
+    for (const [type, field] of [['GraphQL operation', variables(p)], ['JSON body', jsonBody(p)]] as const) {
+      await picker(p).selectOption({ label: type });
+      await field.fill('{"id":');
+      for (const [i, change] of changes.entries()) {
+        await change();
+        await expect(field, `${type}, change ${i}`).toHaveValue('{"id":');
+        await expect(field, `${type}, change ${i}`).toHaveAccessibleDescription(/^Not valid JSON/);
+        await save(p);
+        await expect(field).toBeFocused();
+        expect(await bodyOf(worker)).toEqual({ json: { operationName: 'A' } });
+      }
+      await editor(p).getByLabel('Address match', { exact: true }).selectOption('exact');
+    }
+  });
+
   test('AC-16: the fields fit, in long words, right to left and the shipped languages, and are axe-clean', async ({ context, worker, rig }) => {
     test.setTimeout(150_000);
     const p = await editing(context, worker, rig, { json: { operationName: 'AVeryLongOperationNameThatGoesOnAndOn', variables: { id: 1 } } });

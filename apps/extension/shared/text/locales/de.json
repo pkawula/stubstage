@@ -1283,7 +1283,7 @@
       "any": "Beliebiger Body",
       "graphql": "GraphQL-Operation",
       "json": "JSON-Body",
-      "kept": "In JSON gesetzt"
+      "kept": "In JSON festgelegt"
     },
     "operationName": "Operationsname",
     "variables": "Variablen (JSON, optional)",

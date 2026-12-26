@@ -1388,18 +1388,8 @@
   },
   "stillFlagged": {},
   "unchecked": [
-    "editor.fillOperation",
     "form.requestChanged",
-    "form.answerChanged",
-    "form.bodyMatch",
-    "form.bodyTypes.any",
-    "form.bodyTypes.graphql",
-    "form.bodyTypes.json",
-    "form.bodyTypes.kept",
-    "form.operationName",
-    "form.variables",
-    "form.bodyHasJson",
-    "form.bodyKept"
+    "form.answerChanged"
   ],
   "machineSince": []
 }

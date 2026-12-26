@@ -1393,17 +1393,7 @@
   "stillFlagged": {},
   "unchecked": [
     "log.anyAnswer",
-    "record.startHint",
-    "editor.fillOperation",
-    "form.bodyMatch",
-    "form.bodyTypes.any",
-    "form.bodyTypes.graphql",
-    "form.bodyTypes.json",
-    "form.bodyTypes.kept",
-    "form.operationName",
-    "form.variables",
-    "form.bodyHasJson",
-    "form.bodyKept"
+    "record.startHint"
   ],
   "machineSince": []
 }
