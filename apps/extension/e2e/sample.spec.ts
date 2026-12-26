@@ -165,6 +165,8 @@ test.describe('AC-11, AC-12: the button, the menu and the seed', () => {
     await expect(item(p, 'Smallest and largest')).toHaveAttribute('aria-disabled', 'true');
     await expect(item(p, 'Smallest and largest')).toHaveAccessibleName(/No field in this answer has a min or max$/);
     // picking a disabled mode does nothing
+    // in the middle of the panel first: a forced click does not see the bar at the foot
+    await item(p, 'Empty values').evaluate((el) => el.scrollIntoView({ block: 'center' }));
     await item(p, 'Empty values').click({ force: true });
     await expect(p.getByRole('menu')).toBeVisible();
     await expect(unsaved(p)).toBeHidden();

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { MockDef } from '@stubstage/core/format';
 import {
-  addCue, bodyKindOf, conflictOf, copyCue, cuesOf, deleteCue, describe as words, getIn, isDirty, keepDraft, loaderErrors, moveCue, parseDraft, parseText, pretty, readDraft, refault, retypeCue, saveErrors, setIn,
+  addCue, bodyKindOf, bodyMatchOf, bodyMatchType, switchBodyMatch, conflictOf, copyCue, cuesOf, deleteCue, describe as words, getIn, isDirty, keepDraft, loaderErrors, moveCue, parseDraft, parseText, pretty, readDraft, refault, retypeCue, saveErrors, setIn,
   startMock, starts, tidy, withBody, type Draft, type DraftArea, type J,
 } from './editor';
 import { DRAFT_KEY } from './keys';
@@ -172,5 +172,74 @@ describe('gh-13-14 AC-21: changed or deleted elsewhere', () => {
     expect(conflictOf(file([]), d)).toBe('deleted');
     expect(conflictOf(undefined, d)).toBe('none');
     expect(conflictOf(file([]), { ...d, isNew: true })).toBe('none');
+  });
+});
+
+describe('gh-51: the body condition', () => {
+  const withMatch = (body: unknown): J => {
+    const m = filled('answer');
+    return (body === undefined ? m : setIn(m, ['match', 'body'], body)) as J;
+  };
+  const GRAPHQL = [{ json: { operationName: 'A' } }, { json: { variables: { id: 1 }, operationName: '' } }, { json: { operationName: 'A', variables: null } }];
+  const JSON_BODY = [
+    { json: { operationName: 'A', query: 'q' } },
+    { json: { operationName: 'A', extensions: {} } },
+    { json: { variables: {} } },
+    { json: { operationName: null } },
+    { json: { operationName: 1 } },
+    { json: { operationName: {} } },
+    { json: {} },
+    { json: [{ operationName: 'A' }] },
+    { json: 's' },
+    { json: 0 },
+    { json: false },
+    { json: null },
+  ];
+  const KEPT = [{ equals: 'a' }, { contains: 'a' }, { regex: 'a' }, { json: { operationName: 'A' }, contains: 'a' }, {}];
+
+  it('AC-7, AC-8, AC-9: reads each shape', () => {
+    expect(bodyMatchOf(undefined)).toBe('any');
+    for (const b of GRAPHQL) expect(bodyMatchOf(b), JSON.stringify(b)).toBe('graphql');
+    for (const b of JSON_BODY) expect(bodyMatchOf(b), JSON.stringify(b)).toBe('json');
+    for (const b of KEPT) expect(bodyMatchOf(b), JSON.stringify(b)).toBe('kept');
+  });
+  it('AC-11: "JSON body" stays picked whatever is typed in it; other picks follow the condition', () => {
+    const shaped = { json: { operationName: 'X' } };
+    expect(bodyMatchType(shaped, 'json')).toBe('json');
+    expect(bodyMatchType(shaped, undefined)).toBe('graphql');
+    expect(bodyMatchType({ json: { operationName: '' } }, 'graphql')).toBe('graphql');
+    expect(bodyMatchType(undefined, 'json')).toBe('any');
+    expect(bodyMatchType({ contains: 'a' }, 'json')).toBe('kept');
+  });
+  it('AC-12: switching leaves one condition of the new type', () => {
+    const to = (body: unknown, type: 'any' | 'graphql' | 'json') => getIn(switchBodyMatch(withMatch(body), type), ['match', 'body']);
+    for (const b of [...GRAPHQL, ...JSON_BODY, ...KEPT]) expect(to(b, 'any')).toBeUndefined();
+    for (const b of GRAPHQL) expect(JSON.stringify(to(b, 'json'))).toBe(JSON.stringify(b));
+    expect(to({ json: { query: 'q', variables: [1], operationName: 'A' } }, 'graphql')).toEqual({ json: { variables: [1], operationName: 'A' } });
+    expect(to({ json: { operationName: 5, variables: { id: 1 }, query: 'q' } }, 'graphql')).toEqual({ json: { operationName: '', variables: { id: 1 } } });
+    for (const b of [{ json: [1] }, { json: null }, undefined, { contains: 'a' }]) expect(to(b, 'graphql')).toEqual({ json: { operationName: '' } });
+    for (const b of [undefined, ...KEPT]) expect(to(b, 'json')).toEqual({ json: {} });
+  });
+  it('AC-13: nothing else of the mock changes', () => {
+    const rich = { ...withMatch({ contains: 'a' }), match: { methods: ['POST'], url: { type: 'exact', value: '/g' }, query: { a: { equals: '1' } }, headers: { x: { present: true } }, body: { contains: 'a' }, pageUrl: { type: 'contains', value: 'h' } } };
+    for (const type of ['any', 'graphql', 'json'] as const) {
+      const next = switchBodyMatch(rich, type);
+      expect(setIn(next.match, ['body'], undefined)).toEqual(setIn(rich.match, ['body'], undefined));
+      expect({ ...next, match: null }).toEqual({ ...rich, match: null });
+    }
+  });
+  it('AC-14: an empty operation name stops a save only when GraphQL operation is picked', () => {
+    for (const name of ['', '   ']) {
+      const m = withMatch({ json: { operationName: name } });
+      expect(saveErrors(m, [], 'n1', 'graphql')).toEqual([{ path: 'match.body.json.operationName', message: 'Fill in the operation name' }]);
+      expect(saveErrors(m, [], 'n1', 'json')).toEqual([]);
+      expect(saveErrors(m, [], 'n1')).toEqual([]);
+    }
+    expect(saveErrors(withMatch({ json: { operationName: 'A' } }), [], 'n1', 'graphql')).toEqual([]);
+  });
+  it('the three fields have their names in the list of mistakes', () => {
+    expect(words('match.body.json.operationName')).toBe('Operation name');
+    expect(words('match.body.json.variables')).toBe('Variables (JSON, optional)');
+    expect(words('match.body.json')).toBe('Body has this JSON');
   });
 });

@@ -151,7 +151,7 @@ export function Area({ path, label, optional, rows = 4 }: { path: Path; label: R
 }
 
 /** A box of JSON. A value that does not parse stays in the box with its error; the saved value is the last good one, and saving is refused. */
-export function JsonBox({ path, label }: { path: Path; label: string }) {
+export function JsonBox({ path, label, optional }: { path: Path; label: string; /** An empty box removes the value instead of being a mistake. */ optional?: boolean }) {
   const { mock, set, setBad } = useForm();
   const e = useErr(path);
   const v = getIn(mock, path);
@@ -168,6 +168,12 @@ export function JsonBox({ path, label }: { path: Path; label: string }) {
         value={t.text}
         onChange={(ev) => {
           const raw = ev.target.value;
+          if (optional && raw.trim() === '') {
+            t.edit(raw, undefined);
+            setBad(key(path), undefined);
+            set(path, undefined);
+            return;
+          }
           try {
             const parsed: unknown = JSON.parse(raw);
             t.edit(raw, parsed);

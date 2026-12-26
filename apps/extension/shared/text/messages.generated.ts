@@ -1149,6 +1149,7 @@ export type Text = {
     pickStart: string;
     orRecord: string;
     fillAddress: string;
+    fillOperation: string;
     mustBeObject: string;
     cuePath: (params: { n: string | number }) => string;
     stepPath: (params: { cue: string | number; step: string | number }) => string;
@@ -1280,6 +1281,17 @@ export type Text = {
     newStatus: string;
     answerBody: string;
     headerChanges: string;
+    bodyMatch: string;
+    bodyTypes: {
+      any: string;
+      graphql: string;
+      json: string;
+      kept: string;
+    };
+    operationName: string;
+    variables: string;
+    bodyHasJson: string;
+    bodyKept: string;
     changeRealAnswer: string;
     missing: (params: { id: string | number }) => string;
     headerName: (params: { n: string | number }) => string;
