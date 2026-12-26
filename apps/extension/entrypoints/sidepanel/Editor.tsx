@@ -5,7 +5,7 @@ import type { Chip } from '../../shared/ai-review-view';
 import { kindOfMock, markOf, openProblems, sameMark, type KeptFiles, type Mark } from '../../shared/api-check';
 import { checkOne } from '../../shared/api-keep';
 import { idOf } from './fields';
-import { conflictOf, cuesOf, describe, isDirty, loaderErrors, parseText, pretty, saveErrors, type Draft, type FieldError, type J } from '../../shared/editor';
+import { bodyMatchType, conflictOf, cuesOf, describe, getIn, isDirty, loaderErrors, parseText, pretty, saveErrors, type BodyMatch, type Draft, type FieldError, type J } from '../../shared/editor';
 import { warnView } from '../../shared/network-view';
 import { deepEqual, store, type StoreResult } from '../../shared/store';
 import { text as ui } from '../../shared/text/text';
@@ -83,6 +83,13 @@ export function Editor({ draft, setDraft, file, locked, tabId, played, save, onL
   const marks = pending ?? savedMarks;
   // Marks set or undone here and not saved yet are unsaved changes too (Back asks).
   const marksDirty = pending !== undefined && kept !== undefined && (pending.length !== savedMarks.length || pending.some((m) => !savedMarks.some((x) => sameMark(x, m))));
+  // The type of the body condition the form shows (gh-51). Held, so typing does not change it; read anew after a JSON edit or a load.
+  const [held, setHeld] = useState<{ id: string; type: BodyMatch }>();
+  const bodyType = bodyMatchType(getIn(draft.mock, ['match', 'body']), held?.id === draft.id ? held.type : undefined);
+  const onBodyType = (type: BodyMatch) => setHeld({ id: draft.id, type });
+  if (draft.view === 'form' && (held?.id !== draft.id || held.type !== bodyType)) onBodyType(bodyType);
+  /** The type a save judges by: the JSON view has no picker. */
+  const judged = draft.view === 'form' ? bodyType : undefined;
   const run = (mock: MockDef) => (kept && files ? checkOne(mock, files) : undefined);
   // A saved mock opened with problems shows them (once, as soon as the file is known).
   const [opened, setOpened] = useState(false);
@@ -130,7 +137,7 @@ export function Editor({ draft, setDraft, file, locked, tabId, played, save, onL
 
   // A scenario in the AI review needs a name: its scene is named after it (#35).
   const noName: FieldError[] = ai && typeof draft.mock.name === 'string' && draft.mock.name.trim() === '' ? [{ path: 'name', message: ui.ai.gen.reviewScreen.nameNeeded }] : [];
-  const errors: FieldError[] = submitted ? (jsonProblem ? [{ path: '', message: jsonProblem }] : [...saveErrors(draft.mock, scenes, draft.id), ...noName]) : [];
+  const errors: FieldError[] = submitted ? (jsonProblem ? [{ path: '', message: jsonProblem }] : [...saveErrors(draft.mock, scenes, draft.id, judged), ...noName]) : [];
   const all = [...errors, ...Object.entries(bad).map(([path, message]) => ({ path, message }))];
   // A save was stopped: focus goes to the first field with a mistake (its fold is open by now), or to the list of them.
   const allRef = useRef(all);
@@ -166,6 +173,7 @@ export function Editor({ draft, setDraft, file, locked, tabId, played, save, onL
   };
   const typeJson = (value: string) => {
     const p = parseText(value);
+    if (p.ok && !deepEqual(p.value, draft.mock)) setHeld(undefined);
     edit((d) => ({ ...d, text: value, mock: p.ok ? p.value : d.mock }));
   };
 
@@ -178,7 +186,7 @@ export function Editor({ draft, setDraft, file, locked, tabId, played, save, onL
   /** Checks, then saves. True when saved. `anyway`: saves with problems against the API file left (AC-13). */
   const submit = async (anyway = false): Promise<boolean> => {
     setSubmitted(true);
-    const problems = jsonProblem ? [jsonProblem] : [...saveErrors(draft.mock, scenes, draft.id).map((e) => e.message), ...noName.map((e) => e.message), ...Object.values(bad)];
+    const problems = jsonProblem ? [jsonProblem] : [...saveErrors(draft.mock, scenes, draft.id, judged).map((e) => e.message), ...noName.map((e) => e.message), ...Object.values(bad)];
     if (problems.length > 0) {
       say.clear();
       setTick((n) => n + 1);
@@ -243,7 +251,7 @@ export function Editor({ draft, setDraft, file, locked, tabId, played, save, onL
     const id = crypto.randomUUID();
     const mock = { ...draft.mock, id };
     setSubmitted(true);
-    if (saveErrors(mock, scenes, id).length > 0) {
+    if (saveErrors(mock, scenes, id, judged).length > 0) {
       say.clear();
       setTick((n) => n + 1);
       return;
@@ -260,6 +268,7 @@ export function Editor({ draft, setDraft, file, locked, tabId, played, save, onL
     if (!saved) return;
     setSubmitted(false);
     setBadState({});
+    setHeld(undefined);
     edit((d) => ({ ...d, start: saved, mock: saved, ...(d.view === 'json' ? { text: pretty(saved) } : {}) }));
   };
   const restart = async () => {
@@ -298,7 +307,7 @@ export function Editor({ draft, setDraft, file, locked, tabId, played, save, onL
   const warn = ai ? undefined : warnView(draft.mock as unknown as MockDef, confirmed);
   // An unsaved draft is saved and confirmed in one write (Amendment A2); a clean saved mock is confirmed and switched on.
   const unsaved = dirty || draft.isNew;
-  const confirmProblems = warn && unsaved ? (jsonProblem ? [jsonProblem] : saveErrors(draft.mock, scenes, draft.id).map((e) => `${describe(e.path)}: ${e.message}`)) : [];
+  const confirmProblems = warn && unsaved ? (jsonProblem ? [jsonProblem] : saveErrors(draft.mock, scenes, draft.id, judged).map((e) => `${describe(e.path)}: ${e.message}`)) : [];
   /** `anyway`: saves with problems against the API file left, like Save anyway (AC-13). */
   const confirmTo = async (keys: string[], anyway = false) => {
     const mock = { ...draft.mock, enabled: true } as unknown as MockDef;
@@ -444,7 +453,7 @@ export function Editor({ draft, setDraft, file, locked, tabId, played, save, onL
           {warning}
         </div>
       ) : (
-        <Form hideScene={!!ai} fresh={draft.isNew} mock={draft.mock} change={change} errors={errors} bad={bad} setBad={setBad} scenes={scenes} played={lastPlayed} fill={kept ? { endpoints: kept.endpoints, seed, setSeed } : undefined} />
+        <Form bodyType={bodyType} onBodyType={onBodyType} hideScene={!!ai} fresh={draft.isNew} mock={draft.mock} change={change} errors={errors} bad={bad} setBad={setBad} scenes={scenes} played={lastPlayed} fill={kept ? { endpoints: kept.endpoints, seed, setSeed } : undefined} />
       )}
       {hasStream && (
         <div className="stack tight-s">

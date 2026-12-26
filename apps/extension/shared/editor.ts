@@ -130,6 +130,33 @@ export function refault(cue: J, kind: FaultKind): J {
   return kind === 'cut-body' ? { type: 'fault', kind, bytes: 10, ...keep, ...pick(cue, ['status', 'headers', ...BODY]) } : { type: 'fault', kind, ...keep };
 }
 
+// --- the body condition (gh-51) ---
+/** `kept`: a condition the form cannot show (anything other than exactly `{ json }`). */
+export type BodyMatch = 'any' | 'graphql' | 'json' | 'kept';
+const onlyJson = (body: unknown): body is J => isRecord(body) && Object.keys(body).join() === 'json';
+
+export function bodyMatchOf(body: unknown): BodyMatch {
+  if (body === undefined) return 'any';
+  if (!onlyJson(body)) return 'kept';
+  const json = body.json;
+  return isRecord(json) && typeof json.operationName === 'string' && Object.keys(json).every((k) => k === 'operationName' || k === 'variables') ? 'graphql' : 'json';
+}
+
+/** The type the form shows: "JSON body", once picked, stays also when the JSON typed in it has the GraphQL shape. */
+export const bodyMatchType = (body: unknown, picked: BodyMatch | undefined): BodyMatch => (picked === 'json' && onlyJson(body) ? 'json' : bodyMatchOf(body));
+
+/** Leaves one condition of the new type (or none); nothing else of the mock changes. */
+export function switchBodyMatch(mock: J, type: Exclude<BodyMatch, 'kept'>): J {
+  const body = getIn(mock, ['match', 'body']);
+  const at = (value: unknown) => setIn(mock, ['match', 'body'], value) as J;
+  if (type === 'any') return at(undefined);
+  if (type === 'json') return onlyJson(body) ? mock : at({ json: {} });
+  const json = onlyJson(body) && isRecord(body.json) ? body.json : {};
+  const kept = Object.entries(json).filter(([k, v]) => k === 'variables' || (k === 'operationName' && typeof v === 'string'));
+  const named = kept.some(([k]) => k === 'operationName');
+  return at({ json: Object.fromEntries(named ? kept : [['operationName', ''], ...kept]) });
+}
+
 // --- what a pick uses ---
 export const usesRepeat = (pick: unknown) => pick === 'order' || pick === undefined;
 export const usesWeight = (pick: unknown) => pick === 'random';
@@ -163,13 +190,15 @@ export function loaderErrors(mock: unknown, scenes: readonly SceneDef[]): FieldE
   return out;
 }
 
-/** Everything a save refuses: the loader's errors, a changed id, and an address left empty. */
-export function saveErrors(mock: unknown, scenes: readonly SceneDef[], id: string): FieldError[] {
+/** Everything a save refuses: the loader's errors, a changed id, an address left empty, and, under "GraphQL operation", an empty name. */
+export function saveErrors(mock: unknown, scenes: readonly SceneDef[], id: string, body?: BodyMatch): FieldError[] {
   const errors = loaderErrors(mock, scenes);
   if (!isRecord(mock)) return errors;
   if (mock.id !== id) errors.push({ path: 'id', message: ui.common.idCannotChange({ what: 'mock' }) });
   const url = getIn(mock, ['match', 'url', 'value']);
   if (typeof url === 'string' && url.trim() === '' && !errors.some((e) => e.path === 'match.url.value')) errors.push({ path: 'match.url.value', message: ui.editor.fillAddress });
+  const operation = getIn(mock, ['match', 'body', 'json', 'operationName']);
+  if (body === 'graphql' && typeof operation === 'string' && operation.trim() === '') errors.push({ path: 'match.body.json.operationName', message: ui.editor.fillOperation });
   return errors;
 }
 
@@ -178,6 +207,10 @@ export function describe(path: string): string {
   if (path === '') return ui.common.mock;
   if (path === 'match.url.value') return ui.common.address;
   if (path === 'match.url.type') return ui.form.addressType;
+  if (path === 'match.body') return ui.form.bodyMatch;
+  if (path === 'match.body.json') return ui.form.bodyHasJson;
+  if (path === 'match.body.json.operationName') return ui.form.operationName;
+  if (path === 'match.body.json.variables') return ui.form.variables;
   const step = /^sequence\.cues\.(\d+)\.steps\.(\d+)(?:\.(.+))?$/.exec(path);
   if (step) return stepPath(Number(step[1]) + 1, Number(step[2]) + 1, step[3]?.replace(/\./g, ' '));
   const cue = /^sequence\.cues\.(\d+)(?:\.(.+))?$/.exec(path);
