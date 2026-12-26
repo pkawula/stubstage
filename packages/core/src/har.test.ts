@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import * as v from 'valibot';
 import { MockFileSchema } from './format-entry';
 import { MAX_DEPTH } from './json-text';
+import { selectMock } from './match';
 import { MAX_HAR_BYTES, REMOVED, canMerge, harCues, harToMockFile, harTooBig, readHar, type HarFile, type HarGroup } from './har';
 
 type Rec = any; // eslint-disable-line @typescript-eslint/no-explicit-any
@@ -533,5 +534,111 @@ describe('AC-7 pure reader with progress', () => {
       expect(src, f).not.toMatch(/\b(browser|chrome)\.|\bfetch\(|XMLHttpRequest|WebSocket|setTimeout|setInterval|requestAnimationFrame|import\(/);
       expect(src, f).not.toMatch(/from '\.\/(openapi|index|engine|bridge)'/);
     }
+  });
+});
+
+// Issue 227: each named GraphQL operation is its own group and mock.
+const GQL = 'https://a.test/graphql';
+const gqlEntry = (postData: unknown, over: E = {}) => {
+  const e = entry({ method: 'POST', url: GQL, ...over }) as Rec;
+  if (postData !== undefined) e.request.postData = postData;
+  return e;
+};
+const op = (name: unknown, more: object = {}) => ({ mimeType: 'application/json', text: JSON.stringify({ operationName: name, ...more }) });
+const harRaw = (...entries: unknown[]) => JSON.stringify({ log: { version: '1.2', creator: { name: 'Test', version: '1' }, entries } });
+const mocksOf = (file: HarFile, options: Parameters<typeof harToMockFile>[2] = {}) => harToMockFile(file, file.groups.map((g) => g.id), { newId, ...options }).mocks;
+
+describe('#227 GraphQL operations', () => {
+  const file = read(
+    harRaw(
+      gqlEntry(op('GetCart'), { at: 3, text: '{"n":3}' }),
+      gqlEntry(op('GetUser'), { at: 2, text: '{"n":2}' }),
+      gqlEntry(op('GetCart'), { at: 1, text: '{"n":1}' }),
+    ),
+  );
+
+  it('AC-1: two mocks, each with its own answers in time order', () => {
+    expect(file.groups.map((g) => [g.id, g.method, g.path, g.operationName, g.calls.length])).toEqual([
+      ['POST /graphql GetCart', 'POST', '/graphql', 'GetCart', 2],
+      ['POST /graphql GetUser', 'POST', '/graphql', 'GetUser', 1],
+    ]);
+    expect(mocksOf(file).map((m) => m.sequence!.cues.map((c) => (c as Rec).json.n))).toEqual([[1, 3], [2]]);
+  });
+
+  it('AC-2, AC-3: the match adds the operation name, the name ends with it, the file passes the schema', () => {
+    const out = harToMockFile(file, file.groups.map((g) => g.id), { newId, site: 'https://a.test/' });
+    expect(out.mocks[0]!.name).toBe('POST /graphql GetCart');
+    expect(out.mocks[0]!.match).toEqual({ methods: ['POST'], url: { type: 'param', value: '/graphql' }, body: { json: { operationName: 'GetCart' } }, pageUrl: { type: 'wildcard', value: 'https://a.test*' } });
+    expect(v.safeParse(MockFileSchema, out).success).toBe(true);
+  });
+
+  it('AC-4: variables do not split an operation; merge and keep work per group', () => {
+    const f = read(
+      harRaw(
+        gqlEntry(op('A', { variables: { id: 1 } }), { at: 1, text: '{"token":"t"}' }),
+        gqlEntry(op('A', { variables: { id: 2 } }), { at: 2, text: '{"token":"t"}' }),
+        gqlEntry(op('B'), { at: 3, text: '{"token":"u"}' }),
+        gqlEntry(op('B'), { at: 4, text: '{"token":"u"}' }),
+      ),
+    );
+    expect(f.groups.map((g) => [g.id, g.calls.length])).toEqual([['POST /graphql A', 2], ['POST /graphql B', 2]]);
+    const mocks = mocksOf(f, { merge: ['POST /graphql A'], keep: { 'POST /graphql A': f.groups[0]!.removed.map((r) => r.id) } });
+    expect(mocks[0]!.sequence!.cues).toEqual([expect.objectContaining({ json: { token: 't' }, repeat: 2 })]);
+    expect(mocks[1]!.sequence!.cues).toEqual([expect.objectContaining({ json: { token: REMOVED } }), expect.objectContaining({ json: { token: REMOVED } })]);
+  });
+
+  it.each([['plain first', [0, 1, 2]], ['plain last', [2, 1, 0]], ['plain between', [1, 0, 2]]])('AC-5: operation mocks come before the plain mock and each call gets its own (%s)', (_, at) => {
+    const bodies = [undefined, op('A'), op('B')];
+    const f = read(harRaw(...bodies.map((b, i) => gqlEntry(b, { at: at[i]!, text: `{"n":${i}}` })), gqlEntry(undefined, { url: 'https://a.test/other', at: 9 })));
+    const out = harToMockFile(f, f.groups.map((g) => g.id), { newId });
+    const names = out.mocks.map((m) => m.name);
+    expect(names.indexOf('POST /graphql')).toBeGreaterThan(Math.max(names.indexOf('POST /graphql A'), names.indexOf('POST /graphql B')));
+    const on = out.mocks.map((m) => ({ ...m, enabled: true }));
+    const answered = (body?: string) => selectMock(on, out.scenes, { method: 'POST', url: GQL, ...(body === undefined ? {} : { body }) })?.name;
+    expect([answered(), answered(bodies[1]!.text), answered(bodies[2]!.text), answered('{"operationName":"C"}')]).toEqual(['POST /graphql', 'POST /graphql A', 'POST /graphql B', 'POST /graphql']);
+  });
+
+  it('AC-5: a plain mock of another path keeps its place', () => {
+    const f = read(harRaw(gqlEntry(undefined, { url: 'https://a.test/first', at: 1 }), gqlEntry(undefined, { at: 2 }), gqlEntry(op('A'), { at: 3 }), gqlEntry(undefined, { url: 'https://a.test/last', at: 4 })));
+    expect(mocksOf(f).map((m) => m.name)).toEqual(['POST /first', 'POST /graphql A', 'POST /graphql', 'POST /last']);
+  });
+
+  it('keeps the name exactly as sent', () => {
+    const f = read(harRaw(gqlEntry(op(' get Cart '))));
+    expect([f.groups[0]!.id, mocksOf(f)[0]!.match.body]).toEqual(['POST /graphql  get Cart ', { json: { operationName: ' get Cart ' } }]);
+    expect(read(harRaw(gqlEntry(op('x'.repeat(200))))).groups[0]!.operationName).toHaveLength(200);
+  });
+
+  const none: [string, unknown, E?][] = [
+    ['no body', undefined],
+    ['form text', { mimeType: 'application/x-www-form-urlencoded', text: 'operationName=A' }],
+    ['other text', { text: 'hello' }],
+    ['invalid JSON', { text: '{"operationName":"A"' }],
+    ['JSON array (batch)', { text: '[{"operationName":"A"}]' }],
+    ['JSON null', { text: 'null' }],
+    ['missing', { text: '{"query":"query A { a }"}' }],
+    ['null', op(null)],
+    ['number', op(1)],
+    ['object', op({ a: 1 })],
+    ['empty', op('')],
+    ['blank', op('  \n ')],
+    ['201 characters', op('x'.repeat(201))],
+    ['holding a JWT', op(`A ${JWT}`)],
+    ['only nested', { text: '{"extensions":{"operationName":"A"}}' }],
+    ['only in the URL query', undefined, { url: `${GQL}?operationName=A` }],
+    ['GET with a body', op('A'), { method: 'GET' }],
+    ['HEAD with a body', op('A'), { method: 'HEAD' }],
+    ['body over 1 MB', op('A', { pad: 'x'.repeat(1024 * 1024) })],
+    ['body over 1 MB in bytes only', op('A', { pad: 'é'.repeat(600_000) })],
+    ['postData not an object', 'x'],
+    ['text not a string', { text: { operationName: 'A' } }],
+    ['only params', { mimeType: 'application/json', params: [{ name: 'operationName', value: 'A' }] }],
+  ];
+  it.each(none)('AC-6: no operation name: %s', (_, postData, over) => {
+    const f = read(harRaw(gqlEntry(postData, over)));
+    const method = over?.method ?? 'POST';
+    expect(f.groups.map((g) => [g.id, g.operationName])).toEqual([[`${method} /graphql`, undefined]]);
+    const mock = mocksOf(f)[0]!;
+    expect([mock.name, mock.match]).toEqual([`${method} /graphql`, { methods: [method], url: { type: 'param', value: '/graphql' } }]);
   });
 });

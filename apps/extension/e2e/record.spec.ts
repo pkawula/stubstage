@@ -267,3 +267,28 @@ test('AC-8: a page without the secret cannot add calls; a reload, a navigation a
   await sleep(300);
   expect((await recorded(bed)).length).toBe(count);
 });
+
+// #227: of a GraphQL request body, only the operation name leaves the page script.
+test('#227 AC-14: a recorded call holds the operation name and no other part of the body', async ({ context, worker, lab }) => {
+  await seed(worker, file([]));
+  const bed = await bedOf(context, worker);
+  const page = await context.newPage();
+  await page.goto(lab.url + '/lab');
+  await start(bed, await tabOf(worker, lab.url + '/lab'));
+  await page.reload();
+  await page.evaluate(async () => {
+    const body = JSON.stringify({ operationName: 'GetCart', query: 'MARK-query', variables: { a: 'MARK-variables' }, extensions: { b: 'MARK-extensions' } });
+    await (await fetch('/api/json', { method: 'POST', body })).text();
+    await (await fetch(new Request('/api/json', { method: 'POST', body: new Blob([body], { type: 'application/json' }) }))).text();
+    await new Promise((done) => {
+      const x = new XMLHttpRequest();
+      x.open('POST', '/api/xhr');
+      x.onload = done;
+      x.send(new TextEncoder().encode(body));
+    });
+  });
+  await expect.poll(async () => (await recorded(bed)).length).toBe(3);
+  const calls = await stop(bed);
+  expect(calls.map((c) => c.operationName)).toEqual(['GetCart', 'GetCart', 'GetCart']);
+  expect(JSON.stringify(calls)).not.toContain('MARK');
+});

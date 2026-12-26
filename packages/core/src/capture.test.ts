@@ -495,3 +495,230 @@ describe('AC-8 recording messages have an exact shape', () => {
     for (const d of [undefined, 5, '{', '{"on":1}', '{"on":true,"x":1}']) expect(decodeRecording(d)).toBeUndefined();
   });
 });
+
+// Issue 227: a recorded call keeps the GraphQL operation name of the request, and nothing else of its body.
+describe('#227 operation names in a recording', () => {
+  const body = (name = 'GetCart', more: object = {}) => JSON.stringify({ operationName: name, query: `query ${name} { a }`, ...more });
+  const bytes = (s: string) => new TextEncoder().encode(s);
+  const post = (b: BodyInit) => ({ method: 'POST', body: b });
+  const names = (calls: () => { operationName?: string }[]) => calls().map((c) => c.operationName);
+  /** A page whose real server keeps the bodies it got. */
+  function lab(respond: () => Response = () => new Response('ok')) {
+    const got: string[] = [];
+    const s = setup(async (input, init) => {
+      got.push(await new Request(input, init).text());
+      return respond();
+    });
+    return { ...s, got };
+  }
+  const sendXhr = (page: Page, sent: unknown, method = 'POST', type: XMLHttpRequestResponseType = '') =>
+    new Promise<XMLHttpRequest>((done) => {
+      const x = new page.XMLHttpRequest();
+      x.open(method, API);
+      x.responseType = type;
+      x.addEventListener('loadend', () => done(x));
+      x.send(sent as XMLHttpRequestBodyInit);
+    });
+  const padded = () => {
+    const all = bytes(`__${body()}__`);
+    return all.subarray(2, all.length - 2);
+  };
+  const kinds: [string, () => BodyInit][] = [
+    ['string', () => body()],
+    ['Blob', () => new Blob([body()])],
+    ['ArrayBuffer', () => bytes(body()).buffer as ArrayBuffer],
+    ['typed array', padded],
+    ['DataView', () => new DataView(bytes(body()).buffer as ArrayBuffer)],
+  ];
+  const states: [string, () => readonly MockDef[] | undefined][] = [
+    ['no mocks', () => []],
+    ['mocks that do not match', () => [mock({ match: { url: { type: 'exact', value: `${API}/no` } } })]],
+    ['a body mock that does not match', () => [mock({ match: { body: { json: { operationName: 'Other' } } } })]],
+    ['before the mocks arrive', () => undefined],
+  ];
+
+  describe.each(states)('AC-9: %s', (_, mocks) => {
+    const ways: [string, (page: Page, b: BodyInit) => Promise<unknown>][] = [
+      ['fetch(url, init)', (page, b) => page.fetch(API, post(b))],
+      ['fetch(Request)', (page, b) => page.fetch(new Request(API, post(b)))],
+      ['fetch(Request, init) with a new body', (page, b) => page.fetch(new Request(API, post(body('Old'))), { body: b })],
+      ['XHR', (page, b) => sendXhr(page, b)],
+    ];
+    it.each(ways)('%s', async (way, send) => {
+      for (const [kind, make] of kinds) {
+        const { page, stage, calls, got } = lab();
+        const early = mocks() === undefined;
+        if (!early) stage.setMocks(mocks()!);
+        stage.record(true);
+        const sent = send(page, make());
+        if (early) stage.setMocks([]);
+        await sent;
+        await until(() => calls().length === 1);
+        expect(names(calls), kind).toEqual(['GetCart']);
+        if (way !== 'XHR') expect(got, kind).toEqual([body()]);
+      }
+    });
+  });
+
+  it('AC-9: fetch(Request) and fetch(Request, init) without a body keep the Request body name', async () => {
+    const { page, stage, calls } = lab();
+    stage.setMocks([]);
+    stage.record(true);
+    await page.fetch(new Request(API, post(body('A'))), {});
+    await page.fetch(new Request(API, post(body('B'))), { body: null });
+    await until(() => calls().length === 2);
+    expect(names(calls).sort()).toEqual(['A', 'B']);
+  });
+
+  it('AC-10: FormData, stream and unreadable bodies give no name; a stream is never read by us', async () => {
+    const reads = vi.spyOn(ReadableStream.prototype, 'getReader');
+    const tees = vi.spyOn(ReadableStream.prototype, 'tee');
+    const { page, stage, calls } = setup(async () => new Response(null, { status: 204 }));
+    stage.setMocks([]);
+    stage.record(true);
+    const form = new FormData();
+    form.set('operationName', 'A');
+    const stream = new ReadableStream({ start: (c) => (c.enqueue(bytes(body())), c.close()) });
+    const used = new Request(API, post(body()));
+    await used.text();
+    reads.mockClear();
+    tees.mockClear();
+    await page.fetch(API, post(form));
+    await page.fetch(API, { method: 'POST', body: stream, duplex: 'half' } as RequestInit);
+    await page.fetch(used);
+    await page.fetch(new Request(API, post(form)));
+    await page.fetch(new Request(API, post(new URLSearchParams({ operationName: 'A' }))));
+    await sendXhr(page, form);
+    await until(() => calls().length === 6);
+    expect(names(calls)).toEqual(Array(6).fill(undefined));
+    expect(calls().every((c) => !('operationName' in c))).toBe(true);
+    expect([reads.mock.calls.length, tees.mock.calls.length, stream.locked]).toEqual([0, 0, false]);
+    reads.mockRestore();
+    tees.mockRestore();
+  });
+
+  it('AC-10: GET, a body over 1 MB, and a body with no usable name give none', async () => {
+    const { page, stage, calls } = lab();
+    stage.setMocks([]);
+    stage.record(true);
+    const big = body('A', { pad: 'x'.repeat(1024 * 1024) });
+    for (const b of [big, new Blob([big]), bytes(big), body('  '), body('x'.repeat(201)), `[${body()}]`, 'text']) await page.fetch(API, post(b));
+    await page.fetch(new Request(API, post(big)));
+    await sendXhr(page, body(), 'GET');
+    await until(() => calls().length === 9);
+    expect(names(calls)).toEqual(Array(9).fill(undefined));
+  });
+
+  it('AC-11: a buffer the page changes after sending, and a body a mock changes, keep the name the page sent', async () => {
+    const changed = mock({ request: { body: { type: 'replace', text: body('Changed') } }, sequence: { pick: 'order', cues: [{ type: 'real' }] } });
+    for (const mocks of [[], [changed]]) {
+      const { page, stage, calls, got } = lab();
+      stage.setMocks(mocks);
+      stage.record(true);
+      for (const send of [(b: Uint8Array<ArrayBuffer>) => page.fetch(API, post(b)), (b: Uint8Array<ArrayBuffer>) => sendXhr(page, b)]) {
+        const buffer = bytes(body());
+        const sent = send(buffer);
+        buffer.fill(32);
+        await sent;
+      }
+      await until(() => calls().length === 2);
+      expect(names(calls)).toEqual(['GetCart', 'GetCart']);
+      if (mocks.length > 0) expect(got).toEqual([body('Changed')]);
+    }
+  });
+
+  it('AC-11: fetch(Request) a mock changes keeps the name the page sent', async () => {
+    const changed = mock({ request: { body: { type: 'replace', text: body('Changed') } }, sequence: { pick: 'order', cues: [{ type: 'real' }] } });
+    const { page, stage, calls, got } = lab();
+    stage.setMocks([changed]);
+    stage.record(true);
+    await page.fetch(new Request(API, post(body())));
+    await until(() => calls().length === 1);
+    expect([names(calls), got]).toEqual([['GetCart'], [body('Changed')]]);
+  });
+
+  it('AC-12: a failed call has the name too', async () => {
+    const { page, stage, calls } = setup(async () => {
+      throw new TypeError('Failed to fetch');
+    });
+    stage.setMocks([]);
+    stage.record(true);
+    await expect(page.fetch(API, post(body('A')))).rejects.toThrow('Failed to fetch');
+    FakeXHR.fail = true;
+    await sendXhr(page, body('B'));
+    await until(() => calls().length === 2);
+    expect(calls().map((c) => [c.status, c.operationName])).toEqual([[0, 'A'], [0, 'B']]);
+  });
+
+  it.each([['string', () => body() as BodyInit], ['Blob', () => new Blob([body()]) as BodyInit]])('AC-12: a streamed answer to a %s body has the name; parts keep order, times and end', async (_, make) => {
+    let clock = 1000;
+    vi.spyOn(Date, 'now').mockImplementation(() => clock++);
+    const sse = () => new Response(new ReadableStream({ start: (c) => (c.enqueue(bytes('data: 1\n\n')), c.enqueue(bytes('data: 2\n\n')), c.close()) }), { headers: { 'content-type': 'text/event-stream' } });
+    const { page, stage, items, calls } = setup(async () => sse());
+    stage.setMocks([]);
+    stage.record(true);
+    await (await page.fetch(API, post(make()))).text();
+    await until(() => items.some((i) => i.op === 'end'));
+    expect(items.map((i) => i.op)).toEqual(['call', 'part', 'part', 'end']);
+    expect(names(calls)).toEqual(['GetCart']);
+    const ats = items.flatMap((i) => (i.op === 'part' ? [i.part.at] : i.op === 'end' ? [i.endAt] : []));
+    expect(ats).toEqual([...ats].sort((a, b) => a - b));
+    expect(items.flatMap((i) => (i.op === 'part' ? [i.part.text] : []))).toEqual(['data: 1\n\n', 'data: 2\n\n']);
+  });
+
+  it('AC-13: recording off reads and copies no request body and gives the real promise', async () => {
+    const clone = vi.spyOn(Request.prototype, 'clone');
+    const text = vi.spyOn(Blob.prototype, 'text');
+    const decode = vi.spyOn(TextDecoder.prototype, 'decode');
+    const promise = Promise.resolve(new Response('r'));
+    const { page, stage, items } = setup(() => promise);
+    stage.setMocks([]);
+    stage.record(false);
+    const request = new Request(API, post(body()));
+    for (const sent of [page.fetch(request), page.fetch(API, post(body())), page.fetch(API, post(new Blob([body()]))), page.fetch(API, post(bytes(body())))]) expect(sent).toBe(promise);
+    await sendXhr(page, bytes(body()).buffer);
+    await tick(5);
+    expect([clone.mock.calls.length, text.mock.calls.length, decode.mock.calls.length, items]).toEqual([0, 0, 0, []]);
+  });
+
+  it('AC-13: an error while reading the name never reaches the page', async () => {
+    const seen: unknown[] = [];
+    const hear = (e: unknown) => seen.push(e);
+    process.on('unhandledRejection', hear);
+    try {
+      const { page, stage, calls } = setup(async () => new Response('ok'));
+      stage.setMocks([]);
+      stage.record(true);
+      vi.spyOn(Blob.prototype, 'text').mockRejectedValue(new TypeError('unreadable'));
+      vi.spyOn(Request.prototype, 'clone').mockImplementation(() => {
+        throw new TypeError('body used');
+      });
+      expect(await (await page.fetch(API, post(new Blob([body()])))).text()).toBe('ok');
+      expect(await (await page.fetch(new Request(API, post(body())))).text()).toBe('ok');
+      await until(() => calls().length === 2);
+      expect([names(calls), seen]).toEqual([[undefined, undefined], []]);
+    } finally {
+      process.off('unhandledRejection', hear);
+    }
+  });
+
+  it('AC-14: no message holds any part of the body but the name', async () => {
+    const secret = JSON.stringify({ operationName: 'GetCart', query: 'MARK-query', variables: { a: 'MARK-variables' }, extensions: { b: 'MARK-extensions' } });
+    const { page, stage, items } = setup(async () => new Response('ok'));
+    stage.setMocks([]);
+    stage.record(true);
+    await page.fetch(API, post(secret));
+    await page.fetch(new Request(API, post(secret)));
+    await sendXhr(page, new Blob([secret]));
+    await until(() => items.length === 3);
+    expect(JSON.stringify(items)).not.toContain('MARK');
+    expect(JSON.stringify(items)).toContain('GetCart');
+  });
+
+  it('AC-15: the check takes the name only as text of 1 to 200 characters', () => {
+    const call = { kind: 'fetch', method: 'POST', url: API, start: 1, status: 200, headers: [], requestHeaderNames: [] };
+    const check = (more: object) => checkRecord({ op: 'call', id: 1, call: { ...call, ...more } });
+    for (const good of [{}, { operationName: 'a' }, { operationName: 'x'.repeat(200) }]) expect(check(good), JSON.stringify(good)).toBeDefined();
+    for (const bad of ['', 'x'.repeat(201), 1, null, undefined, {}, ['a']]) expect(check({ operationName: bad }), String(bad)).toBeUndefined();
+  });
+});

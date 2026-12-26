@@ -1,5 +1,6 @@
 import { useEffect, useRef, type ReactNode, type RefObject } from 'react';
 import type { HarCueRow, HarGroupSummary } from '../../shared/har-session';
+import { fitsFilter, shownPath } from '../../shared/record-view';
 import { text } from '../../shared/text/text';
 import { harFacts, harLeft } from '../../shared/text/compose';
 import { chipClass, CloseIcon, FileIcon, PathText } from './import-parts';
@@ -40,14 +41,14 @@ export function HarRow({ g, picked, onToggle, onOpen, sub, chips }: { g: HarGrou
   return (
     <li className="har-row">
       <label className="ep">
-        <input type="checkbox" checked={picked} onChange={(e) => onToggle(e.target.checked)} aria-label={text.openapi.pick({ method: g.method, path: g.path })} />
+        <input type="checkbox" checked={picked} onChange={(e) => onToggle(e.target.checked)} aria-label={text.openapi.pick({ method: g.method, path: shownPath(g) })} />
         <span className="ep-main">
-          <PathText method={g.method} path={g.path} />
+          <PathText method={g.method} path={g.path} operation={g.operationName} />
           <span className="muted ep-name">{sub ?? text.common.calls({ n: g.calls })}</span>
         </span>
         {chips ?? <Chips g={g} />}
       </label>
-      <button className="icon ghost" data-open={g.id} aria-label={text.har.see({ method: g.method, path: g.path })} onClick={onOpen}>
+      <button className="icon ghost" data-open={g.id} aria-label={text.har.see({ method: g.method, path: shownPath(g) })} onClick={onOpen}>
         <Chevron />
       </button>
     </li>
@@ -88,8 +89,8 @@ export function ImportHar({ har, onClear }: { har: HarImport; onClear: () => voi
 
   const ready = phase.kind === 'ready' ? phase : undefined;
   const group = ready && har.open ? ready.summary.groups.find((g) => g.id === har.open) : undefined;
-  const q = har.filter.trim().toLowerCase();
-  const visible = ready ? ready.summary.groups.filter((g) => q === '' || g.path.toLowerCase().includes(q)) : [];
+  const q = har.filter.trim();
+  const visible = ready ? ready.summary.groups.filter((g) => fitsFilter(g, q)) : [];
   const allOn = visible.length > 0 && visible.every((g) => har.picked.has(g.id));
   const left = ready ? harLeft(ready.summary.skipped, ready.summary.dropped) : '';
   const card =
@@ -230,7 +231,7 @@ export function HarGroupView({ har, group, backLabel, backRef, neverKept = text.
       </button>
       <div className="stack tight">
         <h3 className="mono har-title">
-          {group.method} {group.path}
+          {group.method} {shownPath(group)}
         </h3>
         <span className="muted">{text.har.becomes({ n: group.calls, m: preview?.cues.length ?? group.calls })}</span>
       </div>

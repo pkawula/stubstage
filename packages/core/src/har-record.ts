@@ -2,6 +2,7 @@ import { groupEntries, secretSpans, utf8ToBase64, type EntryExtra, type HarResul
 import { MAX_RECORD_BODY, MAX_STREAM_BYTES, MAX_STREAM_STEPS, type RecordedCall } from './record';
 import { chunkOf, type SendStep } from './stream';
 import { problem } from './problem';
+import { operationName } from './operation';
 
 // Reads calls recorded on a page into the same groups as a HAR file: each call becomes a HAR-shaped entry and goes
 // through the HAR entry reader, so grouping and secret removal are the HAR rules. Pure: no browser API, network or timers.
@@ -347,7 +348,7 @@ function streamOf(raw: Obj, kind: HarStream['kind'], callStart: number, headers:
   return { kind, ...(format ? { format } : {}), steps, end, ...(cut ? { cut: true as const } : {}) };
 }
 
-/** A recorded call as a HAR entry (request headers by name only) and what the entry cannot hold. */
+/** A recorded call as a HAR entry (request headers by name only, no request body) and what the entry cannot hold. */
 function toEntry(c: unknown): { entry: unknown; extra?: EntryExtra } {
   if (!isObj(c)) return { entry: null };
   const kind = c.kind;
@@ -366,6 +367,8 @@ function toEntry(c: unknown): { entry: unknown; extra?: EntryExtra } {
   };
   const extra: EntryExtra = {};
   if (capped.cut) extra.cut = capped.cut;
+  const operation = operationName(String(c.method), c.operationName);
+  if (operation !== undefined) extra.operationName = operation;
   if (streamKind) extra.stream = streamOf(c.stream as Obj, streamKind, start ?? 0, headers);
   return { entry, extra };
 }

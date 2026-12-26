@@ -1,4 +1,4 @@
-import { maskPath } from '@stubstage/core/har';
+import { maskPath, operationName } from '@stubstage/core/har';
 import type { HarGroupSummary } from './har-session';
 import type { HeaderState } from './panel-view';
 import type { CallHead } from './recording';
@@ -14,7 +14,7 @@ export interface Chip {
 }
 export interface RecordRow {
   key: string;
-  /** `METHOD path`, host left out, a JWT in the path as `:jwt` (as the mocks will be named). */
+  /** `METHOD path` (plus ` Operation`, #227), host left out, a JWT in the path as `:jwt` (as the mocks will be named). */
   label: string;
   sub: string;
   chips: Chip[];
@@ -30,7 +30,15 @@ export function recordBlocked(state: HeaderState | undefined): string | undefine
   return text.record.blockedCannot;
 }
 
-/** The live rows: one per method and path (a socket on its own), in the order first seen. */
+/** The path of a pick row as the mock will be named: with its GraphQL operation. */
+export const shownPath = (g: Pick<HarGroupSummary, 'path' | 'operationName'>): string => (g.operationName === undefined ? g.path : `${g.path} ${g.operationName}`);
+/** "Filter by path": the path or the operation name, any case. */
+export function fitsFilter(g: Pick<HarGroupSummary, 'path' | 'operationName'>, filter: string): boolean {
+  const q = filter.trim().toLowerCase();
+  return q === '' || g.path.toLowerCase().includes(q) || (g.operationName?.toLowerCase().includes(q) ?? false);
+}
+
+/** The live rows: one per method, path and GraphQL operation (a socket on its own), in the order first seen. */
 export function liveRows(heads: readonly CallHead[]): RecordRow[] {
   type Slot = { label: string; calls: number; statuses: number[]; failed: boolean; steps?: number; cut?: { size?: number } };
   const slots = new Map<string, Slot>();
@@ -44,7 +52,8 @@ export function liveRows(heads: readonly CallHead[]): RecordRow[] {
     if (!/^(http|ws)s?:$/.test(url.protocol)) continue;
     const method = h.method.toUpperCase();
     const path = maskPath(url.pathname);
-    const key = `${h.kind === 'websocket' ? 'WS' : method} ${path}`;
+    const operation = h.kind === 'websocket' ? undefined : operationName(method, h.operationName);
+    const key = `${h.kind === 'websocket' ? 'WS' : method} ${path}${operation === undefined ? '' : ` ${operation}`}`;
     let slot = slots.get(key);
     // A socket is named as its pick row and mock are: `WS /path` (#92).
     if (!slot) slots.set(key, (slot = { label: key, calls: 0, statuses: [], failed: false }));

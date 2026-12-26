@@ -1,8 +1,10 @@
+import { bodyOperationName } from './operation';
 import { MAX_RECORD_BODY, MAX_STREAM_BYTES, MAX_STREAM_STEPS, SIGN_IN_HEADERS, type RecordedCall, type RecordItem } from './record';
 
 // Page side of "Record this page" (issue 22). The patches hand over calls the real server answered (`who: real`); this
 // reads what the page got and reports it as small messages. It never waits on the page's path, never throws into the
-// page, and reads nothing while recording is off: no clone, no listener. Request header values and bodies are never read.
+// page, and reads nothing while recording is off: no clone, no listener. Request header values are never read. A request
+// body is read for one thing, its GraphQL operation name (#227): no other part of it is kept or sent.
 
 type Head = Omit<RecordedCall, 'body' | 'size' | 'cut' | 'bodyMissing' | 'stream'>;
 type Body = string | Uint8Array | ArrayBuffer | Blob | null | undefined;
@@ -27,6 +29,49 @@ const encode = (b: Uint8Array): { text: string } | { base64: string } => {
     return { base64: b64(b) };
   }
 };
+/** Gives the operation name of a request. */
+export type SentName = () => string | undefined | Promise<string | undefined>;
+type Name = ReturnType<SentName>;
+
+/** The text of a request body, to 1 MB; undefined when it is longer. */
+async function textTo1Mb(req: Request): Promise<string | undefined> {
+  const reader = req.body!.getReader();
+  const chunks: Uint8Array<ArrayBuffer>[] = [];
+  let got = 0;
+  for (;;) {
+    const r = await reader.read();
+    if (r.done) return new Blob(chunks).text();
+    if ((got += r.value.length) > MAX_RECORD_BODY) return void reader.cancel().catch(() => {});
+    chunks.push(r.value);
+  }
+}
+
+/**
+ * Fixes what is sent now (`body`, else the body of `request`, which must be unused), so later changes by the page do not
+ * matter; the name is read when the result is called. FormData and streams are not read.
+ */
+export function sentName(method: string, body: unknown, request?: Request): SentName | undefined {
+  try {
+    if (/^(GET|HEAD)$/i.test(method)) return;
+    const name = (text?: string) => bodyOperationName(method, text);
+    const none = () => undefined;
+    if (body != null) {
+      if (body instanceof Blob) return body.size > MAX_RECORD_BODY ? undefined : () => body.text().then(name, none);
+      let text: string;
+      if (typeof body === 'string') text = body;
+      else if ((body instanceof ArrayBuffer || ArrayBuffer.isView(body)) && body.byteLength <= MAX_RECORD_BODY) text = new TextDecoder().decode(body);
+      else return;
+      return () => name(text);
+    }
+    // A form is never GraphQL JSON: not read.
+    if (!request?.body || /form/i.test(request.headers.get('content-type') ?? '')) return;
+    const copy = request.clone();
+    return () => textTo1Mb(copy).then(name, none);
+  } catch {
+    return; // used up or unreadable: no name
+  }
+}
+
 const STREAM = /^(text\/event-stream|application\/(x-)?(ndjson|jsonl|jsonlines))\s*(;|$)/i;
 
 /** Names of the sign-in headers the page set (to list them as removed). Values are never read. */
@@ -47,22 +92,31 @@ export function createRecorder(emit: (item: RecordItem) => void, now: () => numb
       // recording never makes a request fail
     }
   };
-  const begin = (call: RecordedCall) => (send({ op: 'call', id: ++last, call }), last);
+  /** Sends a call. A name that is still being read holds it back: `wait` then ends when it is sent. */
+  const begin = (call: RecordedCall, name?: Name) => {
+    const id = ++last;
+    const go = (n?: string) => send({ op: 'call', id, call: n === undefined ? call : { ...call, operationName: n } });
+    return { id, wait: typeof name === 'object' ? name.then(go) : void go(name) };
+  };
   const head = (kind: Head['kind'], url: string, start: number, status: number): Head => ({ kind, method: 'GET', url, start, status, headers: [], requestHeaderNames: [] });
 
   /** A finished call. `null` body: the page script cannot read it; a Blob is read first (the page's copy is not touched). */
-  function done(h: Head, body: Body, cut?: boolean, size?: number): void {
+  function done(h: Head, body: Body, cut?: boolean, size?: number, name?: Name): void {
     if (!on) return;
-    if (body instanceof Blob) return void body.arrayBuffer().then((b) => done(h, b, cut, size), () => {});
-    if (body == null) return void begin(body === null ? { ...h, bodyMissing: true } : h);
+    if (body instanceof Blob) return void body.arrayBuffer().then((b) => done(h, b, cut, size, name), () => {});
+    if (body == null) return void begin(body === null ? { ...h, bodyMissing: true } : h, name);
     const all = typeof body === 'string' ? new TextEncoder().encode(body) : new Uint8Array(body);
-    begin({ ...h, body: encode(cap(all)), ...(cut || all.length > MAX_RECORD_BODY ? { cut: true, ...(size ? { size } : {}) } : {}) });
+    begin({ ...h, body: encode(cap(all)), ...(cut || all.length > MAX_RECORD_BODY ? { cut: true, ...(size ? { size } : {}) } : {}) }, name);
   }
 
   /** The head of an open stream, then its parts (until the caps) and its end. Socket bytes stay base64 (binary messages). */
-  function stream(h: Head): Stream {
+  function stream(h: Head, name?: Name): Stream {
     const bytesOnly = h.kind === 'websocket';
-    const id = begin({ ...h, stream: { start: now(), parts: [], end: 'never' } });
+    const call = begin({ ...h, stream: { start: now(), parts: [], end: 'never' } }, name);
+    const { id } = call;
+    let { wait } = call;
+    // Parts and the end stay behind their call.
+    const next = (item: RecordItem) => void (wait ? (wait = wait.then(() => send(item))) : send(item));
     let bytes = 0;
     let count = 0;
     return {
@@ -71,18 +125,18 @@ export function createRecorder(emit: (item: RecordItem) => void, now: () => numb
         if (bytes > MAX_STREAM_BYTES || count++ > MAX_STREAM_STEPS) return;
         const b = typeof data === 'string' ? new TextEncoder().encode(data) : data;
         bytes += b.length;
-        send({ op: 'part', id, part: { at, ...(bytesOnly && b === data ? { base64: b64(cap(b)) } : encode(cap(b))), ...extra } });
+        next({ op: 'part', id, part: { at, ...(bytesOnly && b === data ? { base64: b64(cap(b)) } : encode(cap(b))), ...extra } });
       },
-      end: (how, at, code, reason) => send({ op: 'end', id, end: how, endAt: at, ...(code === undefined ? {} : { code, reason: reason ?? '' }) }),
+      end: (how, at, code, reason) => next({ op: 'end', id, end: how, endAt: at, ...(code === undefined ? {} : { code, reason: reason ?? '' }) }),
     };
   }
 
   /** Reads our copy of a fetch body (the page keeps the original Response): to 1 MB, or as a stream when it is one. */
-  async function read(h: Head, res: Response, signal?: AbortSignal | null): Promise<void> {
+  async function read(h: Head, res: Response, signal?: AbortSignal | null, name?: Name): Promise<void> {
     const reader = res.clone().body!.getReader();
     const stop = () => void reader.cancel().catch(() => {});
     stops.add(stop);
-    const live = STREAM.test(res.headers.get('content-type') ?? '') ? stream(h) : undefined;
+    const live = STREAM.test(res.headers.get('content-type') ?? '') ? stream(h, name) : undefined;
     const chunks: Uint8Array[] = [];
     let got = 0;
     let broke = false;
@@ -108,12 +162,16 @@ export function createRecorder(emit: (item: RecordItem) => void, now: () => numb
         let at = 0;
         for (const c of chunks) all.set(c, (at += c.length) - c.length);
         // The size before the cut is known only when the body was not compressed.
-        done(h, all, broke, res.headers.has('content-encoding') ? 0 : Number(res.headers.get('content-length')));
+        done(h, all, broke, res.headers.has('content-encoding') ? 0 : Number(res.headers.get('content-length')), name);
       }
     }
   }
 
+  /** Reads the name, only while recording is on. */
+  const nameOf = (sent?: SentName): Name => (on ? sent?.() : undefined);
+
   return {
+    nameOf,
     /** Recording on or off. Off stops every read and listener at once. */
     set(value: boolean) {
       on = value;
@@ -130,7 +188,7 @@ export function createRecorder(emit: (item: RecordItem) => void, now: () => numb
     },
 
     /** A fetch the real server answers: the page's own promise while recording is off, else one that gives the same result. */
-    fetch(p: Promise<Response>, method: string, url: string, names: string[], signal?: AbortSignal | null): Promise<Response> {
+    fetch(p: Promise<Response>, method: string, url: string, names: string[], signal?: AbortSignal | null, sent?: SentName): Promise<Response> {
       // Off: the patch does not call this (it keeps the page's own promise); only web addresses are recorded.
       if (!/^https?:/i.test(url)) return p;
       const h: Head = { ...head('fetch', url, now(), 0), method: String(method).toUpperCase(), requestHeaderNames: names };
@@ -140,9 +198,10 @@ export function createRecorder(emit: (item: RecordItem) => void, now: () => numb
             // An opaque answer has no status, headers or body for the page: "body not in file", as a plain 200.
             if (on && res.type !== 'opaqueredirect') {
               const got = { ...h, status: res.type === 'opaque' ? 200 : res.status, headers: [...res.headers] };
-              if (res.type === 'opaque') done(got, null);
-              else if (res.body) read(got, res, signal).catch(() => {});
-              else done(got, undefined);
+              const name = nameOf(sent);
+              if (res.type === 'opaque') done(got, null, false, 0, name);
+              else if (res.body) read(got, res, signal, name).catch(() => {});
+              else done(got, undefined, false, 0, name);
             }
           } catch {
             // not recorded
@@ -150,7 +209,7 @@ export function createRecorder(emit: (item: RecordItem) => void, now: () => numb
           return res;
         },
         (e: unknown) => {
-          if (!signal?.aborted && (e as Error)?.name !== 'AbortError') done(h, undefined);
+          if (!signal?.aborted && (e as Error)?.name !== 'AbortError') done(h, undefined, false, 0, nameOf(sent));
           throw e;
         },
       );

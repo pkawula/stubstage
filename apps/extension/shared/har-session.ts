@@ -19,6 +19,8 @@ export interface HarGroupSummary {
   id: string;
   method: string;
   path: string;
+  /** GraphQL operation of the group (#227). */
+  operationName?: string;
   /** Number of calls (1xx and 304 left out). */
   calls: number;
   /** Statuses of the answered calls, each once, low to high. */
@@ -96,6 +98,7 @@ function summaryOf(g: HarGroup): HarGroupSummary {
   // A socket (its own group, #22) is shown as the mock it makes is named: `WS /path`, not the GET of its handshake.
   const method = stream?.kind === 'websocket' ? 'WS' : g.method;
   const out: HarGroupSummary = { id: g.id, method, path: g.path, calls: g.calls.length, statuses, failed: g.calls.some((c) => c.failed), removed: g.removed.map((r) => ({ ...r })), dropped: g.dropped };
+  if (g.operationName !== undefined) out.operationName = g.operationName;
   if (stream) {
     out.steps = sends(stream.steps);
     if (stream.cut) out.streamCut = true;
