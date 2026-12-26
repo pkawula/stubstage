@@ -702,6 +702,59 @@ describe('#227 operation names in a recording', () => {
     }
   });
 
+  it.each(['application/vnd.platform+json', 'application/vnd.performance.information+json; charset=utf-8', 'application/transform+json'])('AC-9: a %s Request is not taken for a form', async (type) => {
+    const { page, stage, calls } = lab();
+    stage.setMocks([]);
+    stage.record(true);
+    await page.fetch(new Request(API, { method: 'POST', headers: { 'content-type': type }, body: body() }));
+    await until(() => calls().length === 1);
+    expect(names(calls)).toEqual(['GetCart']);
+  });
+
+  it('AC-13: a read that throws at once keeps the fetch error of the page', async () => {
+    const failure = new TypeError('Failed to fetch');
+    const { page, stage, calls } = setup(async () => {
+      throw failure;
+    });
+    stage.setMocks([]);
+    stage.record(true);
+    vi.spyOn(Blob.prototype, 'text').mockImplementation(() => {
+      throw new Error('page code');
+    });
+    await expect(page.fetch(API, post(new Blob([body()])))).rejects.toBe(failure);
+    await until(() => calls().length === 1);
+    expect(names(calls)).toEqual([undefined]);
+  });
+
+  it('AC-13: the text() of a Blob subclass of the page is not called', async () => {
+    const own = vi.fn(async () => body('Other'));
+    class PageBlob extends Blob {
+      override text = own;
+    }
+    const { page, stage, calls } = lab();
+    stage.setMocks([]);
+    stage.record(true);
+    await page.fetch(API, post(new PageBlob([body()])));
+    await until(() => calls().length === 1);
+    expect([names(calls), own.mock.calls.length]).toEqual([['GetCart'], 0]);
+  });
+
+  it.each([['a call', 'application/json'], ['a stream', 'text/event-stream']])('%s still waiting for its name does not reach the next recording', async (_, type) => {
+    let finish!: (text: string) => void;
+    vi.spyOn(Blob.prototype, 'text').mockImplementation(() => new Promise<string>((done) => (finish = done)));
+    const sse = type === 'text/event-stream';
+    const { page, stage, items } = setup(async () => new Response(sse ? 'data: 1\n\n' : null, { status: sse ? 200 : 204, headers: { 'content-type': type } }));
+    stage.setMocks([]);
+    stage.record(true);
+    await (await page.fetch(API, post(new Blob([body()])))).text();
+    await tick(10);
+    stage.record(false);
+    stage.record(true);
+    finish(body());
+    await tick(10);
+    expect(items).toEqual([]);
+  });
+
   it('AC-14: no message holds any part of the body but the name', async () => {
     const secret = JSON.stringify({ operationName: 'GetCart', query: 'MARK-query', variables: { a: 'MARK-variables' }, extensions: { b: 'MARK-extensions' } });
     const { page, stage, items } = setup(async () => new Response('ok'));

@@ -133,20 +133,10 @@ export function harCues(group: HarGroup, options: HarCueOptions = {}): CueDef[] 
 export const canMerge = (group: HarGroup, keep?: readonly string[]): boolean => harCues(group, { keep, merge: true }).length < group.calls.length;
 
 /**
- * The first matching mock wins, and a mock without a body condition matches every operation: it moves behind the last
- * operation of its method and path (#227).
+ * The first matching mock wins, and a mock without a body condition also matches calls of an operation (of its own
+ * address, or of one its `:jwt` part fits): operation mocks come first (#227). Each part keeps its order.
  */
-function operationsFirst(groups: readonly HarGroup[]): HarGroup[] {
-  const key = (g: HarGroup) => `${g.method} ${g.path}`;
-  const last = new Map<string, number>();
-  groups.forEach((g, i) => {
-    if (g.operationName !== undefined) last.set(key(g), i);
-  });
-  return groups
-    .map((g, i) => ({ g, at: g.operationName === undefined ? Math.max(i, (last.get(key(g)) ?? -1) + 0.5) : i }))
-    .sort((a, b) => a.at - b.at)
-    .map((x) => x.g);
-}
+const operationsFirst = (groups: readonly HarGroup[]): HarGroup[] => [...groups.filter((g) => g.operationName !== undefined), ...groups.filter((g) => g.operationName === undefined)];
 
 /** One mock per picked group (by `id`), switched off, in one new enabled scene. Its page URL is the site page URL (`options.site`, else the file's), or none. */
 export function harToMockFile(file: HarFile, picked: readonly string[], options: HarToMocksOptions = {}): MockFile {

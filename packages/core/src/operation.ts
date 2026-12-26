@@ -1,8 +1,7 @@
-import { MAX_RECORD_BODY } from './record';
+import { MAX_OPERATION_NAME, MAX_RECORD_BODY } from './record';
 
 // The GraphQL operation name of a request (#227): one rule for a HAR file, a recording and the page script.
 
-export const MAX_OPERATION_NAME = 200;
 export const JWT_PATTERN = 'eyJ[A-Za-z0-9_-]{2,}\\.[A-Za-z0-9_-]{2,}\\.[A-Za-z0-9_-]*';
 const JWT = new RegExp(JWT_PATTERN);
 

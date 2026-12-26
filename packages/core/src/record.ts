@@ -7,6 +7,8 @@ export const MAX_RECORD_BODY = 1024 * 1024;
 export const MAX_STREAM_BYTES = 1024 * 1024;
 /** Steps kept per recorded stream. */
 export const MAX_STREAM_STEPS = 2000;
+/** Longest GraphQL operation name (#227). */
+export const MAX_OPERATION_NAME = 200;
 /** Longest recording message from the page (JSON text, in characters): a 1 MB body even with every character escaped, and its head. */
 export const RECORD_LIMIT = 8 * 1024 * 1024;
 /** The only request headers whose names are recorded (so they can be listed as removed). Values never are. */
@@ -93,8 +95,7 @@ function isCall(c: unknown): c is RecordedCall {
     (c.status as number) >= 0 &&
     (c.status as number) <= 999 &&
     optional(c, 'statusText', str) &&
-    // 200: MAX_OPERATION_NAME (this file imports nothing).
-    optional(c, 'operationName', (x) => typeof x === 'string' && x.length >= 1 && x.length <= 200) &&
+    optional(c, 'operationName', (x) => typeof x === 'string' && x.length >= 1 && x.length <= MAX_OPERATION_NAME) &&
     Array.isArray(c.headers) &&
     c.headers.every((h) => Array.isArray(h) && h.length === 2 && str(h[0]) && str(h[1])) &&
     Array.isArray(c.requestHeaderNames) &&

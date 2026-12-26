@@ -598,9 +598,16 @@ describe('#227 GraphQL operations', () => {
     expect([answered(), answered(bodies[1]!.text), answered(bodies[2]!.text), answered('{"operationName":"C"}')]).toEqual(['POST /graphql', 'POST /graphql A', 'POST /graphql B', 'POST /graphql']);
   });
 
-  it('AC-5: a plain mock of another path keeps its place', () => {
+  it('AC-5: operation mocks come before all other mocks, which keep their order', () => {
     const f = read(harRaw(gqlEntry(undefined, { url: 'https://a.test/first', at: 1 }), gqlEntry(undefined, { at: 2 }), gqlEntry(op('A'), { at: 3 }), gqlEntry(undefined, { url: 'https://a.test/last', at: 4 })));
-    expect(mocksOf(f).map((m) => m.name)).toEqual(['POST /first', 'POST /graphql A', 'POST /graphql', 'POST /last']);
+    expect(mocksOf(f).map((m) => m.name)).toEqual(['POST /graphql A', 'POST /first', 'POST /graphql', 'POST /last']);
+  });
+
+  it('AC-5: a plain `:jwt` mock that also fits the address does not answer an operation', () => {
+    const f = read(harRaw(gqlEntry(undefined, { url: `https://a.test/api/${JWT}`, at: 1 }), gqlEntry(op('A'), { url: 'https://a.test/api/graphql', at: 2 })));
+    const out = harToMockFile(f, f.groups.map((g) => g.id), { newId });
+    const on = out.mocks.map((m) => ({ ...m, enabled: true }));
+    expect(selectMock(on, out.scenes, { method: 'POST', url: 'https://a.test/api/graphql', body: op('A').text })?.name).toBe('POST /api/graphql A');
   });
 
   it('keeps the name exactly as sent', () => {

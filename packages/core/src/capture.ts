@@ -56,7 +56,7 @@ export function sentName(method: string, body: unknown, request?: Request): Sent
     const name = (text?: string) => bodyOperationName(method, text);
     const none = () => undefined;
     if (body != null) {
-      if (body instanceof Blob) return body.size > MAX_RECORD_BODY ? undefined : () => body.text().then(name, none);
+      if (body instanceof Blob) return body.size > MAX_RECORD_BODY ? undefined : () => Blob.prototype.text.call(body).then(name, none);
       let text: string;
       if (typeof body === 'string') text = body;
       else if ((body instanceof ArrayBuffer || ArrayBuffer.isView(body)) && body.byteLength <= MAX_RECORD_BODY) text = new TextDecoder().decode(body);
@@ -64,7 +64,7 @@ export function sentName(method: string, body: unknown, request?: Request): Sent
       return () => name(text);
     }
     // A form is never GraphQL JSON: not read.
-    if (!request?.body || /form/i.test(request.headers.get('content-type') ?? '')) return;
+    if (!request?.body || /^\s*(multipart\/form-data|application\/x-www-form-urlencoded)/i.test(request.headers.get('content-type') ?? '')) return;
     const copy = request.clone();
     return () => textTo1Mb(copy).then(name, none);
   } catch {
@@ -84,6 +84,8 @@ export function createRecorder(emit: (item: RecordItem) => void, now: () => numb
   /** Undefined until the bridge says: calls are watched then, but read only if recording is on when the answer comes. */
   let on: boolean | undefined;
   let last = 0;
+  /** Which recording this is: what waits for a name must not reach a later one. */
+  let run = 0;
   const stops = new Set<() => void>();
   const send = (item: RecordItem) => {
     try {
@@ -95,8 +97,13 @@ export function createRecorder(emit: (item: RecordItem) => void, now: () => numb
   /** Sends a call. A name that is still being read holds it back: `wait` then ends when it is sent. */
   const begin = (call: RecordedCall, name?: Name) => {
     const id = ++last;
-    const go = (n?: string) => send({ op: 'call', id, call: n === undefined ? call : { ...call, operationName: n } });
-    return { id, wait: typeof name === 'object' ? name.then(go) : void go(name) };
+    const mine = run;
+    /** Sends for this call, as long as its recording is on. */
+    const post = (item: RecordItem) => {
+      if (mine === run) send(item);
+    };
+    const go = (n?: string) => post({ op: 'call', id, call: n === undefined ? call : { ...call, operationName: n } });
+    return { id, post, wait: typeof name === 'object' ? name.then(go) : void go(name) };
   };
   const head = (kind: Head['kind'], url: string, start: number, status: number): Head => ({ kind, method: 'GET', url, start, status, headers: [], requestHeaderNames: [] });
 
@@ -113,10 +120,10 @@ export function createRecorder(emit: (item: RecordItem) => void, now: () => numb
   function stream(h: Head, name?: Name): Stream {
     const bytesOnly = h.kind === 'websocket';
     const call = begin({ ...h, stream: { start: now(), parts: [], end: 'never' } }, name);
-    const { id } = call;
+    const { id, post } = call;
     let { wait } = call;
     // Parts and the end stay behind their call.
-    const next = (item: RecordItem) => void (wait ? (wait = wait.then(() => send(item))) : send(item));
+    const next = (item: RecordItem) => void (wait ? (wait = wait.then(() => post(item))) : post(item));
     let bytes = 0;
     let count = 0;
     return {
@@ -167,14 +174,21 @@ export function createRecorder(emit: (item: RecordItem) => void, now: () => numb
     }
   }
 
-  /** Reads the name, only while recording is on. */
-  const nameOf = (sent?: SentName): Name => (on ? sent?.() : undefined);
+  /** Reads the name, only while recording is on. Never throws: the read may run code of the page. */
+  const nameOf = (sent?: SentName): Name => {
+    try {
+      return on ? sent?.() : undefined;
+    } catch {
+      return undefined;
+    }
+  };
 
   return {
     nameOf,
     /** Recording on or off. Off stops every read and listener at once. */
     set(value: boolean) {
       on = value;
+      if (!value) run++;
       if (!value) for (const stop of [...stops]) stop();
     },
     get off() {
