@@ -1,0 +1,122 @@
+Page sent: {"operationName":..,"query":"query .. { MARKquery }","variables":{"id":"MARKvariables"},"extensions":{"x":"MARKextensions"}}
+Server received the markers (page request unchanged).
+Occurrences of "MARK" in every message the extension pages got while recording: 0
+
+[
+  {
+    "type": "recordAsk"
+  },
+  {
+    "type": "log",
+    "entries": []
+  },
+  {
+    "type": "recordAsk"
+  },
+  {
+    "type": "log",
+    "entries": []
+  },
+  {
+    "type": "log",
+    "entries": [
+      {
+        "n": 1,
+        "time": 1798329644539,
+        "method": "POST",
+        "url": "http://127.0.0.1:45313/api/graphql",
+        "kind": "fetch",
+        "who": "real"
+      },
+      {
+        "n": 2,
+        "time": 1798329644600,
+        "method": "POST",
+        "url": "http://127.0.0.1:45313/api/graphql",
+        "kind": "xhr",
+        "who": "real"
+      }
+    ]
+  },
+  {
+    "type": "recorded",
+    "items": [
+      {
+        "op": "call",
+        "id": 1,
+        "call": {
+          "kind": "fetch",
+          "method": "POST",
+          "url": "http://127.0.0.1:45313/api/graphql",
+          "start": 1798329644541,
+          "status": 200,
+          "headers": [
+            [
+              "connection",
+              "keep-alive"
+            ],
+            [
+              "content-length",
+              "49"
+            ],
+            [
+              "content-type",
+              "application/json"
+            ],
+            [
+              "date",
+              "Sun, 27 Dec 2026 00:00:44 GMT"
+            ],
+            [
+              "keep-alive",
+              "timeout=5"
+            ]
+          ],
+          "requestHeaderNames": [],
+          "body": {
+            "text": "{\"op\":\"GetCart\",\"cart\":[\"Book\",\"Mug\"],\"total\":30}"
+          },
+          "operationName": "GetCart"
+        }
+      },
+      {
+        "op": "call",
+        "id": 2,
+        "call": {
+          "kind": "xhr",
+          "method": "POST",
+          "url": "http://127.0.0.1:45313/api/graphql",
+          "start": 1798329644600,
+          "status": 200,
+          "headers": [
+            [
+              "connection",
+              "keep-alive"
+            ],
+            [
+              "content-length",
+              "49"
+            ],
+            [
+              "content-type",
+              "application/json"
+            ],
+            [
+              "date",
+              "Sun, 27 Dec 2026 00:00:44 GMT"
+            ],
+            [
+              "keep-alive",
+              "timeout=5"
+            ]
+          ],
+          "requestHeaderNames": [],
+          "body": {
+            "text": "{\"op\":\"GetUser\",\"user\":\"Test User\",\"plan\":\"free\"}"
+          },
+          "operationName": "GetUser"
+        }
+      }
+    ]
+  }
+]

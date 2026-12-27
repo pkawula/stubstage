@@ -1,0 +1,104 @@
+Saved extension storage after recording and "Make 2 mocks".
+Occurrences of "MARK": 0
+
+{
+  "mocks": [
+    {
+      "enabled": false,
+      "id": "26c81924-ccdc-405e-98ad-cb58ad9502dc",
+      "match": {
+        "body": {
+          "json": {
+            "operationName": "GetCart"
+          }
+        },
+        "methods": [
+          "POST"
+        ],
+        "pageUrl": {
+          "type": "wildcard",
+          "value": "http://127.0.0.1*"
+        },
+        "url": {
+          "type": "param",
+          "value": "/api/graphql"
+        }
+      },
+      "name": "POST /api/graphql GetCart",
+      "sceneId": "06e2cd41-e3d6-4e37-827c-62f0a8cb1403",
+      "sequence": {
+        "after": "last",
+        "cues": [
+          {
+            "headers": {
+              "content-type": "application/json",
+              "keep-alive": "timeout=5"
+            },
+            "json": {
+              "cart": [
+                "Book",
+                "Mug"
+              ],
+              "op": "GetCart",
+              "total": 30
+            },
+            "status": 200,
+            "type": "response"
+          }
+        ],
+        "pick": "order"
+      }
+    },
+    {
+      "enabled": false,
+      "id": "1d7a56fa-e464-442e-bdfc-35587be550f3",
+      "match": {
+        "body": {
+          "json": {
+            "operationName": "GetUser"
+          }
+        },
+        "methods": [
+          "POST"
+        ],
+        "pageUrl": {
+          "type": "wildcard",
+          "value": "http://127.0.0.1*"
+        },
+        "url": {
+          "type": "param",
+          "value": "/api/graphql"
+        }
+      },
+      "name": "POST /api/graphql GetUser",
+      "sceneId": "06e2cd41-e3d6-4e37-827c-62f0a8cb1403",
+      "sequence": {
+        "after": "last",
+        "cues": [
+          {
+            "headers": {
+              "content-type": "application/json",
+              "keep-alive": "timeout=5"
+            },
+            "json": {
+              "op": "GetUser",
+              "plan": "free",
+              "user": "Test User"
+            },
+            "status": 200,
+            "type": "response"
+          }
+        ],
+        "pick": "order"
+      }
+    }
+  ],
+  "scenes": [
+    {
+      "enabled": true,
+      "id": "06e2cd41-e3d6-4e37-827c-62f0a8cb1403",
+      "name": "Demo shop, recorded Dec 26"
+    }
+  ],
+  "version": 1
+}
