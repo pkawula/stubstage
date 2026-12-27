@@ -260,6 +260,7 @@ describe('--only (AC-8, AC-9)', () => {
   it.each<[string, string[], string[]]>([
     [input, ['GET /a'], ['GET /a']],
     [input, ['post /graphql GetCart', 'get /a', 'GET /a'], ['POST /graphql GetCart', 'GET /a']],
+    [input, ['POST  /graphql   GetCart '], ['POST /graphql GetCart']],
     [input, ['POST /graphql'], ['POST /graphql GetCart', 'POST /graphql AddItem', 'POST /graphql']],
     [pets, ['Get /users/{id}', 'GET /users'], ['List users', 'GET /users/{id}']],
   ])('%s %j', async (from, only, made) => {
@@ -358,6 +359,45 @@ describe('secrets of a HAR (AC-12)', () => {
     const broken = put(dir, 'broken.har', readFileSync(input, 'utf8').replace('leak-auth"', 'leak-auth""'));
     clean((await fails(dir, ['import', broken, to], 1, 'BAD_FILE')).out);
   });
+  it.each<[string[]]>([
+    [['--only', 'GET', '/me?token=leak-query']],
+    [['--only=GET', `/reset/${JWT}`]],
+    [['--only', 'GET /note', 'GET', 'https://shop.test/me?token=leak-query']],
+    [[`--${JWT}`]],
+    [['--token=leak-query']],
+    [['--on=leak-query']],
+  ])('are not in the error for wrong arguments: %j', async (more) => {
+    const dir = dirname(input);
+    clean((await fails(dir, ['import', input, join(dir, 'm.json'), ...more], 2, 'USAGE')).out);
+  });
+  it('are not in the error when the value takes the place of the command or of the input', async () => {
+    const dir = dirname(input);
+    clean((await fails(dir, ['--only', 'GET', `/reset/${JWT}?token=leak-query`, 'import', input], 2, 'USAGE')).out);
+    clean((await fails(dir, ['import', 'https://shop.test/api.json?token=leak-query', join(dir, 'm.json')], 1, 'UNREADABLE_FILE')).out);
+  });
+  it('are not in a process warning or an error of the YAML parser, which also reads broken JSON', async () => {
+    const dir = folder();
+    const warn = vi.spyOn(process, 'emitWarning').mockImplementation(() => {});
+    const err = vi.spyOn(process.stderr, 'write').mockImplementation(() => true);
+    const text = har({ url: 'https://shop.test/me', method: 'POST', post: 'password=leak-form', text: '1' });
+    try {
+      for (const [name, data] of [
+        ['no-key.har', text.replace('"postData":', '')],
+        ['block.har', `|${text}`],
+        ['api.yaml', `openapi: 3.0.0\npaths:\n  ? { token: leak-form }\n  : {}\n`],
+        ['fragment.yaml', `type: object\n? { token: leak-form }\n: {}\n`],
+      ]) {
+        const { line, out } = await cli('import', put(dir, name!, data), join(dir, 'm.json'));
+        expect(line.ok, name).toBe(false);
+        clean(out);
+      }
+      expect(warn).not.toHaveBeenCalled();
+      expect(err).not.toHaveBeenCalled();
+    } finally {
+      warn.mockRestore();
+      err.mockRestore();
+    }
+  });
   it.each(['--keep', '--keep-secrets', '--keep=token'])('%s is USAGE', async (option) => void (await fails(dirname(input), ['import', input, join(dirname(input), 'm.json'), option], 2, 'USAGE')));
 });
 
@@ -440,7 +480,7 @@ describe('usage (AC-15)', () => {
   it.each<[string[], RegExp]>([
     [['import'], /import needs <input> <mock file>/],
     [['import', input], /import needs <mock file>/],
-    [['import', input, to, 'more'], /Extra argument "more"/],
+    [['import', input, to, 'more'], /^Extra argument for import\. Put an --only value in quotes/],
     [['import', input, to, '--wat'], /--wat/],
     [['import', input, to, '--scene', 'x'], /import has no option --scene/],
     [['import', input, to, '--only'], /--only/],

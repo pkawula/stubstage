@@ -3,12 +3,13 @@ import { basename, resolve } from 'node:path';
 import { maskUrl } from '@stubstage/core';
 import { detectText } from '@stubstage/core/detect';
 import { MAX_IMPORT_BYTES, problem, tooBig, uniqueScenes, type LoadError, type MockFile } from '@stubstage/core/format';
-import { harSite, harTooBig, harToMockFile, isSecretParam, maskPath, MAX_HAR_BYTES, readHar, REMOVED, safeDecode, siteHost, URL_PARAM, type HarFile } from '@stubstage/core/har';
+import { harSite, harTooBig, harToMockFile, MAX_HAR_BYTES, readHar, siteHost, type HarFile } from '@stubstage/core/har';
 import { readOpenApi, toMockFile, type OpenApiFile } from '@stubstage/core/openapi';
 import { CliError, usage } from './cli-error';
 import { listed } from './commands';
 import { failure, words, type Failure } from './load';
 import { changeFile } from './mcp-file';
+import { shown } from './shown';
 
 // `stubstage import` (issue 197): the mocks the side panel makes from a HAR or OpenAPI file, added to a mock file.
 
@@ -33,9 +34,15 @@ interface Skipped {
   mocks?: string[];
 }
 
+/** The parser quotes the text after a colon ("Unexpected token: ..."): that part may hold a secret. */
+const unquoted = (p: LoadError): LoadError => ('detail' in p.params && 'syntax' in p.params && p.params.syntax === 'YAML' ? ({ ...p, params: { ...p.params, detail: p.params.detail.split(': ', 1)[0]! } } as LoadError) : p);
+
 const badInput = (path: string, why: string, problems?: LoadError[]) =>
   new CliError(1, 'BAD_FILE', `Cannot import ${path}: ${why}`, problems?.map((p) => ({ path: p.path, code: p.code, message: words(p) })));
-const refused = (path: string, problems: LoadError[]) => badInput(path, problems.length === 1 ? words(problems[0]!) : `${problems.length} problems`, problems);
+const refused = (path: string, errors: LoadError[]) => {
+  const problems = errors.map(unquoted);
+  return badInput(path, problems.length === 1 ? words(problems[0]!) : `${problems.length} problems`, problems);
+};
 const over = (path: string, max: number) => refused(path, [problem('(file)', 'TOO_BIG', { mb: max / 1024 / 1024 })]);
 
 async function readInput(path: string): Promise<Source> {
@@ -45,7 +52,7 @@ async function readInput(path: string): Promise<Source> {
     if (info.isFile() && harTooBig(info.size)) throw over(path, MAX_HAR_BYTES);
     data = await readFile(path);
   } catch (e) {
-    throw e instanceof CliError ? e : failure(`Cannot read ${path}: ${(e as Error).message}`, 'UNREADABLE_FILE');
+    throw e instanceof CliError ? e : failure(`Cannot read ${shown(path)}: ${shown((e as Error).message)}`, 'UNREADABLE_FILE');
   }
   const text = data.toString('utf8');
   const found = detectText(text);
@@ -76,10 +83,6 @@ async function readInput(path: string): Promise<Source> {
   }
 }
 
-/** An `--only` value for a message: it may be copied from the browser with a secret in it. */
-const shown = (value: string): string =>
-  maskPath(value.replace(/https?:\/\/\S+/gi, maskUrl).replace(URL_PARAM, (all, sep: string, key: string) => (isSecretParam(safeDecode(key)) ? `${sep}${key}=${REMOVED}` : all)));
-
 const ONLY = /^\s*([!#$%&'*+.^_`|~0-9A-Za-z-]+)\s+(\S[\s\S]*)$/;
 const quoted = (names: readonly string[]) => names.map((n) => `"${n}"`).join(', ');
 const MAX_NAMES = 20;
@@ -92,8 +95,10 @@ function parseOnly(value: string): Wanted {
   return { value, method: m[1]!.toUpperCase(), rest: m[2]!.trimEnd() };
 }
 
+/** One space after the path. */
+const even = (s: string) => s.trimEnd().replace(/^(\S+)\s+/, '$1 ');
 const fits = (r: Named, { method, rest }: Wanted) =>
-  r.method === method && (rest === r.path.trim() || (r.operationName !== undefined && rest === `${r.path} ${r.operationName}`.trimEnd()));
+  r.method === method && (rest === r.path.trim() || (r.operationName !== undefined && even(rest) === even(`${r.path} ${r.operationName}`)));
 
 /** The ids of the requests named. Throws when a value names none. */
 function pick(all: readonly Named[], only: readonly Wanted[], input: string): string[] {

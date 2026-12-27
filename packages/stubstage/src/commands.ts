@@ -5,6 +5,7 @@ import type { MockFile } from '@stubstage/core/format';
 import { CliError, usage } from './cli-error';
 import { loadStage, warningsOf, words, type Failure } from './load';
 import { open, type Runner } from './open';
+import { shown } from './shown';
 
 // `stubstage validate | list | import | open | mcp`. Each result is one JSON line, errors too; only `--help` is plain text. `mcp`
 // speaks MCP on stdio instead.
@@ -67,7 +68,7 @@ function parse(argv: string[]) {
       options: { help: { type: 'boolean' }, log: { type: 'string' }, scene: { type: 'string' }, name: { type: 'string' }, headed: { type: 'boolean' }, only: { type: 'string', multiple: true }, on: { type: 'boolean' } },
     });
   } catch (e) {
-    throw usage((e as Error).message);
+    throw usage(shown((e as Error).message));
   }
 }
 
@@ -77,10 +78,12 @@ async function command(argv: string[], runner: Runner): Promise<void> {
   const [name, ...args] = positionals;
   if (name === undefined) throw usage('No command. See stubstage --help');
   const wanted = Object.hasOwn(COMMANDS, name) ? COMMANDS[name]! : undefined;
-  if (!wanted) throw usage(`Unknown command "${name}". See stubstage --help`);
+  if (!wanted) throw usage(`Unknown command "${shown(name)}". See stubstage --help`);
   const other = Object.keys(values).find((o) => !wanted.options.includes(o));
   if (other !== undefined) throw usage(`${name} has no option --${other}`);
   if (args.length < wanted.args.length) throw usage(`${name} needs ${wanted.args.slice(args.length).join(' ')}`);
+  // Mostly an --only value with no quotes, which may hold a secret: not repeated.
+  if (name === 'import' && args.length > wanted.args.length) throw usage('Extra argument for import. Put an --only value in quotes: --only "GET /api/cart"');
   if (args.length > wanted.args.length) throw usage(`Extra argument "${args[wanted.args.length]}" for ${name}`);
   const path = args[0]!;
 
