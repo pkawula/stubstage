@@ -132,6 +132,12 @@ export function harCues(group: HarGroup, options: HarCueOptions = {}): CueDef[] 
 /** True when two neighbouring calls give equal cues. */
 export const canMerge = (group: HarGroup, keep?: readonly string[]): boolean => harCues(group, { keep, merge: true }).length < group.calls.length;
 
+/**
+ * The first matching mock wins, and a mock without a body condition also matches calls of an operation (of its own
+ * address, or of one its `:jwt` part fits): operation mocks come first (#227). Each part keeps its order.
+ */
+const operationsFirst = (groups: readonly HarGroup[]): HarGroup[] => [...groups.filter((g) => g.operationName !== undefined), ...groups.filter((g) => g.operationName === undefined)];
+
 /** One mock per picked group (by `id`), switched off, in one new enabled scene. Its page URL is the site page URL (`options.site`, else the file's), or none. */
 export function harToMockFile(file: HarFile, picked: readonly string[], options: HarToMocksOptions = {}): MockFile {
   const newId = options.newId ?? (() => crypto.randomUUID());
@@ -139,14 +145,18 @@ export function harToMockFile(file: HarFile, picked: readonly string[], options:
   const merge = new Set(options.merge ?? []);
   const sceneId = newId();
   const pageUrl = harSite(file, options.site);
-  const mocks: MockDef[] = file.groups
-    .filter((g) => want.has(g.id))
+  const mocks: MockDef[] = operationsFirst(file.groups.filter((g) => want.has(g.id)))
     .map((g) => ({
       id: newId(),
       name: g.id,
       enabled: false,
       sceneId,
-      match: { methods: [g.method], url: { type: 'param' as const, value: g.path }, ...(pageUrl ? { pageUrl: { type: 'wildcard' as const, value: pageUrl } } : {}) },
+      match: {
+        methods: [g.method],
+        url: { type: 'param' as const, value: g.path },
+        ...(g.operationName === undefined ? {} : { body: { json: { operationName: g.operationName } } }),
+        ...(pageUrl ? { pageUrl: { type: 'wildcard' as const, value: pageUrl } } : {}),
+      },
       sequence: { pick: 'order' as const, after: 'last' as const, cues: harCues(g, { keep: options.keep?.[g.id], merge: merge.has(g.id) }) },
     }));
   return { version: FORMAT_VERSION, mocks, scenes: [{ id: sceneId, name: options.sceneName ?? 'HAR import', enabled: true }] };

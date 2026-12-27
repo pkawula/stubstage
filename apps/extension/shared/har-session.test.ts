@@ -243,3 +243,24 @@ describe('record: a recording read in the session', () => {
     expect(built.mocks[0]!.sequence!.cues[0]).toMatchObject({ type: 'stream', kind: 'websocket' });
   });
 });
+
+describe('#227 AC-16 GraphQL operations', () => {
+  it('one summary and preview per operation, and the file has a mock for each', async () => {
+    const gql = (name: string, n: number) => {
+      const e = entry('https://shop.test/graphql', 200, `{"n":${n}}`, n);
+      return { ...e, request: { ...e.request, method: 'POST', postData: { mimeType: 'application/json', text: JSON.stringify({ operationName: name, query: 'MARK-query' }) } } };
+    };
+    const { s, out } = await session(JSON.stringify({ log: { version: '1.2', creator: { name: 'T', version: '1' }, entries: [gql('GetCart', 1), gql('GetUser', 2), gql('GetCart', 3)] } }));
+    const { summary } = last(out, 'read');
+    expect(summary.groups.map((g) => [g.id, g.method, g.path, g.operationName, g.calls])).toEqual([
+      ['POST /graphql GetCart', 'POST', '/graphql', 'GetCart', 2],
+      ['POST /graphql GetUser', 'POST', '/graphql', 'GetUser', 1],
+    ]);
+    await s.handle({ type: 'preview', id: 1, group: 'POST /graphql GetCart', keep: [], merge: false });
+    expect(last(out, 'preview').preview.cues.map((c) => c.snippet)).toEqual(['"n": 1', '"n": 3']);
+    await s.handle({ type: 'build', id: 2, picked: ['POST /graphql GetCart', 'POST /graphql GetUser'], keep: {}, merge: [], sceneName: 'x' });
+    const { file } = last(out, 'built');
+    expect(file.mocks.map((m) => m.name)).toEqual(['POST /graphql GetCart', 'POST /graphql GetUser']);
+    expect(JSON.stringify(out)).not.toContain('MARK');
+  });
+});

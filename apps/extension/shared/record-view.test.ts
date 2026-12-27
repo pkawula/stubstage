@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { HarGroupSummary } from './har-session';
-import { liveRows, pickRow, recordBlocked, recordSceneName } from './record-view';
+import { fitsFilter, liveRows, pickRow, recordBlocked, recordSceneName, shownPath } from './record-view';
 import { clock, recordFacts } from './text/compose';
 
 // Issue 22c: the words of the recording screens (AC-9, AC-10, AC-11).
@@ -76,5 +76,26 @@ describe('recordSceneName and the clock (AC-10, AC-11)', () => {
     expect([0, 999, 42_000, 58_900, 61_000, 3_600_000].map(clock)).toEqual(['0:00', '0:00', '0:42', '0:58', '1:01', '60:00']);
     expect(recordFacts(58_000, 23, 6)).toBe('0:58 · 23 requests · 6 kinds');
     expect(recordFacts(1_000, 1, 1)).toBe('0:01 · 1 request · 1 kind');
+  });
+});
+
+describe('#227 AC-16 GraphQL rows', () => {
+  const head = (operationName?: string, method = 'POST') => ({ kind: 'fetch' as const, method, url: 'https://shop.test/graphql', status: 200, ...(operationName === undefined ? {} : { operationName }) });
+  it('one live row per operation, labelled as the mock will be named', () => {
+    const rows = liveRows([head('GetCart'), head('GetUser'), head('GetCart'), head()]);
+    expect(rows.map((r) => [r.key, r.label, r.sub])).toEqual([
+      ['POST /graphql GetCart', 'POST /graphql GetCart', '2 calls'],
+      ['POST /graphql GetUser', 'POST /graphql GetUser', '1 call'],
+      ['POST /graphql', 'POST /graphql', '1 call'],
+    ]);
+  });
+  it('a name the rule refuses does not split the row', () => {
+    expect(liveRows([head(JWT), head('  '), head('A', 'GET')]).map((r) => r.label)).toEqual(['POST /graphql', 'GET /graphql']);
+  });
+  it('the filter matches the path and the operation name, any case (AC-17)', () => {
+    const g: HarGroupSummary = { id: 'POST /graphql GetCart', method: 'POST', path: '/graphql', operationName: 'GetCart', calls: 1, statuses: [200], failed: false, removed: [], dropped: 0 };
+    expect(['', ' getcart ', 'GRAPH', 'user'].map((q) => fitsFilter(g, q))).toEqual([true, true, true, false]);
+    expect(shownPath(g)).toBe('/graphql GetCart');
+    expect(shownPath({ ...g, operationName: undefined })).toBe('/graphql');
   });
 });

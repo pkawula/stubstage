@@ -21,7 +21,7 @@ import Layout from '../layouts/Layout.astro';
     <li><strong>Your mocks and scenes:</strong> addresses, headers and bodies you type or import. They are saved in your browser's extension storage until you delete them or remove the extension.</li>
     <li><strong>The sites you allowed or turned off:</strong> Chrome keeps the list of sites you allowed. Stubstage saves only the sites you turned off.</li>
     <li><strong>The request log:</strong> the address, method and time of requests on sites you allowed, and which mock answered. It is kept in memory only and deleted when you close the browser, close the tab or click Clear.</li>
-    <li><strong>Recorded responses:</strong> Record this page and HAR import save real response bodies as mocks, without cookies, sign-in tokens and Authorization headers.</li>
+    <li><strong>Recorded responses:</strong> Record this page and HAR import save real response bodies as mocks, without cookies, sign-in tokens and Authorization headers. Of a request body, a recording keeps only the GraphQL operation name, and HAR import saves only that name. Named GraphQL operations become separate mocks; other requests, also batches, are grouped by address, and variables do not split them.</li>
     <li><strong>Your API file:</strong> if you keep one for checks, Stubstage saves its endpoints and schemas, not the file text.</li>
     <li><strong>Your settings:</strong> language, AI provider and model, and fields you left out. The Ollama address is saved with them.</li>
     <li><strong>Scenarios from AI waiting for review:</strong> scenarios the AI returned are kept here until you accept or discard them.</li>

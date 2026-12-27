@@ -13,7 +13,7 @@ export const chipClass = (s: number) => (s < 300 ? 'chip ok' : s >= 400 ? 'chip 
  * `METHOD /path` that wraps only after a `/` (#92): each piece up to and with its `/` is one box, the method goes with the
  * first. The text is unchanged (the pieces are only boxes around it).
  */
-export function PathText({ method, path }: { method: string; path: string }) {
+export function PathText({ method, path, operation }: { method: string; path: string; operation?: string }) {
   const pieces = path.split(/(?<=\/)/);
   pieces[0] = `${method} ${pieces[0] ?? ''}`;
   return (
@@ -23,6 +23,14 @@ export function PathText({ method, path }: { method: string; path: string }) {
           {p}
         </span>
       ))}
+      {operation !== undefined && (
+        <>
+          {' '}
+          <span className="ep-seg" dir="auto">
+            {operation}
+          </span>
+        </>
+      )}
     </span>
   );
 }

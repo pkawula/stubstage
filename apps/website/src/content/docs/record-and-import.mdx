@@ -13,12 +13,12 @@ You do not have to write every mock by hand. Record a page, import a HAR file, o
 2. Open the side panel. On the <Ui>Mocks</Ui> tab, press <Ui>New mock</Ui>, then pick <Ui>Record this page</Ui>.
 3. Use the page as you normally do. A banner says "Recording" with the site and the time, and the requests it makes appear under <Ui>Caught so far</Ui>. The page works as normal, and mocks that are on still answer.
 4. Press <Ui>Stop and pick</Ui>. To drop the recording, press <Ui>Discard</Ui>. If it has caught requests, it asks you to confirm first.
-5. Pick the requests to mock. Calls to the same address, seen more than once, become one mock with a cue for each call. A streamed reply keeps its steps and timing.
+5. Pick the requests to mock. Calls to the same address (and the same [GraphQL operation](#graphql)), seen more than once, become one mock with a cue for each call. A streamed reply keeps its steps and timing.
 6. Name the scene in <Ui>Save as scene</Ui> and press <Ui>Make 3 mocks</Ui> (the number is how many you picked).
 
 Mocks made this way are switched off, in a new scene. Switch them on when you are ready. They match the path of each request, and work only on the site you recorded (their page URL is that site, for example `http://127.0.0.1*`; it also fits another allowed site whose host starts with the same text, such as `app.test` and `app.testing.com`). A site with an IPv6 address gets no page URL, so its mocks work on every allowed site. The pick screen names the site. To widen a mock, open it, pick <Ui>Edit as JSON</Ui> in its "…" menu and change or remove `pageUrl`.
 
-Cookies, sign-in tokens and Authorization headers are removed as the recording is read. Request header values are never recorded. A body over 1 MB is cut at 1 MB, and the recording stops by itself when it reaches its limit of requests or size.
+Cookies, sign-in tokens and Authorization headers are removed as the recording is read. Request header values are never recorded. Of a request body, a recording keeps only the GraphQL operation name. A response body over 1 MB is cut at 1 MB, and the recording stops by itself when it reaches its limit of requests or size.
 
 ## Import a HAR file
 
@@ -31,6 +31,16 @@ A HAR file is a network log. Chrome and Firefox can save one from the Network pa
 5. Press <Ui>Import 3 requests</Ui> (the number is how many you picked).
 
 The mocks are switched off, in a new scene. They work only on one site: the site of the tab you have open, or else the site the file names (the page it was saved on); a host that starts with the same text also fits. The pick screen names it; with no site found, the mocks work on every allowed site. To widen or change it, open a mock, pick <Ui>Edit as JSON</Ui> in its "…" menu and change or remove `pageUrl`. Cookies, sign-in tokens and Authorization headers never reach your mocks. Open a request to see what was removed from it.
+
+## GraphQL
+
+Every GraphQL call goes to the same address. So both a recording and a HAR file give one mock for each named operation, such as `POST /graphql GetCart`. That mock answers only its operation: its <Ui>Body match</Ui> is [GraphQL operation](/docs/match-requests#graphql-by-operation).
+
+- The name is the `operationName` field of a JSON request body. The query text and the address are not read for it.
+- All other requests are grouped by address. This includes batches (several operations in one request).
+- Variables do not split an operation. Calls of one operation with other variables are cues of one mock, in order.
+- A recording keeps only the operation name of a request body. The query, the variables and the rest are not kept.
+- A mock for the address with no operation name comes after the operation mocks. While those are on, it answers only the other calls. A call of an operation whose mock you did not pick, or switched off, gets this mock.
 
 ## Import a mock file
 

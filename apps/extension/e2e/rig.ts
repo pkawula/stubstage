@@ -26,7 +26,11 @@ export const test = base.extend<{ rig: Rig }>({
         const body = Buffer.concat(chunks).toString('utf8');
         const path = (req.url ?? '').split('?')[0]!;
         if (path.startsWith('/api/')) rig.hits.push({ method: req.method!, host: req.headers.host!.split(':')[0]!, url: req.url!, path, headers: req.headers, body, at: Date.now() });
-        if (path === '/api/echo') {
+        if (path === '/api/graphql') {
+          // Each operation its own answer; nothing else of the request comes back.
+          const op = body ? ((JSON.parse(body) as { operationName?: string }).operationName ?? null) : null;
+          res.setHeader('content-type', 'application/json').end(JSON.stringify({ op }));
+        } else if (path === '/api/echo') {
           res.setHeader('content-type', 'application/json').end(JSON.stringify({ via: 'real', method: req.method, body, type: req.headers['content-type'] ?? null, a: req.headers['x-a'] ?? null }));
         } else if (path === '/api/doc') {
           const zipped = gzipSync(DOC);
