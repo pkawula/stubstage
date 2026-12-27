@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import { parseImport, type MockFile } from '@stubstage/core/format';
 import { describe, expect, it } from 'vitest';
 import { examples, fences, prose, readGuide, readMcpGuide } from '../scripts/guide.mjs';
+import { HELP } from './commands';
 
 // Issue 196: the agent guide that ships in the package.
 const root = new URL('../../../', import.meta.url);
@@ -125,20 +126,21 @@ describe('agent guide', () => {
   });
 
   // Issue 164 AC-22.
-  it('AC-7: names validate, list, open and mcp, and no command that does not exist', () => {
-    for (const command of ['validate', 'list', 'open']) expect(guide).toContain(`npx stubstage ${command} `);
+  it('AC-7: names validate, list, import, open and mcp, and no command that does not exist', () => {
+    for (const command of ['validate', 'list', 'import', 'open']) expect(guide).toContain(`npx stubstage ${command} `);
     for (const part of ['--log', '--scene', '--headed', '--endpoint', 'Exit codes', '`ok`', '`url`', '`status`', '`scene`', '`endpoint`', '`log`', '`pid`', '`warnings`', 'browser_close']) expect(guide, part).toContain(part);
     expect(guide).toContain('Check a file you wrote or edited with `npx stubstage validate');
     // Issue 163: the MCP server exists now.
     expect(guide).toContain('npx stubstage mcp ');
     for (const text of both) {
-      expect(text).not.toMatch(/\bstubstage\s+(run|log|import)\b/i);
-      for (const m of text.matchAll(/\bnpx stubstage (\S+?)(?=[\s`])/g)) expect(['validate', 'list', 'open', 'mcp', '--help']).toContain(m[1]);
+      expect(text).not.toMatch(/\bstubstage\s+(run|log)\b/i);
+      for (const m of text.matchAll(/\bnpx stubstage (\S+?)(?=[\s`])/g)) expect(['validate', 'list', 'import', 'open', 'mcp', '--help']).toContain(m[1]);
     }
   });
 
-  it('165 AC-4: says nothing about HAR or OpenAPI import, and has the rule for writing mocks', () => {
-    for (const text of both) expect(text).not.toMatch(/OpenAPI|\bimports?\b[^.\n]*\bHAR\b|\bHAR\b[^.\n]*\bimports?\b/i);
+  it('165 AC-4: the MCP part says nothing about HAR or OpenAPI import, and the guide has the rule for writing mocks', () => {
+    // Issue 197: the command line has `import`, the MCP server has no such tool.
+    expect(mcp).not.toMatch(/OpenAPI|\bimports?\b[^.\n]*\bHAR\b|\bHAR\b[^.\n]*\bimports?\b/i);
     expect(guide).toContain('Copy the shape of a real answer you can see');
     expect(guide).toContain('one scene for each test case');
   });
@@ -146,16 +148,29 @@ describe('agent guide', () => {
   // Issue 164 AC-21.
   it.each([['packages/stubstage/README.md'], ['apps/website/src/content/docs/playwright.mdx']])('%s has a section on the command line', (path) => {
     const section = /^## Command line\n[\s\S]*?(?=^## )/m.exec(read(path))?.[0] ?? '';
-    for (const part of ['npx stubstage validate ', 'npx stubstage list ', 'npx stubstage open ', '--log', '--scene', '--headed', '--endpoint', 'gives control of the browser', '`browser_close`', 'only in', 'left as it is']) expect(section, part).toContain(part);
+    for (const part of ['npx stubstage validate ', 'npx stubstage list ', 'npx stubstage import ', 'npx stubstage open ', '--log', '--scene', '--headed', '--endpoint', 'gives control of the browser', '`browser_close`', 'only in', 'left as it is']) expect(section, part).toContain(part);
     if (path.endsWith('.md')) {
       const lines = fences(section).filter((b) => b.lang === 'json').map((b) => JSON.parse(b.body) as { ok: boolean });
-      expect(lines).toHaveLength(4);
+      expect(lines).toHaveLength(5);
+      expect(lines.filter((l) => 'added' in l)).toHaveLength(1);
+      for (const code of ['BAD_ONLY', 'WRITE_FAILED']) expect(section).toMatch(new RegExp(`^\\| \\d \\|.*\`${code}\``, 'm'));
       for (const code of ['| 0 |', '| 1 |', '| 2 |', '| 3 |']) expect(section).toContain(code);
     } else {
       expect(section).toContain('needs version 0.2.0 or newer');
       expect(section).toContain('https://github.com/pkawula/stubstage/blob/main/packages/stubstage/README.md#command-line');
       expect(fences(section)).toEqual([]);
     }
+  });
+
+  it.each<[string, string]>([
+    ['--help', HELP.replace(/\s+/g, ' ')],
+    ['README.md', part(read('packages/stubstage/README.md'), 'Command line')],
+    ['playwright.mdx', part(read('apps/website/src/content/docs/playwright.mdx'), 'Command line')],
+    ['record-and-import.mdx', read('apps/website/src/content/docs/record-and-import.mdx').split('### From the command line')[1]?.split('\n## ')[0] ?? ''],
+    ['SKILL.md', guide],
+  ])('197 AC-16: %s covers import', (name, text) => {
+    for (const has of [/stubstage import /, /--only/, /--on\b(?!ly)/, /\boff\b/, /[Ss]ecrets[^.]* removed/, /[Nn]othing is downloaded/, /only on the (recorded )?site/, /first[^.]* win\b/]) expect(text, String(has)).toMatch(has);
+    if (name !== '--help') expect(text).toContain('0.4.0 or newer');
   });
 
   it.each([['apps/website/src/content/docs/playwright.mdx'], ['packages/stubstage/README.md']])('AC-9: %s links the guide in a section on AI agents', (path) => {

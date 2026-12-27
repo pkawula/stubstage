@@ -13,13 +13,15 @@ export interface Read {
   file: MockFile;
   /** The `$schema` of the text, which the export leaves out. */
   schema: unknown;
+  /** There was no file at the path. */
+  created?: true;
 }
 
 const EMPTY = (): MockFile => ({ version: 1, mocks: [], scenes: [] });
 
 /** The file as it is now; no file at the path is a file with nothing in it. */
 export async function readStage(path: string): Promise<Read> {
-  if (!(await lstat(path).catch((e: NodeJS.ErrnoException) => (e.code === 'ENOENT' ? undefined : true)))) return { file: EMPTY(), schema: undefined };
+  if (!(await lstat(path).catch((e: NodeJS.ErrnoException) => (e.code === 'ENOENT' ? undefined : true)))) return { file: EMPTY(), schema: undefined, created: true };
   const { file, text } = await readText(path, true);
   return { file, schema: (JSON.parse(text.replace(/^\uFEFF/, '')) as { $schema?: unknown }).$schema };
 }
@@ -117,6 +119,6 @@ export async function changeFile(path: string, change: (file: MockFile) => Chang
   const made = change(read.file);
   const file = made.same ? read.file : await save(path, made.file, read.schema);
   const old = new Set(warningsFor(read.file));
-  return { id: made.id, file, warnings: warningsFor(file).filter((w) => !old.has(w)) };
+  return { id: made.id, file, created: read.created === true, warnings: warningsFor(file).filter((w) => !old.has(w)) };
 }
 

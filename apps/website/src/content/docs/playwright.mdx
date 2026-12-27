@@ -98,12 +98,23 @@ The package also has a command, for agents and scripts that need no test. It nee
 
 - `npx stubstage validate <file>` checks a mock file. A mock that is skipped as a whole is a warning.
 - `npx stubstage list <file>` shows its scenes and mocks, and which mocks are active.
+- `npx stubstage import <input> <mock file>` adds the requests of a HAR or OpenAPI file to a mock file, as mocks in a new scene.
 - `npx stubstage open <file> <url> --log <path>` opens the url in Chromium with the mocks. Add `--scene` to switch on one scene, and `--headed` to watch.
 - `npx stubstage --help` lists the options and exit codes.
 
-Each result is one line of JSON, errors too. `validate` and `list` need neither Playwright nor a browser. The [package README](https://github.com/pkawula/stubstage/blob/main/packages/stubstage/README.md#command-line) has an example of each result.
+Each result is one line of JSON, errors too. `validate`, `list` and `import` need neither Playwright nor a browser. The [package README](https://github.com/pkawula/stubstage/blob/main/packages/stubstage/README.md#command-line) has an example of each result.
 
-The exit code is 0 when done, 1 when the mock file or scene is not usable, 2 for a wrong command or option, and 3 when `open` could not start or go on.
+The exit code is 0 when done, 1 when a file, scene or `--only` value is not usable, 2 for a wrong command or option, and 3 when `open` could not start or go on, or `import` could not write the mock file.
+
+`import` needs version 0.4.0 or newer. It reads HAR, OpenAPI 3.0 to 3.2 and Swagger 2.0 files, and makes the same mocks as the side panel:
+
+- With no mock file at the path, it makes one.
+- The new mocks are off. Add `--on` to switch them on.
+- `--only "GET /users/{id}"` imports only that request. Repeat it for more. Write the path as in the OpenAPI file, or without host and query for a HAR. `--only "POST /graphql GetCart"` is one GraphQL operation.
+- Mocks already in the file come first, so they win over new ones for the same request.
+- HAR mocks answer only on the site the file was recorded on. The result names it as `site`.
+- Secrets found in a HAR are removed, and the result lists them. They cannot be kept.
+- Nothing is downloaded. Parts of an OpenAPI file that are in other files are listed as skipped.
 
 `open` prints its line once the HTML of the page is loaded, then runs until the browser closes or you stop it with Ctrl+C or SIGTERM. Mocked requests are only in the log file, which is up to date while the browser is open. The log goes to a file that must not hold other content: an empty file or an earlier log is replaced, anything else is left as it is.
 
