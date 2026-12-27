@@ -1,7 +1,7 @@
 // Install check (issue 161, AC-19): packs the package, installs the tarball with npm in new folders outside the repo (one
 // CommonJS, one ESM), type-checks a TypeScript test that imports `stubstage/playwright` and runs it headless, and runs the
 // command line there with `npx stubstage` (issue 164) and its MCP server (issue 163). The unpacked package, with no Playwright, runs
-// them too.
+// them too, and `import` (issue 197).
 // Before that it checks the files in the tarball (issue 194). With a folder as argument, the tested tarball is kept there.
 // Needs the npm registry (for Playwright and TypeScript) and Playwright's Chromium. Not part of CI; the npm release runs it.
 import { execFileSync, spawn, spawnSync } from 'node:child_process';
@@ -111,6 +111,19 @@ function validateAndList(cwd, file, cmd, ...first) {
   }
 }
 
+/** `import` (issue 197) of an OpenAPI file in YAML and of a HAR, into one new mock file. */
+function importOnce(cwd, cmd, ...first) {
+  const api = 'openapi: 3.0.0\ninfo: { title: Shop }\npaths:\n  /cart:\n    get: { responses: { 200: { description: ok } } }\n';
+  const entry = { startedDateTime: '2026-12-01T10:00:00.000Z', request: { method: 'GET', url: 'https://shop.test/cart', headers: [] }, response: { status: 200, headers: [], content: { size: 2, mimeType: 'application/json', text: '{}' } } };
+  writeFileSync(join(cwd, 'api.yaml'), api);
+  writeFileSync(join(cwd, 'shop.har'), JSON.stringify({ log: { entries: [entry] } }));
+  for (const [input, kind, created] of [['api.yaml', 'openapi', true], ['shop.har', 'har', false]]) {
+    const got = result(cwd, cmd, ...first, 'import', input, 'imported.stubstage.json', '--only', 'GET /cart', '--on');
+    expect(got.status === 0 && got.ok && got.kind === kind && got.created === created && got.added.length === 1 && got.added[0].active, `import ${input}`, got);
+  }
+  validateAndList(cwd, 'imported.stubstage.json', cmd, ...first);
+}
+
 /** `mcp` from start to end: a handshake and one `list_mocks`, over stdin and stdout. */
 function handshake(cwd, file, cmd, ...first) {
   const input = [
@@ -188,6 +201,7 @@ try {
   writeFileSync(mocks, guide.mocks);
   validateAndList(root, mocks, 'node', bare);
   await handshake(root, mocks, 'node', bare);
+  importOnce(root, 'node', bare);
   const without = result(root, 'node', bare, 'open', mocks, 'http://127.0.0.1:9', '--log', join(root, 'log.json'));
   expect(without.status === 3 && without.error.code === 'NO_PLAYWRIGHT' && without.error.message.includes('npm install --save-dev @playwright/test'), 'open without Playwright', without);
 

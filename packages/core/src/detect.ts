@@ -121,7 +121,10 @@ function yamlTop(text: string): Top {
   return { keys, complete };
 }
 
-/** A small `{...}` text that is not JSON but is a YAML flow mapping, like `{openapi: 3.0.0, paths: {}}`. */
+/**
+ * A small `{...}` text that is not JSON but is a YAML flow mapping, like `{openapi: 3.0.0, paths: {}}`.
+ * `logLevel`, here and below: a warning of the parser would write part of the text to stderr (#197).
+ */
 function yamlFlowTop(text: string): Top | undefined {
   if (text.length > SNIFF_CHARS) return undefined;
   try {
@@ -131,7 +134,7 @@ function yamlFlowTop(text: string): Top | undefined {
     // not JSON: try YAML
   }
   try {
-    const doc = parseDocument(text, { schema: 'core', prettyErrors: false });
+    const doc = parseDocument(text, { schema: 'core', prettyErrors: false, logLevel: 'error' });
     if (doc.errors.length > 0) return undefined;
     const data = doc.toJS({ maxAliasCount: 50 }) as unknown;
     if (typeof data !== 'object' || data === null || Array.isArray(data)) return undefined;
@@ -178,7 +181,7 @@ function fragmentOrUnknown(text: string, syntax: Syntax): Detected {
       }
       return classify(data, syntax);
     }
-    const doc = parseDocument(text, { schema: 'core', prettyErrors: false, merge: true });
+    const doc = parseDocument(text, { schema: 'core', prettyErrors: false, merge: true, logLevel: 'error' });
     const bad = doc.errors[0];
     if (bad) {
       const pos = bad.linePos?.[0] ?? (bad.pos ? lineCol(text, bad.pos[0]) : undefined);
@@ -239,3 +242,15 @@ export function detectImport(raw: string): Detected {
   if (!top.complete) return { kind: 'unknown' };
   return fragmentOrUnknown(text, syntax);
 }
+
+/** A file that is not text: NUL bytes, or many characters that did not decode. Looked at in the first 8 KB only. */
+function binary(text: string): boolean {
+  const head = text.slice(0, 8192);
+  if (head.includes('\u0000')) return true;
+  let bad = 0;
+  for (let i = 0; i < head.length; i++) if (head.charCodeAt(i) === 0xfffd) bad++;
+  return head.length > 0 && bad / head.length > 0.05;
+}
+
+/** `detectImport`, with a binary file read as unknown (not as broken YAML). */
+export const detectText = (text: string): Detected => (binary(text) ? { kind: 'unknown' } : detectImport(text));

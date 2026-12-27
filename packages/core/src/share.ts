@@ -344,3 +344,19 @@ export function planImport(current: MockFile, incoming: MockFile, choices: Choic
   }
   return { file: { version: FORMAT_VERSION, mocks, scenes }, notes, counts };
 }
+
+/**
+ * `incoming` with its scenes renamed so none takes a name already used (`existing`, or an earlier scene of `incoming`):
+ * "Shop API" becomes "Shop API (2)", then "(3)"… Names are compared trimmed and case-sensitive (#92). Mocks are not moved.
+ */
+export function uniqueScenes<F extends Pick<MockFile, 'scenes'>>(incoming: F, existing: readonly { name: string }[]): F {
+  const taken = new Set(existing.map((s) => s.name.trim()));
+  const scenes = incoming.scenes.map((s) => {
+    const base = s.name.trim();
+    let name = base;
+    for (let n = 2; taken.has(name); n++) name = `${base} (${n})`;
+    taken.add(name);
+    return name === s.name ? s : { ...s, name };
+  });
+  return { ...incoming, scenes };
+}

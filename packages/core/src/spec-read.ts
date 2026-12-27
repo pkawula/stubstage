@@ -83,7 +83,7 @@ export function parseText(raw: string): Parsed {
       }
     } else {
       syntax = 'YAML';
-      const doc = parseDocument(text, { schema: 'core', prettyErrors: false, merge: true });
+      const doc = parseDocument(text, { schema: 'core', prettyErrors: false, merge: true, logLevel: 'error' });
       const bad = doc.errors[0];
       if (bad) {
         const pos = bad.linePos?.[0] ?? (bad.pos ? lineCol(text, bad.pos[0]) : undefined);

@@ -32,6 +32,21 @@ A HAR file is a network log. Chrome and Firefox can save one from the Network pa
 
 The mocks are switched off, in a new scene. They work only on one site: the site of the tab you have open, or else the site the file names (the page it was saved on); a host that starts with the same text also fits. The pick screen names it; with no site found, the mocks work on every allowed site. To widen or change it, open a mock, pick <Ui>Edit as JSON</Ui> in its "…" menu and change or remove `pageUrl`. Cookies, sign-in tokens and Authorization headers never reach your mocks. Open a request to see what was removed from it.
 
+### From the command line
+
+The [`stubstage` package](/docs/playwright#command-line) makes the same mocks with no side panel, from a HAR or an OpenAPI file. It needs version 0.4.0 or newer:
+
+```sh
+npx stubstage import shop.har mocks.stubstage.json --only "GET /api/cart" --on
+```
+
+- The mocks go in a new scene of the mock file. Mocks already in the file come first, so they win over new ones for the same request.
+- They are off, unless you add `--on`.
+- `--only` picks a request by method and path. Repeat it for more, or leave it out to import all of them.
+- Mocks from a HAR file answer only on the site it was recorded on.
+- Secrets found in a HAR file are removed, and cannot be kept.
+- Nothing is downloaded: links in an OpenAPI file to other files are skipped.
+
 ## GraphQL
 
 Every GraphQL call goes to the same address. So both a recording and a HAR file give one mock for each named operation, such as `POST /graphql GetCart`. That mock answers only its operation: its <Ui>Body match</Ui> is [GraphQL operation](/docs/match-requests#graphql-by-operation).
