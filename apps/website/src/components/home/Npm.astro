@@ -1,0 +1,23 @@
+---
+import { DOCS_NPM_URL, NPM_URL } from '../../lib/site';
+---
+<section class="npm" aria-labelledby="npm-title">
+  <div class="inner">
+    <div class="copy">
+      <h2 id="npm-title" class="h2">Use your mocks in tests</h2>
+      <p>The npm package <code class="name">stubstage</code> plays your mock files in Playwright and Cypress tests, without the extension. It also has a command line, and an MCP server for AI agents.</p>
+      <code class="command">npm install --save-dev stubstage</code>
+      <div class="links">
+        <a class="btn btn-primary" href={DOCS_NPM_URL}>How to install it</a>
+        <a class="btn btn-outline" href={NPM_URL}>See it on npm</a>
+      </div>
+    </div>
+  </div>
+</section>
+<style>
+  .npm { background: var(--ticket); color: var(--velvet); }
+  .copy { display: flex; flex-direction: column; gap: 18px; max-width: 640px; }
+  .name { font-family: var(--font-mono); font-size: 0.86em; }
+  .command { align-self: flex-start; max-width: 100%; font-family: var(--font-mono); font-size: 13px; background: var(--velvet); color: var(--ticket); border-radius: 8px; padding: 12px; overflow-wrap: anywhere; }
+  .links { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 6px; }
+</style>

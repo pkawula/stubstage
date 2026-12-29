@@ -30,7 +30,8 @@ const INTRO = 'Stubstage is a browser extension that answers your app’s reques
 const HOME_ORDER = [
   'Decide what your API says next', INTRO, 'Add to Chrome, free', 'Your app', 'GET /api/orders/1042',
   'Watch it work', 'Reproduce it, see it, share it', 'Let AI find the cases you missed', 'Try it before you wire it in',
-  'Refresh the token after a 401 and try again', 'Questions people ask first', 'Break your app before your users do', 'Add to Chrome, free',
+  'Refresh the token after a 401 and try again',
+  'Use your mocks in tests', 'npm install --save-dev stubstage', 'Questions people ask first', 'Break your app before your users do', 'Add to Chrome, free',
 ];
 
 export const attr = (/** @type {string} */ tag, /** @type {string} */ name) => new RegExp(`\\s${name}="([^"]*)"`).exec(tag)?.[1];
@@ -92,6 +93,9 @@ export function homeProblems(/** @type {string} */ html) {
   const lab = /<section\b[^>]*aria-labelledby="lab-title"[^>]*>([\s\S]*?)<\/section>/.exec(html)?.[1] ?? '';
   if ([...(/<ol\b[^>]*>([\s\S]*?)<\/ol>/.exec(lab)?.[1] ?? '').matchAll(/<li\b/g)].length !== 3) problems.push('the lab section has no 3 steps');
   if (!textOf(lab).includes('Refresh the token after a 401 and try again')) problems.push('the lab section has no sample case card');
+  // npm-on-site AC-5: the npm section links to the package.
+  const npm = /<section\b[^>]*aria-labelledby="npm-title"[^>]*>([\s\S]*?)<\/section>/.exec(html)?.[1] ?? '';
+  if (!linkTo(npm, 'See it on npm', 'https://www.npmjs.com/package/stubstage')) problems.push('no "See it on npm" link to the npm package in the npm section');
   return problems;
 }
 
