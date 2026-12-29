@@ -17,8 +17,8 @@ export interface Ctx {
   /** Errors of the last save try, kept up to date while the form changes. */
   errors: readonly FieldError[];
   /** Mistakes the form itself knows (a box of JSON that does not parse), by dotted path. */
-  bad: Readonly<Record<string, string>>;
-  setBad(path: string, message: string | undefined): void;
+  bad: Readonly<Record<string, Bad>>;
+  setBad(path: string, bad: Bad | undefined): void;
   scenes: readonly SceneDef[];
   /** The cue (from 1) that last answered in this tab, when the mock is as saved. */
   played?: number;
@@ -26,6 +26,11 @@ export interface Ctx {
   fresh?: boolean;
   /** "Fill body" (issue 27): the endpoints of the kept API file and the seed of this editor. */
   fill?: Fill;
+}
+/** What a broken box holds: it is kept with the error, so both move and go together (#235). */
+export interface Bad {
+  message: string;
+  text: string;
 }
 export interface Fill {
   endpoints: readonly ApiEndpoint[];
@@ -46,7 +51,7 @@ export const idOf = (path: Path) => `f-${path.join('-')}`;
 export function useErr(path: Path, extra: readonly string[] = []) {
   const { errors, bad } = useForm();
   const k = key(path);
-  const messages = [...errors.filter((e) => e.path === k).map((e) => e.message), ...(bad[k] ? [bad[k]] : []), ...extra];
+  const messages = [...errors.filter((e) => e.path === k).map((e) => e.message), ...(bad[k] ? [bad[k].message] : []), ...extra];
   const id = idOf(path);
   return {
     id,
@@ -70,7 +75,6 @@ export function useText(value: unknown, show: (v: unknown) => string) {
   }
   return {
     text,
-    type: setText,
     edit(t: string, v: unknown) {
       setText(t);
       setSeen(v);
@@ -150,9 +154,9 @@ export function Area({ path, label, optional, rows = 4 }: { path: Path; label: R
   );
 }
 
-/** A box of JSON. A value that does not parse stays in the box with its error; the saved value is the last good one, and saving is refused. */
+/** A box of JSON. Text that does not parse stays in the box with its error; the saved value is the last good one, and saving is refused. */
 export function JsonBox({ path, label, optional }: { path: Path; label: string; /** An empty box removes the value instead of being a mistake. */ optional?: boolean }) {
-  const { mock, set, setBad } = useForm();
+  const { mock, set, bad, setBad } = useForm();
   const e = useErr(path);
   const v = getIn(mock, path);
   const t = useText(v, (x) => (x === undefined ? '' : JSON.stringify(x, null, 2)));
@@ -165,7 +169,7 @@ export function JsonBox({ path, label, optional }: { path: Path; label: string; 
         rows={5}
         spellCheck={false}
         {...e.props}
-        value={t.text}
+        value={bad[key(path)]?.text ?? t.text}
         onChange={(ev) => {
           const raw = ev.target.value;
           if (optional && raw.trim() === '') {
@@ -180,8 +184,7 @@ export function JsonBox({ path, label, optional }: { path: Path; label: string; 
             setBad(key(path), undefined);
             set(path, parsed);
           } catch (err) {
-            t.type(raw);
-            setBad(key(path), ui.common.notValidJson({ message: err instanceof Error ? err.message : String(err) }));
+            setBad(key(path), { message: ui.common.notValidJson({ message: err instanceof Error ? err.message : String(err) }), text: raw });
           }
         }}
       />

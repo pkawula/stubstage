@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { MockDef } from '@stubstage/core/format';
 import {
   addCue, bodyKindOf, bodyMatchOf, bodyMatchType, switchBodyMatch, conflictOf, copyCue, cuesOf, deleteCue, describe as words, getIn, isDirty, keepDraft, loaderErrors, moveCue, parseDraft, parseText, pretty, readDraft, refault, retypeCue, saveErrors, setIn,
-  startMock, starts, tidy, withBody, type Draft, type DraftArea, type J,
+  startMock, starts, tidy, withBody, keptBad, type Draft, type DraftArea, type J,
 } from './editor';
 import { DRAFT_KEY } from './keys';
 
@@ -241,5 +241,52 @@ describe('gh-51: the body condition', () => {
     expect(words('match.body.json.operationName')).toBe('Operation name');
     expect(words('match.body.json.variables')).toBe('Variables (JSON, optional)');
     expect(words('match.body.json')).toBe('Body has this JSON');
+  });
+});
+
+describe('#235: mistakes of JSON boxes follow their boxes', () => {
+  const reply = (json: unknown): J => ({ type: 'response', status: 200, json });
+  const of = (...cues: J[]): J => ({ sequence: { pick: 'order', cues } });
+  const at = (i: number) => `sequence.cues.${i}.json`;
+  const three = of(reply(null), reply(null), reply(null));
+
+  it('#235 AC-4 AC-7: an error follows its cue through delete and move, also with equal bodies', () => {
+    expect(keptBad({ [at(1)]: 'x' }, three, deleteCue(three, 0))).toEqual({ [at(0)]: 'x' });
+    expect(keptBad({ [at(1)]: 'x' }, three, moveCue(three, 1, -1))).toEqual({ [at(0)]: 'x' });
+    expect(keptBad({ [at(1)]: 'x' }, three, moveCue(three, 1, 1))).toEqual({ [at(2)]: 'x' });
+    expect(keptBad({ [at(1)]: 'x' }, three, moveCue(three, 2, -1))).toEqual({ [at(2)]: 'x' });
+  });
+  it('#235 AC-5: the error of a deleted cue goes', () => {
+    expect(keptBad({ [at(1)]: 'x' }, three, deleteCue(three, 1))).toEqual({});
+  });
+  it('#235 AC-6: a copy before moves the error; the copy of a broken cue gets none', () => {
+    expect(keptBad({ [at(1)]: 'x' }, three, copyCue(three, 0))).toEqual({ [at(2)]: 'x' });
+    expect(keptBad({ [at(1)]: 'x' }, three, copyCue(three, 1))).toEqual({ [at(1)]: 'x' });
+  });
+  it('#235 AC-8: two errors swap places or lose one', () => {
+    const two = { [at(0)]: 'a', [at(1)]: 'b' };
+    expect(keptBad(two, three, moveCue(three, 0, 1))).toEqual({ [at(1)]: 'a', [at(0)]: 'b' });
+    expect(keptBad(two, three, deleteCue(three, 0))).toEqual({ [at(0)]: 'b' });
+  });
+  it('#235 AC-3: an error stays when another part changes', () => {
+    const bad = { [at(0)]: 'x', 'match.body.json': 'm' };
+    expect(keptBad(bad, three, addCue(three))).toEqual(bad);
+    expect(keptBad(bad, three, setIn(three, ['sequence', 'cues', 0, 'delay'], 0) as J)).toEqual(bad);
+    expect(keptBad(bad, three, setIn(three, ['sequence', 'cues', 1], retypeCue(reply(null), 'real')) as J)).toEqual(bad);
+    const cut = of({ type: 'fault', kind: 'cut-body', bytes: 1, json: {} });
+    expect(keptBad({ [at(0)]: 'x' }, cut, addCue(cut))).toEqual({ [at(0)]: 'x' });
+  });
+  it('#235 AC-9: an error goes with its box', () => {
+    const bad = { [at(0)]: 'x', [at(1)]: 'y' };
+    for (const next of [retypeCue(reply(null), 'real'), withBody(reply(null), 'text')]) {
+      expect(keptBad(bad, three, setIn(three, ['sequence', 'cues', 0], next) as J)).toEqual({ [at(1)]: 'y' });
+    }
+    expect(keptBad(bad, three, setIn(three, ['sequence'], undefined) as J)).toEqual({});
+    const change: J = { request: { body: { type: 'replace', json: {} } }, response: { body: { type: 'json-patch', ops: [] } } };
+    const both = { 'request.body.json': 'a', 'response.body.ops': 'b' };
+    expect(keptBad(both, change, change)).toEqual(both);
+    expect(keptBad(both, change, setIn(change, ['request', 'body'], { type: 'merge-patch', patch: {} }) as J)).toEqual({ 'response.body.ops': 'b' });
+    expect(keptBad(both, change, setIn(change, ['response', 'body'], undefined) as J)).toEqual({ 'request.body.json': 'a' });
+    expect(keptBad({ 'response.body.patch': 'p' }, change, setIn(change, ['response', 'body'], { type: 'merge-patch', patch: {} }) as J)).toEqual({ 'response.body.patch': 'p' });
   });
 });
