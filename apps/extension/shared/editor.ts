@@ -130,6 +130,38 @@ export function refault(cue: J, kind: FaultKind): J {
   return kind === 'cut-body' ? { type: 'fault', kind, bytes: 10, ...keep, ...pick(cue, ['status', 'headers', ...BODY]) } : { type: 'fault', kind, ...keep };
 }
 
+// --- mistakes of JSON boxes (#235) ---
+const CUE_JSON = /^sequence\.cues\.(\d+)\.json$/;
+const CHANGE_BOX = /^(request|response)\.body\.(json|ops|patch)$/;
+const CHANGE_TYPE: Record<string, string> = { json: 'replace', ops: 'json-patch', patch: 'merge-patch' };
+
+/**
+ * The mistakes to hold after the mock changed shape from `before` to `after`, keyed by the path of their box. A cue's mistake
+ * follows the cue (moving, copying and deleting keep the cue objects); a mistake goes with its box. Body match boxes keep theirs
+ * here: picking another type clears them (gh-51).
+ */
+export function keptBad<T>(bad: Readonly<Record<string, T>>, before: J, after: J): Record<string, T> {
+  const old = cuesOf(before);
+  const now = cuesOf(after);
+  const out: Record<string, T> = {};
+  for (const [path, mistake] of Object.entries(bad)) {
+    const cue = CUE_JSON.exec(path);
+    const change = CHANGE_BOX.exec(path);
+    if (cue) {
+      const i = Number(cue[1]);
+      let k = now.indexOf(old[i]!);
+      // Not the same object: the cue was edited where it is (same number of cues, same body), or it is gone.
+      if (k < 0 && old.length === now.length && Object.is(old[i]?.json, now[i]?.json)) k = i;
+      const at = now[k];
+      if (at && (at.type === 'response' || (at.type === 'fault' && at.kind === 'cut-body')) && at.json !== undefined) out[`sequence.cues.${k}.json`] = mistake;
+    } else if (change) {
+      const body = getIn(after, [change[1]!, 'body']);
+      if (isRecord(body) && body.type === CHANGE_TYPE[change[2]!] && body[change[2]!] !== undefined) out[path] = mistake;
+    } else if (path.startsWith('match.body.')) out[path] = mistake;
+  }
+  return out;
+}
+
 // --- the body condition (gh-51) ---
 /** `kept`: a condition the form cannot show (anything other than exactly `{ json }`). */
 export type BodyMatch = 'any' | 'graphql' | 'json' | 'kept';

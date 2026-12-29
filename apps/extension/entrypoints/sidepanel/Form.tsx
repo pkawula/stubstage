@@ -8,7 +8,7 @@ import { canonStreams } from '../../shared/stream-editor';
 import { text } from '../../shared/text/text';
 import { foldLine } from '../../shared/text/compose';
 import { applyFill, fillSchema } from '../../shared/sample-fill';
-import { Area, Form_, Headers, idOf, JsonBox, Num, Pick, Text, useErr, useForm, type Fill } from './fields';
+import { Area, Form_, Headers, idOf, JsonBox, Num, Pick, Text, useErr, useForm, type Bad, type Fill } from './fields';
 import { FillMenu } from './FillMenu';
 import { Fold } from './Fold';
 import { OpenIcon } from './icons';
@@ -27,7 +27,7 @@ const bodyOptions = (): readonly (readonly [string, string])[] => [
  * `cue`: a response cue; with a kept API file that lists a schema for its status, "Fill body" fills it (issue 27).
  */
 function Body({ holder, label, required, cue }: { holder: Path; label: string; required?: boolean; cue?: number }) {
-  const { mock, reshape, update, fill } = useForm();
+  const { mock, reshape, update, fill, setBad } = useForm();
   const value = getIn(mock, holder);
   const kind = bodyKindOf(value);
   const options: readonly (readonly [string, string])[] = [...(required && kind !== 'none' ? [] : [['none', required ? text.form.chooseKind : text.form.noBody] as const]), ...bodyOptions()];
@@ -35,7 +35,11 @@ function Body({ holder, label, required, cue }: { holder: Path; label: string; r
   return (
     <>
       {schema && fill && cue !== undefined && (
-        <FillMenu title={label} schema={schema} seed={fill.seed} setSeed={fill.setSeed} onPick={(item) => update((m) => applyFill(m, cue, item.result.bodies))} body={isRecord(value) ? value.json : undefined} />
+        <FillMenu title={label} schema={schema} seed={fill.seed} setSeed={fill.setSeed} onPick={(item) => {
+          update((m) => applyFill(m, cue, item.result.bodies));
+          // The body is rewritten, also when the new value equals the old one.
+          setBad([...holder, 'json'].join('.'), undefined);
+        }} body={isRecord(value) ? value.json : undefined} />
       )}
       <Pick path={[...holder, 'body-kind']} label={text.form.bodyKind({ label })} value={kind} options={options} onChange={(k) => reshape(holder, withBody(isRecord(value) ? value : {}, k as BodyKind))} />
       {kind === 'json' && <JsonBox path={[...holder, 'json']} label={text.form.bodyJson({ label })} />}
@@ -473,8 +477,8 @@ export interface FormProps {
   /** `reshape`: a part changed shape, so mistakes held for the old parts go. */
   change(mock: J, reshape?: boolean): void;
   errors: readonly FieldError[];
-  bad: Readonly<Record<string, string>>;
-  setBad(path: string, message: string | undefined): void;
+  bad: Readonly<Record<string, Bad>>;
+  setBad(path: string, bad: Bad | undefined): void;
   scenes: readonly SceneDef[];
   played?: number;
   fill?: Fill;
