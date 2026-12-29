@@ -12,7 +12,7 @@ npm install --save-dev stubstage @playwright/test
 npx playwright install chromium
 ```
 
-In a Cypress project, install as in `cypress.md` instead.
+In a Cypress project, install as in `cypress.md` instead. `open` and the MCP server still need `@playwright/test`.
 
 Which one: a Playwright test (or a Cypress test, where the project uses Cypress) for a check to run again; `open` for one page load; the MCP server to click through a page and change mocks.
 

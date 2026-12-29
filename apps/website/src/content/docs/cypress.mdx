@@ -28,7 +28,7 @@ describe('checkout', () => {
 });
 ```
 
-Call `cy.stubstage` before `cy.visit`. The mocks apply to the pages loaded after the call, also after reloads and navigations, and they are there before the first script of the page runs.
+Call `cy.stubstage` before `cy.visit`. The mocks apply to the pages loaded after the call, also after reloads and navigations, and on a page with a `<head>` tag they are there before its first script runs.
 
 A relative file path starts at the Cypress project folder, as in `cy.readFile`. A file with a mistake fails the test, and the message names each problem and its place.
 

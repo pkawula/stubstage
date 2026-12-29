@@ -50,6 +50,12 @@ describe('package', () => {
   it('#233 AC-14: the install does not run the build script of Cypress', () => {
     expect(read('../../pnpm-workspace.yaml')).toMatch(/^ {2}cypress: false$/m);
   });
+  it('#233 AC-17: the READMEs, the architecture notes and the description cover Cypress', () => {
+    expect(pkg.description).toContain('Cypress');
+    for (const part of ['cy.stubstage(', 'https://stubstage.com/docs/cypress']) expect(read('README.md'), part).toContain(part);
+    expect(/^\| `packages\/stubstage` \|.*$/m.exec(read('../../README.md'))?.[0]).toContain('https://stubstage.com/docs/cypress');
+    expect(read('../../docs/ARCHITECTURE.md')).toContain('stubstage/cypress');
+  });
   it('#233 AC-15: CONTRIBUTING.md lists the Cypress tests as a manual check', () => {
     expect(read('../../CONTRIBUTING.md')).toContain('pnpm test:cypress');
   });

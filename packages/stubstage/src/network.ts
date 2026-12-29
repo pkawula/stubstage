@@ -105,8 +105,6 @@ function trackFrames(shared: boolean) {
   };
 }
 
-/** The mocks whose network changes can be made. */
-
 export interface Network {
   /** The changes of another file, from the next request on. Those of a request already on its way stay. */
   update(file: MockFile): void;
