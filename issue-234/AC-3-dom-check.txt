@@ -1,0 +1,75 @@
+[
+ {
+  "tool": "tweak",
+  "label": "desktop",
+  "intro": "Pick Tweak if you need Firefox or Edge. Pick Stubstage if you need answers that change over time, WebSocket messages, or a tool with no paid plans.",
+  "graphqlRows": 1,
+  "cells": [
+   "GraphQL by operation",
+   "By operation name, with optional variables",
+   "By operation name, from the Basic plan"
+  ],
+  "href": "/docs/match-requests",
+  "dest": {
+   "url": "/docs/match-requests",
+   "h1": "Match requests"
+  },
+  "overflow": 0,
+  "mentions": 0,
+  "errs": []
+ },
+ {
+  "tool": "requestly",
+  "label": "desktop",
+  "intro": "Pick Requestly if you need hosted mocks, team workspaces or Firefox today. Pick Stubstage if you need answers that change over time, streams, or your mocks kept on your own computer.",
+  "graphqlRows": 1,
+  "cells": [
+   "GraphQL by operation",
+   "By operation name, with optional variables",
+   "Yes, by operation name"
+  ],
+  "href": "/docs/match-requests",
+  "dest": {
+   "url": "/docs/match-requests",
+   "h1": "Match requests"
+  },
+  "overflow": 0,
+  "mentions": 0,
+  "errs": []
+ },
+ {
+  "tool": "mokku",
+  "label": "desktop",
+  "intro": "Pick Mokku if you want responses written as JavaScript functions, or a panel inside Chrome DevTools. Pick Stubstage if you need answers that change over time, streams, WebSocket messages or HAR import.",
+  "graphqlRows": 1,
+  "cells": [
+   "GraphQL",
+   "By operation name, with optional variables",
+   "Queries and mutations"
+  ],
+  "href": "/docs/match-requests",
+  "dest": {
+   "url": "/docs/match-requests",
+   "h1": "Match requests"
+  },
+  "overflow": 0,
+  "mentions": 0,
+  "errs": []
+ },
+ {
+  "tool": "tweak",
+  "label": "mobile",
+  "intro": "Pick Tweak if you need Firefox or Edge. Pick Stubstage if you need answers that change over time, WebSocket messages, or a tool with no paid plans.",
+  "graphqlRows": 1,
+  "cells": [
+   "GraphQL by operation",
+   "By operation name, with optional variables",
+   "By operation name, from the Basic plan"
+  ],
+  "href": "/docs/match-requests",
+  "dest": null,
+  "overflow": 0,
+  "mentions": 0,
+  "errs": []
+ }
+]
