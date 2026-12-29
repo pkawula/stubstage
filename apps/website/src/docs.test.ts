@@ -317,3 +317,33 @@ describe('docs content (AC-5, AC-6)', () => {
     }
   });
 });
+
+describe('npm-on-site: Install page', () => {
+  const text = () => readFileSync(join(PAGES, 'install.mdx'), 'utf8');
+  const section = () => /^## Install the npm package\n[\s\S]*?(?=^## )/m.exec(text())?.[0] ?? '';
+  it('npm-on-site AC-1: the section sits between "Allow a site" and "Next", with the copy; the extension steps stay', () => {
+    expect([...text().matchAll(/^## (.+)$/gm)].map((m) => m[1])).toEqual(['Add it to Chrome', 'Pin the icon', 'Allow a site', 'Install the npm package', 'Next']);
+    expect(section().trim()).toBe(`## Install the npm package
+
+The npm package [\`stubstage\`](https://www.npmjs.com/package/stubstage) plays your mock files without the extension. It needs Node 22 or newer. In your project folder, run:
+
+\`\`\`bash
+npm install --save-dev stubstage
+\`\`\`
+
+Then open the page for what you want to do. It says what else to install.
+
+- [Playwright](/docs/playwright): use a mock file in Playwright tests.
+- [Cypress](/docs/cypress): use a mock file in Cypress end-to-end tests. Needs stubstage 0.5.0 or newer.
+- [Command line](/docs/playwright#command-line): check a mock file, fill it from a HAR or OpenAPI file, or open a page with it.
+- [MCP server](/docs/mcp): let an AI agent change mocks in an open browser and read the log.`);
+    expect(text()).toContain('1. Select [Add to Chrome, free](/install).');
+    expect(text()).toContain('3. Press <Ui>Turn on and reload</Ui>.');
+  });
+  it('npm-on-site AC-2: the section links to npm, Playwright, Cypress, the command line and MCP', () => {
+    expect([...section().matchAll(/\]\(([^)]+)\)/g)].map((m) => m[1])).toEqual([
+      'https://www.npmjs.com/package/stubstage', '/docs/playwright', '/docs/cypress', '/docs/playwright#command-line', '/docs/mcp',
+    ]);
+    expect(readFileSync(join(PAGES, 'playwright.mdx'), 'utf8')).toMatch(/^## Command line$/m);
+  });
+});

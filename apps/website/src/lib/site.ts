@@ -11,6 +11,9 @@ export const COMPARE_URL = '/compare';
 export const ARTICLES_URL = '/articles';
 /** "How the lab works" goes to the docs page about the lab. */
 export const DOCS_LAB_URL = '/docs/test-lab';
+/** The npm package, and the section of the Install page about it. */
+export const NPM_URL = 'https://www.npmjs.com/package/stubstage';
+export const DOCS_NPM_URL = `${DOCS_URL}#install-the-npm-package`;
 /** Counted redirect to the store listing (#41). */
 export const INSTALL_URL = '/install';
 export const OG_IMAGE = 'https://stubstage.com/og.png';

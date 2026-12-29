@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { contrast } from './lib/contrast';
 import { DONATE_URL } from '@stubstage/core/donate-link';
 import { requestLanguageUrl } from '@stubstage/core/issue-link';
-import { canonicalUrl, isCurrent, DOCS_LAB_URL, DOCS_URL, FOOTER_LINKS, FOOTER_NOTE, INSTALL_URL, NAV, OG_IMAGE } from './lib/site';
+import { canonicalUrl, isCurrent, DOCS_LAB_URL, DOCS_NPM_URL, DOCS_URL, NPM_URL, FOOTER_LINKS, FOOTER_NOTE, INSTALL_URL, NAV, OG_IMAGE } from './lib/site';
 import { textOf } from '../scripts/smoke.mjs';
 
 const here = (p: string) => fileURLToPath(new URL(p, import.meta.url));
@@ -320,7 +320,7 @@ describe('landing page layout and links (AC-2, AC-8, AC-9)', () => {
     expect(INSTALL_URL).toBe('/install');
   });
   it('white text sits on the darker red only (AC-11)', () => {
-    for (const f of ['Hero', 'FinalCta', 'Lab', 'Watch', 'Ai', 'Faq', 'Features', 'Curtains']) {
+    for (const f of ['Hero', 'FinalCta', 'Lab', 'Npm', 'Watch', 'Ai', 'Faq', 'Features', 'Curtains']) {
       const css = read(`./components/home/${f}.astro`).split('<style>')[1] ?? '';
       expect(css).not.toMatch(/var\(--curtain\)[^;]*;[^}]*color: #fff|background: var\(--curtain\)/);
     }
@@ -454,5 +454,22 @@ describe('privacy page: data that leaves the browser (#149)', () => {
     const home = read('./components/home/Ai.astro');
     expect(home).not.toContain('It stays on your computer');
     expect(home).toContain('It goes only to the provider you chose. We have no server that could receive it.');
+  });
+});
+
+describe('npm-on-site: homepage section', () => {
+  const npm = () => read('./components/home/Npm.astro');
+  it('npm-on-site AC-3: its own section between the lab and the questions, with the copy', () => {
+    expect(read('./pages/index.astro')).toMatch(/<Lab \/>\s*<Npm \/>\s*<Faq \/>/);
+    expect(npm()).toMatch(/<h2 id="npm-title" class="h2">Use your mocks in tests<\/h2>/);
+    expect(textOf(npm().split('---')[2]?.split('<style>')[0] ?? '')).toContain('The npm package stubstage plays your mock files in Playwright and Cypress tests, without the extension. It also has a command line, and an MCP server for AI agents. npm install --save-dev stubstage How to install it See it on npm');
+    expect(npm()).not.toMatch(/<h3|<script|#[0-9a-f]{3,6}\b|target=|<img/i);
+  });
+  it('npm-on-site AC-4: it links to npm (same tab) and the Install page section, from constants', () => {
+    expect(NPM_URL).toBe('https://www.npmjs.com/package/stubstage');
+    expect(DOCS_NPM_URL).toBe('/docs#install-the-npm-package');
+    expect(npm()).toContain('<a class="btn btn-primary" href={DOCS_NPM_URL}>How to install it</a>');
+    expect(npm()).toContain('<a class="btn btn-outline" href={NPM_URL}>See it on npm</a>');
+    expect(npm()).not.toMatch(/"\/docs|npmjs\.com/);
   });
 });

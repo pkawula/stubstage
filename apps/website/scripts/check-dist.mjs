@@ -104,6 +104,12 @@ export function articleProblems(/** @type {string} */ html, /** @type {string} *
   }
   return problems;
 }
+/** The homepage links to the npm section of the Install page, and the built page has that anchor (npm-on-site AC-4). */
+export function anchorProblems(/** @type {string} */ home, /** @type {string} */ install) {
+  const id = 'install-the-npm-package';
+  if (!home.includes(`href="/docs#${id}"`)) return [`index.html: no link to /docs#${id}`];
+  return new RegExp(`\\sid="${id}"`).test(install) ? [] : [`docs.html: no id="${id}", which index.html links to`];
+}
 /** The pages that ship one module script, with their title and the budget for all their JS together, gzipped (gh-38 AC-14). */
 export const SCRIPT_PAGES = {
   'index.html': { title: HOME_TITLE, budget: JS_BUDGET },
@@ -691,6 +697,11 @@ function main() {
     if (extname(file) === '.html' || extname(file) === '.js') problems.push(...storageProblems(raw, name));
     if (name.startsWith('pagefind/') && extname(file) === '.js') problems.push(...pagefindCodeProblems(raw, name));
     if (extname(file) === '.css') problems.push(...foreignCssRefs(raw).map((r) => `${name}: ${r} (another host)`));
+  }
+  try {
+    problems.push(...anchorProblems(read('index.html'), read('docs.html')));
+  } catch {
+    // a missing page is reported below
   }
   const readJs = (/** @type {string} */ path) => {
     try {
