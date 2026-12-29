@@ -181,7 +181,7 @@ describe('privacy page: feedback from the extension (#59 AC-16)', () => {
     const t = page();
     const s4 = t.slice(t.indexOf('4. When you contact us'), t.indexOf('5. Chrome Web Store'));
     expect(s4).toContain('Feedback from the extension is a GitHub issue or an email that you review and send yourself. Stubstage sends nothing.');
-    expect(t).toContain('Last updated: 24 December 2026');
+    expect(t).toContain('Last updated: 29 December 2026');
   });
 });
 
@@ -430,8 +430,8 @@ describe('privacy page: data that leaves the browser (#149)', () => {
     expect(t).toMatch(/change or clear the page address/);
     expect(t).toMatch(/HAR file with no known site makes mocks for every site you allowed/);
   });
-  it('AC-6: dated 24 December 2026', () => {
-    expect(page()).toContain('Last updated: 24 December 2026');
+  it('AC-6: dated 29 December 2026', () => {
+    expect(page()).toContain('Last updated: 29 December 2026');
   });
   it('AC-7..10: README, MARKETING, LISTING and the home page say the same', () => {
     const readme = read('../../../README.md');
