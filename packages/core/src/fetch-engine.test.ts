@@ -610,3 +610,120 @@ describe('patches', () => {
     expect(Object.getPrototypeOf(JSON.parse(out))).toBe(Object.prototype);
   });
 });
+
+describe('#236 early calls and body conditions', () => {
+  afterEach(() => void vi.useRealTimers());
+
+  const bodyMock = (body: object): MockDef => mock({ match: { body }, sequence: { pick: 'order', cues: [reply({ text: 'mocked' })] } });
+  const A = '{"operationName":"A"}';
+  const B = '{"operationName":"B"}';
+  const onA = bodyMock({ json: { operationName: 'A' } });
+  const post = (body: BodyInit, headers: Record<string, string> = {}) => ({ method: 'POST', body, headers, duplex: 'half' }) as RequestInit;
+  const req = (body: BodyInit, headers?: Record<string, string>) => new Request(API, post(body, headers));
+  const finite = (text: string) => new ReadableStream<Uint8Array>({ start: (c) => (c.enqueue(new TextEncoder().encode(text)), c.close()) });
+  const form = (value: string) => {
+    const f = new FormData();
+    f.set('a', value);
+    return f;
+  };
+  /** A page whose mocks have not arrived yet. */
+  function waiting() {
+    const real = realOf();
+    const page = { fetch: real as typeof fetch };
+    return { real, page, stage: installFetch(page) };
+  }
+  /** Calls fetch before the mocks arrive, then gives them. */
+  async function early(m: MockDef, input: RequestInfo | URL, init?: RequestInit) {
+    const { real, page, stage } = waiting();
+    const pending = page.fetch(input, init);
+    stage.setMocks([m]);
+    return { text: await (await pending).text(), real };
+  }
+  /** The body the real server got, from whatever arguments the real fetch was called with. */
+  const got = (real: ReturnType<typeof realOf>) => new Request(...(real.mock.calls[0]! as [RequestInfo, RequestInit?])).text();
+
+  it('#236 AC-1: an early Request matches by its body', async () => {
+    const { text, real } = await early(onA, req(A));
+    expect(text).toBe('mocked');
+    expect(real).not.toHaveBeenCalled();
+  });
+
+  it('#236 AC-2: an early call with an address and a body matches', async () => {
+    const { text, real } = await early(onA, API, post(A));
+    expect(text).toBe('mocked');
+    expect(real).not.toHaveBeenCalled();
+  });
+
+  it.each([['{}', {}], ['body: null', { body: null }]])('#236 AC-3: with init %s the body of the Request is matched', async (_n, init) => {
+    expect((await early(onA, req(A), init)).text).toBe('mocked');
+  });
+
+  it('#236 AC-3: with init.body set only init.body is matched', async () => {
+    expect((await early(onA, req(B), { body: A })).text).toBe('mocked');
+    const other = await early(onA, req(A), { body: B });
+    expect(other.text).toBe('real');
+    expect(await got(other.real)).toBe(B);
+  });
+
+  it.each(['no match', 'mocks never arrive', 'empty list'])('#236 AC-4: the real server gets the whole request: %s', async (how) => {
+    vi.useFakeTimers();
+    const { real, page, stage } = waiting();
+    const pending = page.fetch(req(B, { 'x-a': '1' }));
+    if (how === 'no match') stage.setMocks([onA]);
+    else if (how === 'empty list') stage.setMocks([]);
+    else await vi.advanceTimersByTimeAsync(300);
+    expect(await (await pending).text()).toBe('real');
+    expect(real).toHaveBeenCalledTimes(1);
+    const sent = new Request(...(real.mock.calls[0]! as [RequestInfo, RequestInit?]));
+    expect([sent.method, sent.url, sent.headers.get('x-a'), await sent.text()]).toEqual(['POST', API, '1', B]);
+  });
+
+  it.each([
+    ['FormData, address', () => form('whole'), () => API as RequestInfo],
+    ['FormData, Request', () => form('whole'), () => req('old')],
+    ['stream, address', () => finite('whole'), () => API as RequestInfo],
+    ['stream, Request', () => finite('whole'), () => req('old')],
+  ])('#236 AC-5: init.body is not read for matching: %s', async (_n, body, input) => {
+    const read = vi.spyOn(Response.prototype, 'text');
+    const clone = vi.spyOn(Request.prototype, 'clone');
+    const { real, page, stage } = waiting();
+    const pending = page.fetch(input(), post(body()));
+    stage.setMocks([bodyMock({ contains: '' })]);
+    await pending;
+    expect([read.mock.calls.length, clone.mock.calls.length]).toEqual([0, 0]);
+    read.mockRestore();
+    clone.mockRestore();
+    expect(real).toHaveBeenCalledTimes(1);
+    expect(await got(real)).toContain('whole');
+  });
+
+  it.each([
+    ['FormData', () => form('whole')],
+    ['stream', () => finite('whole')],
+  ])('#236 AC-6: a Request made with %s gives the same result early and late', async (_n, body) => {
+    for (const [wanted, result] of [['whole', 'mocked'], ['zzz', 'real']] as const) {
+      const m = bodyMock({ contains: wanted });
+      const soon = await early(m, req(body()));
+      const late = setup([m]);
+      expect([soon.text, await (await late.page.fetch(req(body()))).text()]).toEqual([result, result]);
+      if (result === 'real') expect(await got(soon.real)).toContain('whole');
+    }
+  });
+
+  it('#236 AC-7: an early Request with a used body rejects and nothing is sent', async () => {
+    const used = req(A);
+    await used.text();
+    let expected: unknown;
+    try {
+      new Request(used);
+    } catch (error) {
+      expected = error;
+    }
+    const { real, page, stage } = waiting();
+    const pending = page.fetch(used);
+    stage.setMocks([onA]);
+    await expect(pending).rejects.toThrow(TypeError);
+    await expect(pending).rejects.toThrow((expected as Error).message);
+    expect(real).not.toHaveBeenCalled();
+  });
+});
