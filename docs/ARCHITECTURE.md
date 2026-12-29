@@ -125,7 +125,7 @@ Limits: Chrome cannot always tell whether a rule was applied. Rules also see `fe
 
 ## Headless runner (issue 161)
 
-`packages/stubstage` (the `stubstage` package, `stubstage/playwright`) plays a mock file in a Playwright browser with no extension. The engine is the same `installStage`, `parseImport`, `pageMocks`, `checkLogItem` and `buildLogExport` of `packages/core`; there is no second matcher.
+`packages/stubstage` (the `stubstage` package, `stubstage/playwright`) plays a mock file in a Playwright browser, or in Cypress (`stubstage/cypress`), with no extension. The engine is the same `installStage`, `parseImport`, `pageMocks`, `checkLogItem` and `buildLogExport` of `packages/core`; there is no second matcher.
 
 - **In the page** (`src/page.ts`): a Playwright init script, built to one file. The mocks are inside it, so they are set before any page script: no 300 ms wait, no missed first request. Only `http(s)` documents. A new popup or frame starts as `about:blank`, and Chrome can keep that window for the page loaded in it without running the script again, so such a window starts the engine at the first use of `fetch`, `XMLHttpRequest`, `EventSource` or `WebSocket` under a web address.
 - **In the test process** (`src/install.ts`): the page reports each log entry and note at once through `exposeBinding`, so entries survive navigation and page close. Tab counters (`count: tab`) are kept there, per page. What the page sends is checked like a bridge message.
@@ -133,6 +133,7 @@ Limits: Chrome cannot always tell whether a rule was applied. Rules also see `fe
 - `stage.warnings` names mocks that are skipped as a whole and the few headers DevTools cannot change.
 - The same cases run against both (`apps/extension/e2e/parity.spec.ts`).
 - **Command line** (issue 164, `src/cli.ts`, built to `dist/cli.mjs`): `validate` and `list` use `loadStage` and need no Playwright. `open` (`src/open.ts`) puts the runner on the default context of a persistent launch and calls `browser.bind()`, so another Playwright client sees the mocked pages. It handles the signals itself and replaces the `--log` file as a whole while it runs. `import` (issue 197, `src/import.ts`) uses the panel's readers and converters from `packages/core`, needs no Playwright, and writes the mock file through `changeFile` like the MCP server.
+- **Cypress** (issue 233, `src/cypress.ts`, built to `dist/cypress.mjs` and `.cjs` for the browser; nothing of Node or Playwright may get in): `cy.stubstage` reads the file with `cy.readFile`, checks it with the same code as Playwright (`src/stage-file.ts`), and runs the same `src/page.ts` in the page from `window:before:load`. The function the page script reports to is on the window only while that script starts. The log and the tab counters live in the spec, so they stay over reloads and end with the test. A page without a `<head>` gets the event after its first scripts: that gives a warning. Iframes get no event and are not mocked. Network changes are not made. `pnpm test:cypress` (by hand) tests it in a real Cypress against a Playwright run.
 
 ## Why scripts are registered ahead
 

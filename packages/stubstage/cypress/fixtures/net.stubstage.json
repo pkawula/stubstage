@@ -1,0 +1,113 @@
+{
+  "version": 1,
+  "mocks": [
+    {
+      "id": "answer and header",
+      "name": "answer and header",
+      "enabled": true,
+      "match": {
+        "url": {
+          "type": "contains",
+          "value": "/api/answer"
+        }
+      },
+      "sequence": {
+        "pick": "order",
+        "cues": [
+          {
+            "type": "response",
+            "status": 200,
+            "text": "answered"
+          }
+        ]
+      },
+      "request": {
+        "headers": [
+          {
+            "op": "set",
+            "name": "x-a",
+            "value": "v"
+          }
+        ]
+      }
+    },
+    {
+      "id": "redirect",
+      "name": "redirect",
+      "enabled": true,
+      "match": {
+        "url": {
+          "type": "contains",
+          "value": "/api/moved"
+        }
+      },
+      "request": {
+        "redirect": "http://other.test/x"
+      }
+    },
+    {
+      "id": "skipped",
+      "name": "skipped",
+      "enabled": true,
+      "match": {
+        "url": {
+          "type": "contains",
+          "value": "/api/skipped"
+        },
+        "body": {
+          "contains": "x"
+        }
+      },
+      "sequence": {
+        "pick": "order",
+        "cues": [
+          {
+            "type": "response",
+            "status": 200,
+            "text": "no"
+          }
+        ]
+      },
+      "request": {
+        "headers": [
+          {
+            "op": "set",
+            "name": "x-a",
+            "value": "v"
+          }
+        ]
+      }
+    },
+    {
+      "id": "off",
+      "name": "off",
+      "enabled": false,
+      "match": {
+        "url": {
+          "type": "contains",
+          "value": "/api/off"
+        }
+      },
+      "sequence": {
+        "pick": "order",
+        "cues": [
+          {
+            "type": "response",
+            "status": 200,
+            "text": "no"
+          }
+        ]
+      },
+      "request": {
+        "headers": [
+          {
+            "op": "set",
+            "name": "x-a",
+            "value": "v"
+          }
+        ]
+      }
+    }
+  ],
+  "scenes": []
+}

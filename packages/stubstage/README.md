@@ -1,6 +1,6 @@
 # stubstage
 
-Play a [Stubstage](https://stubstage.com) mock file in Playwright. The page gets the answers you chose in the Stubstage extension: a slow reply, an error, an empty list. Your tests need no extension, no proxy and no mock server.
+Play a [Stubstage](https://stubstage.com) mock file in Playwright or [Cypress](#cypress) tests. The page gets the answers you chose in the Stubstage extension: a slow reply, an error, an empty list. Your tests need no extension, no proxy and no mock server.
 
 ## Install
 
@@ -50,6 +50,29 @@ test('the cart answers with an error', async ({ page }) => {
 ```
 
 Pass a browser context instead of a page to cover all its new pages and popups. Add `scene: 'Checkout fails'` to switch on one scene of the file.
+
+## Cypress
+
+The same file works in Cypress end-to-end tests. Needs Cypress 16 and stubstage 0.5.0 or newer; Playwright is not needed.
+
+```bash
+npm install --save-dev stubstage cypress
+```
+
+```ts
+import 'stubstage/cypress'; // in the support file, or in the spec
+
+it('the cart answers with an error', () => {
+  cy.stubstage('mocks.stubstage.json').as('stage'); // before cy.visit
+  cy.visit('http://localhost:3000/cart');
+  cy.get('[role=alert]').should('be.visible');
+  cy.get('@stage').invoke('log'); // every request, and which mock answered it
+});
+```
+
+A relative path starts at the Cypress project folder. Add `{ scene: 'Checkout fails' }` to switch on one scene of the file.
+
+Requests a mock answers do not show in `cy.intercept`. Redirects, address, query and header changes are not applied, and iframes are not mocked. The [Cypress guide](https://stubstage.com/docs/cypress) lists all limits.
 
 ## Command line
 
@@ -161,6 +184,8 @@ To mock API answers in Playwright tests with Stubstage, read `node_modules/stubs
 
 ## Limits
 
+These are for Playwright. Those of Cypress are in the [Cypress guide](https://stubstage.com/docs/cypress#limits).
+
 - Chromium only.
 - Requests made inside web workers, shared workers and service workers get no mocked answers.
 - Only fetch, XHR, EventSource and WebSocket requests are mocked, not the HTML page, images or other files.
@@ -170,6 +195,7 @@ To mock API answers in Playwright tests with Stubstage, read `node_modules/stubs
 ## More
 
 - [Playwright guide](https://stubstage.com/docs/playwright)
+- [Cypress guide](https://stubstage.com/docs/cypress)
 - [File format](https://github.com/pkawula/stubstage/blob/main/docs/FORMAT.md)
 - [Report a problem](https://github.com/pkawula/stubstage/issues)
 

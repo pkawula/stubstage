@@ -43,14 +43,14 @@ Each answer has `ok`; a failure has `error` with `code` and `message`, and chang
 
 Call `open_browser` before the first `browser_navigate`, and again after `browser_close` (it closes the mocked browser; the next one has an empty log). Example: the product list must show an error, then recover.
 
-1. Mock: `list_mocks`, then `create_mock`. `mock` has the fields of one item of `mocks` in `SKILL.md`; `id` and `enabled` may be left out. Give it one `response` cue with `status` 500. The first match wins, so use `before` to get ahead of a mock that matches the same request.
+1. Mock: `list_mocks`, then `create_mock`. `mock` has the fields of one item of `mocks` in `mock-file.md`; `id` and `enabled` may be left out. Give it one `response` cue with `status` 500. The first match wins, so use `before` to get ahead of a mock that matches the same request.
 2. Run: `open_browser`, `browser_navigate`, `browser_snapshot` to see the error. Then `update_mock` with a new `sequence` (status 200, the body in the shape of a real answer) and click Retry. Do not turn the mock off instead: then the real server answers. A changed mock starts again at cue 1.
 3. Read the log: `read_log` with `url` `/api/products`, after the last page action.
 4. Assert: newest first, so the first entry is `who` `mock` with `status` 200, and an older one `mock` with 500. The `warnings` of the tools are empty. Cite these entries in your answer.
 
 ## Reading `read_log`
 
-- Entries are newest first: `time`, `method`, `url`, `who`, `status`, `mock` (its id), `cue`, `reason` (why missed), `notes` (such as a change not made). `who` is as in `SKILL.md`.
+- Entries are newest first: `time`, `method`, `url`, `who`, `status`, `mock` (its id), `cue`, `reason` (why missed), `notes` (such as a change not made). `who` is as in `log.md`.
 - The answer also has `total` (all that pass the filters) and, when there are older ones, `next`.
 - Only mocked answers have a `status`. A `status` filter leaves out real ones.
 - `unmatched` true: requests no mock matched, sent to the real server.

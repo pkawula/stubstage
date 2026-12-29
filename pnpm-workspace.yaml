@@ -2,5 +2,7 @@ packages:
   - apps/*
   - packages/*
 allowBuilds:
+  # The Cypress app is not downloaded at install: `pnpm test:cypress` says how to get it.
+  cypress: false
   esbuild: true
   workerd: true
