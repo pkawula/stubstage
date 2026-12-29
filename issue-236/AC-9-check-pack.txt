@@ -1,0 +1,12 @@
+pnpm check:pack (exit 0)
+$ pnpm --filter stubstage check:pack
+$ node scripts/check-pack.mjs
+$ node scripts/build.mjs
+commonjs: installed, type-checked and passed
+esm: installed, type-checked and passed
+
+added 174 packages in 7s
+cypress commonjs: installed, type-checked and bundled. The run in Cypress was SKIPPED: no Cypress 16.7.0 app (set CYPRESS_CACHE_FOLDER, or `npx cypress install`).
+
+added 174 packages in 3s
+cypress esm: installed, type-checked and bundled. The run in Cypress was SKIPPED: no Cypress 16.7.0 app (set CYPRESS_CACHE_FOLDER, or `npx cypress install`).

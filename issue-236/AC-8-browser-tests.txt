@@ -1,0 +1,24 @@
+== 18 spec files
+AC-14 real: median on 14857 ms, off 13991 ms, ratio 1.062; log tasks 978, longest 58.1 ms; runs on 15820,14021,14857,15068,13401 off 13991,14092,13971,14060,13344
+AC-14 mocked: median on 289 ms, off 202 ms, ratio 1.433; log tasks 249, longest 71.9 ms; runs on 273,405,316,289,262 off 228,172,202,197,240
+  4 failed
+    e2e/cli.spec.ts:400:1 › AC-16: a log path that cannot be written is LOG_FAILED before a browser starts 
+    e2e/cli.spec.ts:417:1 › AC-16, AC-19: when writing fails later, a LOG_FAILED line follows and the browser is closed 
+    e2e/log.spec.ts:248:5 › AC-14: 10,000 requests › real requests: each counted once, time added by the log within its limit over 5 runs, no log task over 50 ms, at most 200 rows 
+    e2e/log.spec.ts:248:5 › AC-14: 10,000 requests › mocked requests: each counted once, time added by the log within its limit over 5 runs, no log task over 50 ms, at most 200 rows 
+  1 skipped
+  233 passed (13.7m)
+== network.spec.ts
+  12 passed (15.5s)
+== AC-14 alone, after
+AC-14 real: median on 12758 ms, off 11976 ms, ratio 1.065; log tasks 908, longest 63.1 ms; runs on 12679,12816,12758,12559,13430 off 11907,10744,12153,11976,12949
+    Received:   63.10000000009313
+AC-14 mocked: median on 269 ms, off 170 ms, ratio 1.585; log tasks 250, longest 56.2 ms; runs on 269,339,253,256,279 off 170,174,170,150,186
+    Received:   56.199999999953434
+  2 failed
+== AC-14 alone, before (757c791)
+AC-14 real: median on 13150 ms, off 11762 ms, ratio 1.118; log tasks 918, longest 59.8 ms; runs on 12470,12589,14086,14282,13150 off 10195,11762,12951,11667,12030
+    Received:    1.118014640242801
+AC-14 mocked: median on 266 ms, off 163 ms, ratio 1.633; log tasks 251, longest 52.0 ms; runs on 266,350,261,249,305 off 172,172,163,153,153
+    Received:    0.0103
+  2 failed

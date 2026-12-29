@@ -1,0 +1,1592 @@
+{
+ "expected": {
+  "A": [
+   21,
+   "c5d74b9b93c0"
+  ],
+  "B": [
+   200030,
+   "68cf89a844d3"
+  ]
+ },
+ "runs": {
+  "natural": {
+   "rows": [
+    {
+     "id": "1",
+     "when": "early",
+     "label": "fetch(new Request(url,{body:A}))",
+     "via": "real",
+     "len": 21,
+     "sha": "c5d74b9b93c0",
+     "t0": 31,
+     "ms": 56
+    },
+    {
+     "id": "2",
+     "when": "early",
+     "label": "fetch(url,{body:A})",
+     "via": "mock",
+     "t0": 33,
+     "ms": 47
+    },
+    {
+     "id": "3",
+     "when": "early",
+     "label": "fetch(new Request(url,{body:B 200KB, x-a}))",
+     "via": "real",
+     "len": 200030,
+     "sha": "68cf89a844d3",
+     "t0": 33,
+     "ms": 53
+    },
+    {
+     "id": "4",
+     "when": "early",
+     "label": "fetch(url,{body:B 200KB})",
+     "via": "real",
+     "len": 200030,
+     "sha": "68cf89a844d3",
+     "t0": 34,
+     "ms": 52
+    },
+    {
+     "id": "5",
+     "when": "early",
+     "label": "fetch(Request(A), {})",
+     "via": "real",
+     "len": 21,
+     "sha": "c5d74b9b93c0",
+     "t0": 35,
+     "ms": 51
+    },
+    {
+     "id": "6",
+     "when": "early",
+     "label": "fetch(Request(A), {body:null})",
+     "via": "real",
+     "len": 21,
+     "sha": "c5d74b9b93c0",
+     "t0": 36,
+     "ms": 51
+    },
+    {
+     "id": "7",
+     "when": "early",
+     "label": "fetch(Request(B), {body:A})",
+     "via": "mock",
+     "t0": 36,
+     "ms": 45
+    },
+    {
+     "id": "8",
+     "when": "early",
+     "label": "fetch(Request(A), {body:B})",
+     "via": "real",
+     "len": 200030,
+     "sha": "68cf89a844d3",
+     "t0": 36,
+     "ms": 55
+    },
+    {
+     "id": "9",
+     "when": "early",
+     "label": "fetch(url,{body:FormData}) [contains \"\"]",
+     "via": "real",
+     "len": 100299,
+     "sha": "1af797038a4b",
+     "t0": 37,
+     "ms": 49
+    },
+    {
+     "id": "10",
+     "when": "early",
+     "label": "fetch(Request, {body:FormData}) [contains \"\"]",
+     "via": "real",
+     "len": 100299,
+     "sha": "a5c61d98b8ea",
+     "t0": 39,
+     "ms": 47
+    },
+    {
+     "id": "11",
+     "when": "early",
+     "label": "fetch(new Request(url,{body:FormData})) [contains \"\"]",
+     "via": "real",
+     "len": 100299,
+     "sha": "4b2e7d323a48",
+     "t0": 41,
+     "ms": 45
+    },
+    {
+     "id": "12",
+     "when": "early",
+     "label": "fetch(new Request(url,{body:FormData})) [json A: no match]",
+     "via": "real",
+     "len": 100299,
+     "sha": "b7ec85f20aa8",
+     "t0": 43,
+     "ms": 44
+    },
+    {
+     "id": "13",
+     "when": "early",
+     "label": "fetch(new Request(url,{body:stream A}))",
+     "via": "real",
+     "len": 21,
+     "sha": "c5d74b9b93c0",
+     "t0": 44,
+     "ms": 48
+    },
+    {
+     "id": "14",
+     "when": "early",
+     "label": "fetch(new Request(url,{body:stream B}))",
+     "via": "real",
+     "len": 200030,
+     "sha": "68cf89a844d3",
+     "t0": 44,
+     "ms": 50
+    },
+    {
+     "id": "15",
+     "when": "early",
+     "label": "fetch(url,{body:stream}) [contains \"\"]",
+     "via": "real",
+     "len": 21,
+     "sha": "c5d74b9b93c0",
+     "t0": 45,
+     "ms": 47
+    },
+    {
+     "id": "16",
+     "when": "early",
+     "label": "fetch(Request(url), {body:stream}) [contains \"\"]",
+     "via": "real",
+     "len": 21,
+     "sha": "c5d74b9b93c0",
+     "t0": 45,
+     "ms": 47
+    },
+    {
+     "id": "17",
+     "when": "early",
+     "label": "fetch(used Request)",
+     "via": "ERROR TypeError: Failed to construct 'Request': Cannot construct a Request with a Request object that has already been used."
+    },
+    {
+     "id": "18",
+     "when": "early",
+     "label": "fetch(Request(A), {body:undefined})",
+     "via": "real",
+     "len": 21,
+     "sha": "c5d74b9b93c0",
+     "t0": 46,
+     "ms": 41
+    },
+    {
+     "id": "19",
+     "when": "early",
+     "label": "fetch(Request(A), {body:\"\"})",
+     "via": "real",
+     "len": 0,
+     "sha": "e3b0c44298fc",
+     "t0": 46,
+     "ms": 45
+    },
+    {
+     "id": "20",
+     "when": "early",
+     "label": "same Request sent twice, 2nd call",
+     "via": "ERROR TypeError: Failed to construct 'Request': Cannot construct a Request with a Request object that has already been used."
+    }
+   ],
+   "server": [
+    {
+     "n": "n=1&w=early",
+     "method": "POST",
+     "len": 21,
+     "sha": "c5d74b9b93c0",
+     "type": "text/plain"
+    },
+    {
+     "n": "n=9&w=early",
+     "method": "POST",
+     "len": 100299,
+     "sha": "1af797038a4b",
+     "type": "multipart/form-data",
+     "multipartWhole": true
+    },
+    {
+     "n": "n=3&w=early",
+     "method": "POST",
+     "len": 200030,
+     "sha": "68cf89a844d3",
+     "type": "text/plain",
+     "xa": "kept"
+    },
+    {
+     "n": "n=5&w=early",
+     "method": "POST",
+     "len": 21,
+     "sha": "c5d74b9b93c0",
+     "type": "text/plain"
+    },
+    {
+     "n": "n=6&w=early",
+     "method": "POST",
+     "len": 21,
+     "sha": "c5d74b9b93c0",
+     "type": "text/plain"
+    },
+    {
+     "n": "n=10&w=early",
+     "method": "POST",
+     "len": 100299,
+     "sha": "a5c61d98b8ea",
+     "type": "text/plain"
+    },
+    {
+     "n": "n=11&w=early",
+     "method": "POST",
+     "len": 100299,
+     "sha": "4b2e7d323a48",
+     "type": "multipart/form-data",
+     "multipartWhole": true
+    },
+    {
+     "n": "n=12&w=early",
+     "method": "POST",
+     "len": 100299,
+     "sha": "b7ec85f20aa8",
+     "type": "multipart/form-data",
+     "multipartWhole": true
+    },
+    {
+     "n": "n=18&w=early",
+     "method": "POST",
+     "len": 21,
+     "sha": "c5d74b9b93c0",
+     "type": "text/plain"
+    },
+    {
+     "n": "n=20&w=early",
+     "method": "POST",
+     "len": 21,
+     "sha": "c5d74b9b93c0",
+     "type": "text/plain"
+    },
+    {
+     "n": "n=4&w=early",
+     "method": "POST",
+     "len": 200030,
+     "sha": "68cf89a844d3",
+     "type": "text/plain"
+    },
+    {
+     "n": "n=8&w=early",
+     "method": "POST",
+     "len": 200030,
+     "sha": "68cf89a844d3",
+     "type": "text/plain"
+    },
+    {
+     "n": "n=19&w=early",
+     "method": "POST",
+     "len": 0,
+     "sha": "e3b0c44298fc",
+     "type": "text/plain"
+    },
+    {
+     "n": "n=15&w=early",
+     "method": "POST",
+     "len": 21,
+     "sha": "c5d74b9b93c0",
+     "type": ""
+    },
+    {
+     "n": "n=13&w=early",
+     "method": "POST",
+     "len": 21,
+     "sha": "c5d74b9b93c0",
+     "type": ""
+    },
+    {
+     "n": "n=16&w=early",
+     "method": "POST",
+     "len": 21,
+     "sha": "c5d74b9b93c0",
+     "type": "text/plain"
+    },
+    {
+     "n": "n=14&w=early",
+     "method": "POST",
+     "len": 200030,
+     "sha": "68cf89a844d3",
+     "type": ""
+    }
+   ]
+  },
+  "delay150": {
+   "rows": [
+    {
+     "id": "1",
+     "when": "early",
+     "label": "fetch(new Request(url,{body:A}))",
+     "via": "real",
+     "len": 21,
+     "sha": "c5d74b9b93c0",
+     "t0": 32,
+     "ms": 174
+    },
+    {
+     "id": "2",
+     "when": "early",
+     "label": "fetch(url,{body:A})",
+     "via": "mock",
+     "t0": 35,
+     "ms": 165
+    },
+    {
+     "id": "3",
+     "when": "early",
+     "label": "fetch(new Request(url,{body:B 200KB, x-a}))",
+     "via": "real",
+     "len": 200030,
+     "sha": "68cf89a844d3",
+     "t0": 35,
+     "ms": 171
+    },
+    {
+     "id": "4",
+     "when": "early",
+     "label": "fetch(url,{body:B 200KB})",
+     "via": "real",
+     "len": 200030,
+     "sha": "68cf89a844d3",
+     "t0": 37,
+     "ms": 180
+    },
+    {
+     "id": "5",
+     "when": "early",
+     "label": "fetch(Request(A), {})",
+     "via": "real",
+     "len": 21,
+     "sha": "c5d74b9b93c0",
+     "t0": 39,
+     "ms": 168
+    },
+    {
+     "id": "6",
+     "when": "early",
+     "label": "fetch(Request(A), {body:null})",
+     "via": "real",
+     "len": 21,
+     "sha": "c5d74b9b93c0",
+     "t0": 39,
+     "ms": 168
+    },
+    {
+     "id": "7",
+     "when": "early",
+     "label": "fetch(Request(B), {body:A})",
+     "via": "mock",
+     "t0": 40,
+     "ms": 160
+    },
+    {
+     "id": "8",
+     "when": "early",
+     "label": "fetch(Request(A), {body:B})",
+     "via": "real",
+     "len": 200030,
+     "sha": "68cf89a844d3",
+     "t0": 41,
+     "ms": 171
+    },
+    {
+     "id": "9",
+     "when": "early",
+     "label": "fetch(url,{body:FormData}) [contains \"\"]",
+     "via": "real",
+     "len": 100299,
+     "sha": "fd93f7ead08d",
+     "t0": 42,
+     "ms": 165
+    },
+    {
+     "id": "10",
+     "when": "early",
+     "label": "fetch(Request, {body:FormData}) [contains \"\"]",
+     "via": "real",
+     "len": 100299,
+     "sha": "4f0c0f76dbc4",
+     "t0": 44,
+     "ms": 163
+    },
+    {
+     "id": "11",
+     "when": "early",
+     "label": "fetch(new Request(url,{body:FormData})) [contains \"\"]",
+     "via": "real",
+     "len": 100299,
+     "sha": "4acd14c90400",
+     "t0": 45,
+     "ms": 162
+    },
+    {
+     "id": "12",
+     "when": "early",
+     "label": "fetch(new Request(url,{body:FormData})) [json A: no match]",
+     "via": "real",
+     "len": 100299,
+     "sha": "431f12e94180",
+     "t0": 47,
+     "ms": 163
+    },
+    {
+     "id": "13",
+     "when": "early",
+     "label": "fetch(new Request(url,{body:stream A}))",
+     "via": "real",
+     "len": 21,
+     "sha": "c5d74b9b93c0",
+     "t0": 49,
+     "ms": 163
+    },
+    {
+     "id": "14",
+     "when": "early",
+     "label": "fetch(new Request(url,{body:stream B}))",
+     "via": "real",
+     "len": 200030,
+     "sha": "68cf89a844d3",
+     "t0": 49,
+     "ms": 169
+    },
+    {
+     "id": "15",
+     "when": "early",
+     "label": "fetch(url,{body:stream}) [contains \"\"]",
+     "via": "real",
+     "len": 21,
+     "sha": "c5d74b9b93c0",
+     "t0": 50,
+     "ms": 162
+    },
+    {
+     "id": "16",
+     "when": "early",
+     "label": "fetch(Request(url), {body:stream}) [contains \"\"]",
+     "via": "real",
+     "len": 21,
+     "sha": "c5d74b9b93c0",
+     "t0": 50,
+     "ms": 162
+    },
+    {
+     "id": "17",
+     "when": "early",
+     "label": "fetch(used Request)",
+     "via": "ERROR TypeError: Failed to construct 'Request': Cannot construct a Request with a Request object that has already been used."
+    },
+    {
+     "id": "18",
+     "when": "early",
+     "label": "fetch(Request(A), {body:undefined})",
+     "via": "real",
+     "len": 21,
+     "sha": "c5d74b9b93c0",
+     "t0": 50,
+     "ms": 160
+    },
+    {
+     "id": "19",
+     "when": "early",
+     "label": "fetch(Request(A), {body:\"\"})",
+     "via": "real",
+     "len": 0,
+     "sha": "e3b0c44298fc",
+     "t0": 51,
+     "ms": 162
+    },
+    {
+     "id": "20",
+     "when": "early",
+     "label": "same Request sent twice, 2nd call",
+     "via": "ERROR TypeError: Failed to construct 'Request': Cannot construct a Request with a Request object that has already been used."
+    },
+    {
+     "id": "1",
+     "when": "late",
+     "label": "fetch(new Request(url,{body:A}))",
+     "via": "mock",
+     "t0": 229,
+     "ms": 35
+    },
+    {
+     "id": "2",
+     "when": "late",
+     "label": "fetch(url,{body:A})",
+     "via": "mock",
+     "t0": 230,
+     "ms": 30
+    },
+    {
+     "id": "3",
+     "when": "late",
+     "label": "fetch(new Request(url,{body:B 200KB, x-a}))",
+     "via": "real",
+     "len": 200030,
+     "sha": "68cf89a844d3",
+     "t0": 230,
+     "ms": 39
+    },
+    {
+     "id": "4",
+     "when": "late",
+     "label": "fetch(url,{body:B 200KB})",
+     "via": "real",
+     "len": 200030,
+     "sha": "68cf89a844d3",
+     "t0": 232,
+     "ms": 32
+    },
+    {
+     "id": "5",
+     "when": "late",
+     "label": "fetch(Request(A), {})",
+     "via": "mock",
+     "t0": 232,
+     "ms": 32
+    },
+    {
+     "id": "6",
+     "when": "late",
+     "label": "fetch(Request(A), {body:null})",
+     "via": "mock",
+     "t0": 233,
+     "ms": 31
+    },
+    {
+     "id": "7",
+     "when": "late",
+     "label": "fetch(Request(B), {body:A})",
+     "via": "mock",
+     "t0": 233,
+     "ms": 27
+    },
+    {
+     "id": "8",
+     "when": "late",
+     "label": "fetch(Request(A), {body:B})",
+     "via": "real",
+     "len": 200030,
+     "sha": "68cf89a844d3",
+     "t0": 234,
+     "ms": 30
+    },
+    {
+     "id": "9",
+     "when": "late",
+     "label": "fetch(url,{body:FormData}) [contains \"\"]",
+     "via": "real",
+     "len": 100299,
+     "sha": "b8c56fdf8b0f",
+     "t0": 235,
+     "ms": 29
+    },
+    {
+     "id": "10",
+     "when": "late",
+     "label": "fetch(Request, {body:FormData}) [contains \"\"]",
+     "via": "real",
+     "len": 100299,
+     "sha": "1efe278d94c3",
+     "t0": 236,
+     "ms": 28
+    },
+    {
+     "id": "11",
+     "when": "late",
+     "label": "fetch(new Request(url,{body:FormData})) [contains \"\"]",
+     "via": "mock",
+     "t0": 237,
+     "ms": 27
+    },
+    {
+     "id": "12",
+     "when": "late",
+     "label": "fetch(new Request(url,{body:FormData})) [json A: no match]",
+     "via": "real",
+     "len": 100299,
+     "sha": "4c3fbc22986a",
+     "t0": 239,
+     "ms": 31
+    },
+    {
+     "id": "13",
+     "when": "late",
+     "label": "fetch(new Request(url,{body:stream A}))",
+     "via": "mock",
+     "t0": 240,
+     "ms": 21
+    },
+    {
+     "id": "14",
+     "when": "late",
+     "label": "fetch(new Request(url,{body:stream B}))",
+     "via": "real",
+     "len": 200030,
+     "sha": "68cf89a844d3",
+     "t0": 240,
+     "ms": 32
+    },
+    {
+     "id": "15",
+     "when": "late",
+     "label": "fetch(url,{body:stream}) [contains \"\"]",
+     "via": "real",
+     "len": 21,
+     "sha": "c5d74b9b93c0",
+     "t0": 241,
+     "ms": 26
+    },
+    {
+     "id": "16",
+     "when": "late",
+     "label": "fetch(Request(url), {body:stream}) [contains \"\"]",
+     "via": "real",
+     "len": 21,
+     "sha": "c5d74b9b93c0",
+     "t0": 241,
+     "ms": 26
+    },
+    {
+     "id": "17",
+     "when": "late",
+     "label": "fetch(used Request)",
+     "via": "ERROR TypeError: Failed to execute 'fetch' on 'Window': Cannot construct a Request with a Request object that has already been used."
+    },
+    {
+     "id": "18",
+     "when": "late",
+     "label": "fetch(Request(A), {body:undefined})",
+     "via": "mock",
+     "t0": 242,
+     "ms": 22
+    },
+    {
+     "id": "19",
+     "when": "late",
+     "label": "fetch(Request(A), {body:\"\"})",
+     "via": "real",
+     "len": 0,
+     "sha": "e3b0c44298fc",
+     "t0": 242,
+     "ms": 25
+    },
+    {
+     "id": "20",
+     "when": "late",
+     "label": "same Request sent twice, 2nd call",
+     "via": "mock",
+     "t0": 242,
+     "ms": 21
+    }
+   ],
+   "server": [
+    {
+     "n": "n=1&w=early",
+     "method": "POST",
+     "len": 21,
+     "sha": "c5d74b9b93c0",
+     "type": "text/plain"
+    },
+    {
+     "n": "n=3&w=early",
+     "method": "POST",
+     "len": 200030,
+     "sha": "68cf89a844d3",
+     "type": "text/plain",
+     "xa": "kept"
+    },
+    {
+     "n": "n=5&w=early",
+     "method": "POST",
+     "len": 21,
+     "sha": "c5d74b9b93c0",
+     "type": "text/plain"
+    },
+    {
+     "n": "n=6&w=early",
+     "method": "POST",
+     "len": 21,
+     "sha": "c5d74b9b93c0",
+     "type": "text/plain"
+    },
+    {
+     "n": "n=10&w=early",
+     "method": "POST",
+     "len": 100299,
+     "sha": "4f0c0f76dbc4",
+     "type": "text/plain"
+    },
+    {
+     "n": "n=11&w=early",
+     "method": "POST",
+     "len": 100299,
+     "sha": "4acd14c90400",
+     "type": "multipart/form-data",
+     "multipartWhole": true
+    },
+    {
+     "n": "n=9&w=early",
+     "method": "POST",
+     "len": 100299,
+     "sha": "fd93f7ead08d",
+     "type": "multipart/form-data",
+     "multipartWhole": true
+    },
+    {
+     "n": "n=18&w=early",
+     "method": "POST",
+     "len": 21,
+     "sha": "c5d74b9b93c0",
+     "type": "text/plain"
+    },
+    {
+     "n": "n=20&w=early",
+     "method": "POST",
+     "len": 21,
+     "sha": "c5d74b9b93c0",
+     "type": "text/plain"
+    },
+    {
+     "n": "n=12&w=early",
+     "method": "POST",
+     "len": 100299,
+     "sha": "431f12e94180",
+     "type": "multipart/form-data",
+     "multipartWhole": true
+    },
+    {
+     "n": "n=8&w=early",
+     "method": "POST",
+     "len": 200030,
+     "sha": "68cf89a844d3",
+     "type": "text/plain"
+    },
+    {
+     "n": "n=15&w=early",
+     "method": "POST",
+     "len": 21,
+     "sha": "c5d74b9b93c0",
+     "type": ""
+    },
+    {
+     "n": "n=13&w=early",
+     "method": "POST",
+     "len": 21,
+     "sha": "c5d74b9b93c0",
+     "type": ""
+    },
+    {
+     "n": "n=16&w=early",
+     "method": "POST",
+     "len": 21,
+     "sha": "c5d74b9b93c0",
+     "type": "text/plain"
+    },
+    {
+     "n": "n=19&w=early",
+     "method": "POST",
+     "len": 0,
+     "sha": "e3b0c44298fc",
+     "type": "text/plain"
+    },
+    {
+     "n": "n=4&w=early",
+     "method": "POST",
+     "len": 200030,
+     "sha": "68cf89a844d3",
+     "type": "text/plain"
+    },
+    {
+     "n": "n=14&w=early",
+     "method": "POST",
+     "len": 200030,
+     "sha": "68cf89a844d3",
+     "type": ""
+    },
+    {
+     "n": "n=10&w=late",
+     "method": "POST",
+     "len": 100299,
+     "sha": "1efe278d94c3",
+     "type": "text/plain"
+    },
+    {
+     "n": "n=9&w=late",
+     "method": "POST",
+     "len": 100299,
+     "sha": "b8c56fdf8b0f",
+     "type": "multipart/form-data",
+     "multipartWhole": true
+    },
+    {
+     "n": "n=4&w=late",
+     "method": "POST",
+     "len": 200030,
+     "sha": "68cf89a844d3",
+     "type": "text/plain"
+    },
+    {
+     "n": "n=8&w=late",
+     "method": "POST",
+     "len": 200030,
+     "sha": "68cf89a844d3",
+     "type": "text/plain"
+    },
+    {
+     "n": "n=19&w=late",
+     "method": "POST",
+     "len": 0,
+     "sha": "e3b0c44298fc",
+     "type": "text/plain"
+    },
+    {
+     "n": "n=15&w=late",
+     "method": "POST",
+     "len": 21,
+     "sha": "c5d74b9b93c0",
+     "type": ""
+    },
+    {
+     "n": "n=16&w=late",
+     "method": "POST",
+     "len": 21,
+     "sha": "c5d74b9b93c0",
+     "type": "text/plain"
+    },
+    {
+     "n": "n=3&w=late",
+     "method": "POST",
+     "len": 200030,
+     "sha": "68cf89a844d3",
+     "type": "text/plain",
+     "xa": "kept"
+    },
+    {
+     "n": "n=12&w=late",
+     "method": "POST",
+     "len": 100299,
+     "sha": "4c3fbc22986a",
+     "type": "multipart/form-data",
+     "multipartWhole": true
+    },
+    {
+     "n": "n=14&w=late",
+     "method": "POST",
+     "len": 200030,
+     "sha": "68cf89a844d3",
+     "type": ""
+    }
+   ]
+  },
+  "never1000": {
+   "rows": [
+    {
+     "id": "1",
+     "when": "early",
+     "label": "fetch(new Request(url,{body:A}))",
+     "via": "real",
+     "len": 21,
+     "sha": "c5d74b9b93c0",
+     "t0": 29,
+     "ms": 318
+    },
+    {
+     "id": "2",
+     "when": "early",
+     "label": "fetch(url,{body:A})",
+     "via": "real",
+     "len": 21,
+     "sha": "c5d74b9b93c0",
+     "t0": 30,
+     "ms": 316
+    },
+    {
+     "id": "3",
+     "when": "early",
+     "label": "fetch(new Request(url,{body:B 200KB, x-a}))",
+     "via": "real",
+     "len": 200030,
+     "sha": "68cf89a844d3",
+     "t0": 31,
+     "ms": 316
+    },
+    {
+     "id": "4",
+     "when": "early",
+     "label": "fetch(url,{body:B 200KB})",
+     "via": "real",
+     "len": 200030,
+     "sha": "68cf89a844d3",
+     "t0": 31,
+     "ms": 325
+    },
+    {
+     "id": "5",
+     "when": "early",
+     "label": "fetch(Request(A), {})",
+     "via": "real",
+     "len": 21,
+     "sha": "c5d74b9b93c0",
+     "t0": 32,
+     "ms": 315
+    },
+    {
+     "id": "6",
+     "when": "early",
+     "label": "fetch(Request(A), {body:null})",
+     "via": "real",
+     "len": 21,
+     "sha": "c5d74b9b93c0",
+     "t0": 32,
+     "ms": 315
+    },
+    {
+     "id": "7",
+     "when": "early",
+     "label": "fetch(Request(B), {body:A})",
+     "via": "real",
+     "len": 21,
+     "sha": "c5d74b9b93c0",
+     "t0": 32,
+     "ms": 315
+    },
+    {
+     "id": "8",
+     "when": "early",
+     "label": "fetch(Request(A), {body:B})",
+     "via": "real",
+     "len": 200030,
+     "sha": "68cf89a844d3",
+     "t0": 33,
+     "ms": 316
+    },
+    {
+     "id": "9",
+     "when": "early",
+     "label": "fetch(url,{body:FormData}) [contains \"\"]",
+     "via": "real",
+     "len": 100299,
+     "sha": "04659a15297d",
+     "t0": 33,
+     "ms": 323
+    },
+    {
+     "id": "10",
+     "when": "early",
+     "label": "fetch(Request, {body:FormData}) [contains \"\"]",
+     "via": "real",
+     "len": 100299,
+     "sha": "405b9ac35f51",
+     "t0": 35,
+     "ms": 318
+    },
+    {
+     "id": "11",
+     "when": "early",
+     "label": "fetch(new Request(url,{body:FormData})) [contains \"\"]",
+     "via": "real",
+     "len": 100299,
+     "sha": "a5cac0c05f8b",
+     "t0": 37,
+     "ms": 316
+    },
+    {
+     "id": "12",
+     "when": "early",
+     "label": "fetch(new Request(url,{body:FormData})) [json A: no match]",
+     "via": "real",
+     "len": 100299,
+     "sha": "179b976d86db",
+     "t0": 38,
+     "ms": 315
+    },
+    {
+     "id": "13",
+     "when": "early",
+     "label": "fetch(new Request(url,{body:stream A}))",
+     "via": "real",
+     "len": 21,
+     "sha": "c5d74b9b93c0",
+     "t0": 41,
+     "ms": 316
+    },
+    {
+     "id": "14",
+     "when": "early",
+     "label": "fetch(new Request(url,{body:stream B}))",
+     "via": "real",
+     "len": 200030,
+     "sha": "68cf89a844d3",
+     "t0": 41,
+     "ms": 319
+    },
+    {
+     "id": "15",
+     "when": "early",
+     "label": "fetch(url,{body:stream}) [contains \"\"]",
+     "via": "real",
+     "len": 21,
+     "sha": "c5d74b9b93c0",
+     "t0": 41,
+     "ms": 315
+    },
+    {
+     "id": "16",
+     "when": "early",
+     "label": "fetch(Request(url), {body:stream}) [contains \"\"]",
+     "via": "real",
+     "len": 21,
+     "sha": "c5d74b9b93c0",
+     "t0": 41,
+     "ms": 315
+    },
+    {
+     "id": "17",
+     "when": "early",
+     "label": "fetch(used Request)",
+     "via": "ERROR TypeError: Failed to construct 'Request': Cannot construct a Request with a Request object that has already been used."
+    },
+    {
+     "id": "18",
+     "when": "early",
+     "label": "fetch(Request(A), {body:undefined})",
+     "via": "real",
+     "len": 21,
+     "sha": "c5d74b9b93c0",
+     "t0": 42,
+     "ms": 313
+    },
+    {
+     "id": "19",
+     "when": "early",
+     "label": "fetch(Request(A), {body:\"\"})",
+     "via": "real",
+     "len": 0,
+     "sha": "e3b0c44298fc",
+     "t0": 42,
+     "ms": 313
+    },
+    {
+     "id": "20",
+     "when": "early",
+     "label": "same Request sent twice, 2nd call",
+     "via": "ERROR TypeError: Failed to construct 'Request': Cannot construct a Request with a Request object that has already been used."
+    }
+   ],
+   "server": [
+    {
+     "n": "n=1&w=early",
+     "method": "POST",
+     "len": 21,
+     "sha": "c5d74b9b93c0",
+     "type": "text/plain"
+    },
+    {
+     "n": "n=2&w=early",
+     "method": "POST",
+     "len": 21,
+     "sha": "c5d74b9b93c0",
+     "type": "text/plain"
+    },
+    {
+     "n": "n=3&w=early",
+     "method": "POST",
+     "len": 200030,
+     "sha": "68cf89a844d3",
+     "type": "text/plain",
+     "xa": "kept"
+    },
+    {
+     "n": "n=5&w=early",
+     "method": "POST",
+     "len": 21,
+     "sha": "c5d74b9b93c0",
+     "type": "text/plain"
+    },
+    {
+     "n": "n=6&w=early",
+     "method": "POST",
+     "len": 21,
+     "sha": "c5d74b9b93c0",
+     "type": "text/plain"
+    },
+    {
+     "n": "n=7&w=early",
+     "method": "POST",
+     "len": 21,
+     "sha": "c5d74b9b93c0",
+     "type": "text/plain"
+    },
+    {
+     "n": "n=8&w=early",
+     "method": "POST",
+     "len": 200030,
+     "sha": "68cf89a844d3",
+     "type": "text/plain"
+    },
+    {
+     "n": "n=10&w=early",
+     "method": "POST",
+     "len": 100299,
+     "sha": "405b9ac35f51",
+     "type": "text/plain"
+    },
+    {
+     "n": "n=11&w=early",
+     "method": "POST",
+     "len": 100299,
+     "sha": "a5cac0c05f8b",
+     "type": "multipart/form-data",
+     "multipartWhole": true
+    },
+    {
+     "n": "n=12&w=early",
+     "method": "POST",
+     "len": 100299,
+     "sha": "179b976d86db",
+     "type": "multipart/form-data",
+     "multipartWhole": true
+    },
+    {
+     "n": "n=18&w=early",
+     "method": "POST",
+     "len": 21,
+     "sha": "c5d74b9b93c0",
+     "type": "text/plain"
+    },
+    {
+     "n": "n=19&w=early",
+     "method": "POST",
+     "len": 0,
+     "sha": "e3b0c44298fc",
+     "type": "text/plain"
+    },
+    {
+     "n": "n=20&w=early",
+     "method": "POST",
+     "len": 21,
+     "sha": "c5d74b9b93c0",
+     "type": "text/plain"
+    },
+    {
+     "n": "n=4&w=early",
+     "method": "POST",
+     "len": 200030,
+     "sha": "68cf89a844d3",
+     "type": "text/plain"
+    },
+    {
+     "n": "n=13&w=early",
+     "method": "POST",
+     "len": 21,
+     "sha": "c5d74b9b93c0",
+     "type": ""
+    },
+    {
+     "n": "n=16&w=early",
+     "method": "POST",
+     "len": 21,
+     "sha": "c5d74b9b93c0",
+     "type": "text/plain"
+    },
+    {
+     "n": "n=15&w=early",
+     "method": "POST",
+     "len": 21,
+     "sha": "c5d74b9b93c0",
+     "type": ""
+    },
+    {
+     "n": "n=9&w=early",
+     "method": "POST",
+     "len": 100299,
+     "sha": "04659a15297d",
+     "type": "multipart/form-data",
+     "multipartWhole": true
+    },
+    {
+     "n": "n=14&w=early",
+     "method": "POST",
+     "len": 200030,
+     "sha": "68cf89a844d3",
+     "type": ""
+    }
+   ]
+  },
+  "empty150": {
+   "rows": [
+    {
+     "id": "1",
+     "when": "early",
+     "label": "fetch(new Request(url,{body:A}))",
+     "via": "real",
+     "len": 21,
+     "sha": "c5d74b9b93c0",
+     "t0": 30,
+     "ms": 173
+    },
+    {
+     "id": "2",
+     "when": "early",
+     "label": "fetch(url,{body:A})",
+     "via": "real",
+     "len": 21,
+     "sha": "c5d74b9b93c0",
+     "t0": 32,
+     "ms": 172
+    },
+    {
+     "id": "3",
+     "when": "early",
+     "label": "fetch(new Request(url,{body:B 200KB, x-a}))",
+     "via": "real",
+     "len": 200030,
+     "sha": "68cf89a844d3",
+     "t0": 32,
+     "ms": 172
+    },
+    {
+     "id": "4",
+     "when": "early",
+     "label": "fetch(url,{body:B 200KB})",
+     "via": "real",
+     "len": 200030,
+     "sha": "68cf89a844d3",
+     "t0": 33,
+     "ms": 171
+    },
+    {
+     "id": "5",
+     "when": "early",
+     "label": "fetch(Request(A), {})",
+     "via": "real",
+     "len": 21,
+     "sha": "c5d74b9b93c0",
+     "t0": 34,
+     "ms": 170
+    },
+    {
+     "id": "6",
+     "when": "early",
+     "label": "fetch(Request(A), {body:null})",
+     "via": "real",
+     "len": 21,
+     "sha": "c5d74b9b93c0",
+     "t0": 34,
+     "ms": 176
+    },
+    {
+     "id": "7",
+     "when": "early",
+     "label": "fetch(Request(B), {body:A})",
+     "via": "real",
+     "len": 21,
+     "sha": "c5d74b9b93c0",
+     "t0": 34,
+     "ms": 178
+    },
+    {
+     "id": "8",
+     "when": "early",
+     "label": "fetch(Request(A), {body:B})",
+     "via": "real",
+     "len": 200030,
+     "sha": "68cf89a844d3",
+     "t0": 35,
+     "ms": 175
+    },
+    {
+     "id": "9",
+     "when": "early",
+     "label": "fetch(url,{body:FormData}) [contains \"\"]",
+     "via": "real",
+     "len": 100299,
+     "sha": "7e09aa911a69",
+     "t0": 36,
+     "ms": 185
+    },
+    {
+     "id": "10",
+     "when": "early",
+     "label": "fetch(Request, {body:FormData}) [contains \"\"]",
+     "via": "real",
+     "len": 100299,
+     "sha": "b98caf65cc6c",
+     "t0": 38,
+     "ms": 181
+    },
+    {
+     "id": "11",
+     "when": "early",
+     "label": "fetch(new Request(url,{body:FormData})) [contains \"\"]",
+     "via": "real",
+     "len": 100299,
+     "sha": "e4a9eea8bf54",
+     "t0": 40,
+     "ms": 180
+    },
+    {
+     "id": "12",
+     "when": "early",
+     "label": "fetch(new Request(url,{body:FormData})) [json A: no match]",
+     "via": "real",
+     "len": 100299,
+     "sha": "41a9c3f3c337",
+     "t0": 41,
+     "ms": 179
+    },
+    {
+     "id": "13",
+     "when": "early",
+     "label": "fetch(new Request(url,{body:stream A}))",
+     "via": "real",
+     "len": 21,
+     "sha": "c5d74b9b93c0",
+     "t0": 43,
+     "ms": 177
+    },
+    {
+     "id": "14",
+     "when": "early",
+     "label": "fetch(new Request(url,{body:stream B}))",
+     "via": "real",
+     "len": 200030,
+     "sha": "68cf89a844d3",
+     "t0": 43,
+     "ms": 179
+    },
+    {
+     "id": "15",
+     "when": "early",
+     "label": "fetch(url,{body:stream}) [contains \"\"]",
+     "via": "real",
+     "len": 21,
+     "sha": "c5d74b9b93c0",
+     "t0": 43,
+     "ms": 177
+    },
+    {
+     "id": "16",
+     "when": "early",
+     "label": "fetch(Request(url), {body:stream}) [contains \"\"]",
+     "via": "real",
+     "len": 21,
+     "sha": "c5d74b9b93c0",
+     "t0": 43,
+     "ms": 176
+    },
+    {
+     "id": "17",
+     "when": "early",
+     "label": "fetch(used Request)",
+     "via": "ERROR TypeError: Failed to construct 'Request': Cannot construct a Request with a Request object that has already been used."
+    },
+    {
+     "id": "18",
+     "when": "early",
+     "label": "fetch(Request(A), {body:undefined})",
+     "via": "real",
+     "len": 21,
+     "sha": "c5d74b9b93c0",
+     "t0": 44,
+     "ms": 175
+    },
+    {
+     "id": "19",
+     "when": "early",
+     "label": "fetch(Request(A), {body:\"\"})",
+     "via": "real",
+     "len": 0,
+     "sha": "e3b0c44298fc",
+     "t0": 44,
+     "ms": 175
+    },
+    {
+     "id": "20",
+     "when": "early",
+     "label": "same Request sent twice, 2nd call",
+     "via": "ERROR TypeError: Failed to construct 'Request': Cannot construct a Request with a Request object that has already been used."
+    }
+   ],
+   "server": [
+    {
+     "n": "n=1&w=early",
+     "method": "POST",
+     "len": 21,
+     "sha": "c5d74b9b93c0",
+     "type": "text/plain"
+    },
+    {
+     "n": "n=2&w=early",
+     "method": "POST",
+     "len": 21,
+     "sha": "c5d74b9b93c0",
+     "type": "text/plain"
+    },
+    {
+     "n": "n=3&w=early",
+     "method": "POST",
+     "len": 200030,
+     "sha": "68cf89a844d3",
+     "type": "text/plain",
+     "xa": "kept"
+    },
+    {
+     "n": "n=5&w=early",
+     "method": "POST",
+     "len": 21,
+     "sha": "c5d74b9b93c0",
+     "type": "text/plain"
+    },
+    {
+     "n": "n=4&w=early",
+     "method": "POST",
+     "len": 200030,
+     "sha": "68cf89a844d3",
+     "type": "text/plain"
+    },
+    {
+     "n": "n=6&w=early",
+     "method": "POST",
+     "len": 21,
+     "sha": "c5d74b9b93c0",
+     "type": "text/plain"
+    },
+    {
+     "n": "n=7&w=early",
+     "method": "POST",
+     "len": 21,
+     "sha": "c5d74b9b93c0",
+     "type": "text/plain"
+    },
+    {
+     "n": "n=8&w=early",
+     "method": "POST",
+     "len": 200030,
+     "sha": "68cf89a844d3",
+     "type": "text/plain"
+    },
+    {
+     "n": "n=18&w=early",
+     "method": "POST",
+     "len": 21,
+     "sha": "c5d74b9b93c0",
+     "type": "text/plain"
+    },
+    {
+     "n": "n=19&w=early",
+     "method": "POST",
+     "len": 0,
+     "sha": "e3b0c44298fc",
+     "type": "text/plain"
+    },
+    {
+     "n": "n=20&w=early",
+     "method": "POST",
+     "len": 21,
+     "sha": "c5d74b9b93c0",
+     "type": "text/plain"
+    },
+    {
+     "n": "n=10&w=early",
+     "method": "POST",
+     "len": 100299,
+     "sha": "b98caf65cc6c",
+     "type": "text/plain"
+    },
+    {
+     "n": "n=11&w=early",
+     "method": "POST",
+     "len": 100299,
+     "sha": "e4a9eea8bf54",
+     "type": "multipart/form-data",
+     "multipartWhole": true
+    },
+    {
+     "n": "n=12&w=early",
+     "method": "POST",
+     "len": 100299,
+     "sha": "41a9c3f3c337",
+     "type": "multipart/form-data",
+     "multipartWhole": true
+    },
+    {
+     "n": "n=13&w=early",
+     "method": "POST",
+     "len": 21,
+     "sha": "c5d74b9b93c0",
+     "type": ""
+    },
+    {
+     "n": "n=15&w=early",
+     "method": "POST",
+     "len": 21,
+     "sha": "c5d74b9b93c0",
+     "type": ""
+    },
+    {
+     "n": "n=16&w=early",
+     "method": "POST",
+     "len": 21,
+     "sha": "c5d74b9b93c0",
+     "type": "text/plain"
+    },
+    {
+     "n": "n=9&w=early",
+     "method": "POST",
+     "len": 100299,
+     "sha": "7e09aa911a69",
+     "type": "multipart/form-data",
+     "multipartWhole": true
+    },
+    {
+     "n": "n=14&w=early",
+     "method": "POST",
+     "len": 200030,
+     "sha": "68cf89a844d3",
+     "type": ""
+    }
+   ]
+  }
+ },
+ "natural20": {
+  "1:real": 20,
+  "2:mock": 20,
+  "3:real": 20,
+  "4:real": 20,
+  "5:real": 20,
+  "6:real": 20,
+  "7:mock": 20,
+  "8:real": 20,
+  "9:real": 20,
+  "10:real": 20,
+  "11:real": 20,
+  "12:real": 20,
+  "13:real": 20,
+  "14:real": 20,
+  "15:real": 20,
+  "16:real": 20,
+  "17:ERROR TypeError: Failed to construct 'Request': Cannot construct a Request with a Request object that has already been used.": 20,
+  "18:real": 20,
+  "19:real": 20,
+  "20:ERROR TypeError: Failed to construct 'Request': Cannot construct a Request with a Request object that has already been used.": 20
+ },
+ "errors": []
+}
