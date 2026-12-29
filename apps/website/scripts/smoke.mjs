@@ -30,7 +30,8 @@ const INTRO = 'Stubstage is a browser extension that answers your app’s reques
 const HOME_ORDER = [
   'Decide what your API says next', INTRO, 'Add to Chrome, free', 'Your app', 'GET /api/orders/1042',
   'Watch it work', 'Reproduce it, see it, share it', 'Let AI find the cases you missed', 'Try it before you wire it in',
-  'Refresh the token after a 401 and try again', 'Questions people ask first', 'Break your app before your users do', 'Add to Chrome, free',
+  'Refresh the token after a 401 and try again',
+  'Use your mocks in tests', 'npm install --save-dev stubstage', 'Questions people ask first', 'Break your app before your users do', 'Add to Chrome, free',
 ];
 
 export const attr = (/** @type {string} */ tag, /** @type {string} */ name) => new RegExp(`\\s${name}="([^"]*)"`).exec(tag)?.[1];
@@ -92,6 +93,9 @@ export function homeProblems(/** @type {string} */ html) {
   const lab = /<section\b[^>]*aria-labelledby="lab-title"[^>]*>([\s\S]*?)<\/section>/.exec(html)?.[1] ?? '';
   if ([...(/<ol\b[^>]*>([\s\S]*?)<\/ol>/.exec(lab)?.[1] ?? '').matchAll(/<li\b/g)].length !== 3) problems.push('the lab section has no 3 steps');
   if (!textOf(lab).includes('Refresh the token after a 401 and try again')) problems.push('the lab section has no sample case card');
+  // npm-on-site AC-5: the npm section links to the package.
+  const npm = /<section\b[^>]*aria-labelledby="npm-title"[^>]*>([\s\S]*?)<\/section>/.exec(html)?.[1] ?? '';
+  if (!linkTo(npm, 'See it on npm', 'https://www.npmjs.com/package/stubstage')) problems.push('no "See it on npm" link to the npm package in the npm section');
   return problems;
 }
 
@@ -135,7 +139,7 @@ export function playgroundProblems(/** @type {string} */ html) {
 export const DOCS_MENU = [
   ['Install', '/docs'], ['Your first mock', '/docs/first-mock'], ['Test lab', '/docs/test-lab'], ['Sequences', '/docs/sequences'], ['Streams', '/docs/streams'],
   ['Match requests', '/docs/match-requests'], ['Record and import', '/docs/record-and-import'], ['API checks', '/docs/api-checks'], ['AI scenarios', '/docs/ai-scenarios'],
-  ['Where keys are kept', '/docs/where-keys-are-kept'], ['Playwright', '/docs/playwright'], ['MCP server', '/docs/mcp'], ['Limits', '/docs/limits'],
+  ['Where keys are kept', '/docs/where-keys-are-kept'], ['Playwright', '/docs/playwright'], ['Cypress', '/docs/cypress'], ['MCP server', '/docs/mcp'], ['Limits', '/docs/limits'],
 ];
 /** The docs pages of gh-39a: path, menu label, title and the lab cases its callout lists (none for Install). */
 export const DOCS_PAGES = [
@@ -151,6 +155,7 @@ export const DOCS_PAGES = [
   { path: '/docs/ai-scenarios', label: 'AI scenarios', title: 'AI scenarios: Stubstage docs', cases: /** @type {string[]} */ ([]) },
   { path: '/docs/where-keys-are-kept', label: 'Where keys are kept', title: 'Where keys are kept: Stubstage docs', cases: /** @type {string[]} */ ([]) },
   { path: '/docs/playwright', label: 'Playwright', title: 'Playwright: Stubstage docs', cases: /** @type {string[]} */ ([]) },
+  { path: '/docs/cypress', label: 'Cypress', title: 'Cypress: Stubstage docs', cases: /** @type {string[]} */ ([]) },
   { path: '/docs/mcp', label: 'MCP server', title: 'MCP server: Stubstage docs', cases: /** @type {string[]} */ ([]) },
   { path: '/docs/limits', label: 'Limits', title: 'Limits: Stubstage docs', cases: ['limits/web-worker-fetch', 'limits/service-worker-fetch', 'limits/html-page', 'limits/blank-iframe-fetch', 'limits/hidden-tab-timers', 'cookies/mock-set-cookie'] },
 ];
@@ -206,7 +211,7 @@ export function docsProblems(/** @type {string} */ html, /** @type {{ path: stri
   if (!/<main\b[^>]*>[\s\S]*<h1\b/.test(html)) problems.push('the h1 is not inside <main>');
   const nav = /<nav\b[^>]*aria-label="Docs"[^>]*>([\s\S]*?)<\/nav>/.exec(html)?.[1] ?? '';
   const links = [...nav.matchAll(/<a\b([^>]*)>([\s\S]*?)<\/a>/g)];
-  if (links.map((m) => `${textOf(m[2] ?? '')}|${attr(m[1] ?? '', 'href')}`).join() !== DOCS_MENU.map(([l, h]) => `${l}|${h}`).join()) problems.push('the docs nav does not list the 13 pages in order');
+  if (links.map((m) => `${textOf(m[2] ?? '')}|${attr(m[1] ?? '', 'href')}`).join() !== DOCS_MENU.map(([l, h]) => `${l}|${h}`).join()) problems.push('the docs nav does not list the 14 pages in order');
   const current = links.filter((m) => attr(m[1] ?? '', 'aria-current') === 'page');
   if (current.length !== 1 || textOf(current[0]?.[2] ?? '') !== page.label) problems.push(`the docs nav's current link is not "${page.label}" alone`);
   const details = /<details\b([^>]*)>\s*<summary\b[^>]*>([\s\S]*?)<\/summary>[\s\S]*?<nav\b[^>]*aria-label="Docs"/.exec(html);

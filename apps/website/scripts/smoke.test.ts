@@ -9,6 +9,7 @@ const layout = (title: string, body: string) =>
 
 const INTRO = 'Stubstage is a browser extension that answers your app’s requests with the responses you choose. Test the failed payment, the empty list or the late reply without touching the backend.';
 const VIDEO = '<img data-clip-poster src="/clips/sequences.webp" width="1280" height="720" alt="Polling gets pending"><video data-clip-video muted loop playsinline preload="none" width="1280" height="720" aria-label="Polling gets pending" hidden></video>';
+const NPM = '<section aria-labelledby="npm-title"><h2 id="npm-title">Use your mocks in tests</h2><code>npm install --save-dev stubstage</code><a href="/docs#install-the-npm-package">How to install it</a><a href="https://www.npmjs.com/package/stubstage">See it on npm</a></section>';
 const homeBody = () => `<main><h1>Decide what your API says next</h1><p>${INTRO}</p>
 <a href="/install">Add to Chrome, free</a>
 <div><strong>Your app</strong><code>GET /api/orders/1042</code></div>
@@ -19,6 +20,7 @@ const homeBody = () => `<main><h1>Decide what your API says next</h1><p>${INTRO}
 <section><h2>Let AI find the cases you missed</h2></section>
 <section aria-labelledby="lab-title"><h2 id="lab-title">Try it before you wire it in</h2><ol><li>1</li><li>2</li><li>3</li></ol>
 <a href="https://lab.stubstage.com">Open the lab</a><a href="/docs/test-lab">How the lab works</a><strong>Refresh the token after a 401 and try again</strong></section>
+${NPM}
 <section><h2>Questions people ask first</h2><dl>${'<div><dt>q</dt><dd>a</dd></div>'.repeat(6)}</dl></section>
 <section><h2>Break your app before your users do</h2><a href="/install">Add to Chrome, free</a></section></main>`;
 const HOME = layout('Home', homeBody());
@@ -182,8 +184,8 @@ describe('docs pages (gh-39a AC-1, AC-2, AC-5, AC-7)', () => {
     expect(problems(docsHtml(first).replace('Your first mock: Stubstage docs', 'First'))).toContain('title is not');
   });
   it('fails when the docs nav lacks a link, is out of order, has no current link or two', () => {
-    expect(problems(docsHtml(first).replace('<a href="/docs/limits">Limits</a>', ''))).toContain('13 pages');
-    expect(problems(docsHtml(first).replace('>Streams<', '>Stream<'))).toContain('13 pages');
+    expect(problems(docsHtml(first).replace('<a href="/docs/limits">Limits</a>', ''))).toContain('14 pages');
+    expect(problems(docsHtml(first).replace('>Streams<', '>Stream<'))).toContain('14 pages');
     expect(problems(docsHtml(first).replace(' aria-current="page">Your', '>Your'))).toContain('current link');
     expect(problems(docsHtml(first).replace('<a href="/docs/limits">', '<a href="/docs/limits" aria-current="page">'))).toContain('current link');
   });
@@ -215,7 +217,7 @@ describe('docs pages (gh-39a AC-1, AC-2, AC-5, AC-7)', () => {
     expect(labLinkProblems(docsHtml(api) + '<a href="https://lab.stubstage.com/cases/basics/fetch-json/">x</a>', [], CASES, true).join()).toContain('outside a callout');
     expect(docsProblems(docsHtml(api), api)).toEqual([]);
   });
-  it('knows the 13 pages: the eight feature pages are in the list with their callouts', () => {
+  it('knows the 14 pages: the eight feature pages are in the list with their callouts', () => {
     expect(DOCS_PAGES.map((p) => p.label)).toEqual(DOCS_MENU.map(([l]) => l));
     expect(DOCS_PAGES.map((p) => p.path)).toEqual(DOCS_MENU.map(([, h]) => h));
     expect(DOCS_PAGES.find((p) => p.path === '/docs/limits')!.cases).toHaveLength(6);
@@ -404,5 +406,24 @@ describe('article pages (gh-40b AC-2, AC-3, AC-6)', () => {
     const without = (path: string) => ({ ...PAGES, '/sitemap-0.xml': { status: 200, body: PAGES['/sitemap-0.xml']!.body.replace(`<loc>https://stubstage.com${path}</loc>`, '') } });
     await expect(run(without('/articles/test-polling'))).rejects.toThrow('/articles/test-polling');
     await expect(run(without('/articles'))).rejects.toThrow('/articles');
+  });
+});
+
+describe('npm-on-site: homepage smoke', () => {
+  const problems = (html: string) => homeProblems(html).join();
+  it('npm-on-site AC-5: passes with the section', () => {
+    expect(homeProblems(HOME)).toEqual([]);
+  });
+  it('npm-on-site AC-5: fails when the section is missing or out of order', () => {
+    expect(problems(HOME.replace(NPM, ''))).toContain('"Use your mocks in tests" is missing or out of order');
+    const faq = '<section><h2>Questions people ask first</h2>';
+    const moved = HOME.replace(NPM, '').replace('<section><h2>Break your app', `${NPM}<section><h2>Break your app`);
+    expect(moved.indexOf(NPM)).toBeGreaterThan(moved.indexOf(faq));
+    expect(problems(moved)).toContain('missing or out of order');
+  });
+  it('npm-on-site AC-5: fails when the section has no npm link, even if the link is elsewhere', () => {
+    const link = '<a href="https://www.npmjs.com/package/stubstage">See it on npm</a>';
+    expect(problems(HOME.replace(link, ''))).toContain('no "See it on npm" link');
+    expect(problems(HOME.replace(link, '').replace('</main>', `${link}</main>`))).toContain('no "See it on npm" link');
   });
 });

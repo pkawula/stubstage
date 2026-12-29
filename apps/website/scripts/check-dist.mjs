@@ -8,7 +8,7 @@
 //   it imports is under 12 KB (/) or 16 KB (/playground) gzipped, with no valibot or re2js code. Six WebP posters of 1280x720 under 80 KB, no autoplay (AC-10).
 // - Clips (gh-37b AC-3): each slug has a WebM (VP9) and an MP4 (H.264, moov first) of 1280x720, 5 to 12 s, no audio
 //   track, each under 1.5 MB, read from the files themselves (no ffmpeg in CI).
-// - Docs (gh-39a AC-7, AC-8): the 13 docs pages (/docs and /docs/*) ship one module script each (inline or a file) under 8 KB gzipped
+// - Docs (gh-39a AC-7, AC-8): the 14 docs pages (/docs and /docs/*) ship one module script each (inline or a file) under 8 KB gzipped
 //   with the chunks it imports; their `main` is the only thing Pagefind indexes; the search engine files are in dist/pagefind, loaded
 //   only on the first search input (never linked or preloaded by a page), and Pagefind's own UI files are not shipped.
 // - Compare (gh-40a AC-8): /compare and the three /compare/<tool> pages have their titles, no script and no cookie-setting code; no built page holds
@@ -50,6 +50,7 @@ export const DOCS_FILES = {
   'docs/ai-scenarios.html': 'AI scenarios: Stubstage docs',
   'docs/where-keys-are-kept.html': 'Where keys are kept: Stubstage docs',
   'docs/playwright.html': 'Playwright: Stubstage docs',
+  'docs/cypress.html': 'Cypress: Stubstage docs',
   'docs/mcp.html': 'MCP server: Stubstage docs',
   'docs/limits.html': 'Limits: Stubstage docs',
 };
@@ -102,6 +103,12 @@ export function articleProblems(/** @type {string} */ html, /** @type {string} *
     }
   }
   return problems;
+}
+/** The homepage links to the npm section of the Install page, and the built page has that anchor (npm-on-site AC-4). */
+export function anchorProblems(/** @type {string} */ home, /** @type {string} */ install) {
+  const id = 'install-the-npm-package';
+  if (!home.includes(`href="/docs#${id}"`)) return [`index.html: no link to /docs#${id}`];
+  return new RegExp(`\\sid="${id}"`).test(install) ? [] : [`docs.html: no id="${id}", which index.html links to`];
 }
 /** The pages that ship one module script, with their title and the budget for all their JS together, gzipped (gh-38 AC-14). */
 export const SCRIPT_PAGES = {
@@ -690,6 +697,11 @@ function main() {
     if (extname(file) === '.html' || extname(file) === '.js') problems.push(...storageProblems(raw, name));
     if (name.startsWith('pagefind/') && extname(file) === '.js') problems.push(...pagefindCodeProblems(raw, name));
     if (extname(file) === '.css') problems.push(...foreignCssRefs(raw).map((r) => `${name}: ${r} (another host)`));
+  }
+  try {
+    problems.push(...anchorProblems(read('index.html'), read('docs.html')));
+  } catch {
+    // a missing page is reported below
   }
   const readJs = (/** @type {string} */ path) => {
     try {

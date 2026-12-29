@@ -5,7 +5,7 @@ import { describe, expect, it } from 'vitest';
 import { DONATE_URL as SHARED_DONATE_URL } from '@stubstage/core/donate-link';
 import { noticesText } from '../../extension/scripts/notices.mjs';
 import { headerProblems, headersFileProblems, headersOfRule } from './security-headers.mjs';
-import { inlineScriptProblems, ARTICLE_FILES, articleProblems, builtFile, compareProblems, placeholderProblems, clipProblems, CLIP_SLUGS, DOCS_FILES, docsPageProblems, pagefindCodeProblems, pagefindProblems, pageGraph, mp4Info, videoProblems, webmInfo, fontProblems, jsBudgetProblems, jsGraph, pageJsProblems, scriptProblems, socialProblems, webpSize, foreignCssRefs, foreignHtmlRefs, headProblems, seoProblems, storageProblems, wranglerProblems, noticesProblems, donateProblems, DONATE_URL } from './check-dist.mjs';
+import { inlineScriptProblems, ARTICLE_FILES, articleProblems, builtFile, compareProblems, placeholderProblems, clipProblems, CLIP_SLUGS, DOCS_FILES, docsPageProblems, pagefindCodeProblems, pagefindProblems, pageGraph, mp4Info, videoProblems, webmInfo, fontProblems, jsBudgetProblems, jsGraph, pageJsProblems, scriptProblems, socialProblems, webpSize, foreignCssRefs, foreignHtmlRefs, headProblems, seoProblems, storageProblems, wranglerProblems, noticesProblems, anchorProblems, donateProblems, DONATE_URL } from './check-dist.mjs';
 
 const OG = `<meta property="og:title" content="T"><meta property="og:description" content="d"><meta property="og:url" content="https://stubstage.com/x">
 <meta property="og:type" content="website"><meta property="og:image" content="https://stubstage.com/og.png"><meta property="og:image:width" content="1200">
@@ -153,7 +153,7 @@ describe('check-dist: no browser storage (gh-41 AC-7)', () => {
 
 describe('check-dist: sitemap and robots (AC-9)', () => {
   const index = '<loc>https://stubstage.com/sitemap-0.xml</loc>';
-  const urls = ['', 'playground', 'privacy', 'docs', 'docs/first-mock', 'docs/test-lab', 'docs/sequences', 'docs/streams', 'docs/match-requests', 'docs/record-and-import', 'docs/api-checks', 'docs/ai-scenarios', 'docs/where-keys-are-kept', 'docs/playwright', 'docs/mcp', 'docs/limits', 'compare', 'compare/requestly', 'compare/tweak', 'compare/mokku', 'articles', 'articles/mock-api-response-in-chrome', 'articles/test-polling', 'articles/test-websocket-without-backend', 'articles/test-streaming-ai-reply-that-fails'].map((p) => `<loc>https://stubstage.com/${p}</loc>`).join('');
+  const urls = ['', 'playground', 'privacy', 'docs', 'docs/first-mock', 'docs/test-lab', 'docs/sequences', 'docs/streams', 'docs/match-requests', 'docs/record-and-import', 'docs/api-checks', 'docs/ai-scenarios', 'docs/where-keys-are-kept', 'docs/playwright', 'docs/cypress', 'docs/mcp', 'docs/limits', 'compare', 'compare/requestly', 'compare/tweak', 'compare/mokku', 'articles', 'articles/mock-api-response-in-chrome', 'articles/test-polling', 'articles/test-websocket-without-backend', 'articles/test-streaming-ai-reply-that-fails'].map((p) => `<loc>https://stubstage.com/${p}</loc>`).join('');
   const robots = 'User-agent: *\nAllow: /\n\nSitemap: https://stubstage.com/sitemap-index.xml\n';
   it('accepts a good set', () => expect(seoProblems(index, urls, robots)).toEqual([]));
   it('flags a missing page, the 404 page, a blocking robots.txt and a missing sitemap line', () => {
@@ -312,8 +312,8 @@ describe('check-dist: docs pages (gh-39a AC-7, AC-8)', () => {
     expect(docsPageProblems(good + clip.replace(/<img[^>]*>/, ''), 'd.html').join()).toContain('poster');
     expect(docsPageProblems(good + clip.replace('data-clip-play', ''), 'd.html').join()).toContain('Play button');
   });
-  it('lists the thirteen docs pages', () => {
-    expect(Object.keys(DOCS_FILES)).toHaveLength(13);
+  it('lists the fourteen docs pages', () => {
+    expect(Object.keys(DOCS_FILES)).toHaveLength(14);
     expect(Object.keys(DOCS_FILES)).toContain('docs/playwright.html');
   });
   it('wants the engine files and none of Pagefind UI, cookie or storage', () => {
@@ -531,5 +531,16 @@ describe('check-dist: third-party notices (gh-45b AC-5)', () => {
       '_astro/mystery.woff2: cannot tell which package this font comes from',
       'pagefind/: no notices entry for pagefind',
     ]);
+  });
+});
+
+describe('npm-on-site: homepage anchor', () => {
+  const home = '<a href="/docs#install-the-npm-package">How to install it</a>';
+  it('npm-on-site AC-4: passes when the built Install page has the anchor', () => {
+    expect(anchorProblems(home, '<h2 id="install-the-npm-package">Install the npm package</h2>')).toEqual([]);
+  });
+  it('npm-on-site AC-4: fails when the anchor or the link is missing', () => {
+    expect(anchorProblems(home, '<h2 id="other">x</h2>')).toEqual(['docs.html: no id="install-the-npm-package", which index.html links to']);
+    expect(anchorProblems('<a href="/docs">x</a>', '')).toEqual(['index.html: no link to /docs#install-the-npm-package']);
   });
 });

@@ -1,0 +1,80 @@
+---
+title: Cypress
+description: "Use a Stubstage mock file in Cypress end-to-end tests, without the extension: the same answers and the same request log."
+order: 12
+---
+A mock file you made in the side panel also works in Cypress end-to-end tests. No extension is needed. The page gets the same answers as in your browser, and you get the same request log.
+
+Install the package from npm next to Cypress. It needs stubstage 0.5.0 or newer and Cypress 16. Other Cypress versions are not tested. Playwright is not needed.
+
+```bash
+npm install --save-dev stubstage cypress
+```
+
+## Mock a page
+
+Import the package in your support file, or at the top of a spec. This adds the command `cy.stubstage`:
+
+```ts
+import 'stubstage/cypress';
+
+describe('checkout', () => {
+  it('shows the error', () => {
+    cy.stubstage('mocks.stubstage.json').as('stage');
+    cy.visit('http://localhost:3000/checkout');
+    cy.get('[role=alert]').should('be.visible');
+    cy.get('@stage').invoke('log').its('entries').should('not.be.empty');
+  });
+});
+```
+
+Call `cy.stubstage` before `cy.visit`. The mocks apply to the pages loaded after the call, also after reloads and navigations, and on a page with a `<head>` tag they are there before its first script runs.
+
+A relative file path starts at the Cypress project folder, as in `cy.readFile`. A file with a mistake fails the test, and the message names each problem and its place.
+
+Each test starts without mocks, also a retry. Call the command in the test or in `beforeEach`. One call for each test: a second call fails.
+
+## Scenes
+
+Without a scene, mocks and scenes are on or off as saved in the file. Name a scene by its id or exact name to switch it on and all other scenes off:
+
+```ts
+cy.stubstage('mocks.stubstage.json', { scene: 'Checkout fails' });
+```
+
+Mocks that are in no scene stay as saved. The file is not changed.
+
+## Read the log
+
+The command gives a stage. `log()` is a plain call, not a Promise:
+
+```ts
+cy.stubstage('mocks.stubstage.json').then((stage) => {
+  cy.visit('http://localhost:3000/checkout');
+  cy.get('[role=alert]').then(() => expect(stage.log().entries).to.not.be.empty);
+});
+```
+
+With an alias, Cypress can try again until the request is in the log: `cy.get('@stage').invoke('log').its('entries').should('have.length', 2)`.
+
+The log has the same shape as the log you export from the side panel, with `cli` as its tool. It holds the requests of the test, also from before a reload or a navigation, oldest first. It keeps the newest 1,000 and counts older ones as dropped. It holds no headers or bodies.
+
+## Warnings
+
+`stage.warnings` lists what cannot be done. Each line also shows in the Cypress command log. The test does not fail because of a warning.
+
+- A mock with a redirect, address, query or header change: these changes are not applied. Its answer or body change still plays.
+- A mock that the side panel skips as a whole is skipped here too, with the reason.
+- A page whose own scripts ran before the mocks were in place. Its first requests may have got real answers. Add a `<head>` tag to the page.
+
+## Limits
+
+- Requests that Stubstage answers do not show in `cy.intercept` or `cy.wait('@alias')`. Use the log.
+- Another site in the same test needs its own setup in `cy.origin`, which this version does not have.
+- Iframes, also of the same site, and other tabs are not mocked. [Playwright](/docs/playwright) does cover iframes.
+- A page without a `<head>` tag can start too late.
+- Redirects, address, query and header changes are not applied.
+- With `default-src` or `script-src` in `experimentalCspAllowList`, Cypress keeps the Content Security Policy of the page. If that policy does not allow eval, the mocks cannot start and the test fails. Take these two out of the list.
+- End-to-end tests only, no component tests. Tried only in Electron and Chromium.
+- Web workers, shared workers and service workers, the HTML page itself, images and scripts are not mocked, as in Playwright.
+- Call the command in the test or in `beforeEach`, not in `before`.

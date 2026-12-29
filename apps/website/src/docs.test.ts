@@ -71,9 +71,9 @@ describe('docs menu (AC-2)', () => {
     expect(readFileSync(here('./styles/docs.css'), 'utf8')).not.toContain('details-content');
     expect(readFileSync(here('./scripts/docs.ts'), 'utf8')).toContain('menu.open = wide.matches');
   });
-  it('lists the 13 pages in design order, Install at /docs', () => {
+  it('lists the 14 pages in design order, Install at /docs', () => {
     expect(DOCS_PAGES.map((p) => p.label)).toEqual([
-      'Install', 'Your first mock', 'Test lab', 'Sequences', 'Streams', 'Match requests', 'Record and import', 'API checks', 'AI scenarios', 'Where keys are kept', 'Playwright', 'MCP server', 'Limits',
+      'Install', 'Your first mock', 'Test lab', 'Sequences', 'Streams', 'Match requests', 'Record and import', 'API checks', 'AI scenarios', 'Where keys are kept', 'Playwright', 'Cypress', 'MCP server', 'Limits',
     ]);
     expect(DOCS_PAGES.map((p) => docsHref(p.slug)).slice(0, 3)).toEqual(['/docs', '/docs/first-mock', '/docs/test-lab']);
   });
@@ -286,6 +286,13 @@ describe('docs content (AC-5, AC-6)', () => {
     expect(text).not.toContain('what is not applied');
     expect(text).toContain('work as in the side panel');
   });
+  it('#233 AC-16: Cypress has the install, an example, scenes, the log, warnings, versions and limits; Playwright and Limits link to it', () => {
+    const text = page('cypress.mdx');
+    for (const part of ['npm install --save-dev stubstage cypress', "import 'stubstage/cypress';", "cy.stubstage('mocks.stubstage.json')", 'cy.visit(', 'scene:', "invoke('log')", 'stage.warnings', 'stubstage 0.5.0 or newer', 'Cypress 16', '## Limits', 'cy.intercept', 'cy.wait', 'cy.origin', 'Iframes', 'other tabs', '`<head>`', 'Redirects, address, query and header changes', 'component tests', 'Electron and Chromium', 'workers', 'HTML page', 'images', 'scripts', '`beforeEach`', '`before`', '`experimentalCspAllowList`']) expect(text, part).toContain(part);
+    for (const other of ['playwright.mdx', 'limits.mdx']) expect(page(other), other).toContain('](/docs/cypress)');
+    expect(docsTitle('Cypress')).toBe('Cypress: Stubstage docs');
+    expect(DOCS_PAGES.findIndex((p) => p.label === 'Cypress')).toBe(DOCS_PAGES.findIndex((p) => p.label === 'Playwright') + 1);
+  });
   it('MCP server has the setup of both agents, the tools and the limits, and Playwright links to it (gh-163 AC-26)', () => {
     const text = page('mcp.mdx');
     for (const part of ['claude mcp add stubstage -- npx stubstage mcp', 'codex mcp add stubstage -- npx stubstage mcp', '--name stubstage', '--endpoint stubstage', 'open_browser', 'list_mocks', 'create_mock', 'update_mock', 'delete_mock', 'switch_scene', 'read_log', 'validate_file', '## Two agents at once', 'NAME_IN_USE', '## A closed browser', '## Limits', 'write the change to the mock file', 'gives control of the browser', 'Only mocked answers have a `status`', '`mcp` needs version 0.3.0 or newer.', '](/docs/playwright#for-ai-agents)']) expect(text, part).toContain(part);
@@ -308,5 +315,35 @@ describe('docs content (AC-5, AC-6)', () => {
       expect(/every browser|all browsers|works in firefox|hosted mock server (?:that|which|for)/i.test(text), file).toBe(false);
       for (const m of text.matchAll(/stubstage: \{([^}]*)\}/g)) expect(/firefox|safari|edge|chromium|hosted/i.test(m[1] ?? ''), `${file}: ${m[1]}`).toBe(false);
     }
+  });
+});
+
+describe('npm-on-site: Install page', () => {
+  const text = () => readFileSync(join(PAGES, 'install.mdx'), 'utf8');
+  const section = () => /^## Install the npm package\n[\s\S]*?(?=^## )/m.exec(text())?.[0] ?? '';
+  it('npm-on-site AC-1: the section sits between "Allow a site" and "Next", with the copy; the extension steps stay', () => {
+    expect([...text().matchAll(/^## (.+)$/gm)].map((m) => m[1])).toEqual(['Add it to Chrome', 'Pin the icon', 'Allow a site', 'Install the npm package', 'Next']);
+    expect(section().trim()).toBe(`## Install the npm package
+
+The npm package [\`stubstage\`](https://www.npmjs.com/package/stubstage) plays your mock files without the extension. It needs Node 22 or newer. In your project folder, run:
+
+\`\`\`bash
+npm install --save-dev stubstage
+\`\`\`
+
+Then open the page for what you want to do. It says what else to install.
+
+- [Playwright](/docs/playwright): use a mock file in Playwright tests.
+- [Cypress](/docs/cypress): use a mock file in Cypress end-to-end tests. Needs stubstage 0.5.0 or newer.
+- [Command line](/docs/playwright#command-line): check a mock file, fill it from a HAR or OpenAPI file, or open a page with it.
+- [MCP server](/docs/mcp): let an AI agent change mocks in an open browser and read the log.`);
+    expect(text()).toContain('1. Select [Add to Chrome, free](/install).');
+    expect(text()).toContain('3. Press <Ui>Turn on and reload</Ui>.');
+  });
+  it('npm-on-site AC-2: the section links to npm, Playwright, Cypress, the command line and MCP', () => {
+    expect([...section().matchAll(/\]\(([^)]+)\)/g)].map((m) => m[1])).toEqual([
+      'https://www.npmjs.com/package/stubstage', '/docs/playwright', '/docs/cypress', '/docs/playwright#command-line', '/docs/mcp',
+    ]);
+    expect(readFileSync(join(PAGES, 'playwright.mdx'), 'utf8')).toMatch(/^## Command line$/m);
   });
 });
