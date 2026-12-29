@@ -15,7 +15,7 @@ Checked on 2026-12-10; prices checked by eye on 2026-12-11. Check again before p
 | Live events and streamed replies | Not documented | No page found |
 | Which rules ran | Shows a list of rules that ran on the page | [Docs](https://interceptor-docs.requestly.com/http-rules/advanced-usage/validate-rules-execution) |
 | Delay in the extension | Up to 5 s for XHR and fetch | [Docs](https://interceptor-docs.requestly.com/http-rules/rule-types/delay-network-requests) |
-| GraphQL | Matches by operation name. Stubstage matches via a request-body condition | [Docs](https://interceptor-docs.requestly.com/http-rules/advanced-usage/graphql-modify-request-response) |
+| GraphQL | Matches by operation name. Stubstage does too, with optional variables | [Docs](https://interceptor-docs.requestly.com/http-rules/advanced-usage/graphql-modify-request-response) |
 | Hosted mocks | Yes | [Docs](https://interceptor-docs.requestly.com/mock-server/overview) |
 | Team workspaces, desktop app | Yes | [Docs](https://interceptor-docs.requestly.com/getting-started/difference-between-desktop-app-and-browser-extension) |
 | Browsers | Chromium browsers, Firefox, limited Safari | [Docs](https://interceptor-docs.requestly.com/interceptor/browser-extension) |
