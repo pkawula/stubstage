@@ -1,6 +1,6 @@
 import type { MockCheck } from '@stubstage/core/check';
 import type { MockDef } from '@stubstage/core/format';
-import { cuesOf, type J } from './editor';
+import { cuesOf, isRecord, type J } from './editor';
 import { deepEqual } from './store';
 
 // The problems of the API check box hold cue numbers. When the cues change under it, each one follows its cue, or goes (#248).
@@ -52,7 +52,8 @@ export function followCheck<T extends { mock: MockDef; result: MockCheck }>(box:
       const was = old[p.cue]!;
       const is = now[k]!;
       // Another type of cue, or no JSON body any more: what was said about it is over ("status" is not about the body).
-      if (was.type !== is.type || (p.rule !== 'status' && was.json !== undefined && is.json === undefined)) return [];
+      // In the JSON view a cue can be anything, also `null`.
+      if (!isRecord(is) || was.type !== is.type || (p.rule !== 'status' && was.json !== undefined && is.json === undefined)) return [];
       return [{ ...p, cue: k }];
     });
   const result = { ...box.result, problems: follow(problems), notChecked: follow(notChecked) };

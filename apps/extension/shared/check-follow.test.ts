@@ -85,6 +85,13 @@ describe('#248 AC-7: type and body kind', () => {
     expect(followCheck(box, AB, moveCue(AB, 0, 1))?.result.notChecked).toEqual([{ cue: 1, field: 'n', rule: 'pattern' }]);
     expect(followCheck(box, AB, set(AB, [0], withBody(A, 'none')))?.result.notChecked).toEqual([]);
   });
+  it('a cue that is no longer an object takes its problem with it', () => {
+    for (const gone of [null, 1, 'x', []]) {
+      const after = mockOf(gone as unknown as J, B);
+      expect(at(follow(AB, after, bad(0), bad(1)))).toEqual(['1:n']);
+      expect(follow(AB, after, bad(0))).toBeUndefined();
+    }
+  });
 });
 
 describe('#248 AC-8: edits in place', () => {
