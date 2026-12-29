@@ -71,9 +71,9 @@ describe('docs menu (AC-2)', () => {
     expect(readFileSync(here('./styles/docs.css'), 'utf8')).not.toContain('details-content');
     expect(readFileSync(here('./scripts/docs.ts'), 'utf8')).toContain('menu.open = wide.matches');
   });
-  it('lists the 14 pages in design order, Install at /docs', () => {
+  it('lists the 13 pages in design order, Install at /docs', () => {
     expect(DOCS_PAGES.map((p) => p.label)).toEqual([
-      'Install', 'Your first mock', 'Test lab', 'Sequences', 'Streams', 'Match requests', 'Record and import', 'API checks', 'AI scenarios', 'Where keys are kept', 'Playwright', 'Cypress', 'MCP server', 'Limits',
+      'Install', 'Your first mock', 'Test lab', 'Sequences', 'Streams', 'Match requests', 'Record and import', 'API checks', 'AI scenarios', 'Where keys are kept', 'Playwright', 'MCP server', 'Limits',
     ]);
     expect(DOCS_PAGES.map((p) => docsHref(p.slug)).slice(0, 3)).toEqual(['/docs', '/docs/first-mock', '/docs/test-lab']);
   });
@@ -285,13 +285,6 @@ describe('docs content (AC-5, AC-6)', () => {
     expect(page('limits.mdx')).toContain('](/docs/playwright)');
     expect(text).not.toContain('what is not applied');
     expect(text).toContain('work as in the side panel');
-  });
-  it('#233 AC-16: Cypress has the install, an example, scenes, the log, warnings, versions and limits; Playwright and Limits link to it', () => {
-    const text = page('cypress.mdx');
-    for (const part of ['npm install --save-dev stubstage cypress', "import 'stubstage/cypress';", "cy.stubstage('mocks.stubstage.json')", 'cy.visit(', 'scene:', "invoke('log')", 'stage.warnings', 'stubstage 0.5.0 or newer', 'Cypress 16', '## Limits', 'cy.intercept', 'cy.wait', 'cy.origin', 'Iframes', 'other tabs', '`<head>`', 'Redirects, address, query and header changes', 'component tests', 'Electron and Chromium', 'workers', 'HTML page', 'images', 'scripts', '`beforeEach`', '`before`', '`experimentalCspAllowList`']) expect(text, part).toContain(part);
-    for (const other of ['playwright.mdx', 'limits.mdx']) expect(page(other), other).toContain('](/docs/cypress)');
-    expect(docsTitle('Cypress')).toBe('Cypress: Stubstage docs');
-    expect(DOCS_PAGES.findIndex((p) => p.label === 'Cypress')).toBe(DOCS_PAGES.findIndex((p) => p.label === 'Playwright') + 1);
   });
   it('MCP server has the setup of both agents, the tools and the limits, and Playwright links to it (gh-163 AC-26)', () => {
     const text = page('mcp.mdx');
