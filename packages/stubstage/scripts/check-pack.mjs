@@ -13,7 +13,7 @@ import { basename, isAbsolute, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { build } from 'esbuild';
 import { NOTICES_FILE, parseNotices, readExpected } from '../../../apps/extension/scripts/notices.mjs';
-import { examples, GUIDE, MCP_GUIDE, readGuide } from './guide.mjs';
+import { examples, fences, GUIDE_FILES, readExamples, readGuide } from './guide.mjs';
 
 const here = fileURLToPath(new URL('..', import.meta.url));
 const { devDependencies } = JSON.parse(readFileSync(join(here, 'package.json'), 'utf8'));
@@ -22,7 +22,7 @@ if (keep && !isAbsolute(keep)) throw new Error('the folder for the tarball must 
 const root = mkdtempSync(join(tmpdir(), 'stubstage-pack-'));
 const run = (cwd, cmd, ...args) => execFileSync(cmd, args, { cwd, stdio: ['ignore', 'pipe', 'inherit'], encoding: 'utf8' });
 
-const FILES = ['LICENSE', 'README.md', NOTICES_FILE, 'dist/cli.mjs', 'dist/cypress.cjs', 'dist/cypress.mjs', 'dist/playwright.cjs', 'dist/playwright.mjs', 'package.json', GUIDE, MCP_GUIDE, 'types/cypress.d.cts', 'types/cypress.d.mts', 'types/log.d.cts', 'types/playwright.d.cts', 'types/playwright.d.mts'];
+const FILES = ['LICENSE', 'README.md', NOTICES_FILE, 'dist/cli.mjs', 'dist/cypress.cjs', 'dist/cypress.mjs', 'dist/playwright.cjs', 'dist/playwright.mjs', 'package.json', ...GUIDE_FILES, 'types/cypress.d.cts', 'types/cypress.d.mts', 'types/log.d.cts', 'types/playwright.d.cts', 'types/playwright.d.mts'];
 
 /** Unpacks a tarball into a new folder and checks that it holds exactly FILES. Returns the folder of the package. */
 function unpack(tarball, name) {
@@ -61,7 +61,7 @@ test('a mock file answers the page', async ({ page }, info) => {
 
 // The test of the agent guide (issue 196), taken from the guide unchanged, with the app it needs: a list from
 // GET /api/products that shows an alert and a Retry button when the call fails. The app's own answer is never wanted.
-const guide = examples(readGuide());
+const guide = examples(readExamples());
 const APP = `import { createServer } from 'node:http';
 const html = \`<!doctype html><meta charset="utf-8"><main></main><script>
 const main = document.querySelector('main');
@@ -209,6 +209,10 @@ async function cypressProject(tarball, kind) {
   writeFileSync(join(dir, 'package.json'), JSON.stringify({ name: `check-cypress-${kind}`, private: true, ...(kind === 'esm' ? { type: 'module' } : {}) }));
   writeFileSync(join(dir, 'tsconfig.json'), JSON.stringify({ compilerOptions: { target: 'es2022', module: 'nodenext', strict: true, noEmit: true, types: ['cypress'], lib: ['es2023', 'dom', 'dom.iterable'] }, include: ['*.ts'] }));
   writeFileSync(join(dir, 'example.cy.ts'), CYPRESS_TEST);
+  // The ts examples of the agent guide, taken from it unchanged: type-checked here, not run.
+  const fromGuide = fences(readGuide('cypress.md')).filter((b) => b.lang === 'ts');
+  expect(fromGuide.length > 0, 'ts examples in cypress.md', fromGuide);
+  fromGuide.forEach((b, i) => writeFileSync(join(dir, `guide-${i}.ts`), b.body));
   writeFileSync(join(dir, 'mocks.stubstage.json'), CYPRESS_MOCKS);
   // With a `<head>`: Cypress puts its own script there, so the mocks are in place before the scripts of the page.
   writeFileSync(join(dir, 'app.mjs'), APP.replace('<!doctype html>', '<!doctype html><head></head>'));
@@ -253,7 +257,7 @@ try {
   const own = Object.keys({ ...manifest.dependencies, ...manifest.peerDependencies, ...manifest.optionalDependencies }).filter((n) => n.startsWith('@stubstage/'));
   if (own.length > 0) throw new Error(`runtime or peer dependency on ${own.join(', ')}`);
 
-  for (const f of [GUIDE, MCP_GUIDE]) if (!readFileSync(join(pkg, f)).equals(readFileSync(join(here, f)))) throw new Error(`${f} differs from the one of the repo`);
+  for (const f of GUIDE_FILES) if (!readFileSync(join(pkg, f)).equals(readFileSync(join(here, f)))) throw new Error(`${f} differs from the one of the repo`);
 
   // With no node_modules to be found, only `open` needs Playwright.
   const bare = join(pkg, 'dist/cli.mjs');

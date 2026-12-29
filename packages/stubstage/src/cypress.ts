@@ -18,6 +18,8 @@ declare const __VERSION__: string;
 /** The name the page script reports under. */
 const BINDING = '__stubstageRunner';
 const LATE = 'A page ran its own scripts before the mocks were in place, so its first requests may have got real answers. Add a <head> tag to the page.';
+const NO_EVAL =
+  'stubstage: the Content Security Policy of the page does not allow eval, so the mocks cannot start. Cypress keeps that policy because of `experimentalCspAllowList`: take `default-src` and `script-src` out of it.';
 
 type PageWindow = Record<string, unknown> & { eval(code: string): unknown };
 
@@ -74,6 +76,9 @@ function play(text: string, path: string, scene: string | undefined): Stage {
     };
     try {
       target.eval(`(function (__STUBSTAGE_CONFIG__) {\n${__PAGE_SCRIPT__}\n})(${config});`);
+    } catch (e) {
+      // Not `instanceof`: the error is one of the page's window.
+      throw (e as Error).name === 'EvalError' ? new Error(NO_EVAL) : e;
     } finally {
       delete target[BINDING];
     }

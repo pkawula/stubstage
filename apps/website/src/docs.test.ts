@@ -288,7 +288,7 @@ describe('docs content (AC-5, AC-6)', () => {
   });
   it('#233 AC-16: Cypress has the install, an example, scenes, the log, warnings, versions and limits; Playwright and Limits link to it', () => {
     const text = page('cypress.mdx');
-    for (const part of ['npm install --save-dev stubstage cypress', "import 'stubstage/cypress';", "cy.stubstage('mocks.stubstage.json')", 'cy.visit(', 'scene:', "invoke('log')", 'stage.warnings', 'stubstage 0.5.0 or newer', 'Cypress 16', '## Limits', 'cy.intercept', 'cy.wait', 'cy.origin', 'Iframes', 'other tabs', '`<head>`', 'Redirects, address, query and header changes', 'component tests', 'Electron and Chromium', 'workers', 'HTML page', 'images', 'scripts', '`beforeEach`', '`before`']) expect(text, part).toContain(part);
+    for (const part of ['npm install --save-dev stubstage cypress', "import 'stubstage/cypress';", "cy.stubstage('mocks.stubstage.json')", 'cy.visit(', 'scene:', "invoke('log')", 'stage.warnings', 'stubstage 0.5.0 or newer', 'Cypress 16', '## Limits', 'cy.intercept', 'cy.wait', 'cy.origin', 'Iframes', 'other tabs', '`<head>`', 'Redirects, address, query and header changes', 'component tests', 'Electron and Chromium', 'workers', 'HTML page', 'images', 'scripts', '`beforeEach`', '`before`', '`experimentalCspAllowList`']) expect(text, part).toContain(part);
     for (const other of ['playwright.mdx', 'limits.mdx']) expect(page(other), other).toContain('](/docs/cypress)');
     expect(docsTitle('Cypress')).toBe('Cypress: Stubstage docs');
     expect(DOCS_PAGES.findIndex((p) => p.label === 'Cypress')).toBe(DOCS_PAGES.findIndex((p) => p.label === 'Playwright') + 1);

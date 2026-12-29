@@ -74,6 +74,7 @@ The log has the same shape as the log you export from the side panel, with `cli`
 - Iframes, also of the same site, and other tabs are not mocked. [Playwright](/docs/playwright) does cover iframes.
 - A page without a `<head>` tag can start too late.
 - Redirects, address, query and header changes are not applied.
+- With `default-src` or `script-src` in `experimentalCspAllowList`, Cypress keeps the Content Security Policy of the page. If that policy does not allow eval, the mocks cannot start and the test fails. Take these two out of the list.
 - End-to-end tests only, no component tests. Tried only in Electron and Chromium.
 - Web workers, shared workers and service workers, the HTML page itself, images and scripts are not mocked, as in Playwright.
 - Call the command in the test or in `beforeEach`, not in `before`.
