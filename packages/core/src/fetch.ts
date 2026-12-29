@@ -66,7 +66,8 @@ function describe(input: RequestInfo | URL, init: RequestInit | undefined, pageU
     sample,
     signal: init?.signal !== undefined ? (init.signal ?? undefined) : req?.signal,
     typed: type != null && !(headers === req?.headers && type === AUTO_TYPE && req?.body),
-    body: withBody ? snapshot(input, init) : () => Promise.resolve(undefined),
+    // `copy` holds the body of a waiting call: making it used up the page's Request. Read only without `init.body`.
+    body: withBody ? snapshot(copy ?? input, init) : () => Promise.resolve(undefined),
     track: engine.track(sample.method, url, 'fetch'),
     sent: engine.rec && !engine.rec.off ? sentName(sample.method, init?.body, copy ?? req) : undefined,
   };
