@@ -1,0 +1,295 @@
+{
+ "format": "stubstage-log",
+ "version": 1,
+ "exportedAt": "2026-12-29T18:27:11.338Z",
+ "source": {
+  "tool": "cli",
+  "version": "0.4.0",
+  "page": "http://localhost:3000/csp"
+ },
+ "seen": 16,
+ "dropped": 0,
+ "filter": null,
+ "entries": [
+  {
+   "time": "2026-12-29T18:27:10.693Z",
+   "method": "GET",
+   "url": "ws://localhost:3000/socket",
+   "kind": "websocket",
+   "who": "mock",
+   "status": 200,
+   "mock": {
+    "id": "w",
+    "name": "w",
+    "cue": 1,
+    "cueType": "stream"
+   },
+   "frame": "http://localhost:3000",
+   "notes": [
+    "Step 1: send",
+    "Step 2: received a match",
+    "Stays open"
+   ]
+  },
+  {
+   "time": "2026-12-29T18:27:10.694Z",
+   "method": "GET",
+   "url": "http://localhost:3000/api/f",
+   "kind": "fetch",
+   "who": "mock",
+   "status": 200,
+   "mock": {
+    "id": "f",
+    "name": "f",
+    "cue": 1,
+    "cueType": "response"
+   },
+   "frame": "http://localhost:3000"
+  },
+  {
+   "time": "2026-12-29T18:27:10.694Z",
+   "method": "GET",
+   "url": "http://localhost:3000/sse",
+   "kind": "eventsource",
+   "who": "mock",
+   "status": 200,
+   "mock": {
+    "id": "s",
+    "name": "s",
+    "cue": 1,
+    "cueType": "stream"
+   },
+   "frame": "http://localhost:3000",
+   "notes": [
+    "Step 1: send",
+    "Step 3: send",
+    "Stopped by the page"
+   ]
+  },
+  {
+   "time": "2026-12-29T18:27:10.695Z",
+   "method": "GET",
+   "url": "http://localhost:3000/api/x",
+   "kind": "xhr",
+   "who": "mock",
+   "status": 200,
+   "mock": {
+    "id": "x",
+    "name": "x",
+    "cue": 1,
+    "cueType": "response"
+   },
+   "frame": "http://localhost:3000"
+  },
+  {
+   "time": "2026-12-29T18:27:10.847Z",
+   "method": "GET",
+   "url": "ws://localhost:3000/socket",
+   "kind": "websocket",
+   "who": "mock",
+   "status": 200,
+   "mock": {
+    "id": "w",
+    "name": "w",
+    "cue": 1,
+    "cueType": "stream"
+   },
+   "frame": "http://localhost:3000",
+   "notes": [
+    "Step 1: send",
+    "Step 2: received a match",
+    "Stays open"
+   ]
+  },
+  {
+   "time": "2026-12-29T18:27:10.848Z",
+   "method": "GET",
+   "url": "http://localhost:3000/api/f",
+   "kind": "fetch",
+   "who": "mock",
+   "status": 200,
+   "mock": {
+    "id": "f",
+    "name": "f",
+    "cue": 1,
+    "cueType": "response"
+   },
+   "frame": "http://localhost:3000"
+  },
+  {
+   "time": "2026-12-29T18:27:10.848Z",
+   "method": "GET",
+   "url": "http://localhost:3000/sse",
+   "kind": "eventsource",
+   "who": "mock",
+   "status": 200,
+   "mock": {
+    "id": "s",
+    "name": "s",
+    "cue": 1,
+    "cueType": "stream"
+   },
+   "frame": "http://localhost:3000",
+   "notes": [
+    "Step 1: send",
+    "Step 3: send",
+    "Stopped by the page"
+   ]
+  },
+  {
+   "time": "2026-12-29T18:27:10.848Z",
+   "method": "GET",
+   "url": "http://localhost:3000/api/x",
+   "kind": "xhr",
+   "who": "mock",
+   "status": 200,
+   "mock": {
+    "id": "x",
+    "name": "x",
+    "cue": 1,
+    "cueType": "response"
+   },
+   "frame": "http://localhost:3000"
+  },
+  {
+   "time": "2026-12-29T18:27:11.030Z",
+   "method": "GET",
+   "url": "ws://localhost:3000/socket",
+   "kind": "websocket",
+   "who": "mock",
+   "status": 200,
+   "mock": {
+    "id": "w",
+    "name": "w",
+    "cue": 1,
+    "cueType": "stream"
+   },
+   "frame": "http://localhost:3000",
+   "notes": [
+    "Step 1: send",
+    "Step 2: received a match",
+    "Stays open"
+   ]
+  },
+  {
+   "time": "2026-12-29T18:27:11.030Z",
+   "method": "GET",
+   "url": "http://localhost:3000/api/f",
+   "kind": "fetch",
+   "who": "mock",
+   "status": 200,
+   "mock": {
+    "id": "f",
+    "name": "f",
+    "cue": 1,
+    "cueType": "response"
+   },
+   "frame": "http://localhost:3000"
+  },
+  {
+   "time": "2026-12-29T18:27:11.030Z",
+   "method": "GET",
+   "url": "http://localhost:3000/sse",
+   "kind": "eventsource",
+   "who": "mock",
+   "status": 200,
+   "mock": {
+    "id": "s",
+    "name": "s",
+    "cue": 1,
+    "cueType": "stream"
+   },
+   "frame": "http://localhost:3000",
+   "notes": [
+    "Step 1: send",
+    "Step 3: send",
+    "Stopped by the page"
+   ]
+  },
+  {
+   "time": "2026-12-29T18:27:11.030Z",
+   "method": "GET",
+   "url": "http://localhost:3000/api/x",
+   "kind": "xhr",
+   "who": "mock",
+   "status": 200,
+   "mock": {
+    "id": "x",
+    "name": "x",
+    "cue": 1,
+    "cueType": "response"
+   },
+   "frame": "http://localhost:3000"
+  },
+  {
+   "time": "2026-12-29T18:27:11.188Z",
+   "method": "GET",
+   "url": "ws://localhost:3000/socket",
+   "kind": "websocket",
+   "who": "mock",
+   "status": 200,
+   "mock": {
+    "id": "w",
+    "name": "w",
+    "cue": 1,
+    "cueType": "stream"
+   },
+   "frame": "http://localhost:3000",
+   "notes": [
+    "Step 1: send",
+    "Step 2: received a match",
+    "Stays open"
+   ]
+  },
+  {
+   "time": "2026-12-29T18:27:11.188Z",
+   "method": "GET",
+   "url": "http://localhost:3000/api/f",
+   "kind": "fetch",
+   "who": "mock",
+   "status": 200,
+   "mock": {
+    "id": "f",
+    "name": "f",
+    "cue": 1,
+    "cueType": "response"
+   },
+   "frame": "http://localhost:3000"
+  },
+  {
+   "time": "2026-12-29T18:27:11.188Z",
+   "method": "GET",
+   "url": "http://localhost:3000/sse",
+   "kind": "eventsource",
+   "who": "mock",
+   "status": 200,
+   "mock": {
+    "id": "s",
+    "name": "s",
+    "cue": 1,
+    "cueType": "stream"
+   },
+   "frame": "http://localhost:3000",
+   "notes": [
+    "Step 1: send",
+    "Step 3: send",
+    "Stopped by the page"
+   ]
+  },
+  {
+   "time": "2026-12-29T18:27:11.188Z",
+   "method": "GET",
+   "url": "http://localhost:3000/api/x",
+   "kind": "xhr",
+   "who": "mock",
+   "status": 200,
+   "mock": {
+    "id": "x",
+    "name": "x",
+    "cue": 1,
+    "cueType": "response"
+   },
+   "frame": "http://localhost:3000"
+  }
+ ]
+}

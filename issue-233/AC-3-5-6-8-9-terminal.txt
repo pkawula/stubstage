@@ -1,0 +1,27 @@
+  Running:  acs.cy.js                                                                       (1 of 1)
+
+
+  ✓ AC-1 first script, reload, link, strict CSP (814ms)
+  ✓ AC-3 scene by id (143ms)
+  ✓ AC-3 scene by name (75ms)
+  ✓ AC-3 as saved (83ms)
+  ✓ AC-5 cap, order, reload (168ms)
+  ✓ AC-6 uses mocks (73ms)
+  ✓ AC-6 next test has none, then a new log (79ms)
+  (Attempt 1 of 2) AC-6 retry
+  ✓ AC-6 retry (139ms)
+  ✓ AC-8 AC-10 warnings (93ms)
+  AC-6 without test isolation
+    ✓ mocks on (64ms)
+    ✓ same page, no mocks (17ms)
+    ✓ new mocks on the same page need a visit (77ms)
+
+  AC-9
+    ✓ no head warns once over two loads and passes (1116ms)
+
+
+  13 passing (4s)
+
+
+  (Results)
+server requests while only the AC-1 test ran: none

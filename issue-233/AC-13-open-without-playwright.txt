@@ -1,0 +1,3 @@
+$ npx stubstage open mocks.stubstage.json http://localhost:3000/checkout --log log.json   # no Playwright installed
+{"ok":false,"error":{"code":"NO_PLAYWRIGHT","message":"open needs Playwright. Install it: npm install --save-dev @playwright/test"}}
+exit 3

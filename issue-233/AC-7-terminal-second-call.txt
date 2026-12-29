@@ -1,0 +1,55 @@
+  Running:  ac7.cy.js                                                                       (1 of 1)
+
+
+  1) twice in a row
+  2) second inside then
+  3) second after visit, other scene
+  ✓ after a failed first call one more is allowed (not a second stage) (4032ms)
+  ✓ afterEach second call (43ms)
+  beforeEach plus test
+    4) again in test
+
+  before plus test
+    5) again in first test
+
+  custom command wrapper
+    6) via custom command
+
+  second in afterEach
+    7) "after each" hook for "one"
+
+
+  2 passing (7s)
+  7 failing
+
+  1) twice in a row:
+     Error: stubstage: this test already has a stage. The first one stays in place.
+
+  2) second inside then:
+     Error: stubstage: this test already has a stage. The first one stays in place.
+
+  3) second after visit, other scene:
+     Error: stubstage: this test already has a stage. The first one stays in place.
+
+  4) beforeEach plus test
+       again in test:
+     Error: stubstage: this test already has a stage. The first one stays in place.
+
+  5) before plus test
+       again in first test:
+     Error: stubstage: this test already has a stage. The first one stays in place.
+
+  6) custom command wrapper
+       via custom command:
+     Error: stubstage: this test already has a stage. The first one stays in place.
+
+  7) second in afterEach
+       "after each" hook for "one":
+     Error: stubstage: this test already has a stage. The first one stays in place.
+
+Because this error occurred during a `after each` hook we are skipping the remaining tests in the current suite: `second in afterEach`
+
+
+
+
+  (Results)

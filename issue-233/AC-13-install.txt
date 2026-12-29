@@ -1,0 +1,7 @@
+npm ls --depth=0
+proj@1.0.0 /home/dev/shop
++-- cypress@16.7.0
++-- stubstage@0.4.0
+`-- typescript@6.0.3
+
+node_modules/@playwright: absent

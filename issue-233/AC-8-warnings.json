@@ -1,0 +1,6 @@
+[
+ "Mock \"Login header\": skipped as a whole, as in the panel: request.headers: Chrome cannot add to Authorization, use set",
+ "Mock \"Free plan\": its redirect, address, query and header changes are not applied in Cypress",
+ "Mock \"Old address\": its redirect, address, query and header changes are not applied in Cypress",
+ "Mock \"Add query\": its redirect, address, query and header changes are not applied in Cypress"
+]

@@ -1,0 +1,4 @@
+commonjs: installed, type-checked and passed
+esm: installed, type-checked and passed
+cypress commonjs: installed, type-checked, bundled and passed
+cypress esm: installed, type-checked, bundled and passed

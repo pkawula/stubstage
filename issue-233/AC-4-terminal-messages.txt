@@ -1,0 +1,33 @@
+  Running:  ac4.cy.js                                                                       (1 of 1)
+
+
+  1) missing file
+  2) file with mistakes
+  3) unknown scene
+  4) ambiguous scene
+
+  0 passing (5s)
+  4 failing
+
+  1) missing file:
+     AssertionError: Timed out retrying after 4000ms: `cy.readFile("/home/dev/shop/gone.stubstage.json")` failed because the file does not exist at the following path:
+
+`/home/dev/shop/gone.stubstage.json`
+
+https://on.cypress.io/readfile
+
+  2) file with mistakes:
+     Error: Cannot load /home/dev/shop/bad.stubstage.json:
+  mocks[0].enabled: Invalid type: Expected boolean but received "yes"
+  mocks[0].sequence.cues[0].status: Invalid value: Expected <=599 but received 999
+
+  3) unknown scene:
+     Error: Unknown scene "nope" in /home/dev/shop/mocks.stubstage.json. Its scenes: "Checkout fails" (id fail), "Busy" (id b)
+
+  4) ambiguous scene:
+     Error: Several scenes are named "Twin" in /home/dev/shop/twins.stubstage.json: "Twin" (id 1), "Twin" (id 2). Pass the id.
+
+
+
+
+  (Results)

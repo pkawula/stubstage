@@ -1,0 +1,47 @@
+  Running:  stubstage.cy.js                                                                 (1 of 1)
+
+
+  ✓ #233 AC-1: all four request kinds of the first script are mocked, after a reload, a link and with a policy too (909ms)
+  ✓ #233 AC-2: the same file and steps give the same answers and log as in Playwright (1819ms)
+  ✓ #233 AC-2: a missed request is the same too: the counter limit of a page (2860ms)
+  ✓ #233 AC-3: a scene by id or name is on; without one the file plays as saved; the file is not changed (142ms)
+  ✓ #233 AC-3: without a scene the file plays as saved (104ms)
+  ✓ #233 AC-4: a missing file fails the test and names the file (4042ms)
+  ✓ #233 AC-4: a file with mistakes fails with the message Playwright users get (61ms)
+  ✓ #233 AC-4: an unknown scene fails with the message Playwright users get (58ms)
+  ✓ #233 AC-5: the log keeps 1,000 entries and counts older ones as dropped (130ms)
+  ✓ #233 AC-7: a second cy.stubstage fails (61ms)
+  ✓ #233 AC-8 AC-10: network changes give a warning, in the command log too, and the other parts play (118ms)
+  ✓ #233 AC-9 AC-10: a page without a <head> gives one warning and does not fail (172ms)
+  #233 AC-6: each test starts without mocks
+    ✓ #233 AC-6: a test with mocks (232ms)
+    ✓ #233 AC-6: the next test has none, and starts its log and counters new (288ms)
+    (Attempt 1 of 2) #233 AC-6: so does a retry
+    ✓ #233 AC-6: so does a retry (335ms)
+
+  #233 AC-6: without test isolation
+    ✓ #233 AC-6: a page with mocks (84ms)
+    ✓ #233 AC-6: the same page has none in the next test (22ms)
+
+
+  17 passing (12s)
+
+
+  (Results)
+
+  ┌────────────────────────────────────────────────────────────────────────────────────────────────┐
+  │ Tests:        17                                                                               │
+  │ Passing:      17                                                                               │
+  │ Failing:      0                                                                                │
+  │ Pending:      0                                                                                │
+  │ Skipped:      0                                                                                │
+  │ Screenshots:  0                                                                                │
+  │ Video:        false                                                                            │
+  │ Duration:     12 seconds                                                                       │
+  │ Spec Ran:     stubstage.cy.js                                                                  │
+  └────────────────────────────────────────────────────────────────────────────────────────────────┘
+
+
+================================================================================
+
+  (Run Finished)

@@ -1,0 +1,4 @@
+[
+ "Mock \"Free plan\": its redirect, address, query and header changes are not applied in Cypress",
+ "A page ran its own scripts before the mocks were in place, so its first requests may have got real answers. Add a <head> tag to the page."
+]
