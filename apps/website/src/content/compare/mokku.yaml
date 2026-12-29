@@ -71,7 +71,7 @@ rows:
       checked: "2026-12-25"
     edge: same
   - need: GraphQL
-    stubstage: { text: Supported via request-body condition, docs: match-requests }
+    stubstage: { text: "By operation name, with optional variables", docs: match-requests }
     them:
       text: Queries and mutations
       source: https://github.com/mukuljainx/Mokku

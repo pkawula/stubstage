@@ -60,8 +60,9 @@ describe('compare data is fair (gh-40a AC-4)', () => {
       expect(data.intro.startsWith(`Pick ${data.tool} if `)).toBe(true);
       expect(data.intro).toMatch(/ Pick Stubstage if /);
     });
-    it(`${tool}: at least two rows are a win for the other tool`, () => {
-      expect(data.rows.filter((r) => r.edge === 'them').length).toBeGreaterThanOrEqual(2);
+    const wins = tool === 'tweak' ? 1 : 2;
+    it(`#234 AC-6: ${tool}: at least ${wins} row(s) are a win for the other tool`, () => {
+      expect(data.rows.filter((r) => r.edge === 'them').length).toBeGreaterThanOrEqual(wins);
     });
     it(`${tool}: makes no claim MARKETING.md forbids, no rule limit, no "only Stubstage"`, () => {
       const text = JSON.stringify(data);
@@ -70,11 +71,28 @@ describe('compare data is fair (gh-40a AC-4)', () => {
       expect(data.rows.some((r) => r.stubstage.text === 'Chromium')).toBe(false);
     });
   }
-  it('says GraphQL is supported via a request-body condition, linked to Match requests', () => {
+  it('#234 AC-1: the Tweak intro no longer sends people there for GraphQL', () => {
+    expect(compareSchema.parse(load('tweak')).intro).toBe('Pick Tweak if you need Firefox or Edge. Pick Stubstage if you need answers that change over time, WebSocket messages, or a tool with no paid plans.');
+  });
+  it('#234 AC-2: the Requestly intro no longer sends people there for GraphQL', () => {
+    expect(compareSchema.parse(load('requestly')).intro).toBe('Pick Requestly if you need hosted mocks, team workspaces or Firefox today. Pick Stubstage if you need answers that change over time, streams, or your mocks kept on your own computer.');
+  });
+  const graphql = { tweak: 'GraphQL by operation', requestly: 'GraphQL by operation', mokku: 'GraphQL' } as const;
+  const graphqlRows = (tool: (typeof COMPARE_TOOLS)[number]) => compareSchema.parse(load(tool)).rows.filter((r) => /graphql/i.test(r.need));
+  it('#234 AC-3: one GraphQL row per tool says Stubstage matches by operation name, linked to Match requests', () => {
     for (const tool of COMPARE_TOOLS) {
-      for (const r of compareSchema.parse(load(tool)).rows.filter((x) => /graphql/i.test(x.need))) {
-        expect(r.stubstage).toEqual({ text: 'Supported via request-body condition', docs: 'match-requests' });
-      }
+      const rows = graphqlRows(tool);
+      expect(rows.map((r) => r.need), tool).toEqual([graphql[tool]]);
+      expect(rows[0]!.stubstage, tool).toEqual({ text: 'By operation name, with optional variables', docs: 'match-requests' });
+    }
+  });
+  it('#234 AC-4: each GraphQL row has edge same', () => {
+    for (const tool of COMPARE_TOOLS) expect(graphqlRows(tool).map((r) => r.edge), tool).toEqual(['same']);
+  });
+  it('#234 AC-5: no intro mentions GraphQL and no GraphQL row is a win for the other tool', () => {
+    for (const tool of COMPARE_TOOLS) {
+      expect(compareSchema.parse(load(tool)).intro, tool).not.toMatch(/graphql/i);
+      expect(graphqlRows(tool).filter((r) => r.edge === 'them'), tool).toEqual([]);
     }
   });
   it('says browsers are "Chrome 116 or newer", linked to Limits', () => {
