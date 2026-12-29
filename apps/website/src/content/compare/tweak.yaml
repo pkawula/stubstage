@@ -2,7 +2,7 @@ tool: Tweak
 product: Tweak
 title: Stubstage or Tweak? Compared
 description: A sourced table of what Stubstage and the Tweak extension do today, checked against Tweak's own pages. Says when Tweak is the better pick.
-intro: Pick Tweak if you need Firefox or Edge, or GraphQL matched by operation name. Pick Stubstage if you need answers that change over time, WebSocket messages, or a tool with no paid plans.
+intro: Pick Tweak if you need Firefox or Edge. Pick Stubstage if you need answers that change over time, WebSocket messages, or a tool with no paid plans.
 rows:
   - need: Price
     stubstage: { text: Free }
@@ -61,12 +61,12 @@ rows:
       checked: "2026-12-25"
     edge: same
   - need: GraphQL by operation
-    stubstage: { text: Supported via request-body condition, docs: match-requests }
+    stubstage: { text: "By operation name, with optional variables", docs: match-requests }
     them:
       text: By operation name, from the Basic plan
       source: https://tweak-extension.com/docs/graphql-support
       checked: "2026-12-25"
-    edge: them
+    edge: same
   - need: HAR import
     stubstage: { text: Import a HAR file, docs: record-and-import }
     them:
