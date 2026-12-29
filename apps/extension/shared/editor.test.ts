@@ -162,6 +162,39 @@ describe('gh-13-14 AC-20: the draft', () => {
   });
 });
 
+describe('#247: invalid texts of JSON boxes in the draft', () => {
+  const bad = { 'sequence.cues.0.json': { message: 'Not valid JSON', text: '{"id":' } };
+  const area = () => {
+    const data = new Map<string, unknown>();
+    const a: DraftArea = {
+      get: async (k) => (data.has(k) ? { [k]: structuredClone(data.get(k)) } : {}),
+      set: async (items) => void Object.entries(items).forEach(([k, v]) => data.set(k, structuredClone(v))),
+      remove: async (k) => void data.delete(k),
+    };
+    return { a, data };
+  };
+
+  it('#247 AC-10: a stored draft without invalid texts opens as before', () => {
+    expect(parseDraft(draft())).toStrictEqual(draft());
+  });
+  it('#247 AC-10: malformed invalid texts are dropped, and the rest of the draft is kept', () => {
+    const d = draft({ mock: setIn(filled('answer'), ['name'], 'x') as J });
+    for (const wrong of [null, 'x', 7, [], [bad['sequence.cues.0.json']]]) expect(parseDraft({ ...d, bad: wrong })).toStrictEqual(d);
+    const mixed = { ...bad, a: null, b: 'x', c: { message: 'm' }, d: { text: 't' }, e: { message: 1, text: 't' }, f: { message: 'm', text: 2 } };
+    expect(parseDraft({ ...d, bad: mixed })).toStrictEqual({ ...d, bad });
+  });
+  it('#247 AC-11: a draft whose only change is invalid text is dirty and kept; fixed back, the key is removed', async () => {
+    const { a, data } = area();
+    const d = draft({ bad });
+    expect(isDirty(d)).toBe(true);
+    await keepDraft(a, d);
+    expect(await readDraft(a)).toStrictEqual(d);
+    expect(isDirty(draft({ bad: {} }))).toBe(false);
+    await keepDraft(a, draft());
+    expect(data.size).toBe(0);
+  });
+});
+
 describe('gh-13-14 AC-21: changed or deleted elsewhere', () => {
   const saved = filled('answer') as unknown as MockDef;
   const file = (mocks: MockDef[]) => ({ version: 1 as const, mocks, scenes: [] });

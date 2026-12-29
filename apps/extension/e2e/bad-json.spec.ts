@@ -1,10 +1,12 @@
 import type { BrowserContext, Locator, Worker } from '@playwright/test';
 import { expect, file, seed, stored, type Page } from './fixtures';
-import { panelFor } from './layout';
+import { HAR, importInput, panelFor, panelTab } from './layout';
 import { cue, mock, open, reply, test, type Rig } from './rig';
-import { pick, savedNote, unfold, unsaved } from './ui';
+import { DRAFT_KEY } from '../shared/keys';
+import { editorMenu, pick, savedNote, unfold, unsaved } from './ui';
 
 // #235: text that is not JSON keeps its error and stops the save, whatever else changes in the form. Needs no lab.
+// #247: it also stays when the panel tab changes and when the panel is closed and opened again.
 
 const BAD = '{"id":';
 const BAD2 = '[1,';
@@ -397,3 +399,231 @@ for (const also of ['the only edit', 'one of two edits'] as const) {
     await expect(unsaved(p)).toBeHidden();
   });
 }
+
+// --- #247: the invalid text survives a tab change and a reopen ---
+const away247 = async (p: Page, name = 'Log') => {
+  await panelTab(p, name).click();
+  await expect(editor(p)).toHaveCount(0);
+  await panelTab(p, 'Mocks').click();
+  await expect(editor(p)).toBeVisible();
+};
+const inSession = (worker: Worker) => worker.evaluate(async (k) => k in (await chrome.storage.session.get(k)), DRAFT_KEY);
+/** Closes the panel once the draft is kept, and opens it again. */
+async function reopen(context: BrowserContext, worker: Worker, rig: Rig, p: Page) {
+  await expect.poll(() => inSession(worker)).toBe(true);
+  await p.close();
+  const again = await panelFor(context, worker, rig.url + '/');
+  await expect(editor(again)).toBeVisible();
+  return again;
+}
+const nameBox = (p: Page) => editor(p).getByLabel('Name', { exact: true });
+const back = (p: Page) => p.getByRole('button', { name: 'Back to the list' }).click();
+
+test('#247 AC-1 AC-2: the text and its error come back after each tab; a save is refused until fixed', async ({ context, worker, rig }) => {
+  const p = await editing(context, worker, rig, one());
+  await breakIt(body(p, 1));
+  for (const tab of ['Log', 'Import', 'AI']) {
+    await away247(p, tab);
+    await broken(body(p, 1));
+  }
+  await nameBox(p).fill('g2');
+  await refused(p, worker, body(p, 1));
+  await body(p, 1).fill('{"id":2}');
+  await save(p);
+  await expect(savedNote(p)).toBeVisible();
+  expect(await bodies(worker)).toEqual([{ id: 2 }]);
+  await expect(unsaved(p)).toBeHidden();
+});
+
+test('#247 AC-3: every JSON box comes back visible, each with its own text', async ({ context, worker, rig }) => {
+  const sides = (request: object, response: object) => ({ request: { body: request }, response: { body: response } });
+  const replace = { type: 'replace', json: {} };
+  const ops = { type: 'json-patch', ops: [] };
+  const patch = { type: 'merge-patch', patch: {} };
+  const rounds = [
+    { match: { json: { a: 1 } }, ...sides(replace, ops), labels: [['match', 'Body has this JSON'], ['sent', 'New body (JSON)'], ['answered', 'Operations (JSON list)']] },
+    { match: { json: { operationName: 'A' } }, ...sides(ops, patch), labels: [['match', 'Variables (JSON, optional)'], ['sent', 'Operations (JSON list)'], ['answered', 'Patch (JSON)']] },
+    { match: undefined, ...sides(patch, replace), labels: [['sent', 'Patch (JSON)'], ['answered', 'New body (JSON)']] },
+  ] as const;
+  for (const round of rounds) {
+    const m = mock('g', '/api/echo', {
+      match: { url: { type: 'contains', value: '/api/echo' }, ...(round.match ? { body: round.match } : {}) },
+      ...cue(reply({ json: { n: 1 } }), { type: 'fault', kind: 'cut-body', bytes: 5, json: { n: 2 } }),
+      request: round.request,
+      response: round.response,
+    });
+    const p = await editing(context, worker, rig, m);
+    await unfold(editor(p));
+    const scope = { match: editor(p), sent: sent(p), answered: answered(p) };
+    const fields = [body(p, 1), body(p, 2), ...round.labels.map(([where, label]) => scope[where].getByLabel(label, { exact: true }))];
+    for (const [i, field] of fields.entries()) await breakIt(field, `[${i},`);
+    await away247(p);
+    for (const [i, field] of fields.entries()) {
+      await expect(field).toBeVisible();
+      await broken(field, `[${i},`);
+    }
+    await expect(editor(p).locator('.err', { hasText: 'Not valid JSON' })).toHaveCount(fields.length);
+    await back(p);
+    await p.getByRole('dialog').getByRole('button', { name: 'Discard' }).click();
+    await expect.poll(() => inSession(worker)).toBe(false);
+    await p.close();
+  }
+});
+
+test('#247 AC-4: a picked "JSON body" keeps its box although the last good value has the GraphQL shape', async ({ context, worker, rig }) => {
+  let p = await editing(context, worker, rig, one());
+  const type = () => editor(p).getByLabel('Body match', { exact: true });
+  const field = () => editor(p).getByLabel('Body has this JSON', { exact: true });
+  await type().selectOption({ label: 'JSON body' });
+  await field().fill('{"operationName":"A"}');
+  await breakIt(field());
+  const still = async () => {
+    await expect(type()).toHaveValue('json');
+    await broken(field());
+  };
+  await away247(p);
+  await still();
+  p = await reopen(context, worker, rig, p);
+  await still();
+  // Fixed, it stays "JSON body" too.
+  await field().fill('{"operationName":"B"}');
+  await expect(type()).toHaveValue('json');
+});
+
+test('#247 AC-5 AC-6: invalid text alone is unsaved, comes back after a reopen, and Back asks', async ({ context, worker, rig }) => {
+  let p = await editing(context, worker, rig, one());
+  await expect(unsaved(p)).toBeHidden();
+  await breakIt(body(p, 1));
+  await expect(unsaved(p)).toBeVisible();
+  p = await reopen(context, worker, rig, p);
+  await broken(body(p, 1));
+  await expect(unsaved(p)).toBeVisible();
+  await refused(p, worker, body(p, 1));
+  const dialog = p.getByRole('dialog');
+  await back(p);
+  await dialog.getByRole('button', { name: 'Stay' }).click();
+  await broken(body(p, 1));
+  await back(p);
+  const before = await stored(worker);
+  await dialog.getByRole('button', { name: 'Save' }).click();
+  await expect(dialog).toHaveCount(0);
+  await expect(body(p, 1)).toBeFocused();
+  await broken(body(p, 1));
+  expect(await stored(worker)).toEqual(before);
+  await back(p);
+  await dialog.getByRole('button', { name: 'Discard' }).click();
+  await expect(editor(p)).toHaveCount(0);
+  await expect.poll(() => inSession(worker)).toBe(false);
+  await p.close();
+  p = await panelFor(context, worker, rig.url + '/');
+  await p.getByRole('button', { name: 'Open g' }).click();
+  await expect(body(p, 1)).toHaveValue('{\n  "via": "g"\n}');
+  await expect(errorTexts(p)).toHaveCount(0);
+});
+
+test('#247 AC-7: "Mock this request" in the Log saves the mock and leaves the invalid text open', async ({ context, worker, rig }) => {
+  await open(context, worker, rig, [one()]);
+  const site = context.pages().find((x) => x.url().startsWith(rig.url))!;
+  await site.evaluate(() => fetch('/api/doc').then((r) => r.text()));
+  const p = await panelFor(context, worker, rig.url + '/');
+  await p.getByRole('button', { name: 'Open g' }).click();
+  await breakIt(body(p, 1));
+  await panelTab(p, 'Log').click();
+  const item = p.getByRole('list', { name: 'Requests' }).getByRole('listitem').first();
+  await item.getByRole('button').click();
+  await p.getByRole('button', { name: 'Mock this request' }).click();
+  await expect.poll(async () => (await saved(worker)).length).toBe(2);
+  await expect(panelTab(p, 'Log')).toHaveAttribute('aria-selected', 'true');
+  await panelTab(p, 'Mocks').click();
+  await expect(nameBox(p)).toHaveValue('g');
+  await broken(body(p, 1));
+});
+
+test('#247 AC-7: "Show mocks" after an import leaves the invalid text open', async ({ context, worker, rig }) => {
+  const p = await editing(context, worker, rig, one());
+  await breakIt(body(p, 1));
+  await panelTab(p, 'Import').click();
+  await importInput(p).setInputFiles({ name: 'shop.har', mimeType: 'application/json', buffer: Buffer.from(HAR) });
+  await p.locator('.har-row input[type=checkbox]').first().check();
+  await p.getByRole('button', { name: /^Import \d requests?/ }).click();
+  await p.locator('.notice.done').getByRole('button', { name: 'Show mocks' }).click();
+  await expect(panelTab(p, 'Mocks')).toHaveAttribute('aria-selected', 'true');
+  await expect(nameBox(p)).toHaveValue('g');
+  await broken(body(p, 1));
+});
+
+test('#247 AC-8: after coming back the error follows its cue and goes with its box', async ({ context, worker, rig }) => {
+  const p = await editing(context, worker, rig, many({ n: 1 }, { n: 2 }));
+  await breakIt(body(p, 2));
+  await away247(p);
+  await menu(p, 2, 'Move up');
+  await broken(body(p, 1));
+  await menu(p, 1, 'Copy');
+  await broken(body(p, 1));
+  await expect(errorTexts(p)).toHaveCount(1);
+  await menu(p, 3, 'Delete');
+  await broken(body(p, 1));
+  await away247(p);
+  await broken(body(p, 1));
+  await cueAt(p, 1).getByLabel('Body kind', { exact: true }).selectOption('text');
+  await expect(errorTexts(p)).toHaveCount(0);
+  await away247(p);
+  await cueAt(p, 1).getByLabel('Body kind', { exact: true }).selectOption('json');
+  await breakIt(body(p, 1));
+  await away247(p);
+  await menu(p, 1, 'Delete');
+  await expect(errorTexts(p)).toHaveCount(0);
+});
+
+test('#247 AC-8: after coming back, "Save and confirm", "Save anyway" and "Save as a new mock" are refused', async ({ context, worker, rig }) => {
+  const m = { ...got({ total: 'x' }), request: { redirect: `${rig.other}/api/echo` } };
+  await open(context, worker, rig, [m]);
+  await keep(worker, api(TOTAL));
+  const p = await panelFor(context, worker, rig.url + '/');
+  await p.getByRole('button', { name: 'Open g' }).click();
+  await breakIt(body(p, 1));
+  await away247(p);
+  await expect(confirmButton(p)).toBeDisabled();
+  await body(p, 1).fill('{"total":"y"}');
+  await confirmButton(p).click();
+  const anyway = editor(p).getByRole('button', { name: 'Save anyway' });
+  await expect(anyway).toBeVisible();
+  await breakIt(body(p, 1));
+  const before = await stored(worker);
+  await anyway.click();
+  await expect(body(p, 1)).toBeFocused();
+  expect(await stored(worker)).toEqual(before);
+  expect(await confirmed(worker)).toEqual([]);
+  await seed(worker, file([{ ...m, name: 'theirs' }]));
+  await away247(p);
+  await editor(p).getByRole('button', { name: 'Save as a new mock' }).click();
+  await expect(body(p, 1)).toBeFocused();
+  await broken(body(p, 1));
+  expect((await saved(worker)).map((x) => x.name)).toEqual(['theirs']);
+});
+
+test('#247 AC-9: "Edit as JSON" and "Load the saved one" drop the invalid text for good', async ({ context, worker, rig }) => {
+  let p = await editing(context, worker, rig, one());
+  await breakIt(body(p, 1));
+  await away247(p);
+  await editorMenu(p, 'Edit as JSON');
+  await expect(unsaved(p)).toBeHidden();
+  await editorMenu(p, 'Edit as form');
+  await expect(errorTexts(p)).toHaveCount(0);
+  await away247(p);
+  await expect(errorTexts(p)).toHaveCount(0);
+  await expect(unsaved(p)).toBeHidden();
+
+  await breakIt(body(p, 1));
+  await seed(worker, file([{ ...one(), name: 'theirs' }]));
+  await editor(p).getByRole('button', { name: 'Load the saved one' }).click();
+  await expect(errorTexts(p)).toHaveCount(0);
+  await expect(unsaved(p)).toBeHidden();
+  await away247(p);
+  await expect(errorTexts(p)).toHaveCount(0);
+  await expect.poll(() => inSession(worker)).toBe(false);
+  await p.close();
+  p = await panelFor(context, worker, rig.url + '/');
+  await expect(p.getByRole('button', { name: 'Open theirs' })).toBeVisible();
+  await expect(editor(p)).toHaveCount(0);
+});
