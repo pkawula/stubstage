@@ -233,8 +233,9 @@ export function Editor({ draft, setDraft, file, locked, tabId, played, save, onL
     const cues = base.sequence.cues.map((c, i) => (i === p.cue && c.type === 'response' ? { ...c, json: applyFix(c.json, p.fix!) } : c));
     const mock = { ...base, sequence: { ...base.sequence, cues } } as MockDef;
     const result = run(mock);
-    // The fix rewrites the body, so text typed over the old one goes.
-    setBad(`sequence.cues.${p.cue}.json`, undefined);
+    // The fix rewrites the body of a response cue only, and text typed over the old one goes. The check box may be older than a
+    // move or delete, so the cue at this number can be of another type: its box stays.
+    if (base.sequence.cues[p.cue]?.type === 'response') setBad(`sequence.cues.${p.cue}.json`, undefined);
     edit((d) => ({ ...d, mock: mock as unknown as J, ...(d.view === 'json' ? { text: pretty(mock as unknown as J) } : {}) }));
     if (result) setCheck({ ...check, mock, result });
     setCheckTick((n) => n + 1);

@@ -162,15 +162,15 @@ test('#235 AC-4: the error moves with its cue through delete and move', async ({
   await is(1, ['3']);
 });
 
-test('#235 AC-5: the error goes with its deleted cue', async ({ context, worker, rig }) => {
-  const p = await editing(context, worker, rig, many({ n: 1 }, { n: 2 }, { n: 3 }));
+test('#235 AC-5: the error goes with its deleted cue, also with equal bodies', async ({ context, worker, rig }) => {
+  const p = await editing(context, worker, rig, many(7, 7, 7));
   await breakIt(body(p, 2));
   await menu(p, 2, 'Delete');
   await expect(errorTexts(p)).toHaveCount(0);
-  await expect(body(p, 2)).toHaveValue('{\n  "n": 3\n}');
+  await expect(body(p, 2)).toHaveValue('7');
   await save(p);
   await expect(savedNote(p)).toBeVisible();
-  expect(await bodies(worker)).toEqual([{ n: 1 }, { n: 3 }]);
+  expect(await bodies(worker)).toEqual([7, 7]);
 });
 
 test('#235 AC-6: a copy before moves the error; a copy of the broken cue has the last valid body', async ({ context, worker, rig }) => {
@@ -306,6 +306,22 @@ test('#235 AC-10: a fix of the API check that rewrites a broken body drops its e
   await editor(p).getByRole('button', { name: 'Use 49.9' }).click();
   await expect(errorTexts(p)).toHaveCount(0);
   await expect(body(p, 1)).toHaveValue('{\n  "total": 49.9\n}');
+});
+
+test('#235 AC-10: a fix that rewrites no body keeps the error of the cue now at that number', async ({ context, worker, rig }) => {
+  const m = { ...got(), ...cue(reply({ json: { total: '49.90' } }), { type: 'fault', kind: 'cut-body', bytes: 5, json: { n: 2 } }) };
+  await open(context, worker, rig, [m]);
+  await keep(worker, api(TOTAL));
+  const p = await panelFor(context, worker, rig.url + '/');
+  await p.getByRole('button', { name: 'Open g' }).click();
+  const use = editor(p).getByRole('button', { name: 'Use 49.9' });
+  await expect(use).toBeVisible();
+  // The check box still names cue 1, where the other cue is now.
+  await menu(p, 2, 'Move up');
+  await breakIt(body(p, 1));
+  await use.click();
+  await broken(body(p, 1));
+  await refused(p, worker, body(p, 1));
 });
 
 test('#235 AC-13: cues are added, copied, moved, deleted and retyped as before', async ({ context, worker, rig }) => {
