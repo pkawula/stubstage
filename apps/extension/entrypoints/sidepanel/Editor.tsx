@@ -4,8 +4,8 @@ import { applyFix, type MockCheck, type Problem } from '@stubstage/core/check';
 import type { Chip } from '../../shared/ai-review-view';
 import { kindOfMock, markOf, openProblems, sameMark, type KeptFiles, type Mark } from '../../shared/api-check';
 import { checkOne } from '../../shared/api-keep';
-import { idOf } from './fields';
-import { bodyMatchType, conflictOf, cuesOf, describe, getIn, isDirty, loaderErrors, parseText, pretty, saveErrors, type BodyMatch, type Draft, type FieldError, type J } from '../../shared/editor';
+import { idOf, type Bad } from './fields';
+import { bodyMatchType, conflictOf, cuesOf, describe, getIn, isDirty, keptBad, loaderErrors, parseText, pretty, saveErrors, type BodyMatch, type Draft, type FieldError, type J } from '../../shared/editor';
 import { warnView } from '../../shared/network-view';
 import { deepEqual, store, type StoreResult } from '../../shared/store';
 import { text as ui } from '../../shared/text/text';
@@ -51,7 +51,7 @@ interface Props {
 export function Editor({ draft, setDraft, file, locked, tabId, played, save, onLeave, confirmed, files, live, ai }: Props) {
   const scenes = file?.scenes ?? [];
   const [submitted, setSubmitted] = useState(false);
-  const [bad, setBadState] = useState<Record<string, string>>({});
+  const [bad, setBadState] = useState<Record<string, Bad>>({});
   const say = useSay();
   const [blocked, setBlocked] = useState<string[]>();
   const [leaving, setLeaving] = useState(false);
@@ -123,23 +123,25 @@ export function Editor({ draft, setDraft, file, locked, tabId, played, save, onL
     setDraft((old) => (mine(old) ? fn(old!) : old));
   };
   const change = (mock: J, reshape?: boolean) => {
-    // The body condition's boxes stay over a reshape, so their mistakes do too (gh-51); picking another type clears them.
-    if (reshape) setBadState((old) => Object.fromEntries(Object.entries(old).filter(([k]) => k.startsWith('match.body.'))));
+    // A box that stays over a reshape keeps its mistake, also at a new cue number (#235).
+    const before = draft.mock;
+    if (reshape) setBadState((old) => keptBad(old, before, mock));
     edit((d) => ({ ...d, mock }));
   };
-  const setBad = (path: string, message: string | undefined) =>
+  const setBad = (path: string, next: Bad | undefined) =>
     setBadState((old) => {
-      if (message === undefined) {
+      if (next === undefined) {
         if (!(path in old)) return old;
         return Object.fromEntries(Object.entries(old).filter(([k]) => k !== path));
       }
-      return old[path] === message ? old : { ...old, [path]: message };
+      return old[path]?.text === next.text && old[path].message === next.message ? old : { ...old, [path]: next };
     });
 
   // A scenario in the AI review needs a name: its scene is named after it (#35).
   const noName: FieldError[] = ai && typeof draft.mock.name === 'string' && draft.mock.name.trim() === '' ? [{ path: 'name', message: ui.ai.gen.reviewScreen.nameNeeded }] : [];
   const errors: FieldError[] = submitted ? (jsonProblem ? [{ path: '', message: jsonProblem }] : [...saveErrors(draft.mock, scenes, draft.id, judged), ...noName]) : [];
-  const all = [...errors, ...Object.entries(bad).map(([path, message]) => ({ path, message }))];
+  const broken: FieldError[] = Object.entries(bad).map(([path, b]) => ({ path, message: b.message }));
+  const all = [...errors, ...broken];
   // A save was stopped: focus goes to the first field with a mistake (its fold is open by now), or to the list of them.
   const allRef = useRef(all);
   useEffect(() => {
@@ -187,7 +189,7 @@ export function Editor({ draft, setDraft, file, locked, tabId, played, save, onL
   /** Checks, then saves. True when saved. `anyway`: saves with problems against the API file left (AC-13). */
   const submit = async (anyway = false): Promise<boolean> => {
     setSubmitted(true);
-    const problems = jsonProblem ? [jsonProblem] : [...saveErrors(draft.mock, scenes, draft.id, judged).map((e) => e.message), ...noName.map((e) => e.message), ...Object.values(bad)];
+    const problems = jsonProblem ? [jsonProblem] : [...saveErrors(draft.mock, scenes, draft.id, judged).map((e) => e.message), ...noName.map((e) => e.message), ...broken.map((e) => e.message)];
     if (problems.length > 0) {
       say.clear();
       setTick((n) => n + 1);
@@ -231,6 +233,9 @@ export function Editor({ draft, setDraft, file, locked, tabId, played, save, onL
     const cues = base.sequence.cues.map((c, i) => (i === p.cue && c.type === 'response' ? { ...c, json: applyFix(c.json, p.fix!) } : c));
     const mock = { ...base, sequence: { ...base.sequence, cues } } as MockDef;
     const result = run(mock);
+    // The fix rewrites the body of a response cue only, and text typed over the old one goes. The check box may be older than a
+    // move or delete, so the cue at this number can be of another type: its box stays.
+    if (base.sequence.cues[p.cue]?.type === 'response') setBad(`sequence.cues.${p.cue}.json`, undefined);
     edit((d) => ({ ...d, mock: mock as unknown as J, ...(d.view === 'json' ? { text: pretty(mock as unknown as J) } : {}) }));
     if (result) setCheck({ ...check, mock, result });
     setCheckTick((n) => n + 1);
@@ -252,7 +257,7 @@ export function Editor({ draft, setDraft, file, locked, tabId, played, save, onL
     const id = crypto.randomUUID();
     const mock = { ...draft.mock, id };
     setSubmitted(true);
-    if (saveErrors(mock, scenes, id, judged).length > 0) {
+    if (broken.length > 0 || saveErrors(mock, scenes, id, judged).length > 0) {
       say.clear();
       setTick((n) => n + 1);
       return;
@@ -308,9 +313,18 @@ export function Editor({ draft, setDraft, file, locked, tabId, played, save, onL
   const warn = ai ? undefined : warnView(draft.mock as unknown as MockDef, confirmed);
   // An unsaved draft is saved and confirmed in one write (Amendment A2); a clean saved mock is confirmed and switched on.
   const unsaved = dirty || draft.isNew;
-  const confirmProblems = warn && unsaved ? (jsonProblem ? [jsonProblem] : saveErrors(draft.mock, scenes, draft.id, judged).map((e) => `${describe(e.path)}: ${e.message}`)) : [];
+  // A broken box is not part of the draft, so it stops this save also when nothing else changed (#235).
+  const savesFirst = unsaved || broken.length > 0;
+  const confirmProblems = warn && savesFirst ? (jsonProblem ? [jsonProblem] : [...saveErrors(draft.mock, scenes, draft.id, judged), ...broken].map((e) => `${describe(e.path)}: ${e.message}`)) : [];
   /** `anyway`: saves with problems against the API file left, like Save anyway (AC-13). */
   const confirmTo = async (keys: string[], anyway = false) => {
+    // "Save anyway" comes here too: a broken box stops it like Save.
+    if (broken.length > 0) {
+      setSubmitted(true);
+      say.clear();
+      setTick((n) => n + 1);
+      return;
+    }
     const mock = { ...draft.mock, enabled: true } as unknown as MockDef;
     const start = draft.start as unknown as MockDef;
     // Saving here runs the same API check as Save: open problems show the box first (AC-13).
@@ -352,7 +366,7 @@ export function Editor({ draft, setDraft, file, locked, tabId, played, save, onL
           id="editor-warn"
           warn={warn}
           onConfirm={locked || conflict !== 'none' ? undefined : () => void confirmTo(warn.keys)}
-          {...(unsaved ? { button: warn.saveConfirm, problems: confirmProblems } : {})}
+          {...(savesFirst ? { button: warn.saveConfirm, problems: confirmProblems } : {})}
         />
       )}
     </div>
