@@ -145,3 +145,13 @@ describe('recordTab heads and caps', () => {
     expect([MAX_RECORD_CALLS, MAX_RECORD_BYTES]).toEqual([2000, 50 * 1024 * 1024]);
   });
 });
+
+describe('#227 heads and operation names', () => {
+  it('heads() carry the operation name for the live list; the call keeps it', () => {
+    const { api, deliver } = fake();
+    const rec = recordTab(api, TAB);
+    deliver({ type: 'recorded', items: [{ op: 'call', id: 1, call: call('https://shop.test/graphql', { method: 'POST', operationName: 'GetCart' }) }] });
+    expect(rec.heads()).toEqual([{ kind: 'fetch', method: 'POST', url: 'https://shop.test/graphql', status: 200, operationName: 'GetCart' }]);
+    expect(rec.calls()[0]!.operationName).toBe('GetCart');
+  });
+});

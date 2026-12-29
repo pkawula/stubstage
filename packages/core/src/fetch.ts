@@ -4,7 +4,7 @@ import type { RequestSample } from './match';
 import { cueParts, NO_BODY } from './answer';
 import { chunkOf, playSteps, stepNotes } from './stream';
 import { patchJson, replacement, type BodyChangeDef } from './patch';
-import { signInNames } from './capture';
+import { sentName, signInNames, type SentName } from './capture';
 
 export { GATE_TIMEOUT_MS } from './engine';
 
@@ -28,6 +28,8 @@ interface Call {
   /** Text of the body as sent at the time of the call. Undefined when there is none or it cannot be read. */
   body: () => Promise<string | undefined>;
   track: Track;
+  /** For the recorder: the operation name of the body, fixed at the time of the call. */
+  sent: SentName | undefined;
 }
 
 /**
@@ -66,6 +68,7 @@ function describe(input: RequestInfo | URL, init: RequestInit | undefined, pageU
     typed: type != null && !(headers === req?.headers && type === AUTO_TYPE && req?.body),
     body: withBody ? snapshot(input, init) : () => Promise.resolve(undefined),
     track: engine.track(sample.method, url, 'fetch'),
+    sent: engine.rec && !engine.rec.off ? sentName(sample.method, init?.body, copy ?? req) : undefined,
   };
 }
 
@@ -181,12 +184,12 @@ export function patchFetch(target: { fetch: typeof fetch; location?: { href: str
   const passCall = (call: Call) => pass(...call.send);
   const rec = engine.rec;
   /** A call the real server answers, for the recorder: the page's own promise while recording is off. */
-  const recCall = (p: Promise<Response>, call: Call) => (rec && !rec.off ? rec.fetch(p, call.sample.method, call.sample.url, signInNames(Object.keys(call.sample.headers ?? {})), call.signal) : p);
-  function recorded(p: Promise<Response>, got: ReturnType<typeof plain>, init?: RequestInit): Promise<Response> {
+  const recCall = (p: Promise<Response>, call: Call) => (rec && !rec.off ? rec.fetch(p, call.sample.method, call.sample.url, signInNames(Object.keys(call.sample.headers ?? {})), call.signal, call.sent) : p);
+  function recorded(p: Promise<Response>, got: ReturnType<typeof plain>, init?: RequestInit, sent?: SentName): Promise<Response> {
     if (!rec || rec.off || !got) return p;
     try {
       const headers = init?.headers !== undefined ? new Headers(init.headers) : got[2]?.headers;
-      return rec.fetch(p, got[0], got[1], headers ? signInNames(headers.keys()) : [], init?.signal ?? got[2]?.signal);
+      return rec.fetch(p, got[0], got[1], headers ? signInNames(headers.keys()) : [], init?.signal ?? got[2]?.signal, sent);
     } catch {
       return p;
     }
@@ -331,7 +334,9 @@ export function patchFetch(target: { fetch: typeof fetch; location?: { href: str
       // Nothing to match: do not touch the request at all.
       if (engine.empty) {
         const got = untouched(input, init);
-        return recorded(pass(input, init), got, init);
+        // Before the real fetch uses the request up.
+        const sent = got && rec && !rec.off ? sentName(got[0], init?.body, got[2]) : undefined;
+        return recorded(pass(input, init), got, init, sent);
       }
       const call = describe(input, init, target.location?.href, engine.needsBody, engine);
       return call ? handle(call) : pass(input, init);
@@ -365,7 +370,7 @@ export function patchFetch(target: { fetch: typeof fetch; location?: { href: str
         if (signal?.aborted) return;
         if (engine.empty || !call) {
           call?.track.done('real');
-          resolve(recorded(pass(request), plain(request)));
+          resolve(recorded(pass(request), plain(request), undefined, call?.sent));
         } else resolve(handle(call));
       });
     });

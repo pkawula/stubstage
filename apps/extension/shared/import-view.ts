@@ -1,28 +1,19 @@
-import { detectImport, type Detected } from '@stubstage/core/detect';
-import type { MockFile } from '@stubstage/core/format';
+import type { Detected } from '@stubstage/core/detect';
 import type { Problem } from './problem-text';
 import { text as ui } from './text/text';
 import { asyncName, openApiName } from './text/compose';
 
 // The import screen (#28): what a text looks like, the paste chip, and the lines around an error. Pure, no browser calls.
 
+// Shared with the command line (#197).
+export { detectText } from '@stubstage/core/detect';
+export { uniqueScenes } from '@stubstage/core/format';
+
 /** Pasted text over this many bytes is not put in the text box; it shows as a card. */
 export const PASTE_BOX_MAX = 1024 * 1024;
 
 /** The size of a text in UTF-8 bytes (what a file of it would weigh). */
 export const byteSize = (text: string): number => (text.length * 3 <= PASTE_BOX_MAX ? new TextEncoder().encode(text).length : new Blob([text]).size);
-
-/** A file that is not text: NUL bytes, or many characters that did not decode. Looked at in the first 8 KB only. */
-function binary(text: string): boolean {
-  const head = text.slice(0, 8192);
-  if (head.includes('\u0000')) return true;
-  let bad = 0;
-  for (let i = 0; i < head.length; i++) if (head.charCodeAt(i) === 0xfffd) bad++;
-  return head.length > 0 && bad / head.length > 0.05;
-}
-
-/** `detectImport`, with a binary file read as unknown (not as broken YAML). */
-export const detectText = (text: string): Detected => (binary(text) ? { kind: 'unknown' } : detectImport(text));
 
 /** `3.1.0` → `3.1`. */
 export const shortVersion = (v: string): string => v.split('.').slice(0, 2).join('.');
@@ -116,19 +107,3 @@ export const isTextField = (t: EventTarget | null): boolean => {
   const el = t as Element | null;
   return !!el && typeof el.closest === 'function' && !!el.closest('textarea, input, select, [contenteditable=""], [contenteditable="true"]');
 };
-
-/**
- * `incoming` with its scenes renamed so none takes a name already used (`existing`, or an earlier scene of `incoming`):
- * "Shop API" becomes "Shop API (2)", then "(3)"… Names are compared trimmed and case-sensitive (#92). Mocks are not moved.
- */
-export function uniqueScenes<F extends Pick<MockFile, 'scenes'>>(incoming: F, existing: readonly { name: string }[]): F {
-  const taken = new Set(existing.map((s) => s.name.trim()));
-  const scenes = incoming.scenes.map((s) => {
-    const base = s.name.trim();
-    let name = base;
-    for (let n = 2; taken.has(name); n++) name = `${base} (${n})`;
-    taken.add(name);
-    return name === s.name ? s : { ...s, name };
-  });
-  return { ...incoming, scenes };
-}

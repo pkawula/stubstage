@@ -862,3 +862,40 @@ describe('#92 AC-7 raw stream steps get the loose secret scan', () => {
     expect(g.removed.map((r) => r.id)).toEqual(['response body at token: token', 'response body: secret']);
   });
 });
+
+describe('#227 AC-8 GraphQL operations in a recording', () => {
+  const url = 'https://a.test/graphql';
+  const names = ['GetCart', undefined, 'GetUser', 'GetCart'];
+  const harText = JSON.stringify({
+    log: {
+      creator: { name: 'T', version: '1' },
+      entries: names.map((name, i) => ({
+        startedDateTime: new Date(T0 + i * 1000).toISOString(),
+        request: { method: 'POST', url, headers: [], cookies: [], ...(name ? { postData: { mimeType: 'application/json', text: JSON.stringify({ operationName: name }) } } : {}) },
+        response: { status: 200, statusText: '', headers: [], cookies: [], content: { size: 1, mimeType: '', text: String(i) } },
+      })),
+    },
+  });
+  const calls = names.map((name, i) => call({ method: 'POST', url, start: T0 + i * 1000, headers: [], body: { text: String(i) }, ...(name ? { operationName: name } : {}) }));
+
+  it('the same traffic as a HAR and as recorded calls gives equal groups and mocks', () => {
+    const fromHar = readHar(harText);
+    if (!fromHar.ok) throw new Error('har');
+    const file = read(calls);
+    expect(file.groups.map((g) => g.id)).toEqual(['POST /graphql GetCart', 'POST /graphql', 'POST /graphql GetUser']);
+    expect(file.groups).toEqual(fromHar.file.groups);
+    const mocks = (f: HarFile) => {
+      let i = 0;
+      return harToMockFile(f, f.groups.map((g) => g.id), { newId: () => `m${++i}` }).mocks;
+    };
+    expect(mocks(file)).toEqual(mocks(fromHar.file));
+  });
+
+  it('a recorded call without the field, or with one the rule refuses, reads as before', () => {
+    expect(one({ method: 'POST', url }).id).toBe('POST /graphql');
+    for (const over of [{ operationName: '  ' }, { operationName: 'x'.repeat(201) }, { operationName: JWT }, { operationName: 'A', method: 'GET' }]) {
+      const g = one({ method: 'POST', url, ...over });
+      expect([g.id, g.operationName]).toEqual([`${over.method ?? 'POST'} /graphql`, undefined]);
+    }
+  });
+});

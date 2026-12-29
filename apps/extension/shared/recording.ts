@@ -49,13 +49,15 @@ export interface CallHead {
   method: string;
   url: string;
   status: number;
+  /** GraphQL operation of the request (#227). */
+  operationName?: string;
   cut?: true;
   size?: number;
   /** Stream parts caught so far. */
   steps?: number;
 }
 
-const sizeOfCall = (c: RecordedCall) => c.url.length + c.headers.reduce((n, [k, v]) => n + k.length + v.length, 0) + (c.body ? ('text' in c.body ? c.body.text.length : c.body.base64.length) : 0);
+const sizeOfCall = (c: RecordedCall) => c.url.length + (c.operationName?.length ?? 0) + c.headers.reduce((n, [k, v]) => n + k.length + v.length, 0) + (c.body ? ('text' in c.body ? c.body.text.length : c.body.base64.length) : 0);
 const sizeOfPart = (p: { text?: string; base64?: string }) => (p.text?.length ?? 0) + (p.base64?.length ?? 0);
 
 /**
@@ -132,6 +134,7 @@ export function recordTab(api: RecordApi, tabId: number, onChange?: () => void, 
         method: c.method,
         url: c.url,
         status: c.status,
+        ...(c.operationName === undefined ? {} : { operationName: c.operationName }),
         ...(c.cut ? { cut: true as const } : {}),
         ...(c.size !== undefined && c.cut ? { size: c.size } : {}),
         ...(c.stream ? { steps: c.stream.parts.length } : {}),

@@ -2,4 +2,5 @@
 export * from './har-read';
 export * from './har-mocks';
 export * from './har-record';
+export { JWT_PATTERN, operationName } from './operation';
 export * from './site-url';

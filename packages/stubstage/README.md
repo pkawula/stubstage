@@ -53,16 +53,17 @@ Pass a browser context instead of a page to cover all its new pages and popups. 
 
 ## Command line
 
-Check a mock file, see what is in it, or open a page with it, with no test:
+Check a mock file, see what is in it, fill it from a HAR or OpenAPI file, or open a page with it, with no test:
 
 ```sh
 npx stubstage validate mocks.stubstage.json
 npx stubstage list mocks.stubstage.json
+npx stubstage import shop.har mocks.stubstage.json [--only "GET /api/cart"]... [--on]
 npx stubstage open mocks.stubstage.json http://localhost:3000 --log log.json [--scene "Checkout fails"] [--headed]
 npx stubstage --help
 ```
 
-Each command writes one JSON object on one line to stdout, errors too. Only `--help` writes plain text. `validate` and `list` need neither Playwright nor a browser.
+Each command writes one JSON object on one line to stdout, errors too. Only `--help` writes plain text. `validate`, `list` and `import` need neither Playwright nor a browser.
 
 `validate` checks the file. A mock that is skipped as a whole is a warning, not an error:
 
@@ -75,6 +76,22 @@ Each command writes one JSON object on one line to stdout, errors too. Only `--h
 ```json
 {"ok":true,"file":"/work/mocks.stubstage.json","scenes":[{"id":"s1","name":"Down","enabled":true}],"mocks":[{"id":"m1","name":"Cart","enabled":true,"active":true,"sceneId":"s1","methods":["GET"],"url":{"type":"exact","value":"/api/cart"}}]}
 ```
+
+`import` turns a HAR, OpenAPI 3.0 to 3.2 or Swagger 2.0 file (JSON or YAML) into the mocks the side panel would make. It needs version 0.4.0 or newer. The mocks go in a new scene, last in the mock file; with no file at the path, one is made:
+
+```json
+{"ok":true,"file":"/work/mocks.stubstage.json","created":true,"kind":"har","on":false,"scene":{"id":"s1","name":"shop.har","enabled":true},"site":"shop.test","added":[{"id":"m1","name":"GET /api/cart","enabled":false,"active":false,"sceneId":"s1","methods":["GET"],"url":{"type":"param","value":"/api/cart"}}],"skipped":[{"code":"NOT_NAMED","message":"Requests not named in --only","count":4}],"removed":[{"mock":"m1","where":"response body at user.token","name":"token"}]}
+```
+
+- The new mocks are off. Pass `--on` to switch them on.
+- `--only "<METHOD> <path>"` imports only that request. Repeat it for more. For OpenAPI, write the path as in the file: `"GET /users/{id}"`. For a HAR, leave out host and query. `"POST /graphql GetCart"` is one GraphQL operation, `"POST /graphql"` all of them. When a value fits no request, nothing is written.
+- Mocks already in the file come first, so they win over new ones for the same request.
+- HAR mocks answer only on the site the file was recorded on: the `site` of the result. It is `null` when the file does not name one, and then they answer on every site.
+- Secrets found in a HAR (cookies, sign-in tokens, passwords) are removed. `removed` says what and where, with the id of the mock. There is no option to keep them. Check a file for other private data before you share it.
+- Examples in an OpenAPI file are copied as they are.
+- Nothing is downloaded, and no other file is read. A part of an OpenAPI file that is in another file is in `skipped`, with its `ref` and the ids of the `mocks` that use it.
+- `skipped` also counts what was left out of a HAR: entries that are not web requests (`BAD_ENTRY`), calls with status 1xx or 304 (`NO_ANSWER`), and answers whose body is not in the file (`NO_BODY`; the `mock` is still added).
+- A HAR can be up to 100 MB, other files and the mock file up to 10 MB. AsyncAPI files are not supported here; the side panel reads them.
 
 `open` starts Chromium, headless unless you pass `--headed`, and prints this line once the HTML of the page is loaded:
 
@@ -93,9 +110,9 @@ An error looks the same for every command. `problems` is there only with `BAD_FI
 | Exit code | Meaning | `error.code` |
 | --- | --- | --- |
 | 0 | done | |
-| 1 | the mock file or scene is not usable | `UNREADABLE_FILE`, `BAD_FILE`, `BAD_SCENE` |
+| 1 | a file, scene or `--only` value is not usable | `UNREADABLE_FILE`, `BAD_FILE`, `BAD_SCENE`, `BAD_ONLY` |
 | 2 | wrong command, argument or option | `USAGE` |
-| 3 | `open` could not start or go on | `NO_PLAYWRIGHT`, `NO_BROWSER`, `OPEN_FAILED`, `LOG_FAILED`, `STOPPED`, `FAILED` |
+| 3 | `open` could not start or go on, or `import` could not write the mock file | `NO_PLAYWRIGHT`, `NO_BROWSER`, `OPEN_FAILED`, `LOG_FAILED`, `STOPPED`, `WRITE_FAILED`, `FAILED` |
 
 ### The request log
 

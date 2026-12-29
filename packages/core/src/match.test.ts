@@ -140,6 +140,15 @@ describe('AC-18 body', () => {
     expect(b({ json: {} }, '')).toBe(false);
     expect(checkMatch({ body: { json: { a: 1 } } }, sample({ body: '{' }))[0]?.detail).toBe('Body is not JSON');
   });
+  it('gh-51 AC-2: GraphQL operation and variables: extra variables are ignored, lists must be equal', () => {
+    const c = { json: { operationName: 'A', variables: { id: 1, tags: ['a'] } } };
+    const req = (variables: unknown) => b(c, JSON.stringify({ operationName: 'A', query: 'query A { a }', variables }));
+    expect(req({ id: 1, tags: ['a'] })).toBe(true);
+    expect(req({ id: 1, tags: ['a'], extra: true })).toBe(true);
+    expect(req({ id: 2, tags: ['a'] })).toBe(false);
+    expect(req({ tags: ['a'] })).toBe(false);
+    expect(req({ id: 1, tags: ['a', 'b'] })).toBe(false);
+  });
   it('all given body conditions must hold', () => {
     expect(b({ contains: 'a', json: { a: 1 } }, '{"a":1}')).toBe(true);
     expect(b({ contains: 'zzz', json: { a: 1 } }, '{"a":1}')).toBe(false);

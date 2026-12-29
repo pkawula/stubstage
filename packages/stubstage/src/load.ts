@@ -15,7 +15,13 @@ export interface Loaded {
 
 export function words(e: LoadError): string {
   const text = (texts as Record<string, string>)[e.code] ?? e.code;
-  return text.replace(/\{(\w+)\}/g, (all, name: string) => String((e.params as Record<string, unknown>)[name] ?? all));
+  const params = e.params as Record<string, unknown>;
+  // The one ICU form these texts use: `{name, select, true {A} other {B}}`.
+  const chosen = text.replace(/\{(\w+), select,((?: \w+ \{[^{}]*\})+)\}/g, (_, name: string, list: string) => {
+    const options = Object.fromEntries([...list.matchAll(/(\w+) \{([^{}]*)\}/g)].map((m) => [m[1]!, m[2]!]));
+    return options[String(params[name])] ?? options['other'] ?? '';
+  });
+  return chosen.replace(/\{(\w+)\}/g, (all, name: string) => String(params[name] ?? all));
 }
 
 /** What the command line needs to know about a refusal; the message stays the runner's. Not listed when the error is printed. */

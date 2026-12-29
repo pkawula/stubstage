@@ -3,7 +3,7 @@ import { createEngine, until, WAIT, type Engine, type EngineOptions, type Track 
 import { cueParts } from './answer';
 import type { RequestSample } from './match';
 import { patchJson, replacement, type BodyChangeDef } from './patch';
-import { signInNames } from './capture';
+import { sentName, signInNames, type SentName } from './capture';
 
 type Target = { XMLHttpRequest?: typeof XMLHttpRequest; location?: { href: string } };
 type Body = XMLHttpRequestBodyInit | Document | null | undefined;
@@ -128,7 +128,9 @@ export function patchXhr(target: Target, engine: Engine): void {
     #size = 0;
     #track: Track | undefined;
     /** A request the real server answers while recording may be on: when it started and the sign-in header names. */
-    #rec: { start: number; url: string; names: string[]; drop: () => void; copy?: ArrayBuffer } | undefined;
+    #rec: { start: number; url: string; names: string[]; sent: SentName | undefined; drop: () => void; copy?: ArrayBuffer } | undefined;
+    /** For the recorder: the operation name of the body of the last send(). */
+    #name: SentName | undefined;
 
     constructor() {
       super();
@@ -194,6 +196,7 @@ export function patchXhr(target: Target, engine: Engine): void {
       if (this.#ours) throw invalid("send");
       if (this.#nativeSent || (getNative(this, 'readyState') as number) !== 1) return super.send(body);
       const sample = this.#sample();
+      this.#name = engine.rec && !engine.rec.off ? sentName(this.#method, body) : undefined;
       if (engine.open && engine.empty) {
         if (sample && engine.logging) engine.track(sample.method, sample.url, 'xhr').done('real');
         if (sample) this.#record(sample);
@@ -531,7 +534,7 @@ export function patchXhr(target: Target, engine: Engine): void {
     #record(sample: RequestSample, start = Date.now()): void {
       if (!engine.rec || engine.rec.off) return;
       // Turning recording off drops these listeners at once.
-      this.#rec = { start, url: sample.url, names: signInNames(this.#req.keys()), drop: engine.rec.watch(() => this.#unwatch()) };
+      this.#rec = { start, url: sample.url, names: signInNames(this.#req.keys()), sent: this.#name, drop: engine.rec.watch(() => this.#unwatch()) };
       for (const t of ENDS) this.addEventListener(t, this.#seen);
     }
     #unwatch(): void {
@@ -549,7 +552,7 @@ export function patchXhr(target: Target, engine: Engine): void {
         const type = getNative(this, 'responseType');
         const r: unknown = !ok ? undefined : type === '' || type === 'text' ? this.responseText : type === 'document' ? null : this.response;
         const head = { kind: 'xhr' as const, method: this.#method, url: info.url, start: info.start, status: ok ? this.status : 0, headers: ok ? headerList(this.getAllResponseHeaders()) : [], requestHeaderNames: info.names };
-        engine.rec?.done(head, type === 'json' && ok ? (r === null ? null : JSON.stringify(r)) : ((info.copy ?? r) as string | ArrayBuffer | Blob | null | undefined));
+        engine.rec?.done(head, type === 'json' && ok ? (r === null ? null : JSON.stringify(r)) : ((info.copy ?? r) as string | ArrayBuffer | Blob | null | undefined), false, 0, engine.rec.nameOf(info.sent));
       } catch {
         // not recorded
       }

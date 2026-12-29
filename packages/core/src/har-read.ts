@@ -3,9 +3,10 @@ import { MAX_ERRORS } from './load';
 import { problem, type LoadError, type PlainCode, type ProblemCode, type ProblemParams } from './problem';
 import { MAX_DEPTH, jsonParseError } from './json-text';
 import { isSensitiveHeader } from './network';
+import { bodyOperationName, JWT_PATTERN } from './operation';
 import { sitePageUrl, siteHost } from './site-url';
 
-// Reads a HAR 1.2 file (Chrome, Firefox) into requests grouped by method + path. Secrets are removed here, while reading,
+// Reads a HAR 1.2 file (Chrome, Firefox) into requests grouped by method + path (+ GraphQL operation). Secrets are removed here, while reading,
 // so the UI and the mocks only ever see the cleaned calls. The originals of keepable removals stay in `call.restore`.
 // Pure: takes text, no network, no extension APIs, no timers. #28 calls it on pasted text.
 
@@ -86,11 +87,13 @@ export interface HarCall {
 }
 
 export interface HarGroup {
-  /** `METHOD path`, unique in the file. */
+  /** `METHOD path`, plus ` Operation` with an operation name; unique in the file. */
   id: string;
   method: string;
   /** Path only: no origin, query or fragment. */
   path: string;
+  /** GraphQL operation of every call of the group (#227). */
+  operationName?: string;
   /** In `startedDateTime` order. Never empty. */
   calls: HarCall[];
   removed: HarRemoval[];
@@ -157,7 +160,7 @@ export const SECRET_KEY = /token|secret|passw(?:or)?d|pwd|api[-_ ]?key|private[-
  */
 export const URL_PARAM = /([?&#])([^=&#\s"'<>,;]+)=([^&#>]+)/g;
 export const isSecretParam = (name: string) => SECRET_KEY.test(name) || /^(code|otp)$/i.test(name);
-const JWT = /eyJ[A-Za-z0-9_-]{2,}\.[A-Za-z0-9_-]{2,}\.[A-Za-z0-9_-]*/g;
+const JWT = new RegExp(JWT_PATTERN, 'g');
 const hasJwt = (s: string) => s.search(JWT) >= 0;
 const REQUEST_SECRETS = ['cookie', 'authorization', 'proxy-authorization'];
 /** A JWT in the path would reach the mock name and URL: its segment becomes a `:jwt` param that matches any token. */
@@ -539,12 +542,15 @@ export function safeDecode(s: string): string {
 
 const mimeOf = (m: string) => (m.split(';')[0] ?? '').trim().toLowerCase();
 
-type Read = { kind: 'skip' } | { kind: 'drop'; key: string; method: string; path: string } | { kind: 'call'; key: string; method: string; path: string; call: HarCall; removals: HarRemoval[] };
+type Grouped = { key: string; method: string; path: string; operationName?: string };
+type Read = { kind: 'skip' } | ({ kind: 'drop' } & Grouped) | ({ kind: 'call'; call: HarCall; removals: HarRemoval[] } & Grouped);
 
 /** What a recorded call adds to its HAR-shaped entry. `stream.steps` are not cleaned yet. */
 export interface EntryExtra {
   cut?: { size?: number };
   stream?: HarStream;
+  /** Of the request body, which the entry does not hold. */
+  operationName?: string;
 }
 
 /** Stream steps cleaned with the body rules. A kept item brings back its whole step, only when every item of that step is kept. */
@@ -589,13 +595,18 @@ function readEntry(entry: unknown, extra?: EntryExtra): Read {
   if (url.protocol !== 'http:' && url.protocol !== 'https:') return { kind: 'skip' };
   const segments = url.pathname.split('/');
   const path = maskPath(url.pathname);
-  // A socket gets its own group: its mock must hold only socket cues.
-  const key = extra?.stream?.kind === 'websocket' ? `WS ${path}` : `${method} ${path}`;
-  if ((status >= 100 && status < 200) || status === 304) return { kind: 'drop', key, method, path };
+  // A socket gets its own group: its mock must hold only socket cues. So does each GraphQL operation (#227): of the
+  // request body only its name is read.
+  const socket = extra?.stream?.kind === 'websocket';
+  const postData = own(request, 'postData');
+  const operationName = socket ? undefined : (extra?.operationName ?? (isObj(postData) ? bodyOperationName(method, own(postData, 'text')) : undefined));
+  const key = socket ? `WS ${path}` : `${method} ${path}${operationName === undefined ? '' : ` ${operationName}`}`;
+  const grouped: Grouped = { key, method, path, ...(operationName === undefined ? {} : { operationName }) };
+  if ((status >= 100 && status < 200) || status === 304) return { kind: 'drop', ...grouped };
 
   const rm = new Removals();
   if (segments.some(hasJwt)) rm.add('JWT', 'request path', false);
-  // Request secrets are never read, only named.
+  // Request secrets are never kept, only named.
   const reqNames = new Set(headerList(own(request, 'headers')).map(([n]) => n));
   const reqCookies = own(request, 'cookies');
   if (Array.isArray(reqCookies) && reqCookies.length > 0) reqNames.add('cookie');
@@ -628,7 +639,7 @@ function readEntry(entry: unknown, extra?: EntryExtra): Read {
   }
   call.removed = rm.list.map((r) => r.id);
   call.restore = rm.restore;
-  return { kind: 'call', key, method, path, call, removals: rm.list };
+  return { kind: 'call', ...grouped, call, removals: rm.list };
 }
 
 /** Reads the text of a HAR file. All or nothing; never throws. */
@@ -710,7 +721,7 @@ export function groupEntries(entries: readonly unknown[], head: Pick<HarFile, 'c
   const total = entries.length;
   const step = Math.max(1, Math.ceil(total / 100));
   options.onProgress?.(0, total);
-  type Slot = { method: string; path: string; calls: { call: HarCall; removals: HarRemoval[]; time: number; at: number }[]; dropped: number };
+  type Slot = { method: string; path: string; operationName?: string; calls: { call: HarCall; removals: HarRemoval[]; time: number; at: number }[]; dropped: number };
   const slots = new Map<string, Slot>();
   let skipped = 0;
   let dropped = 0;
@@ -720,7 +731,7 @@ export function groupEntries(entries: readonly unknown[], head: Pick<HarFile, 'c
     if (r.kind === 'skip') skipped++;
     else {
       let slot = slots.get(r.key);
-      if (!slot) slots.set(r.key, (slot = { method: r.method, path: r.path, calls: [], dropped: 0 }));
+      if (!slot) slots.set(r.key, (slot = { method: r.method, path: r.path, operationName: r.operationName, calls: [], dropped: 0 }));
       if (r.kind === 'drop') {
         slot.dropped++;
         dropped++;
@@ -741,7 +752,7 @@ export function groupEntries(entries: readonly unknown[], head: Pick<HarFile, 'c
     slot.calls.sort(byTime);
     const removed: HarRemoval[] = [];
     for (const c of slot.calls) for (const r of c.removals) if (!removed.some((x) => x.id === r.id)) removed.push(r);
-    groups.push({ group: { id, method: slot.method, path: slot.path, calls: slot.calls.map((c) => c.call), removed, dropped: slot.dropped }, first: slot.calls[0]! });
+    groups.push({ group: { id, method: slot.method, path: slot.path, ...(slot.operationName === undefined ? {} : { operationName: slot.operationName }), calls: slot.calls.map((c) => c.call), removed, dropped: slot.dropped }, first: slot.calls[0]! });
   }
   if (groups.length === 0) return fail('NOTHING_TO_IMPORT');
   groups.sort((a, b) => byTime(a.first, b.first));

@@ -103,8 +103,8 @@ describe('release notes', () => {
   });
 });
 
-/** Everything bundled: the MCP SDK and what it needs came with issue 163. */
-const BUNDLED = ['@modelcontextprotocol/sdk', 'ajv', 'ajv-formats', 'esbuild', 'fast-deep-equal', 'fast-uri', 'json-schema-traverse', 're2js', 'valibot', 'zod', 'zod-to-json-schema'];
+/** Everything bundled: the MCP SDK and what it needs came with issue 163, `yaml` (OpenAPI files) with issue 197. */
+const BUNDLED = ['@modelcontextprotocol/sdk', 'ajv', 'ajv-formats', 'esbuild', 'fast-deep-equal', 'fast-uri', 'json-schema-traverse', 're2js', 'valibot', 'yaml', 'zod', 'zod-to-json-schema'];
 
 describe('third-party notices (AC-3)', () => {
   const out = mkdtempSync(join(tmpdir(), 'stubstage-bundle-'));
@@ -122,7 +122,7 @@ describe('third-party notices (AC-3)', () => {
   });
   it('fails, naming the package, when the list differs', () => {
     expect(() => packageNotices(ids, BUNDLED.filter((n) => n !== 'valibot'))).toThrow('add: valibot');
-    expect(() => packageNotices(ids, [...BUNDLED, 'yaml'])).toThrow('remove: yaml');
+    expect(() => packageNotices(ids, [...BUNDLED, 'left-pad'])).toThrow('remove: left-pad');
   });
   it('fails, naming the package, when a licence text is missing', () => {
     // This one ships no licence file.

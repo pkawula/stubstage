@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type RefObject } from 'react';
-import { pickRow, recordSceneName, type Chip } from '../../shared/record-view';
+import { fitsFilter, pickRow, recordSceneName, type Chip } from '../../shared/record-view';
 import { text } from '../../shared/text/text';
 import { clock, recordFacts } from '../../shared/text/compose';
 import { Confirm } from './Confirm';
@@ -140,8 +140,8 @@ function Pick({ rec, phase, head, onBack }: { rec: Recorder; phase: Extract<Reco
 
   const ready = har.phase.kind === 'ready' ? har.phase : undefined;
   const group = ready && har.open ? ready.summary.groups.find((g) => g.id === har.open) : undefined;
-  const q = har.filter.trim().toLowerCase();
-  const visible = ready ? ready.summary.groups.filter((g) => q === '' || g.path.toLowerCase().includes(q)) : [];
+  const q = har.filter.trim();
+  const visible = ready ? ready.summary.groups.filter((g) => fitsFilter(g, q)) : [];
   const allOn = visible.length > 0 && visible.every((g) => har.picked.has(g.id));
   const none = har.picked.size === 0;
 

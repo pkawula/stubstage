@@ -1,8 +1,8 @@
 import { useRef, useState, type ReactNode } from 'react';
 import type { SceneDef } from '@stubstage/core/format';
 import {
-  addCue, bodyKindOf, copyCue, cuesOf, deleteCue, getIn, isRecord, moveCue, refault, retypeCue, setIn, tidy, usesCalls, usesRepeat, usesTime, usesWeight, withBody,
-  type BodyKind, type CueKind, type FaultKind, type FieldError, type J, type Path,
+  addCue, bodyKindOf, copyCue, cuesOf, deleteCue, getIn, isRecord, moveCue, refault, retypeCue, setIn, switchBodyMatch, tidy, usesCalls, usesRepeat, usesTime, usesWeight, withBody,
+  type BodyKind, type BodyMatch, type CueKind, type FaultKind, type FieldError, type J, type Path,
 } from '../../shared/editor';
 import { canonStreams } from '../../shared/stream-editor';
 import { text } from '../../shared/text/text';
@@ -256,8 +256,42 @@ const addressTypes = (): readonly (readonly [string, string])[] => [
   ['param', text.form.addressTypes.param],
 ];
 
-/** Which requests: methods and address, then how the address is matched and the scene. */
-function Match({ children }: { children?: ReactNode }) {
+/** The body condition (gh-51): one type at a time. A condition the form cannot show is only named. */
+function BodyCondition({ type, onType }: { type: BodyMatch; onType(type: BodyMatch): void }) {
+  const { mock, set, setBad } = useForm();
+  const types = text.form.bodyTypes;
+  const pickType = (next: string) => {
+    if (next === 'kept') return;
+    const to = next as Exclude<BodyMatch, 'kept'>;
+    // The boxes of the old type go, and their mistakes with them; other mistakes stay.
+    setBad('match.body.json', undefined);
+    setBad('match.body.json.variables', undefined);
+    onType(to);
+    set(['match', 'body'], getIn(switchBodyMatch(mock, to), ['match', 'body']));
+  };
+  return (
+    <>
+      <Pick
+        path={['match', 'body']}
+        label={text.form.bodyMatch}
+        value={type}
+        options={[['any', types.any], ['graphql', types.graphql], ['json', types.json], ...(type === 'kept' ? [['kept', types.kept] as const] : [])]}
+        onChange={pickType}
+      />
+      {type === 'kept' && <p className="muted">{text.form.bodyKept}</p>}
+      {type === 'graphql' && (
+        <>
+          <Text path={['match', 'body', 'json', 'operationName']} label={text.form.operationName} />
+          <JsonBox key="variables" path={['match', 'body', 'json', 'variables']} label={text.form.variables} optional />
+        </>
+      )}
+      {type === 'json' && <JsonBox key="json" path={['match', 'body', 'json']} label={text.form.bodyHasJson} />}
+    </>
+  );
+}
+
+/** Which requests: methods and address, then how the address is matched and the scene, then the body. */
+function Match({ children, bodyType, onBodyType }: { children?: ReactNode; bodyType: BodyMatch; onBodyType(type: BodyMatch): void }) {
   const { mock, reshape } = useForm();
   const url = getIn(mock, ['match', 'url']);
   const type = isRecord(url) && typeof url.type === 'string' ? url.type : 'any';
@@ -274,6 +308,7 @@ function Match({ children }: { children?: ReactNode }) {
         />
         {children}
       </div>
+      <BodyCondition type={bodyType} onType={onBodyType} />
     </>
   );
 }
@@ -446,10 +481,13 @@ export interface FormProps {
   /** The AI review's editor (#35): the scenario has no scene to pick. */
   hideScene?: boolean;
   fresh?: boolean;
+  /** The type of the body condition shown (the editor holds it: a save judges by it). */
+  bodyType: BodyMatch;
+  onBodyType(type: BodyMatch): void;
 }
 
-/** The form: name, scene, methods, address, cues and their options, and body and status changes. */
-export function Form({ mock, change, errors, bad, setBad, scenes, played, fill, hideScene, fresh }: FormProps) {
+/** The form: name, scene, methods, address, body condition, cues and their options, and body and status changes. */
+export function Form({ mock, change, errors, bad, setBad, scenes, played, fill, hideScene, fresh, bodyType, onBodyType }: FormProps) {
   const set = (path: Path, value: unknown) => {
     let next = setIn(mock, path, value) as J;
     const last = path[path.length - 1];
@@ -466,7 +504,7 @@ export function Form({ mock, change, errors, bad, setBad, scenes, played, fill, 
     <Form_.Provider value={{ mock, set, update: (fn) => change(canonStreams(tidy(fn(mock))), true), reshape: (path, value) => change(canonStreams(tidy(setIn(mock, path, value) as J)), true), errors, bad, setBad, scenes, played, fill, fresh }}>
       <div className="stack form">
         <Text path={['name']} label={text.common.name} dir="auto" />
-        <Match>
+        <Match bodyType={bodyType} onBodyType={onBodyType}>
           {!hideScene && (
           <Pick
             path={['sceneId']}
