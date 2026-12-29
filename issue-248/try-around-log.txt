@@ -1,0 +1,27 @@
+row: after 8 ops ["cue 1: {\"total\":\"2.5\"}","cue 2: {\"total\":\"1.5\"}","cue 3: {\"total\":2}","cue 4: {\"total\":\"1.5\"}"] listed 2
+row: Use 1.5 -> ["cue 1: {\"total\":\"2.5\"}","cue 2: {\"total\":\"1.5\"}","cue 3: {\"total\":2}","cue 4: {\"total\":1.5}"]
+row: move, Use 2.5 -> ["cue 1: {\"total\":\"1.5\"}","cue 2: {\"total\":2.5}","cue 3: {\"total\":2}","cue 4: {\"total\":1.5}"] ["In the 200 cue: 200 total must be a number This mock sends text: \"1.5\". Use 1.5 Keep on purpose"]
+equal: listed 2
+equal: first Use -> ["cue 1: {\"total\":\"1.5\"}","cue 2: {\"total\":1.5}"] 1
+equal: second Use -> ["cue 1: {\"total\":1.5}","cue 2: {\"total\":1.5}"] 0
+copy moved above the original, Use -> ["cue 1: {\"total\":\"1.5\"}","cue 2: {\"total\":1.5}"] (original is cue 2)
+double click Use 1.5 -> ["cue 1: {\"total\":\"2.5\"}","cue 2: {\"total\":1.5}","cue 3: {\"total\":3}"] ["In the 200 cue: 200 total must be a number This mock sends text: \"2.5\". Use 2.5 Keep on purpose"]
+Enter Enter on Use -> ["cue 1: {\"total\":2}","cue 2: {\"total\":1.5}"]
+JSON swap, back to form, move, Use 2.5 -> ["cue 1: {\"total\":\"1.5\"}","cue 2: {\"total\":2.5}"]
+stream: listed on open ["steps[0].total must be a number This mock sends text: \"7\". Keep on purpose","In the 200 cue: 200 total must be a number This mock sends text: \"1.5\". Use 1.5 Keep on purpose"]
+stream: after move/copy/delete/move ["steps[0].total must be a number This mock sends text: \"7\". Keep on purpose","In the 200 cue: 200 total must be a number This mock sends text: \"1.5\". Use 1.5 Keep on purpose"]
+stream: stored [{"total":1.5},"{\"total\":\"7\"}","{\"total\":\"7\"}"] marks [{"field":"steps[0].total","mock":"g","status":0}]
+stream-delete: after move 1
+stream-delete: after deleting the stream cue, box count 0
+AC-16 click box Save {"storedName":"g","storedCues":1,"items":2}
+AC-16 Enter on box Save {"storedName":"g","storedCues":1,"items":2}
+AC-16 Space on box Save {"storedName":"g","storedCues":1,"items":2}
+AC-16 double click box Save {"storedName":"g","storedCues":1,"items":2}
+AC-16 Enter in Name {"storedName":"g","storedCues":1,"items":1}
+AC-16 Cancel then bottom Save {"storedName":"g","storedCues":1,"items":2}
+AC-16 Cancel then double click bottom Save {"storedName":"g","storedCues":1,"items":2}
+AC-16 Cancel, Back, Save in leave dialog {"storedName":"g","storedCues":1,"items":2}
+AC-16 Save and confirm: box Save {"storedName":"g","storedCues":1,"items":2}
+AC-16 Save and confirm: warning button again {"storedName":"g","storedCues":1,"items":2}
+AC-16 Save and confirm: double click box Save {"storedName":"h","storedCues":2,"items":2}
+console errors []

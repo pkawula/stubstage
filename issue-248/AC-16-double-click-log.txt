@@ -1,0 +1,17 @@
+Save h=600 gap=0ms clicks on ["Save","SPAN","SPAN"] stored cues 1
+Save h=600 gap=150ms clicks on ["Save","SPAN","SPAN"] stored cues 1
+Save h=800 gap=0ms clicks on ["Save","SPAN","SPAN"] stored cues 1
+Save h=800 gap=150ms clicks on ["Save","SPAN","SPAN"] stored cues 1
+Save h=1000 gap=0ms clicks on ["Save","SPAN","SPAN"] stored cues 1
+Save h=1000 gap=150ms clicks on ["Save","SPAN","SPAN"] stored cues 1
+Save h=2150 gap=0ms clicks on ["Save","STRONG","STRONG"] stored cues 1
+Save h=2150 gap=150ms clicks on ["Save","STRONG","STRONG"] stored cues 1
+Save and confirm h=600 gap=0ms clicks on ["Save","SPAN","SPAN"] stored cues 1
+Save and confirm h=600 gap=150ms clicks on ["Save","SPAN","SPAN"] stored cues 1
+Save and confirm h=800 gap=0ms clicks on ["Save","SPAN","SPAN"] stored cues 1
+Save and confirm h=800 gap=150ms clicks on ["Save","SPAN","SPAN"] stored cues 1
+Save and confirm h=1000 gap=0ms clicks on ["Save","SPAN","SPAN"] stored cues 1
+Save and confirm h=1000 gap=150ms clicks on ["Save","SPAN","SPAN"] stored cues 1
+Save and confirm h=2150 gap=0ms clicks on ["Save","Save anyway"] stored cues 2
+Save and confirm h=2150 gap=150ms clicks on ["Save","Save anyway"] stored cues 2
+console errors []

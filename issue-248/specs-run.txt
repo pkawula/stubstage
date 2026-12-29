@@ -1,0 +1,5 @@
+Build: HEAD 0cbea10, wxt build --mode e2e. Chromium 1248 linked as 1259. --trace off.
+playwright test e2e/check-follow.spec.ts e2e/bad-json.spec.ts      -> 42 passed (check-follow 21, bad-json 21)
+playwright test e2e/check.spec.ts e2e/ai-review.spec.ts e2e/asyncapi.spec.ts -> 33 passed
+vitest run shared/check-follow.test.ts                             -> 15 passed
+pnpm check:pack -> exit 0; commonjs, esm passed; cypress cjs/esm installed, type-checked, bundled; Cypress run SKIPPED (no Cypress app)
