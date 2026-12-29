@@ -163,6 +163,6 @@ describe('the package (AC-20)', () => {
     const pkg = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')) as Record<string, unknown>;
     expect(pkg['bin']).toEqual({ stubstage: 'dist/cli.mjs' });
     expect(pkg['dependencies']).toBeUndefined();
-    expect(Object.keys(pkg['peerDependencies'] as object)).toEqual(['@playwright/test']);
+    expect(Object.keys(pkg['peerDependencies'] as object)).toEqual(['@playwright/test', 'cypress']);
   });
 });

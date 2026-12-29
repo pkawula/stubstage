@@ -7,7 +7,9 @@ import type { Stage, StubstageOptions } from '../types/playwright.cjs';
 import { createTabCounters } from './counters';
 import { loadStage, type Loaded } from './load';
 import { createLogStore } from './log-store';
-import { headerLimits, installNetwork, networkMocks, type Network } from './network';
+import { headerLimits, installNetwork, type Network } from './network';
+import { report } from './report';
+import { networkMocks } from './stage-file';
 
 /** The name the page script reports under. */
 export const BINDING = '__stubstageRunner';
@@ -79,16 +81,13 @@ export function createInstaller(pageScript: string, version: string) {
     };
     await target.exposeBinding(BINDING, (source, kind: unknown, ...args: unknown[]) => {
       // Page code can call this with anything: nothing here may throw into the test process.
-      if (kind === 'log') log.add(source.page, args[0], args[1], args[2]);
-      else if (kind === 'tick') {
-        const [mockId, tab] = args;
-        if (typeof mockId === 'string' && typeof tab === 'string' && counted.has(mockId)) return tick(source.page, mockId, tab, counted.get(mockId));
-      } else if (kind === 'hello' && live) {
+      if (kind === 'hello' && live) {
         // A document that started while the mocks were being changed. Nothing is answered here: the page could be asking.
         const [seen] = args;
         if (typeof seen === 'number' && Number.isInteger(seen) && seen >= 0 && seen < rev) void deliver(source.frame);
+        return null;
       }
-      return null;
+      return report(log, tick, counted, source.page, kind, args);
     });
     let network: Network | undefined;
     const changeNetwork = async (next: MockFile) => {

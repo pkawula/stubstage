@@ -25,6 +25,8 @@ pnpm test:e2e    # browser tests of the extension
 pnpm check       # lint, typecheck, unit tests, build and browser tests
 ```
 
+One check is run by hand, not by `pnpm check` or CI: `pnpm test:cypress` tests `stubstage/cypress` in a real Cypress. Run it before a release of the package, and after a change to it. It needs the Cypress app (`pnpm --filter stubstage exec cypress install`, or `CYPRESS_CACHE_FOLDER` pointing to one) and Playwright's Chromium. To use another browser, add `--browser`.
+
 ## Conventions
 
 - Unit tests are `*.test.ts` files next to the code and run with Vitest. In the extension they must be in `apps/extension/shared`. Browser tests are in `apps/extension/e2e` and run with Playwright.
