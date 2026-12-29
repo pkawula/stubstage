@@ -6,6 +6,7 @@ export const SKILL_DIR = 'skills/stubstage';
 export const LIMITS = {
   'SKILL.md': 3_000,
   'playwright.md': 3_000,
+  'cypress.md': 3_000,
   'cli.md': 3_000,
   'mock-file.md': 6_000,
   'log.md': 3_000,

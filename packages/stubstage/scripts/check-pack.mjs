@@ -2,15 +2,18 @@
 // CommonJS, one ESM), type-checks a TypeScript test that imports `stubstage/playwright` and runs it headless, and runs the
 // command line there with `npx stubstage` (issue 164) and its MCP server (issue 163). The unpacked package, with no Playwright, runs
 // them too, and `import` (issue 197).
+// New folders with Cypress and no Playwright type-check and bundle a spec that imports `stubstage/cypress` (issue 233), and run
+// it when a Cypress app is there.
 // Before that it checks the files in the tarball (issue 194). With a folder as argument, the tested tarball is kept there.
 // Needs the npm registry (for Playwright and TypeScript) and Playwright's Chromium. Not part of CI; the npm release runs it.
 import { execFileSync, spawn, spawnSync } from 'node:child_process';
-import { copyFileSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { basename, isAbsolute, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { build } from 'esbuild';
 import { NOTICES_FILE, parseNotices, readExpected } from '../../../apps/extension/scripts/notices.mjs';
-import { examples, GUIDE_FILES, readExamples } from './guide.mjs';
+import { examples, fences, GUIDE_FILES, readExamples, readGuide } from './guide.mjs';
 
 const here = fileURLToPath(new URL('..', import.meta.url));
 const { devDependencies } = JSON.parse(readFileSync(join(here, 'package.json'), 'utf8'));
@@ -19,7 +22,7 @@ if (keep && !isAbsolute(keep)) throw new Error('the folder for the tarball must 
 const root = mkdtempSync(join(tmpdir(), 'stubstage-pack-'));
 const run = (cwd, cmd, ...args) => execFileSync(cmd, args, { cwd, stdio: ['ignore', 'pipe', 'inherit'], encoding: 'utf8' });
 
-const FILES = ['LICENSE', 'README.md', NOTICES_FILE, 'dist/cli.mjs', 'dist/playwright.cjs', 'dist/playwright.mjs', 'package.json', ...GUIDE_FILES, 'types/playwright.d.cts', 'types/playwright.d.mts'];
+const FILES = ['LICENSE', 'README.md', NOTICES_FILE, 'dist/cli.mjs', 'dist/cypress.cjs', 'dist/cypress.mjs', 'dist/playwright.cjs', 'dist/playwright.mjs', 'package.json', ...GUIDE_FILES, 'types/cypress.d.cts', 'types/cypress.d.mts', 'types/log.d.cts', 'types/playwright.d.cts', 'types/playwright.d.mts'];
 
 /** Unpacks a tarball into a new folder and checks that it holds exactly FILES. Returns the folder of the package. */
 function unpack(tarball, name) {
@@ -178,6 +181,67 @@ async function openAndStop(dir, port) {
   }
 }
 
+const CYPRESS_TEST = `import 'stubstage/cypress';
+import type { LogExport, Stage } from 'stubstage/cypress';
+
+it('a mock file answers the page', () => {
+  cy.stubstage('mocks.stubstage.json', { scene: 'Down' }).then((stage: Stage) => {
+    cy.visit('/');
+    cy.get('[role=alert]').should('be.visible');
+    cy.then(() => {
+      const log: LogExport = stage.log();
+      expect(stage.warnings).to.deep.equal([]);
+      expect(log.entries.map((e) => e.who)).to.deep.equal(['mock']);
+    });
+  });
+});
+`;
+const CYPRESS_MOCKS = JSON.stringify({
+  version: 1,
+  mocks: [{ id: 'm', name: 'm', enabled: true, sceneId: 's', match: { url: { type: 'contains', value: '/api/products' } }, sequence: { pick: 'order', cues: [{ type: 'response', status: 500, text: 'down' }] } }],
+  scenes: [{ id: 's', name: 'Down', enabled: false }],
+});
+
+/** A project with Cypress and no Playwright: installs, type-checks, bundles and, with a Cypress app, runs. */
+async function cypressProject(tarball, kind) {
+  const dir = join(root, `cypress-${kind}`);
+  mkdirSync(dir);
+  writeFileSync(join(dir, 'package.json'), JSON.stringify({ name: `check-cypress-${kind}`, private: true, ...(kind === 'esm' ? { type: 'module' } : {}) }));
+  writeFileSync(join(dir, 'tsconfig.json'), JSON.stringify({ compilerOptions: { target: 'es2022', module: 'nodenext', strict: true, noEmit: true, types: ['cypress'], lib: ['es2023', 'dom', 'dom.iterable'] }, include: ['*.ts'] }));
+  writeFileSync(join(dir, 'example.cy.ts'), CYPRESS_TEST);
+  // The ts examples of the agent guide, taken from it unchanged: type-checked here, not run.
+  const fromGuide = fences(readGuide('cypress.md')).filter((b) => b.lang === 'ts');
+  expect(fromGuide.length > 0, 'ts examples in cypress.md', fromGuide);
+  fromGuide.forEach((b, i) => writeFileSync(join(dir, `guide-${i}.ts`), b.body));
+  writeFileSync(join(dir, 'mocks.stubstage.json'), CYPRESS_MOCKS);
+  // With a `<head>`: Cypress puts its own script there, so the mocks are in place before the scripts of the page.
+  writeFileSync(join(dir, 'app.mjs'), APP.replace('<!doctype html>', '<!doctype html><head></head>'));
+  writeFileSync(join(dir, 'cypress.config.mjs'), "export default { e2e: { supportFile: false, specPattern: '*.cy.ts', video: false, screenshotOnRunFailure: false } };\n");
+  // Without the app: `cypress verify` below looks for one that is already there.
+  execFileSync('npm', ['install', '--no-audit', '--no-fund', '--strict-peer-deps', tarball, `cypress@${devDependencies.cypress}`, 'typescript@~6.0.3'], { cwd: dir, stdio: 'inherit', env: { ...process.env, CYPRESS_INSTALL_BINARY: '0' } });
+  for (const name of ['@playwright', 'playwright', 'playwright-core']) expect(!existsSync(join(dir, 'node_modules', name)), 'installed without being asked', name);
+  run(dir, 'npx', 'tsc');
+  const resolve = kind === 'esm' ? "console.log(import.meta.resolve('stubstage/cypress'))" : "console.log(require.resolve('stubstage/cypress'))";
+  const found = run(dir, 'node', `--input-type=${kind === 'esm' ? 'module' : 'commonjs'}`, '-e', resolve).trim();
+  expect(found.endsWith(kind === 'esm' ? 'dist/cypress.mjs' : 'dist/cypress.cjs'), 'stubstage/cypress resolves', found);
+  await build({ absWorkingDir: dir, entryPoints: ['example.cy.ts'], bundle: true, platform: 'browser', write: false, logLevel: 'warning' });
+
+  const verified = spawnSync('npx', ['cypress', 'verify'], { cwd: dir, encoding: 'utf8' });
+  if (verified.status !== 0) {
+    console.log(`cypress ${kind}: installed, type-checked and bundled. The run in Cypress was SKIPPED: no Cypress ${devDependencies.cypress} app (set CYPRESS_CACHE_FOLDER, or \`npx cypress install\`).`);
+    return;
+  }
+  const port = run(dir, 'node', '-e', "const s = require('node:net').createServer().listen(0, '127.0.0.1', () => { console.log(s.address().port); s.close(); });").trim();
+  const app = spawn('node', ['app.mjs', port], { cwd: dir, stdio: 'ignore' });
+  try {
+    for (let i = 0; i < 100 && !(await fetch(`http://127.0.0.1:${port}`).catch(() => undefined)); i++) await new Promise((done) => setTimeout(done, 100));
+    execFileSync('npx', ['cypress', 'run', '--config', `baseUrl=http://127.0.0.1:${port}`], { cwd: dir, stdio: 'inherit', timeout: 300_000 });
+  } finally {
+    app.kill();
+  }
+  console.log(`cypress ${kind}: installed, type-checked, bundled and passed`);
+}
+
 try {
   run(here, 'pnpm', 'build');
   run(here, 'pnpm', 'pack', '--pack-destination', root);
@@ -232,6 +296,7 @@ try {
     await openAndStop(dir, port);
     console.log(`${kind}: installed, type-checked and passed`);
   }
+  for (const kind of ['commonjs', 'esm']) await cypressProject(tarball, kind);
   if (keep) {
     mkdirSync(keep, { recursive: true });
     copyFileSync(tarball, join(keep, basename(tarball)));

@@ -5,7 +5,8 @@ import { exportText, type MockDef, type MockFile } from '@stubstage/core/format'
 import { CliError } from './cli-error';
 import { checkText, failure, readText, warningsOf, withScene, type Failure } from './load';
 import { writeKeeping } from './log-file';
-import { headerLimits, networkMocks } from './network';
+import { headerLimits } from './network';
+import { networkMocks } from './stage-file';
 
 // The server's mock file. It is read from disk for each call, so edits by hand are kept.
 

@@ -67,6 +67,12 @@ describe('agent guide', () => {
     expect(guide).not.toMatch(/^#+ (QA with|Import|Mock file|match|sequence|Scenes|Log|Gaps|More)\b/m);
   });
 
+  it('#233 AC-18: the skill shows cy.stubstage, its limits and the version, and SKILL.md names the file', () => {
+    const cypress = readGuide('cypress.md');
+    for (const part of ["import 'stubstage/cypress';", 'cy.stubstage(', '0.5.0 or newer', 'Cypress 16', '## Limits', 'cy.intercept', 'not applied', 'Iframes', '`<head>`']) expect(cypress, part).toContain(part);
+    expect(guide).toMatch(/^- `cypress\.md`: /m);
+  });
+
   it('239 AC-4: every skill file named in the text is in the folder', () => {
     // A name after "/" is part of a web address.
     const named = all.flatMap((text) => [...text.matchAll(/(?<![/\w.-])[\w-]+\.md\b/g)].map((m) => m[0]));

@@ -1,0 +1,228 @@
+{
+  "version": 1,
+  "mocks": [
+    {
+      "id": "count",
+      "name": "count",
+      "enabled": true,
+      "match": {
+        "url": {
+          "type": "contains",
+          "value": "/api/count"
+        }
+      },
+      "sequence": {
+        "pick": "order",
+        "cues": [
+          {
+            "type": "response",
+            "status": 200,
+            "text": "one"
+          },
+          {
+            "type": "response",
+            "status": 200,
+            "text": "two"
+          },
+          {
+            "type": "response",
+            "status": 200,
+            "text": "three"
+          },
+          {
+            "type": "response",
+            "status": 200,
+            "text": "four"
+          }
+        ],
+        "count": "tab"
+      }
+    },
+    {
+      "id": "xhr",
+      "name": "xhr",
+      "enabled": true,
+      "match": {
+        "url": {
+          "type": "contains",
+          "value": "/api/xhr"
+        }
+      },
+      "sequence": {
+        "pick": "order",
+        "cues": [
+          {
+            "type": "response",
+            "status": 200,
+            "text": "mock xhr"
+          }
+        ]
+      }
+    },
+    {
+      "id": "fetch",
+      "name": "fetch",
+      "enabled": true,
+      "match": {
+        "url": {
+          "type": "contains",
+          "value": "/api/fetch"
+        }
+      },
+      "sequence": {
+        "pick": "order",
+        "cues": [
+          {
+            "type": "response",
+            "status": 200,
+            "text": "mock fetch"
+          }
+        ]
+      }
+    },
+    {
+      "id": "sse",
+      "name": "sse",
+      "enabled": true,
+      "match": {
+        "url": {
+          "type": "contains",
+          "value": "/sse"
+        }
+      },
+      "sequence": {
+        "pick": "order",
+        "cues": [
+          {
+            "type": "stream",
+            "kind": "eventsource",
+            "steps": [
+              {
+                "do": "send",
+                "text": "one"
+              },
+              {
+                "do": "wait",
+                "ms": 100
+              },
+              {
+                "do": "send",
+                "text": "two"
+              }
+            ],
+            "end": "never"
+          }
+        ]
+      }
+    },
+    {
+      "id": "socket",
+      "name": "socket",
+      "enabled": true,
+      "match": {
+        "url": {
+          "type": "contains",
+          "value": "/socket"
+        }
+      },
+      "sequence": {
+        "pick": "order",
+        "cues": [
+          {
+            "type": "stream",
+            "kind": "websocket",
+            "steps": [
+              {
+                "do": "send",
+                "text": "welcome"
+              },
+              {
+                "do": "receive",
+                "match": {
+                  "contains": "ping"
+                },
+                "reply": {
+                  "text": "pong"
+                }
+              }
+            ],
+            "end": "never"
+          }
+        ]
+      }
+    },
+    {
+      "id": "many",
+      "name": "many",
+      "enabled": true,
+      "match": {
+        "url": {
+          "type": "contains",
+          "value": "/api/many"
+        }
+      },
+      "sequence": {
+        "pick": "order",
+        "cues": [
+          {
+            "type": "response",
+            "status": 200,
+            "text": "many"
+          }
+        ]
+      }
+    },
+    {
+      "id": "busy",
+      "name": "busy",
+      "enabled": true,
+      "match": {
+        "url": {
+          "type": "contains",
+          "value": "/api/scene"
+        }
+      },
+      "sequence": {
+        "pick": "order",
+        "cues": [
+          {
+            "type": "response",
+            "status": 503,
+            "text": "busy"
+          }
+        ]
+      },
+      "sceneId": "busy"
+    },
+    {
+      "id": "limit",
+      "name": "limit",
+      "enabled": true,
+      "match": {
+        "url": {
+          "type": "contains",
+          "value": "/api/limit"
+        }
+      },
+      "sequence": {
+        "pick": "order",
+        "count": "tab",
+        "counterBy": "k",
+        "cues": [
+          {
+            "type": "response",
+            "status": 200,
+            "text": "counted"
+          }
+        ]
+      }
+    }
+  ],
+  "scenes": [
+    {
+      "id": "busy",
+      "name": "Busy",
+      "enabled": false
+    }
+  ]
+}

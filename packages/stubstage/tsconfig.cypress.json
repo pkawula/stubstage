@@ -1,0 +1,6 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": { "types": ["node", "cypress"] },
+  "include": ["src/cypress*.ts", "types/cypress.*"],
+  "exclude": []
+}
