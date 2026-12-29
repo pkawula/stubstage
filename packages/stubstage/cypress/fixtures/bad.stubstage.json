@@ -1,0 +1,48 @@
+{
+  "version": 1,
+  "mocks": [
+    {
+      "id": "a",
+      "name": "a",
+      "enabled": true,
+      "match": {
+        "url": {
+          "type": "contains",
+          "value": "/a"
+        }
+      },
+      "sequence": {
+        "pick": "order",
+        "cues": [
+          {
+            "type": "response",
+            "status": "x"
+          }
+        ]
+      }
+    },
+    {
+      "id": "a",
+      "name": "a",
+      "enabled": true,
+      "match": {
+        "url": {
+          "type": "contains",
+          "value": "/b"
+        }
+      },
+      "sequence": {
+        "pick": "order",
+        "cues": [
+          {
+            "type": "response",
+            "status": 200,
+            "text": "b"
+          }
+        ]
+      },
+      "sceneId": "none"
+    }
+  ],
+  "scenes": []
+}

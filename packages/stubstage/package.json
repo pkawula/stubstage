@@ -2,7 +2,7 @@
   "name": "stubstage",
   "version": "0.4.0",
   "license": "AGPL-3.0-only",
-  "description": "Play a Stubstage mock file in a Playwright browser, with no extension.",
+  "description": "Play a Stubstage mock file in Playwright or Cypress tests, with no extension.",
   "homepage": "https://stubstage.com/docs/playwright",
   "bugs": "https://github.com/pkawula/stubstage/issues",
   "repository": {
@@ -18,13 +18,17 @@
     "stubstage": "dist/cli.mjs"
   },
   "exports": {
+    "./cypress": {
+      "import": { "types": "./types/cypress.d.mts", "default": "./dist/cypress.mjs" },
+      "require": { "types": "./types/cypress.d.cts", "default": "./dist/cypress.cjs" }
+    },
     "./playwright": {
       "import": { "types": "./types/playwright.d.mts", "default": "./dist/playwright.mjs" },
       "require": { "types": "./types/playwright.d.cts", "default": "./dist/playwright.cjs" }
     }
   },
   "typesVersions": {
-    "*": { "playwright": ["./types/playwright.d.cts"] }
+    "*": { "playwright": ["./types/playwright.d.cts"], "cypress": ["./types/cypress.d.cts"] }
   },
   "files": ["dist", "types", "skills", "THIRD_PARTY_NOTICES.txt"],
   "publishConfig": {
@@ -32,16 +36,23 @@
   },
   "scripts": {
     "build": "node scripts/build.mjs",
-    "typecheck": "tsc --noEmit",
+    "typecheck": "tsc --noEmit && tsc --noEmit -p tsconfig.cypress.json",
+    "test:cypress": "node scripts/test-cypress.mjs",
     "check:pack": "node scripts/check-pack.mjs"
   },
   "peerDependencies": {
-    "@playwright/test": "^1.66.0"
+    "@playwright/test": "^1.66.0",
+    "cypress": "*"
+  },
+  "peerDependenciesMeta": {
+    "@playwright/test": { "optional": true },
+    "cypress": { "optional": true }
   },
   "devDependencies": {
     "@modelcontextprotocol/sdk": "1.32.3",
     "@playwright/test": "1.66.0",
     "@stubstage/core": "workspace:*",
+    "cypress": "16.7.0",
     "esbuild": "0.28.2"
   }
 }

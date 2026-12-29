@@ -1,5 +1,5 @@
-// Bundles the page engine as one script, then the Node entries that carry it (the library as ESM and as CommonJS, and the command line), and lists the bundled packages.
-// Everything is bundled, so the package needs nothing but the user's own Playwright.
+// Bundles the page engine as one script, then the Node entries that carry it (the library as ESM and as CommonJS, and the command line), the Cypress entry, and lists the bundled packages.
+// Everything is bundled, so the package needs nothing but the user's own Playwright or Cypress.
 import { readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -9,6 +9,23 @@ import { buildNotices, installed, readExpected } from '../../../apps/extension/s
 const root = fileURLToPath(new URL('..', import.meta.url));
 const { version } = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8'));
 const common = { absWorkingDir: root, bundle: true, metafile: true, tsconfig: join(root, 'tsconfig.json'), legalComments: 'inline' };
+
+/** Fails a build for the browser that asks for anything of Node or of Playwright. */
+const browserOnly = {
+  name: 'browser-only',
+  setup: ({ onResolve }) =>
+    onResolve({ filter: /^(node:|@playwright\/|playwright(-core)?(\/|$))/ }, ({ path, importer }) => ({ errors: [{ text: `${path} must not be in the Cypress entry (imported by ${importer})` }] })),
+};
+
+/** The options of the `stubstage/cypress` build. */
+export const cypressBuild = (pageScript, version) => ({
+  ...common,
+  entryPoints: ['src/cypress.ts'],
+  platform: 'browser',
+  target: 'es2022',
+  plugins: [browserOnly],
+  define: { __PAGE_SCRIPT__: JSON.stringify(pageScript), __VERSION__: JSON.stringify(version) },
+});
 
 /** Writes the entries to `outdir`. Returns the files whose code is in them. */
 export async function bundle(outdir) {
@@ -26,6 +43,10 @@ export async function bundle(outdir) {
         define: { __PAGE_SCRIPT__: JSON.stringify(page.outputFiles[0].text), __VERSION__: JSON.stringify(version) },
       }),
     );
+  }
+  // Runs in the browser of Cypress, which brings its own `Cypress` and `cy`.
+  for (const [format, ext] of [['esm', 'mjs'], ['cjs', 'cjs']]) {
+    results.push(await build({ ...cypressBuild(page.outputFiles[0].text, version), outfile: join(outdir, `cypress.${ext}`), format }));
   }
   // esbuild adds its own helpers (`__export` and others) and does not list them.
   // The command line. It loads the user's Playwright itself, and only for `open`.
