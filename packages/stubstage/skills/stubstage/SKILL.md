@@ -22,6 +22,6 @@ They are next to this file. Read the one for your task.
 
 - `playwright.md`: when you write or run a Playwright test.
 - `cli.md`: when you use `open` or another command, or import a HAR or OpenAPI file.
-- `mock-file.md`: before you write or edit a mock file.
-- `log.md`: when you read a log, or a request was not mocked.
+- `mock-file.md`: before you write or edit a mock file, or choose a scene.
+- `log.md`: when you read a log or its `who`, when a request was not mocked, and before you use a mock file that is not yours.
 - `mcp.md`: before you use the MCP server.
