@@ -1,12 +1,21 @@
 // The agent guide (issue 196), read by its test and by check-pack.
 import { readFileSync } from 'node:fs';
 
-export const GUIDE = 'skills/stubstage/SKILL.md';
-/** The part on the MCP server, which GUIDE names. */
-export const MCP_GUIDE = 'skills/stubstage/mcp.md';
-const read = (path) => readFileSync(new URL(`../${path}`, import.meta.url), 'utf8');
-export const readGuide = () => read(GUIDE);
-export const readMcpGuide = () => read(MCP_GUIDE);
+export const SKILL_DIR = 'skills/stubstage';
+/** Every file of the guide, with its limit in bytes (issue 239). SKILL.md names the others. */
+export const LIMITS = {
+  'SKILL.md': 3_000,
+  'playwright.md': 3_000,
+  'cli.md': 3_000,
+  'mock-file.md': 6_000,
+  'log.md': 3_000,
+  'mcp.md': 5_000,
+};
+/** The paths of the files in the package. */
+export const GUIDE_FILES = Object.keys(LIMITS).map((name) => `${SKILL_DIR}/${name}`);
+export const readGuide = (name) => readFileSync(new URL(`../${SKILL_DIR}/${name}`, import.meta.url), 'utf8');
+/** The text examples() reads: the full test is in one file, the mock file it names in another. */
+export const readExamples = () => readGuide('playwright.md') + readGuide('mock-file.md');
 
 const FENCE = /^(`{3,}|~{3,})([^\n]*)\n([\s\S]*?)^\1[ \t]*$/gm;
 
