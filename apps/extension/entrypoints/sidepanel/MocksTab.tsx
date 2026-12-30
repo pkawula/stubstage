@@ -14,6 +14,15 @@ import { MoreMenu } from './MoreMenu';
 import { Switch } from './Switch';
 import { useSay } from './Toast';
 
+/** A name form closed: its opener gets focus back once React has drawn it, unless focus is elsewhere by then (#276). */
+function useReturnFocus(open: boolean, target: () => HTMLElement | null | undefined) {
+  const wasOpen = useRef(false);
+  useEffect(() => {
+    if (!open && wasOpen.current && document.activeElement === document.body) target()?.focus();
+    wasOpen.current = open;
+  });
+}
+
 type Ask = { kind: 'mock'; id: string; name: string } | { kind: 'scene'; id: string; name: string };
 interface Props {
   file: MockFile | undefined;
@@ -99,10 +108,7 @@ function SceneHead({ group, locked, save, ask }: { group: Group; locked: boolean
     setEditing(true);
   };
   // The name box is gone: focus goes back to the menu it came from.
-  const done = () => {
-    setEditing(false);
-    requestAnimationFrame(() => head.current?.querySelector<HTMLElement>('[data-more]')?.focus());
-  };
+  useReturnFocus(editing, () => head.current?.querySelector<HTMLElement>('[data-more]'));
   /** A rename is running: a second one would be refused as a conflict (#265). */
   const writing = useRef(false);
   const rename = async () => {
@@ -111,7 +117,7 @@ function SceneHead({ group, locked, save, ask }: { group: Group; locked: boolean
     writing.current = true;
     const ok = await save(() => store().updateScene(scene, { ...scene, name: next }));
     writing.current = false;
-    if (ok) done();
+    if (ok) setEditing(false);
   };
   return (
     <div className="ghead" ref={head}>
@@ -130,7 +136,7 @@ function SceneHead({ group, locked, save, ask }: { group: Group; locked: boolean
           <button type="submit" data-once>
             {text.common.save}
           </button>
-          <button type="button" className="secondary" onClick={done}>
+          <button type="button" className="secondary" onClick={() => setEditing(false)}>
             {text.common.cancel}
           </button>
         </form>
@@ -169,6 +175,8 @@ export function MocksTab({ file, locked, query, setQuery, onOpen, onNew, restore
   const [asking, setAsking] = useState<Ask>();
   const [adding, setAdding] = useState(false);
   const [sceneName, setSceneName] = useState('');
+  const addButton = useRef<HTMLButtonElement>(null);
+  useReturnFocus(adding, () => addButton.current);
   const find = useRef<HTMLInputElement>(null);
   // The editor was left: focus goes back to the button that opened it.
   useEffect(() => {
@@ -296,7 +304,7 @@ export function MocksTab({ file, locked, query, setQuery, onOpen, onNew, restore
               </button>
             </form>
           ) : (
-            <button className="secondary" disabled={locked} onClick={() => setAdding(true)}>
+            <button ref={addButton} className="secondary" disabled={locked} onClick={() => setAdding(true)}>
               {text.mocks.addScene}
             </button>
           )}

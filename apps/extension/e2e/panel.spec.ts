@@ -338,6 +338,101 @@ test.describe('#265: a scene name saves once', () => {
   });
 });
 
+test.describe('#276: focus returns after a scene name form closes', () => {
+  const forms = [
+    { form: 'Add scene', field: 'New scene name', submit: 'Add', back: 'Add scene', names: ['One', 'Two'] },
+    { form: 'Rename', field: 'Scene name', submit: 'Save', back: 'More for scene One', names: ['Two'] },
+  ] as const;
+  const [add, rename] = forms;
+  type Form = (typeof forms)[number];
+  const one = () => file([m('a', { sceneId: 's1' })], [{ id: 's1', name: 'One', enabled: true }]);
+  const sceneNames = async (worker: Worker) => (await data(worker)).scenes.map((s) => s.name);
+  const button = (p: Page, name: string) => p.getByRole('button', { name, exact: true });
+  const nameBox = (p: Page, { field }: Form) => p.getByLabel(field, { exact: true });
+  /** The form is open with the name "Two" typed in it. */
+  async function typed(context: BrowserContext, worker: Worker, rig: { url: string }, f: Form, saved: unknown = one()) {
+    await visit(context, worker, rig, saved);
+    const p = await panelFor(context, worker, rig.url + '/');
+    if (f.form === 'Rename') await pick(p, 'More for scene One', 'Rename');
+    else await button(p, 'Add scene').click();
+    await nameBox(p, f).fill('Two');
+    return p;
+  }
+  /** From now on a frame comes before the render that follows a save, as it does now and then on its own. */
+  const earlyFrame = (p: Page) =>
+    p.evaluate(() => {
+      window.requestAnimationFrame = (run) => {
+        queueMicrotask(() => run(performance.now()));
+        return 0;
+      };
+    });
+
+  for (const by of ['Enter', 'Save'] as const) {
+    test(`#276 AC-1: Rename saved with ${by}: focus is on the "…" button of the scene`, async ({ context, worker, rig }) => {
+      const p = await typed(context, worker, rig, rename);
+      await earlyFrame(p);
+      if (by === 'Enter') await p.keyboard.press('Enter');
+      else await button(p, by).click();
+      await expect(nameBox(p, rename)).toHaveCount(0);
+      await expect(button(p, 'More for scene Two')).toBeFocused();
+    });
+  }
+
+  for (const { by, empty } of [{ by: 'Enter', empty: false }, { by: 'Add', empty: true }] as const) {
+    test(`#276 AC-2: Add scene saved with ${by}${empty ? ' from the empty state' : ''}: focus is on Add scene`, async ({ context, worker, rig }) => {
+      const p = await typed(context, worker, rig, add, empty ? file([]) : one());
+      await earlyFrame(p);
+      if (by === 'Enter') await p.keyboard.press('Enter');
+      else await button(p, by).click();
+      await expect(nameBox(p, add)).toHaveCount(0);
+      await expect(button(p, 'Add scene')).toBeFocused();
+    });
+  }
+
+  for (const f of forms) {
+    test(`#276 AC-3: ${f.form}: Cancel by keyboard saves nothing and returns focus`, async ({ context, worker, rig }) => {
+      const p = await typed(context, worker, rig, f);
+      const writes = await watchWrites(p, 'stubstage:data');
+      await p.keyboard.press('Tab');
+      await p.keyboard.press('Tab');
+      await expect(button(p, 'Cancel')).toBeFocused();
+      await p.keyboard.press('Enter');
+      await expect(nameBox(p, f)).toHaveCount(0);
+      await expect(button(p, f.back)).toBeFocused();
+      expect(await writes.count()).toBe(0);
+      expect(await sceneNames(worker)).toEqual(['One']);
+    });
+
+    test(`#276 AC-4: ${f.form}: a save that ends while the user types in the search leaves focus there`, async ({ context, worker, rig }) => {
+      const p = await typed(context, worker, rig, f);
+      const writes = await watchWrites(p, 'stubstage:data', true);
+      await p.keyboard.press('Enter');
+      await expect.poll(writes.count).toBe(1);
+      const search = p.getByLabel('Find a mock');
+      await search.click();
+      await p.keyboard.type('a');
+      await writes.release();
+      await expect(nameBox(p, f)).toHaveCount(0);
+      await p.keyboard.type('p');
+      await expect(search).toHaveValue('ap');
+      await expect(search).toBeFocused();
+    });
+
+    for (const by of ['Enter', f.submit]) {
+      test(`#276 AC-5: ${f.form}: a save by ${by} that failed leaves focus in the form`, async ({ context, worker, rig }) => {
+        const p = await typed(context, worker, rig, f);
+        const writes = await watchWrites(p, 'stubstage:data', true);
+        if (by === 'Enter') await p.keyboard.press('Enter');
+        else await button(p, by).click();
+        await expect.poll(writes.count).toBe(1);
+        await writes.release(true);
+        await expect(p.getByText('Not saved')).toBeVisible();
+        await expect(by === 'Enter' ? nameBox(p, f) : button(p, by)).toBeFocused();
+      });
+    }
+  }
+});
+
 test.describe('#273: moves follow the visible list', () => {
   test('#273 AC-6: with a search, Move up goes above the previous visible mock', async ({ context, worker, rig }) => {
     await visit(context, worker, rig, file([m('aa1'), m('bb'), m('aa2'), m('aa3')]));
