@@ -73,13 +73,22 @@ async function reopen(context: BrowserContext, worker: Worker, rig: Rig, p: Page
   return panel(context, worker, rig);
 }
 /** The mock changed by another tool, so the editor offers "Save as a new mock". */
-async function theirs(worker: Worker, p: Page) {
-  await worker.evaluate(async () => {
+async function theirs(worker: Worker, p: Page, at = 0) {
+  await worker.evaluate(async (i) => {
     const data = (await chrome.storage.local.get('stubstage:data'))['stubstage:data'] as { mocks: { name: string }[] };
-    data.mocks[0]!.name = 'theirs';
+    data.mocks[i]!.name = 'theirs';
     await chrome.storage.local.set({ 'stubstage:data': data });
-  });
+  }, at);
   await expect(editor(p).getByRole('button', { name: text.editor.saveAsNew })).toBeVisible();
+}
+/** Writes wait for their lock until the returned call lets them go. */
+async function holdWrites(p: Page) {
+  await p.evaluate(() => {
+    const real = navigator.locks.request.bind(navigator.locks) as (...a: unknown[]) => Promise<unknown>;
+    const gate = new Promise<void>((resolve) => Object.assign(window, { letGo: resolve }));
+    navigator.locks.request = ((...a: unknown[]) => gate.then(() => real(...a))) as typeof navigator.locks.request;
+  });
+  return () => p.evaluate(() => (window as unknown as { letGo(): void }).letGo());
 }
 const added = async (worker: Worker) => {
   await expect.poll(async () => (await mocksOf(worker)).length).toBeGreaterThan(1);
@@ -102,6 +111,24 @@ test('#254 AC-1 AC-3: Keep on purpose after "Save as a new mock" is stored for t
   await expect.poll(() => marks(worker)).toEqual([mark('total', fresh.id)]);
   await expect(foot(p)).toHaveCount(0);
   await expect(unsaved(p)).toBeHidden();
+});
+
+test('#254: a double click on "Save as a new mock" makes one mock', async ({ context, worker, rig }) => {
+  const p = await editing(context, worker, rig);
+  await nameBox(p).fill('mine');
+  const offer = editor(p).getByRole('button', { name: text.editor.saveAsNew });
+  const ways = [() => offer.dblclick(), async () => { await offer.press('Enter'); await p.keyboard.press('Enter'); }];
+  for (const [i, twice] of ways.entries()) {
+    await theirs(worker, p, i);
+    const letGo = await holdWrites(p);
+    await twice();
+    await letGo();
+    await expect(offer).toHaveCount(0);
+    // A second write would have waited for the same lock, so it is done by now.
+    await p.waitForTimeout(500);
+    expect(await mocksOf(worker)).toHaveLength(i + 2);
+    await nameBox(p).fill(`mine ${i}`);
+  }
 });
 
 test('#254 AC-2: Keep on purpose, Undo and a fix are off while "Save as a new mock" writes', async ({ context, worker, rig }) => {

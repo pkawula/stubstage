@@ -126,6 +126,8 @@ export function Editor({ draft, setDraft, file, locked, tabId, played, save, onL
   // What this editor is saving now: the saved file may show it before the draft moves its base, and that is not a change made elsewhere.
   const [saving, setSaving] = useState<J>();
   const found = conflictOf(file, draft);
+  /** "Save as a new mock" is writing: a second click on it does nothing (#254). */
+  const savingNew = useRef(false);
   const conflict = found === 'changed' && saving && deepEqual(file?.mocks.find((m) => m.id === draft.id), saving) ? 'none' : found;
   const json = draft.view === 'json';
   const text = draft.text ?? pretty(draft.mock);
@@ -270,6 +272,7 @@ export function Editor({ draft, setDraft, file, locked, tabId, played, save, onL
   };
 
   const saveAsNew = async () => {
+    if (savingNew.current) return;
     const id = crypto.randomUUID();
     const mock = { ...draft.mock, id };
     setSubmitted(true);
@@ -280,9 +283,11 @@ export function Editor({ draft, setDraft, file, locked, tabId, played, save, onL
     }
     const result = run(mock as unknown as MockDef);
     // The new mock gets every mark the box shows, under its own id; the old mock keeps its marks (#254).
+    savingNew.current = true;
     setSaving(mock);
     const ok = await save(async () => store().createMock(mock as unknown as MockDef, undefined, (await marksNow(mock as unknown as MockDef))?.map((m) => ({ ...m, mock: id }))));
     setSaving(undefined);
+    savingNew.current = false;
     if (ok) {
       setSubmitted(false);
       said(ui.editor.savedNew({ name: String((mock as J).name) }), mock as unknown as MockDef);
