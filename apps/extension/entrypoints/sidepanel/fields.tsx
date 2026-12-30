@@ -1,9 +1,11 @@
 import { createContext, useContext, useState, type ReactNode } from 'react';
 import type { ApiEndpoint } from '@stubstage/core/check';
 import type { SceneDef } from '@stubstage/core/format';
-import { getIn, isRecord, type FieldError, type J, type Path } from '../../shared/editor';
+import { getIn, isRecord, type Bad, type FieldError, type J, type Path } from '../../shared/editor';
 import { deepEqual } from '../../shared/store';
 import { text as ui } from '../../shared/text/text';
+
+export type { Bad };
 
 // The fields of the form. The form edits the plain JSON of the mock and nothing else: what it does not show is kept as it is.
 
@@ -26,11 +28,6 @@ export interface Ctx {
   fresh?: boolean;
   /** "Fill body" (issue 27): the endpoints of the kept API file and the seed of this editor. */
   fill?: Fill;
-}
-/** What a broken box holds: it is kept with the error, so both move and go together (#235). */
-export interface Bad {
-  message: string;
-  text: string;
 }
 export interface Fill {
   endpoints: readonly ApiEndpoint[];

@@ -261,6 +261,24 @@ test.describe('AC-5, AC-6, AC-7: Edit', () => {
   });
 });
 
+test('#247 AC-6: invalid text in a scenario makes Back and Cancel ask', async ({ context, worker, rig }) => {
+  const pack = await packOf(named('users-missing.json'));
+  const s = pack.scenarios[0]!;
+  const p = await reviewTab(context, worker, rig, { pack });
+  await p.getByRole('button', { name: r.editLabel({ name: s.name }) }).click();
+  const box = p.getByLabel('Body (JSON)', { exact: true });
+  await box.fill('{"id":');
+  for (const leave of [r.backToList, 'Cancel']) {
+    await p.getByRole('button', { name: leave }).click();
+    const d = p.getByRole('dialog', { name: text.editor.leaveTitle });
+    await d.getByRole('button', { name: text.editor.stay }).click();
+    await expect(box).toHaveValue('{"id":');
+  }
+  await p.getByRole('button', { name: r.save }).click();
+  await expect(box).toBeFocused();
+  expect(await pendingPack(worker)).toEqual(pack);
+});
+
 test.describe('AC-8, AC-9, AC-14: Add', () => {
   test('a run on the fake provider, review, untick one, Add: scenes and marks in one write, Mocks tab, focus, announcement; the scenes play', async ({ context, worker, rig }) => {
     const fx = named('users-default.json');

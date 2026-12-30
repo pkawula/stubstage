@@ -131,6 +131,11 @@ export function refault(cue: J, kind: FaultKind): J {
 }
 
 // --- mistakes of JSON boxes (#235) ---
+/** What a broken box holds: it is kept with the error, so both move and go together. */
+export interface Bad {
+  message: string;
+  text: string;
+}
 const CUE_JSON = /^sequence\.cues\.(\d+)\.json$/;
 const CHANGE_BOX = /^(request|response)\.body\.(json|ops|patch)$/;
 const CHANGE_TYPE: Record<string, string> = { json: 'replace', ops: 'json-patch', patch: 'merge-patch' };
@@ -273,10 +278,20 @@ export interface Draft {
   view: 'form' | 'json';
   /** The box of the JSON view, bad JSON included. */
   text?: string;
+  /** The JSON boxes of the form that do not parse, by path (#247). The key is there only when one does. */
+  bad?: Record<string, Bad>;
+}
+
+/** The draft with these mistakes in place of its own. */
+export function withBad(draft: Draft, bad: Record<string, Bad>): Draft {
+  const d = { ...draft };
+  if (Object.keys(bad).length > 0) d.bad = bad;
+  else delete d.bad;
+  return d;
 }
 
 export function isDirty(d: Draft): boolean {
-  if (!deepEqual(d.mock, d.start)) return true;
+  if (!deepEqual(d.mock, d.start) || Object.keys(d.bad ?? {}).length > 0) return true;
   return d.view === 'json' && d.text !== undefined && !parseText(d.text).ok;
 }
 
@@ -292,7 +307,13 @@ export function parseDraft(value: unknown): Draft | undefined {
   if (!isRecord(value)) return undefined;
   const { id, isNew, start, mock, view, text } = value;
   if (typeof id !== 'string' || typeof isNew !== 'boolean' || !isRecord(start) || !isRecord(mock) || (view !== 'form' && view !== 'json') || (text !== undefined && typeof text !== 'string')) return undefined;
-  return { id, isNew, start, mock, view, ...(text === undefined ? {} : { text }) };
+  return withBad({ id, isNew, start, mock, view, ...(text === undefined ? {} : { text }) }, parseBad(value.bad));
+}
+
+/** The well formed mistakes of a stored draft. */
+function parseBad(value: unknown): Record<string, Bad> {
+  if (!isRecord(value)) return {};
+  return Object.fromEntries(Object.entries(value).flatMap(([path, b]) => (isRecord(b) && typeof b.message === 'string' && typeof b.text === 'string' ? [[path, { message: b.message, text: b.text }]] : [])));
 }
 
 /** The session area, as far as the draft needs it. */
