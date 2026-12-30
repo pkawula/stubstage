@@ -1392,8 +1392,6 @@
   "unchecked": [
     "panel.notSavedFull",
     "log.anyAnswer",
-    "share.change",
-    "share.securityMark",
     "editor.startHints.fail",
     "form.addressType"
   ],

@@ -1626,8 +1626,6 @@
     "openapi.selectNone": "Literal word-for-word with English word order; the button clears the selection of the group, so say that naturally with the verb last, like \"Auswahl in {g} aufheben\"."
   },
   "unchecked": [
-    "share.change",
-    "share.securityMark",
     "form.repeatIs",
     "stream.kindHints.websocket"
   ],

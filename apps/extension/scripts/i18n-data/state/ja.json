@@ -1391,8 +1391,6 @@
   },
   "stillFlagged": {},
   "unchecked": [
-    "share.change",
-    "share.securityMark",
     "form.requestChanged",
     "form.answerChanged"
   ],

@@ -1396,8 +1396,6 @@
   "stillFlagged": {},
   "unchecked": [
     "log.anyAnswer",
-    "share.change",
-    "share.securityMark",
     "record.startHint"
   ],
   "machineSince": []
