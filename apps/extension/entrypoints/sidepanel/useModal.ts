@@ -1,24 +1,27 @@
 import { useEffect, useRef } from 'react';
 
-// A modal dialog closes on the first click of a double click, and the rest of the series would land on what shows below (#259).
-// A save button acts once, and saving can move the page under the pointer (#260): such a button opts in with `data-once`, on it or around it.
+// The second click of a double click must not press what appears in its place (#259, #260, #263, #264). When a series of clicks starts on a
+// button, a later click of it counts only on that same button; else it is dropped. A `data-once` button takes only the first click, also on
+// itself: for a save, and where React keeps the element for another action. A series that starts elsewhere is not touched.
 // Later clicks are told by the browser's own count (`detail` > 1), so there is no waiting time, and keys (0) are never touched.
 
-/** Where the running series got its first click: a `data-once` button, or the dialog around another button. */
+/** The button the running series started on; `null`: it started elsewhere. */
 let pressed: Element | null = null;
+/** It is a `data-once` button. Read at the first click: the mark can be gone after it. */
+let once = false;
 
 function dropRestOfSeries(e: MouseEvent) {
   if (e.detail <= 1) {
     if (e.type !== 'mousedown') return;
-    const button = (e.target as Element).closest('button');
-    pressed = button?.closest('[data-once]') ? button : (button?.closest('dialog') ?? null);
-  } else if (pressed && (pressed.tagName === 'BUTTON' || !pressed.isConnected)) {
-    // A button drops them wherever they land; a dialog only once it is gone. The press too: it is what moves focus to a field and opens a select.
+    pressed = (e.target as Element).closest('button');
+    once = !!pressed?.closest('[data-once]');
+  } else if (pressed && (once || (e.target as Element).closest('button') !== pressed)) {
+    // The press too: it is what moves focus to a field and opens a select.
     e.preventDefault();
     e.stopPropagation();
   }
 }
-// On the window and in capture, so it runs before every handler; outside the dialogs' own life, which ends with the first click.
+// On the window and in capture, so it runs before every handler; outside the life of any screen or dialog, which the first click can end.
 for (const type of ['mousedown', 'mouseup', 'click', 'dblclick'] as const) window.addEventListener(type, dropRestOfSeries, true);
 
 /** For a `<dialog>` shown while mounted: opens it as a modal, and on close focus goes back to where it was. */

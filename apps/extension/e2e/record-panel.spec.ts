@@ -482,3 +482,17 @@ test.describe('#92 AC-12: a recorded socket keeps one name', () => {
     expect(d.mocks.slice(1).map((m) => [m.name, m.sequence.cues[0]!.kind])).toEqual([['WS /api/live', 'websocket']]);
   });
 });
+
+for (const [name, stopFirst] of [['Discard', false], ['Back', true]] as const) {
+  test(`#263 AC-2: later clicks of ${name} leave the "Discard this recording?" dialog and the recording`, async ({ context, worker, lab }) => {
+    const { panel } = await recordShop(context, worker, lab);
+    if (stopFirst) await banner(panel).getByRole('button', { name: 'Stop and pick requests' }).click();
+    if (stopFirst) await expect(picker(panel)).toBeVisible();
+    const dialog = panel.getByRole('dialog', { name: 'Discard this recording?' });
+    await tripleOver(panel, panel.getByRole('button', { name, exact: true }), dialog.getByRole('button', { name: 'Discard' }));
+    await panel.waitForTimeout(500);
+    await expect(dialog).toBeVisible();
+    await panel.keyboard.press('Escape');
+    await expect(stopFirst ? picker(panel) : banner(panel)).toBeVisible();
+  });
+}

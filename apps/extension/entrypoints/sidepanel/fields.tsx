@@ -217,7 +217,7 @@ export function Headers({ path, label }: { path: Path; label: string }) {
             <label htmlFor={`${e.id}-v${i}`}>{ui.form.headerValue({ n: i + 1 })}</label>
             <input id={`${e.id}-v${i}`} type="text" dir="ltr" value={v} onChange={(ev) => change(rows.map((r, k): [string, string] => (k === i ? [r[0], ev.target.value] : r)))} />
           </div>
-          <button type="button" className="secondary small" aria-label={ui.form.headerDelete({ n: i + 1 })} onClick={() => change(rows.filter((_, k) => k !== i))}>
+          <button data-once type="button" className="secondary small" aria-label={ui.form.headerDelete({ n: i + 1 })} onClick={() => change(rows.filter((_, k) => k !== i))}>
             {ui.common.delete}
           </button>
         </div>
