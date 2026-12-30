@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { expect, test, type Page, type Worker } from './fixtures';
+import { tripleOver } from './series';
 
 // Issue 33: the preview of what is sent to an AI. No production entry point yet: the test build page opens it.
 
@@ -168,6 +169,17 @@ test.describe('issue 33: the AI preview', () => {
     await expect(d).toBeVisible();
     await expect.poll(async () => (await run(page)).confirmed.length).toBe(1);
     expect((await run(page)).confirmed).toEqual([JSON.parse(await payloadText(page))]);
+  });
+
+  test('#259 AC-3: later clicks of Cancel do not open the preview again', async ({ context, worker }) => {
+    const page = await bed(context, worker);
+    await open(page, { mock: order, site: SHOP });
+    const opener = page.getByRole('button', { name: 'Open preview' });
+    await tripleOver(page, dialog(page).getByRole('button', { name: 'Cancel' }), opener);
+    await page.waitForTimeout(500);
+    await expect(dialog(page)).toHaveCount(0);
+    await expect(opener).toBeFocused();
+    expect((await run(page)).cancelled).toBe(1);
   });
 
   test('AC-13: Cancel and Escape cancel in every state; Send never runs', async ({ context, worker }) => {

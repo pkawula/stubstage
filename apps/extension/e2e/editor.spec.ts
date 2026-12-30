@@ -3,6 +3,7 @@ import { createRequire } from 'node:module';
 import type { BrowserContext } from '@playwright/test';
 import { expect, file, seed, stored, type Page, type Worker } from './fixtures';
 import { mock, open, test } from './rig';
+import { clickAs, tripleOver, watchWrites } from './series';
 import { editorMenu, openMore, pick, savedNote, startMock, unfold, unsaved } from './ui';
 
 // gh-13-14 run C: new mock and the editor, in a real browser (AC-16 to AC-22, and AC-23, AC-24 for them).
@@ -917,5 +918,185 @@ test.describe('#167: JSON editor scroll and select-all', () => {
     await p.keyboard.press('ControlOrMeta+A');
     expect((await p.evaluate(() => window.getSelection()!.toString())).length).toBeGreaterThan(0);
     expect(await box.evaluate((e) => getComputedStyle(e).resize)).toBe('vertical');
+  });
+});
+
+test.describe('issue 259: the leave dialog and a double click', () => {
+  /** The mock "a" with a changed name, and the leave dialog open over it. */
+  const leaving = async (context: BrowserContext, worker: Worker, rig: Parameters<typeof open>[2]) => {
+    await open(context, worker, rig, [m('a')]);
+    const p = await panelFor(context, worker, rig.url + '/');
+    await p.getByRole('button', { name: 'Open a' }).click();
+    await editor(p).getByLabel('Name', { exact: true }).fill('a2');
+    await p.getByRole('button', { name: 'Back to the list' }).click();
+    const dialog = p.getByRole('dialog');
+    await expect(dialog).toBeVisible();
+    return { p, dialog, name: editor(p).getByLabel('Name', { exact: true }) };
+  };
+  const enabled = async (worker: Worker) => ((await saved(worker)).mocks[0] as unknown as { enabled: boolean }).enabled;
+
+  test('#259 AC-3: later clicks of Stay do not move focus to a field', async ({ context, worker, rig }) => {
+    const { p, dialog, name } = await leaving(context, worker, rig);
+    await tripleOver(p, dialog.getByRole('button', { name: 'Stay' }), name);
+    await expect(dialog).toHaveCount(0);
+    await expect(p.getByRole('button', { name: 'Back to the list' })).toBeFocused();
+  });
+
+  test('#259 AC-3, AC-5: later clicks of Discard touch no mock; a separate click or double click then works at once', async ({ context, worker, rig }) => {
+    const { p, dialog } = await leaving(context, worker, rig);
+    const onOff = p.getByRole('list').getByRole('switch').or(p.getByRole('list').getByRole('checkbox')).first();
+    await clickAs(p, dialog.getByRole('button', { name: 'Discard' }), 1);
+    await clickAs(p, onOff, 2, 3);
+    await clickAs(p, p.getByRole('button', { name: 'Open a' }), 2);
+    await p.waitForTimeout(500);
+    await expect(editor(p)).toHaveCount(0);
+    await expect(p.getByRole('button', { name: 'Open a' })).toBeFocused();
+    expect(await enabled(worker)).not.toBe(false);
+    // a new series: both its clicks count
+    await clickAs(p, onOff, 1);
+    await expect.poll(() => enabled(worker)).toBe(false);
+    await clickAs(p, onOff, 2);
+    await expect.poll(() => enabled(worker)).not.toBe(false);
+    await clickAs(p, p.getByRole('button', { name: 'Open a' }), 1);
+    await expect(editor(p)).toBeVisible();
+  });
+
+  test('#259 AC-6: Escape and Enter on a dialog button act as before, and the next key or click works', async ({ context, worker, rig }) => {
+    const { p, dialog, name } = await leaving(context, worker, rig);
+    const back = p.getByRole('button', { name: 'Back to the list' });
+    await p.keyboard.press('Escape');
+    await expect(back).toBeFocused();
+    await p.keyboard.press('Enter');
+    await dialog.getByRole('button', { name: 'Stay' }).press('Space');
+    await expect(back).toBeFocused();
+    // Enter after a double click that closed the dialog
+    await back.click();
+    await dialog.getByRole('button', { name: 'Stay' }).dblclick();
+    await expect(dialog).toHaveCount(0);
+    await back.press('Enter');
+    await dialog.getByRole('button', { name: 'Discard' }).press('Enter');
+    await expect(p.getByRole('button', { name: 'Open a' })).toBeFocused();
+    await p.keyboard.press('Enter');
+    await expect(name).toHaveValue('a');
+  });
+
+  test('#259 AC-7: a refused save keeps the typed text; a separate click on Save tries again', async ({ context, worker, rig }) => {
+    const { p, dialog, name } = await leaving(context, worker, rig);
+    const before = await stored(worker);
+    await worker.evaluate(() => chrome.storage.local.set({ 'stubstage:data': { version: 99, mocks: [], scenes: [] } }));
+    await dialog.getByRole('button', { name: 'Save' }).dblclick();
+    await expect(p.getByRole('alert').filter({ hasText: 'Not saved' })).toBeVisible();
+    await expect(dialog).toHaveCount(0);
+    await expect(name).toHaveValue('a2');
+    await worker.evaluate((d) => chrome.storage.local.set({ 'stubstage:data': d }), before);
+    await editor(p).getByRole('button', { name: 'Save' }).click();
+    await expect.poll(async () => (await saved(worker)).mocks[0]!.name).toBe('a2');
+  });
+});
+
+test.describe('issue 260: a double click on Save', () => {
+  const DATA = 'stubstage:data';
+  const save = (p: Page) => editor(p).getByRole('button', { name: 'Save', exact: true });
+  const back = (p: Page) => p.getByRole('button', { name: 'Back to the list' });
+  const field = (p: Page, label: string) => editor(p).getByLabel(label, { exact: true });
+  const notSaved = (p: Page) => p.getByRole('alert').filter({ hasText: 'Not saved' });
+  /** Time for a click that should do nothing to show what it did. */
+  const settle = (p: Page) => p.waitForTimeout(500);
+  const names = async (worker: Worker) => (await saved(worker)).mocks.map((x) => x.name);
+  /** The mock "a" (or a new mock) with a changed name, open in the editor. */
+  const editing = async (context: BrowserContext, worker: Worker, rig: Parameters<typeof open>[2], isNew = false) => {
+    await open(context, worker, rig, isNew ? [] : [m('a')]);
+    const p = await panelFor(context, worker, rig.url + '/');
+    if (isNew) {
+      await newMock(p, 'Answer in order');
+      await address(p, '/api/new');
+    } else await p.getByRole('button', { name: 'Open a' }).click();
+    await field(p, 'Name').fill('a2');
+    return p;
+  };
+
+  test('#260 AC-5: later clicks of a refused Save leave focus on the field with the mistake', async ({ context, worker, rig }) => {
+    const p = await editing(context, worker, rig);
+    await address(p, '');
+    await clickAs(p, save(p), 1);
+    await expect(field(p, 'Address')).toBeFocused();
+    await clickAs(p, field(p, 'Name'), 2);
+    await clickAs(p, back(p), 3);
+    await settle(p);
+    await expect(p.getByRole('dialog')).toHaveCount(0);
+    await expect(field(p, 'Address')).toBeFocused();
+    expect(await names(worker)).toEqual(['a']);
+  });
+
+  test('#260 AC-5: later clicks of a refused Save leave focus on the list of mistakes', async ({ context, worker, rig }) => {
+    const p = await editing(context, worker, rig);
+    await editorMenu(p, 'Edit as JSON');
+    await p.getByLabel('Mock as JSON', { exact: true }).fill('{"half": ');
+    await clickAs(p, save(p), 1);
+    const summary = editor(p).getByRole('group').filter({ has: p.getByRole('heading', { level: 3 }) });
+    await expect(summary).toBeFocused();
+    await clickAs(p, p.getByLabel('Mock as JSON', { exact: true }), 2);
+    await clickAs(p, back(p), 3);
+    await settle(p);
+    await expect(p.getByRole('dialog')).toHaveCount(0);
+    await expect(summary).toBeFocused();
+    expect(await names(worker)).toEqual(['a']);
+  });
+
+  for (const isNew of [false, true]) {
+    const which = isNew ? 'a new mock' : 'a saved mock';
+    const after = ['a2'];
+
+    test(`#260 AC-6: a double click on Save of ${which} acts once`, async ({ context, worker, rig }) => {
+      const p = await editing(context, worker, rig, isNew);
+      const writes = await watchWrites(p, DATA);
+      await save(p).dblclick();
+      await expect(savedNote(p)).toBeVisible();
+      await settle(p);
+      await expect(notSaved(p)).toHaveCount(0);
+      expect(await names(worker)).toEqual(after);
+      expect(await writes.count()).toBe(1);
+    });
+
+    test(`#260 AC-6: a triple click on Save of ${which} during a slow write acts once`, async ({ context, worker, rig }) => {
+      const p = await editing(context, worker, rig, isNew);
+      const writes = await watchWrites(p, DATA, true);
+      await clickAs(p, save(p), 1, 2, 3);
+      await settle(p);
+      await writes.release();
+      await expect(savedNote(p)).toBeVisible();
+      await settle(p);
+      await expect(notSaved(p)).toHaveCount(0);
+      expect(await names(worker)).toEqual(after);
+      expect(await writes.count()).toBe(1);
+    });
+
+    test(`#260 AC-8: a separate click on Save of ${which} while it saves writes nothing, and typed text stays`, async ({ context, worker, rig }) => {
+      const p = await editing(context, worker, rig, isNew);
+      const writes = await watchWrites(p, DATA, true);
+      await clickAs(p, save(p), 1);
+      await field(p, 'Name').fill('a3');
+      await clickAs(p, save(p), 1);
+      await settle(p);
+      await writes.release();
+      await expect(savedNote(p)).toBeVisible();
+      await settle(p);
+      await expect(notSaved(p)).toHaveCount(0);
+      expect(await writes.count()).toBe(1);
+      await expect(field(p, 'Name')).toHaveValue('a3');
+      await expect(unsaved(p)).toBeVisible();
+      await clickAs(p, save(p), 1);
+      await expect.poll(() => names(worker)).toEqual(['a3']);
+    });
+  }
+
+  test('#260 AC-8: after a failed save a separate click on Save tries again', async ({ context, worker, rig }) => {
+    const p = await editing(context, worker, rig);
+    const writes = await watchWrites(p, DATA, true);
+    await clickAs(p, save(p), 1);
+    await writes.release(true);
+    await expect(notSaved(p)).toBeVisible();
+    await clickAs(p, save(p), 1);
+    await expect.poll(() => names(worker)).toEqual(['a2']);
   });
 });

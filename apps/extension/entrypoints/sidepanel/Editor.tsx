@@ -204,8 +204,12 @@ export function Editor({ draft, setDraft, file, locked, tabId, played, save, onL
     say.ok(title, !mock.enabled ? ui.editor.savedOff : scene?.enabled === false ? ui.mocks.sceneOff : live ? ui.editor.answersNext : undefined);
   };
 
+  /** A save is running: a second one would write the same draft twice (#260). */
+  const writing = useRef(false);
+
   /** Checks, then saves. True when saved. `anyway`: saves with problems against the API file left (AC-13). */
   const submit = async (anyway = false): Promise<boolean> => {
+    if (writing.current) return false;
     setSubmitted(true);
     const problems = jsonProblem ? [jsonProblem] : [...saveErrors(draft.mock, scenes, draft.id, judged).map((e) => e.message), ...noName.map((e) => e.message), ...broken.map((e) => e.message)];
     if (problems.length > 0) {
@@ -223,7 +227,9 @@ export function Editor({ draft, setDraft, file, locked, tabId, played, save, onL
     const wasNew = draft.isNew;
     const start = draft.start as unknown as MockDef;
     setSaving(mock as unknown as J);
+    writing.current = true;
     const ok = await save(async () => (ai ? ai.save(mock, marks, result) : wasNew ? store().createMock(mock, undefined, await marksToSave(mock)) : store().updateMock(start, mock, await marksToSave(mock))));
+    writing.current = false;
     setSaving(undefined);
     if (ok && ai) {
       say.ok(ui.editor.saved({ name: mock.name }));
@@ -343,6 +349,7 @@ export function Editor({ draft, setDraft, file, locked, tabId, played, save, onL
   const confirmProblems = warn && unsaved ? (jsonProblem ? [jsonProblem] : [...saveErrors(draft.mock, scenes, draft.id, judged), ...broken].map((e) => `${describe(e.path)}: ${e.message}`)) : [];
   /** `anyway`: saves with problems against the API file left, like Save anyway (AC-13). */
   const confirmTo = async (keys: string[], anyway = false) => {
+    if (writing.current) return;
     // "Save anyway" comes here too: a broken box stops it like Save, and so does a draft Save refuses (#253).
     if (broken.length > 0 || (unsaved && (jsonProblem || saveErrors(draft.mock, scenes, draft.id, judged).length > 0))) {
       setSubmitted(true);
@@ -361,11 +368,13 @@ export function Editor({ draft, setDraft, file, locked, tabId, played, save, onL
     }
     let next: MockDef | undefined;
     setSaving(mock as unknown as J);
+    writing.current = true;
     const ok = await save(async () => {
       const r = unsaved ? await store().saveAndConfirm(draft.isNew ? undefined : start, mock, keys, await marksToSave(mock)) : await store().confirm(draft.id, keys);
       if (r.ok) next = r.value;
       return r;
     });
+    writing.current = false;
     setSaving(undefined);
     const done = next as unknown as J | undefined;
     if (ok && done) {
@@ -383,7 +392,7 @@ export function Editor({ draft, setDraft, file, locked, tabId, played, save, onL
 
   // Announced when it comes, goes or names another site, also while typing in the form. In the JSON view it sits below the box, so it never moves the box while typing (#167).
   const warning = (
-    <div aria-live="polite">
+    <div aria-live="polite" data-once={unsaved || undefined}>
       {warn && (
         <OffSiteWarning
           id="editor-warn"
@@ -530,7 +539,7 @@ export function Editor({ draft, setDraft, file, locked, tabId, played, save, onL
         <button className="secondary" onClick={leave}>
           {draft.isNew || ai ? ui.common.cancel : ui.editor.back}
         </button>
-        <button ref={saveRef} disabled={locked || conflict !== 'none'} onClick={() => void submit()}>
+        <button ref={saveRef} data-once disabled={locked || conflict !== 'none'} onClick={() => void submit()}>
           {ai ? ui.ai.gen.reviewScreen.save : ui.common.save}
         </button>
       </div>

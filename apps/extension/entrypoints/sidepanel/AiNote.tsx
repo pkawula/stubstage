@@ -1,6 +1,7 @@
-import { useEffect, useId, useRef, useState } from 'react';
+import { useId, useState } from 'react';
 import { MAX_NOTE } from '@stubstage/core/ai-scenarios';
 import { text } from '../../shared/text/text';
+import { useModal } from './useModal';
 
 const t = text.ai.gen.reviewScreen;
 
@@ -9,21 +10,12 @@ const t = text.ai.gen.reviewScreen;
  * Escape and Cancel go back to the review, Continue opens "What will be sent". The note is never stored.
  */
 export function AiNote({ initial, onContinue, onCancel }: { initial: string; onContinue: (note: string) => void; onCancel: () => void }) {
-  const ref = useRef<HTMLDialogElement>(null);
+  const ref = useModal();
   const head = useId();
   const field = useId();
   const errId = useId();
   const [note, setNote] = useState(initial);
   const over = note.length > MAX_NOTE;
-  useEffect(() => {
-    const opener = document.activeElement as HTMLElement | null;
-    const dialog = ref.current;
-    dialog?.showModal();
-    return () => {
-      dialog?.close();
-      if (opener?.isConnected) opener.focus();
-    };
-  }, []);
   return (
     <dialog ref={ref} className="confirm ai-note" aria-labelledby={head} onCancel={(e) => (e.preventDefault(), onCancel())}>
       <h2 id={head}>{t.noteLabel}</h2>

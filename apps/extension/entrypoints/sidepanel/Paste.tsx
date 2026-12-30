@@ -1,21 +1,13 @@
-import { useEffect, useRef, useState } from 'react';
+import { useState } from 'react';
 import { readRecording, type Pasted } from '../../shared/paste';
 import { text as ui } from '../../shared/text/text';
 import type { StreamKind } from '../../shared/stream-editor';
+import { useModal } from './useModal';
 
 /** "Paste a recorded stream": a modal dialog. The text is read here and never leaves the panel; the timeline changes only on the button. Escape cancels, and focus goes back to where it was. */
 export function PasteDialog({ kind, count, onApply, onCancel }: { kind: StreamKind; count: number; onApply(pasted: Pasted): void; onCancel(): void }) {
-  const ref = useRef<HTMLDialogElement>(null);
+  const ref = useModal();
   const [text, setText] = useState('');
-  useEffect(() => {
-    const opener = document.activeElement as HTMLElement | null;
-    const dialog = ref.current;
-    dialog?.showModal();
-    return () => {
-      dialog?.close();
-      if (opener?.isConnected) opener.focus();
-    };
-  }, []);
   const read = text.trim() === '' ? undefined : readRecording(text, kind);
   const found = read?.ok ? read : undefined;
   return (

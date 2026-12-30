@@ -3,6 +3,7 @@ import { createRequire } from 'node:module';
 import type { BrowserContext } from '@playwright/test';
 import { expect, stored, type Page, type Worker } from './fixtures';
 import { open, test } from './rig';
+import { clickAs, dblclickLeft, tripleOver, watchWrites } from './series';
 import { pick, savedNote, unsaved } from './ui';
 
 // #26 chunk b: mocks checked against the kept API file, in the panel (AC-10 to AC-17).
@@ -400,5 +401,132 @@ test.describe('AC-15, AC-16, AC-17: replace, remove, delete, storage', () => {
     await expect(p.getByRole('dialog', { name: 'Remove orders-api.yaml?' })).toBeVisible();
     await p.keyboard.press('Escape');
     await expect(card(p).getByRole('button', { name: 'Remove' })).toBeFocused();
+  });
+});
+
+test.describe('issue 260: a double click on Save', () => {
+  const DATA = 'stubstage:data';
+  const away = { ...MOCKS[0]!, request: { replaceUrl: { find: 'orders', with: 'o' } } };
+  const saveButton = (p: Page) => editor(p).getByRole('button', { name: 'Save', exact: true });
+  const confirmButton = (p: Page) => editor(p).getByRole('button', { name: /^Save and confirm/ });
+  const box = (p: Page) => editor(p).getByRole('alert');
+  const anyway = (p: Page) => box(p).getByRole('button', { name: 'Save anyway' });
+  const opened = (p: Page) => editor(p).getByRole('group', { name: 'Checked against orders-api.yaml' });
+  const feedback = (p: Page) => p.getByRole('heading', { name: 'Send feedback' });
+  const confirmed = (worker: Worker) => worker.evaluate(async () => (await chrome.storage.local.get('stubstage:confirmed'))['stubstage:confirmed']);
+  const nameOf = async (worker: Worker) => (await data(worker)).mocks[0]!.name;
+  /** Time for a click that should do nothing to show what it did. */
+  const settle = (p: Page) => p.waitForTimeout(500);
+  /** The mock "Order status" open with a changed name, checked against the kept file. */
+  const renamed = async (context: BrowserContext, worker: Worker, rig: Parameters<typeof open>[2], mock: unknown = MOCKS[0]) => {
+    await open(context, worker, rig, [mock] as typeof MOCKS);
+    await keep(worker, KEPT());
+    const p = await panel(context, worker, rig.url + '/');
+    await p.getByRole('button', { name: 'Open Order status' }).click();
+    await editor(p).getByLabel('Name', { exact: true }).fill('Order status 2');
+    await expect(opened(p)).toBeVisible();
+    return p;
+  };
+  const stopped = async (p: Page, worker: Worker) => {
+    await expect(anyway(p)).toBeVisible();
+    await settle(p);
+    await expect(box(p)).toBeFocused();
+    await expect(feedback(p)).toHaveCount(0);
+    expect(await nameOf(worker)).toBe('Order status');
+  };
+
+  test('#260 AC-2: a double click on the left of Save shows the box, saves nothing and opens nothing', async ({ context, worker, rig }) => {
+    const p = await renamed(context, worker, rig);
+    await dblclickLeft(saveButton(p));
+    await stopped(p, worker);
+  });
+
+  test('#260 AC-2: later clicks of Save over Save anyway do not press it', async ({ context, worker, rig }) => {
+    const p = await renamed(context, worker, rig);
+    await tripleOver(p, saveButton(p), anyway(p));
+    await stopped(p, worker);
+  });
+
+  test('#260 AC-3: later clicks of Save and confirm over Save anyway save and confirm nothing', async ({ context, worker, rig }) => {
+    const p = await renamed(context, worker, rig, away);
+    await clickAs(p, confirmButton(p), 1);
+    await clickAs(p, anyway(p), 2, 3);
+    await stopped(p, worker);
+    expect(await confirmed(worker)).toBeUndefined();
+  });
+
+  for (const clicks of ['click', 'dblclick'] as const) {
+    test(`#260 AC-4: a separate click on Save anyway saves at once after a ${clicks} on Save`, async ({ context, worker, rig }) => {
+      const p = await renamed(context, worker, rig);
+      await saveButton(p)[clicks]();
+      await clickAs(p, anyway(p), 1);
+      await expect.poll(() => nameOf(worker)).toBe('Order status 2');
+    });
+  }
+
+  for (const key of ['Enter', 'Space']) {
+    test(`#260 AC-4: ${key} on Save and then on Save anyway saves`, async ({ context, worker, rig }) => {
+      const p = await renamed(context, worker, rig);
+      await saveButton(p).press(key);
+      await anyway(p).press(key);
+      await expect.poll(() => nameOf(worker)).toBe('Order status 2');
+    });
+  }
+
+  for (const kept of [false, true]) {
+    const which = kept ? '"Save" with every problem kept on purpose' : '"Save anyway"';
+    const boxOpen = async (context: BrowserContext, worker: Worker, rig: Parameters<typeof open>[2]) => {
+      const p = await renamed(context, worker, rig);
+      await saveButton(p).click();
+      await expect(anyway(p)).toBeVisible();
+      if (kept) for (const left of [1, 0]) {
+        await box(p).getByRole('button', { name: 'Keep on purpose' }).first().click();
+        await expect(box(p).getByRole('button', { name: 'Keep on purpose' })).toHaveCount(left);
+      }
+      return { p, button: kept ? box(p).getByRole('button', { name: 'Save', exact: true }) : anyway(p) };
+    };
+    const once = async (p: Page, worker: Worker, writes: { count(): Promise<number> }) => {
+      await settle(p);
+      await expect(editor(p)).toBeVisible();
+      await expect(box(p)).toHaveCount(0);
+      await expect(p.getByRole('dialog')).toHaveCount(0);
+      await expect(feedback(p)).toHaveCount(0);
+      expect(await nameOf(worker)).toBe('Order status 2');
+      expect(await writes.count()).toBe(1);
+    };
+
+    test(`#260 AC-7: a double click on ${which} saves once`, async ({ context, worker, rig }) => {
+      const { p, button } = await boxOpen(context, worker, rig);
+      const writes = await watchWrites(p, DATA);
+      await button.dblclick();
+      await expect(opened(p)).toBeVisible();
+      await once(p, worker, writes);
+    });
+
+    test(`#260 AC-7: later clicks of ${which} do not press the Save or Back that comes back`, async ({ context, worker, rig }) => {
+      const { p, button } = await boxOpen(context, worker, rig);
+      const writes = await watchWrites(p, DATA);
+      await clickAs(p, button, 1);
+      await expect(opened(p)).toBeVisible();
+      await clickAs(p, saveButton(p), 2);
+      await clickAs(p, editor(p).getByRole('button', { name: 'Back', exact: true }), 3);
+      await once(p, worker, writes);
+    });
+  }
+
+  test('#260 AC-8: while Save and confirm runs, a separate click on Save writes nothing', async ({ context, worker, rig }) => {
+    await open(context, worker, rig, [away]);
+    const p = await panel(context, worker, rig.url + '/');
+    await p.getByRole('button', { name: 'Open Order status' }).click();
+    await editor(p).getByLabel('Name', { exact: true }).fill('Order status 2');
+    const writes = await watchWrites(p, DATA, true);
+    await clickAs(p, confirmButton(p), 1);
+    await clickAs(p, saveButton(p), 1);
+    await settle(p);
+    await writes.release();
+    await expect.poll(() => nameOf(worker)).toBe('Order status 2');
+    await settle(p);
+    await expect(p.getByRole('alert').filter({ hasText: 'Not saved' })).toHaveCount(0);
+    expect(await writes.count()).toBe(1);
   });
 });
