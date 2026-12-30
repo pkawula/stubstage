@@ -1,0 +1,67 @@
+AROUND editor click: saved=false box=1 feedback=0 focus=div.check-box "Checked against orders-api.yaml2 problem"
+AROUND ai click: saved=false box=1 feedback=0 focus=div.check-box "1 problemname is missingKeep on purposeC"
+AROUND editor dblclick-centre: saved=false box=1 feedback=0 focus=div.check-box "Checked against orders-api.yaml2 problem"
+AROUND ai dblclick-centre: saved=false box=1 feedback=0 focus=div.check-box "1 problemname is missingKeep on purposeC"
+AROUND editor dblclick-left10: saved=false box=1 feedback=0 focus=div.check-box "Checked against orders-api.yaml2 problem"
+AROUND ai dblclick-left10: saved=false box=1 feedback=0 focus=div.check-box "1 problemname is missingKeep on purposeC"
+AROUND editor dblclick-right90: saved=false box=1 feedback=0 focus=div.check-box "Checked against orders-api.yaml2 problem"
+AROUND ai dblclick-right90: saved=false box=1 feedback=0 focus=div.check-box "1 problemname is missingKeep on purposeC"
+AROUND editor tripleclick: saved=false box=1 feedback=0 focus=div.check-box "Checked against orders-api.yaml2 problem"
+AROUND ai tripleclick: saved=false box=1 feedback=0 focus=div.check-box "1 problemname is missingKeep on purposeC"
+AROUND editor triple-native: saved=false box=1 feedback=0 focus=div.check-box "Checked against orders-api.yaml2 problem"
+AROUND ai triple-native: saved=false box=1 feedback=0 focus=div.check-box "1 problemname is missingKeep on purposeC"
+AROUND editor Enter: saved=false box=1 feedback=0 focus=div.check-box "Checked against orders-api.yaml2 problem"
+AROUND ai Enter: saved=false box=1 feedback=0 focus=div.check-box "1 problemname is missingKeep on purposeC"
+AROUND editor Enter-twice: saved=false box=1 feedback=0 focus=div.check-box "Checked against orders-api.yaml2 problem"
+AROUND ai Enter-twice: saved=false box=1 feedback=0 focus=div.check-box "1 problemname is missingKeep on purposeC"
+AROUND editor Enter-held: saved=false box=1 feedback=0 focus=div.check-box "Checked against orders-api.yaml2 problem"
+AROUND ai Enter-held: saved=false box=1 feedback=0 focus=div.check-box "1 problemname is missingKeep on purposeC"
+AROUND editor Space-twice: saved=false box=1 feedback=0 focus=div.check-box "Checked against orders-api.yaml2 problem"
+AROUND ai Space-twice: saved=false box=1 feedback=0 focus=div.check-box "1 problemname is missingKeep on purposeC"
+AROUND editor dblclick-then-Enter: saved=false box=1 feedback=0 focus=div.check-box "Checked against orders-api.yaml2 problem"
+AROUND ai dblclick-then-Enter: saved=false box=1 feedback=0 focus=div.check-box "1 problemname is missingKeep on purposeC"
+AROUND editor Enter/Ctrl+Enter in Name, Ctrl+S: saved=false box=0
+AROUND ai Ctrl+Enter in JSON, Ctrl+S: saved=false box=0
+AROUND editor leave-dialog Save dblclick: saved=false box=1 feedback=0
+AROUND ai leave-dialog Save dblclick: saved=false box=1 feedback=0
+AC3 Save and confirm dblclick 0.1: saved=false box=1 confirmed=undefined feedback=0
+AC3 Save and confirm dblclick 0.5: saved=false box=1 confirmed=undefined feedback=0
+AC3 Save and confirm dblclick 0.9: saved=false box=1 confirmed=undefined feedback=0
+AC3 later clicks over anyway: saved=false confirmed=undefined box=1
+AC3/AC4 then separate click on Save anyway: saved=true confirmed=1
+AC4 editor click then separate click on Save anyway: saved=true in 116ms
+AC4 ai click then separate click on Save anyway: saved=true in 91ms
+AC4 editor dblclick then separate click on Save anyway: saved=true in 78ms
+AC4 ai dblclick then separate click on Save anyway: saved=true in 55ms
+AC4 editor Enter then Enter on Save anyway: saved=true in 57ms
+AC4 ai Enter then Enter on Save anyway: saved=true in 24ms
+AC4 editor Space then Space on Save anyway: saved=true in 57ms
+AC4 ai Space then Space on Save anyway: saved=true in 50ms
+AC5 editor empty address dblclick 0.1: saved=false dialog=0 feedback=0 focus=input. "" focusLabel=Address
+AC5 editor empty address dblclick 0.5: saved=false dialog=0 feedback=0 focus=input. "" focusLabel=Address
+AC5 editor empty address dblclick 0.9: saved=false dialog=0 feedback=0 focus=input. "" focusLabel=Address
+AC5 editor broken JSON dblclick 0.1: dialog=0 feedback=0 editorOpen=1 focus=div.notice bad "These stop the saveMock: Not valid JSON:"
+AC5 editor broken JSON dblclick 0.5: dialog=0 feedback=0 editorOpen=1 focus=div.notice bad "These stop the saveMock: Not valid JSON:"
+AC5 ai broken JSON dblclick 0.1: dialog=0 feedback=0 editorOpen=1 focus=div.notice bad "These stop the saveMock: Not valid JSON:"
+AC5 ai broken JSON dblclick 0.5: dialog=0 feedback=0 editorOpen=1 focus=div.notice bad "These stop the saveMock: Not valid JSON:"
+AC6 ai no problems 2x: writes=1 notSaved=0 savedNote=1 dialog=0 feedback=0 focus=button.link "Edit Changed name"
+AC6 ai no problems 3x: writes=1 notSaved=0 savedNote=1 dialog=0 feedback=0 focus=button.link "Edit Changed name"
+AC7 ai Save-anyway dbl: writes=1 boxLeft=0 dialog=0 feedback=0 editorOpen=0 focus=button.link "Edit User with valid role"
+AC7 ai Save-anyway triple-over: writes=1 boxLeft=0 dialog=0 feedback=0 editorOpen=0 focus=button.link "Edit User with valid role"
+AC7 ai kept-Save dbl: writes=1 boxLeft=0 dialog=0 feedback=0 editorOpen=0 focus=button.link "Edit User with valid role"
+AC7 ai kept-Save triple-over: writes=1 boxLeft=0 dialog=0 feedback=0 editorOpen=0 focus=button.link "Edit User with valid role"
+AC8 ai while running: writes=1
+AC8 ai after end: writes=1 notSaved=0 listShown=true
+AC8 ai failed write: notSaved=1 retry saved=true writes=2
+259 discard dblclick: dialogs=0 feedback=0 writes=0 listShown=1 name="original" focus=button.link "Edit User without email"
+259 save dblclick: dialogs=0 feedback=0 writes=1 listShown=1 name="Changed name" focus=button.link "Edit Changed name"
+AC6 editor no problems 2x: writes=1 notSaved=0 savedNote=1 dialog=0 feedback=0 focus=button. "Save"
+AC6 editor no problems 3x: writes=1 notSaved=0 savedNote=1 dialog=0 feedback=0 focus=button. "Save"
+AC7 editor Save-anyway dbl: writes=1 boxLeft=0 dialog=0 feedback=0 editorOpen=1 focus=body
+AC7 editor Save-anyway triple-over: writes=1 boxLeft=0 dialog=0 feedback=0 editorOpen=1 focus=body
+AC7 editor kept-Save dbl: writes=1 boxLeft=0 dialog=0 feedback=0 editorOpen=1 focus=body
+AC7 editor kept-Save triple-over: writes=1 boxLeft=0 dialog=0 feedback=0 editorOpen=1 focus=body
+AC8 editor while running: writes=1
+AC8 editor after end: writes=1 notSaved=0 field="typed meanwhile" unsaved=1 stored="Order status 2"
+AC8 editor separate click after end: saved "typed meanwhile"
+AC8 editor failed write: notSaved=1 retry saved=true writes=2

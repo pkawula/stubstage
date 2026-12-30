@@ -1,0 +1,10 @@
+AC1 ai 420x920: packChanged=false savedBodyHasName=true anyway=1 editorSave=0 feedback=0 focus=div.check-box "1 problemname is missingKeep on purposeC"
+AC1 ai 640x900: packChanged=false savedBodyHasName=true anyway=1 editorSave=0 feedback=0 focus=div.check-box "1 problemname is missingKeep on purposeC"
+AC1 ai 360x600-left: packChanged=false savedBodyHasName=true anyway=1 editorSave=0 feedback=0 focus=div.check-box "1 problemname is missingKeep on purposeC"
+AC2 editor left: stored="Order status" anyway=1 feedback=0 focus=div.check-box "Checked against orders-api.yaml2 problem"
+AC6 new mock delay=0 run=1: stored=["a2"] writes=1 errorsSeen=[]
+AC6 new mock delay=0 run=2: stored=["a2"] writes=n/a errorsSeen=[]
+AC6 new mock delay=0 run=3: stored=["a2"] writes=n/a errorsSeen=[]
+AC6 new mock delay=40 run=1: stored=["a2"] writes=1 errorsSeen=[]
+AC6 new mock delay=40 run=2: stored=["a2"] writes=n/a errorsSeen=[]
+AC6 new mock delay=40 run=3: stored=["a2"] writes=n/a errorsSeen=[]
