@@ -1394,10 +1394,6 @@
   "stillFlagged": {},
   "unchecked": [
     "log.anyAnswer",
-    "share.row",
-    "share.choice",
-    "share.choiceOption",
-    "share.noSceneNote",
     "record.startHint"
   ],
   "machineSince": []

@@ -1390,10 +1390,6 @@
   "unchecked": [
     "panel.notSavedFull",
     "log.anyAnswer",
-    "share.row",
-    "share.choice",
-    "share.choiceOption",
-    "share.noSceneNote",
     "editor.startHints.fail",
     "form.addressType"
   ],

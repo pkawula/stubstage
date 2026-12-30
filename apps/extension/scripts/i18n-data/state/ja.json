@@ -1389,10 +1389,6 @@
   },
   "stillFlagged": {},
   "unchecked": [
-    "share.row",
-    "share.choice",
-    "share.choiceOption",
-    "share.noSceneNote",
     "form.requestChanged",
     "form.answerChanged"
   ],
