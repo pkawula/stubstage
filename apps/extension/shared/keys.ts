@@ -19,6 +19,14 @@ export const OFF_KEY = 'stubstage:off';
 export const DRAFT_KEY = 'stubstage:draft';
 
 /**
+ * The one unsaved edit of a scenario in the AI review (#252): `{ packId, draft }`, the draft as in `DRAFT_KEY`, its id the
+ * scenario's. Only in `storage.session`: it survives a panel close, not a browser close. Removed when clean, saved or
+ * discarded, and when the waiting pack is another one, is gone or no longer has the scenario. Never exported, never read by
+ * the bridge or the page script. Read and written by the panel only (`shared/ai-draft.ts`).
+ */
+export const AI_DRAFT_KEY = 'stubstage:ai-draft';
+
+/**
  * The destinations the user confirmed (gh-55): a JSON array of `<mock id>|<destination origin>` (or `|unknown`), at most one
  * per mock. Not part of the mock file, never exported. Read by the worker and the panel; the page script and the bridge never
  * use it. Missing, broken or unreadable counts as nothing confirmed.

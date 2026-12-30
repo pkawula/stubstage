@@ -7,6 +7,7 @@ import { AiReview } from './AiReview';
 import { AiTab } from './AiTab';
 import { AiConnection, AiErrorBox, useConnection, usePrefs } from './AiParts';
 import { usePending, type AiRunFlow } from './ai-run-flow';
+import type { ReviewEdit } from './hooks';
 import { endpointOf, formView, progressView, type KindRow } from '../../shared/ai-run-view';
 import { nameOf } from '../../shared/ai-settings-view';
 import type { KeptApi } from '../../shared/api-check';
@@ -212,7 +213,7 @@ function AiProgress({ flow }: { flow: AiRunFlow }) {
  * The AI tab (issue 34). Settings (#29, #30) while there is no connection; AiEmpty without an API file; AiHome to start a run;
  * AiProgress while it goes; the review of the pending pack after it (#35).
  */
-export function AiPanel({ flow, api, site, onImport, onDone, onAdded }: { flow: AiRunFlow; api: KeptApi | undefined; site?: Site; onImport: () => void; onDone: () => void; onAdded: (firstMock: string, scenes: number) => void }) {
+export function AiPanel({ flow, review, api, site, onImport, onDone, onAdded }: { flow: AiRunFlow; review: ReviewEdit; api: KeptApi | undefined; site?: Site; onImport: () => void; onDone: () => void; onAdded: (firstMock: string, scenes: number) => void }) {
   const prefs = usePrefs();
   const conn = useConnection();
   const pending = usePending();
@@ -230,7 +231,7 @@ export function AiPanel({ flow, api, site, onImport, onDone, onAdded }: { flow: 
   const ran = flow.ran;
   if (!prefs || !pending.loaded) return null;
   if (flow.phase.kind === 'running') return <AiProgress flow={flow} />;
-  if (pending.pack) return <AiReview pack={pending.pack} api={api} focus={ran} flow={flow} conn={conn} site={site} onAdded={onAdded} onRetry={flow.setForm} />;
+  if (pending.pack) return <AiReview pack={pending.pack} api={api} focus={ran} flow={flow} review={review} conn={conn} site={site} onAdded={onAdded} onRetry={flow.setForm} />;
   if (!prefs.provider || settings) {
     return (
       <AiTab

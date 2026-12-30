@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { API_KEY, DATA_KEY, OFF_KEY } from '../../shared/keys';
+import { AI_PENDING_KEY, API_KEY, DATA_KEY, OFF_KEY } from '../../shared/keys';
+import { dropStaleEdit, keepEdit, readKeptEdit, type KeptEdit } from '../../shared/ai-draft';
 import { parseKeptFiles, type KeptFiles } from '../../shared/api-check';
 import { readOff } from '../../shared/off';
 import { type HeaderState } from '../../shared/panel-view';
@@ -7,7 +8,7 @@ import { popupState, watchGrants, type SiteApi } from '../../shared/site';
 import { store } from '../../shared/store';
 import type { MockFile } from '@stubstage/core/format';
 import { problemOf, type Problem } from '../../shared/panel-view';
-import { isDirty, keepDraft, readDraft, type Draft } from '../../shared/editor';
+import { isDirty, keepDraft, readDraft, type Draft, type DraftArea } from '../../shared/editor';
 import { readStats, statsKey } from '../../shared/tab-stats';
 import { text } from '../../shared/text/text';
 
@@ -148,17 +149,18 @@ export function usePlayed(tabId: number | undefined): { id: string; cue: number 
 export type DraftUpdate = Draft | undefined | ((old: Draft | undefined) => Draft | undefined);
 
 /**
- * The unsaved mock of the editor. It is kept in `storage.session` while it has unsaved changes, so it comes back when the
- * panel is closed and opened again (until the browser closes). `kept` says when storage refused it.
+ * Unsaved work held in the panel and kept in `storage.session` while it has unsaved changes, so it comes back when the panel
+ * is closed and opened again (until the browser closes). `kept` says when storage refused it. `read`, `keep` and `dirty` must
+ * not change between renders.
  */
-export function useDraft(): { draft: Draft | undefined; setDraft: (next: DraftUpdate) => void; kept: string | undefined } {
-  const [draft, setState] = useState<Draft>();
+function useKept<T>(read: (area: DraftArea) => Promise<T | undefined>, keep: (area: DraftArea, value: T | undefined) => Promise<void>, dirty: (value: T) => boolean) {
+  const [value, setState] = useState<T>();
   const [kept, setKept] = useState<string>();
-  const now = useRef<Draft>(undefined);
+  const now = useRef<T>(undefined);
   // Every write waits for the first read, and for the writes before it.
   const chain = useRef<Promise<unknown>>(Promise.resolve());
   useEffect(() => {
-    chain.current = readDraft(browser.storage.session).then(
+    chain.current = read(browser.storage.session).then(
       (d) => {
         if (d && now.current === undefined) {
           now.current = d;
@@ -167,17 +169,66 @@ export function useDraft(): { draft: Draft | undefined; setDraft: (next: DraftUp
       },
       () => {},
     );
+  }, [read]);
+  const set = useCallback(
+    (next: T | undefined | ((old: T | undefined) => T | undefined)) => {
+      const value = typeof next === 'function' ? (next as (old: T | undefined) => T | undefined)(now.current) : next;
+      now.current = value;
+      setState(value);
+      chain.current = chain.current
+        .then(() => keep(browser.storage.session, value))
+        .then(
+          () => setKept(undefined),
+          (e: unknown) => setKept(value && dirty(value) ? text.panel.draftNotKept({ message: e instanceof Error ? e.message : String(e) }) : undefined),
+        );
+    },
+    [keep, dirty],
+  );
+  /** Lets go of the held value and writes nothing: what is stored may be newer (another window's). */
+  const forget = useCallback(() => {
+    now.current = undefined;
+    setState(undefined);
   }, []);
-  const setDraft = useCallback((next: DraftUpdate) => {
-    const value = typeof next === 'function' ? next(now.current) : next;
-    now.current = value;
-    setState(value);
-    chain.current = chain.current
-      .then(() => keepDraft(browser.storage.session, value))
-      .then(
-        () => setKept(undefined),
-        (e: unknown) => setKept(value && isDirty(value) ? text.panel.draftNotKept({ message: e instanceof Error ? e.message : String(e) }) : undefined),
-      );
+  /** Runs after the first read and the writes before it, with the value held then; later writes wait for it. */
+  const after = useCallback((task: (held: () => T | undefined) => Promise<void>) => {
+    chain.current = chain.current.then(() => task(() => now.current));
   }, []);
+  return { value, set, kept, forget, after };
+}
+
+/** The unsaved mock of the editor. */
+export function useDraft(): { draft: Draft | undefined; setDraft: (next: DraftUpdate) => void; kept: string | undefined } {
+  const { value: draft, set: setDraft, kept } = useKept(readDraft, keepDraft, isDirty);
   return { draft, setDraft, kept };
+}
+
+const editDirty = (e: KeptEdit) => isDirty(e.draft);
+
+export interface ReviewEdit {
+  edit: KeptEdit | undefined;
+  setEdit: (next: KeptEdit | undefined | ((old: KeptEdit | undefined) => KeptEdit | undefined)) => void;
+  kept: string | undefined;
+}
+
+/**
+ * The unsaved edit of the AI review (#252), held here so it outlives the AI tab. It goes, on every tab, when the waiting pack
+ * is added, discarded or replaced, also by another panel window.
+ */
+export function useReviewEdit(): ReviewEdit {
+  const { value: edit, set: setEdit, kept, forget, after } = useKept(readKeptEdit, keepEdit, editDirty);
+  useEffect(() => {
+    // In line with the writes, so it judges what is really stored.
+    const check = () =>
+      after(async (current) => {
+        const held = current();
+        const stale = await dropStaleEdit(browser.storage.session, browser.storage.local, held).catch(() => false);
+        const now = current();
+        if (stale && now?.packId === held!.packId && now.draft.id === held!.draft.id) forget();
+      });
+    check();
+    const changed = (c: Record<string, unknown>, area: string) => void (area === 'local' && AI_PENDING_KEY in c && check());
+    browser.storage.onChanged.addListener(changed);
+    return () => browser.storage.onChanged.removeListener(changed);
+  }, [forget, after]);
+  return { edit, setEdit, kept };
 }
