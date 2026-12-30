@@ -5,6 +5,7 @@ import type { LocalArea } from '../../shared/off';
 import { readLeftOut, setLeftOut } from '../../shared/ai-left-out';
 import { previewView, toggleLeftOut, type PreviewState } from '../../shared/ai-preview-view';
 import { text } from '../../shared/text/text';
+import { useModal } from './useModal';
 
 interface Props {
   /** The mock and, when one fits, the kept API file. */
@@ -25,7 +26,7 @@ interface Props {
  * back to where it was. Send hands over the payload shown, once. Nothing here makes a network request.
  */
 export function AiPreview({ source, site, area, provider, forRun, onConfirm, onCancel }: Props) {
-  const ref = useRef<HTMLDialogElement>(null);
+  const ref = useModal();
   const sent = useRef(false);
   const head = useId();
   const [state, setState] = useState<PreviewState>(site ? { kind: 'loading' } : { kind: 'ready' });
@@ -33,16 +34,6 @@ export function AiPreview({ source, site, area, provider, forRun, onConfirm, onC
   // Off on every open.
   const [examples, setExamples] = useState(false);
   const pattern = site?.pattern;
-
-  useEffect(() => {
-    const opener = document.activeElement as HTMLElement | null;
-    const dialog = ref.current;
-    dialog?.showModal();
-    return () => {
-      dialog?.close();
-      if (opener?.isConnected) opener.focus();
-    };
-  }, []);
 
   useEffect(() => {
     if (!pattern) return;

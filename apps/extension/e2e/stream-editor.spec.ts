@@ -3,6 +3,7 @@ import { createRequire } from 'node:module';
 import type { BrowserContext } from '@playwright/test';
 import { expect, stored, type Page, type Worker } from './fixtures';
 import { mock, open, test } from './rig';
+import { tripleOver } from './series';
 import { savedNote, unfold, unsaved } from './ui';
 
 // Issue 21: the stream editor in the side panel, in a real browser (AC-1 to AC-14).
@@ -488,4 +489,24 @@ test.describe('AC-14: accessible, keyboard, narrow', () => {
     await rows(p).nth(0).getByLabel('Step 1 type').selectOption('wait');
     await expect(rows(p).nth(0).getByLabel('Wait (ms) (step 1)')).toBeVisible();
   });
+});
+
+test('#259 AC-3: later clicks of the paste dialog buttons press nothing in the timeline', async ({ context, worker, rig }) => {
+  await open(context, worker, rig, [streamMock('s', '/api/s', stream({ format: 'plain', steps: [{ do: 'send', text: 'x' }, { do: 'wait', ms: 5 }] }))]);
+  const p = await panelFor(context, worker, rig.url + '/');
+  await openMock(p, 's');
+  const opener = editor(p).getByRole('button', { name: 'Paste a recorded stream' });
+  const d = p.getByRole('dialog', { name: 'Paste a recorded stream' });
+  const add = editor(p).getByRole('button', { name: 'Add step' });
+  await opener.click();
+  await tripleOver(p, d.getByRole('button', { name: 'Cancel' }), add);
+  await expect(d).toHaveCount(0);
+  await expect(rows(p)).toHaveCount(2);
+  await expect(opener).toBeFocused();
+  await opener.click();
+  await d.getByLabel('Recorded stream').fill('data: one\n\ndata: two\n\ndata: three\n\n');
+  await tripleOver(p, d.getByRole('button', { name: 'Replace 2 steps' }), add);
+  await expect(d).toHaveCount(0);
+  await expect(rows(p)).toHaveCount(3);
+  await expect(opener).toBeFocused();
 });

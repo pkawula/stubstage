@@ -8,6 +8,7 @@ import { text } from '../shared/text/text';
 import { checkText, scenarioWords } from '../shared/text/compose';
 import { expect, file, seed, stored, type Page, type Worker } from './fixtures';
 import { test } from './rig';
+import { clickAs, tripleOver } from './series';
 
 // Issue 35: the review of a pending pack (AiDropped), the edit of one scenario (AiEdit), Add, Try again, a changed API file.
 // Packs are built from the #34 recorded fixtures; the one run goes through the #34 fake provider. No network, no key.
@@ -630,4 +631,151 @@ test('#252 with #247: invalid JSON in a Body box, as the only change, survives L
   expect(saved.scenarios.slice(1)).toEqual(pack.scenarios.slice(1));
   await expect.poll(() => keptEdit(worker)).toBeUndefined();
   expect(await worker.evaluate(async () => JSON.stringify(await chrome.storage.session.get()))).not.toMatch(/ai-draft|stubstage:draft|Not valid JSON|fixed by hand/);
+});
+
+test.describe('issue 259: a double click on a dialog button', () => {
+  const leave = (p: Page) => p.getByRole('dialog', { name: text.editor.leaveTitle });
+  const noteDialog = (p: Page) => p.getByRole('dialog', { name: r.noteLabel });
+  const preview = (p: Page) => p.getByRole('dialog', { name: text.ai.previewTitle });
+  const editButton = (p: Page, name: string) => p.getByRole('button', { name: r.editLabel({ name }) });
+  /** Time for a click that should do nothing to show what it did. */
+  const settle = (p: Page) => p.waitForTimeout(500);
+  const renamed = async (context: BrowserContext, worker: Worker, rig: { url: string }) => {
+    const { pack, a } = await twoPacks();
+    const p = await reviewTab(context, worker, rig, { pack });
+    await openEdit(p, a.name);
+    await nameBox(p).fill('Changed name');
+    await p.getByRole('button', { name: r.backToList }).click();
+    await expect(leave(p)).toBeVisible();
+    return { p, pack, a };
+  };
+  /** Counts the writes of the pack; `hold`: they wait for `__release()`. */
+  const watchSaves = (p: Page, hold: boolean) =>
+    p.evaluate(
+      ([key, held]) => {
+        const w = window as unknown as { saves: number; __release: () => void };
+        const real = chrome.storage.local.set.bind(chrome.storage.local);
+        const gate = new Promise<void>((resolve) => (w.__release = resolve));
+        w.saves = 0;
+        Object.defineProperty(chrome.storage.local, 'set', {
+          configurable: true,
+          value: async (items: Record<string, unknown>) => {
+            if (key in items) {
+              w.saves++;
+              if (held) await gate;
+            }
+            return real(items);
+          },
+        });
+      },
+      [PENDING, hold] as const,
+    );
+  const saves = (p: Page) => p.evaluate(() => (window as unknown as { saves: number }).saves);
+  const release = (p: Page) => p.evaluate(() => (window as unknown as { __release(): void }).__release());
+
+  test('#259 AC-1: a double click on Discard leaves the list, with focus on Edit and the pack unchanged', async ({ context, worker, rig }) => {
+    const { p, pack, a } = await renamed(context, worker, rig);
+    await leave(p).getByRole('button', { name: r.discardYes }).dblclick();
+    await expect(heading(p, 2)).toBeVisible();
+    await settle(p);
+    await expect(p.getByRole('dialog')).toHaveCount(0);
+    await expect(editButton(p, a.name)).toBeFocused();
+    expect(await pendingPack(worker)).toEqual(pack);
+  });
+
+  test('#259 AC-2: a double click on Save saves once', async ({ context, worker, rig }) => {
+    const { p } = await renamed(context, worker, rig);
+    await watchSaves(p, false);
+    await leave(p).getByRole('button', { name: text.common.save }).dblclick();
+    await expect(heading(p, 2)).toBeVisible();
+    await settle(p);
+    await expect(p.getByRole('dialog')).toHaveCount(0);
+    await expect(editButton(p, 'Changed name')).toBeFocused();
+    expect(await saves(p)).toBe(1);
+    expect((await pendingPack(worker)).scenarios[0]!.name).toBe('Changed name');
+  });
+
+  test('#259 AC-2: a slow save, the second click before the list shows', async ({ context, worker, rig }) => {
+    const { p } = await renamed(context, worker, rig);
+    await watchSaves(p, true);
+    await tripleOver(p, leave(p).getByRole('button', { name: text.common.save }), p.getByRole('button', { name: r.backToList }));
+    await settle(p);
+    await expect(p.getByRole('dialog')).toHaveCount(0);
+    await release(p);
+    await expect(heading(p, 2)).toBeVisible();
+    await expect(editButton(p, 'Changed name')).toBeFocused();
+    expect(await saves(p)).toBe(1);
+  });
+
+  test('#259 AC-2: a slow save, the second click only after the list shows', async ({ context, worker, rig }) => {
+    const { p } = await renamed(context, worker, rig);
+    await watchSaves(p, true);
+    await clickAs(p, leave(p).getByRole('button', { name: text.common.save }), 1);
+    await expect(leave(p)).toHaveCount(0);
+    await release(p);
+    await expect(heading(p, 2)).toBeVisible();
+    await clickAs(p, p.getByRole('button', { name: text.ai.tryAgain }), 2, 3);
+    await settle(p);
+    await expect(p.getByRole('dialog')).toHaveCount(0);
+    await expect(editButton(p, 'Changed name')).toBeFocused();
+    expect(await saves(p)).toBe(1);
+  });
+
+  test('#259 AC-3: the note: later clicks of a Cancel press nothing below it', async ({ context, worker, rig }) => {
+    const { pack, a } = await twoPacks();
+    const p = await reviewTab(context, worker, rig, { pack });
+    const retry = p.getByRole('button', { name: r.retry({ n: 2 }) });
+    await retry.click();
+    await tripleOver(p, noteDialog(p).getByRole('button', { name: text.common.cancel }), editButton(p, a.name));
+    await settle(p);
+    await expect(heading(p, 2)).toBeVisible();
+    await expect(p.getByRole('dialog')).toHaveCount(0);
+    await expect(retry).toBeFocused();
+  });
+
+  test('#259 AC-3: a confirm: later clicks of a Discard leave the form below as one click does', async ({ context, worker, rig }) => {
+    const { pack } = await twoPacks();
+    const p = await reviewTab(context, worker, rig, { pack, api: kept([ENDPOINTS.feed, ENDPOINTS.users]) });
+    await p.getByRole('button', { name: text.ai.tryAgain }).click();
+    await clickAs(p, p.getByRole('dialog').getByRole('button', { name: r.discardYes }), 1);
+    await expect(p.getByRole('heading', { name: t.homeTitle })).toBeVisible();
+    const focused = () => p.evaluate(() => document.activeElement?.outerHTML);
+    const after = await focused();
+    await clickAs(p, p.getByRole('checkbox', { name: 'Normal reply' }), 2, 3);
+    await expect(p.getByRole('checkbox', { name: 'Normal reply' })).not.toBeChecked();
+    await clickAs(p, p.getByLabel(t.endpoint, { exact: true }), 2);
+    expect(await focused()).toBe(after);
+    await expect(p.getByLabel(t.endpoint, { exact: true })).toHaveValue(EP);
+  });
+
+  test('#259 AC-4: Continue and Send, each double-clicked, with the later click over Send and Stop', async ({ context, worker, rig }) => {
+    const { pack } = await twoPacks();
+    const p = await reviewTab(context, worker, rig, { pack, script: [{ hang: true }] });
+    await p.getByRole('button', { name: r.retry({ n: 2 }) }).click();
+    const send = preview(p).getByRole('button', { name: 'Send to Ollama' });
+    await clickAs(p, noteDialog(p).getByRole('button', { name: r.noteContinue }), 1);
+    await expect(send).toBeEnabled();
+    await clickAs(p, send, 2, 3);
+    await settle(p);
+    await expect(preview(p)).toBeVisible();
+    expect(await get(worker, 'testAiCalls')).toBeUndefined();
+
+    await clickAs(p, send, 1);
+    const stop = p.getByRole('button', { name: t.stop });
+    await clickAs(p, stop, 2, 3);
+    await expect.poll(async () => ((await get(worker, 'testAiCalls')) as unknown[] | undefined)?.length).toBe(1);
+    await settle(p);
+    await expect(stop).toBeVisible();
+    expect(await get(worker, 'testAiAborted')).toBeUndefined();
+  });
+
+  test('#259 AC-4: a real double click on Continue keeps "What will be sent" open', async ({ context, worker, rig }) => {
+    const { pack } = await twoPacks();
+    const p = await reviewTab(context, worker, rig, { pack, script: [{ hang: true }] });
+    await p.getByRole('button', { name: r.retry({ n: 2 }) }).click();
+    await noteDialog(p).getByRole('button', { name: r.noteContinue }).dblclick();
+    await settle(p);
+    await expect(preview(p)).toBeVisible();
+    expect(await get(worker, 'testAiCalls')).toBeUndefined();
+  });
 });

@@ -6,6 +6,7 @@ import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import type { BrowserContext, Locator } from '@playwright/test';
 import { expect, file, seed, stored, test as base, type Page, type Worker } from './fixtures';
+import { tripleOver } from './series';
 
 // Issue 22c: "Record this page" in the side panel (AC-9 to AC-15). The panel is opened as a tab for the shop page's tab.
 const JWT = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiI3In0.ZmFrZS1zaWduYXR1cmU';
@@ -325,6 +326,26 @@ test.describe('AC-13: nothing caught, and Discard', () => {
     await expect(caught(panel)).toHaveCount(0);
     await expect(panel.getByRole('heading', { name: 'Mocks' })).toBeVisible();
   });
+});
+
+test('#259 AC-3: later clicks of the "Discard this recording?" buttons tick and switch nothing', async ({ context, worker, lab }) => {
+  const { panel } = await recordShop(context, worker, lab);
+  await banner(panel).getByRole('button', { name: 'Stop and pick requests' }).click();
+  const tick = picker(panel).getByRole('checkbox').first();
+  await expect(tick).toBeChecked();
+  const discard = panel.getByRole('button', { name: 'Back', exact: true });
+  const dialog = panel.getByRole('dialog', { name: 'Discard this recording?' });
+  await discard.click();
+  await tripleOver(panel, dialog.getByRole('button', { name: 'Cancel' }), tick);
+  await expect(dialog).toHaveCount(0);
+  await expect(tick).toBeChecked();
+  await expect(discard).toBeFocused();
+  await discard.click();
+  await tripleOver(panel, dialog.getByRole('button', { name: 'Discard' }), panel.getByRole('tab', { name: 'Log' }));
+  await expect(picker(panel)).toHaveCount(0);
+  await panel.waitForTimeout(500);
+  await expect(panel.getByRole('tab', { name: 'Mocks' })).toHaveAttribute('aria-selected', 'true');
+  await expect(panel.getByRole('button', { name: 'New mock' }).first()).toBeFocused();
 });
 
 test.describe('AC-14: closing ends it', () => {
