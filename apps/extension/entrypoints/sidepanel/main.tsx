@@ -12,7 +12,7 @@ import type { StoreResult } from '../../shared/store';
 import { Editor } from './Editor';
 import { Feedback } from './Feedback';
 import { Header } from './Header';
-import { useApi, useData, useDraft, usePlayed, useSite, useTarget } from './hooks';
+import { useApi, useData, useDraft, usePlayed, useReviewEdit, useSite, useTarget } from './hooks';
 import { checksOfFiles } from '../../shared/api-keep';
 import { NewMock } from './NewMock';
 import { DoneBox } from './DoneBox';
@@ -37,6 +37,7 @@ function Panel() {
   const [tab, setTab] = useState<TabName>('Mocks');
   const [query, setQuery] = useState('');
   const { draft, setDraft, kept } = useDraft();
+  const reviewEdit = useReviewEdit();
   const played = usePlayed(target.tabId);
   const [back, setBack] = useState<string>();
   // "New mock" was pressed: the screen that asks what should happen, in place of the list.
@@ -290,7 +291,7 @@ function Panel() {
         )}
         {tab === 'Log' && <LogTab tabId={target.tabId} pageUrl={target.url} file={file} onCreated={onCreated} />}
         {tab === 'AI' && (
-          <AiPanel flow={ai} api={apiFiles.openapi} site={site.state && site.state.kind !== 'unsupported' && site.state.kind !== 'hidden' && site.state.kind !== 'none' && site.state.kind !== 'allow' ? site.state.site : undefined} onImport={() => setTab('Import')} onDone={() => setTab('Mocks')} onAdded={onAdded} />
+          <AiPanel flow={ai} review={reviewEdit} api={apiFiles.openapi} site={site.state && site.state.kind !== 'unsupported' && site.state.kind !== 'hidden' && site.state.kind !== 'none' && site.state.kind !== 'allow' ? site.state.site : undefined} onImport={() => setTab('Import')} onDone={() => setTab('Mocks')} onAdded={onAdded} />
         )}
         {tab === 'Import' && (
           <ImportTab imp={imp} file={file} blocked={data.status === 'problem' ? data.problem.text : undefined} confirmed={confirmed} save={save} onShow={showMock} />

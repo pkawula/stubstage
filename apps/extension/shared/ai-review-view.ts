@@ -2,6 +2,8 @@ import type { MockCheck, Rule } from '@stubstage/core/check';
 import type { MockDef, MockFile } from '@stubstage/core/format';
 import type { ApiEndpoint } from '@stubstage/core/check';
 import { endpointLabel, KINDS, openSlots, scenesFromPack, type Kind, type PackScenario, type PendingPack, type Slot } from '@stubstage/core/ai-scenarios';
+import { updatePending, type PendingUpdate } from './ai-pending';
+import type { LocalArea } from './off';
 import { nameOf, type Connection } from './ai-settings-view';
 import { isMarked, markOf, type KeptApi, type Mark } from './api-check';
 import { checkOne } from './api-keep';
@@ -151,6 +153,14 @@ export async function addThenClear(add: () => Promise<{ ok: boolean }>, clear: (
   const r = await add();
   if (!r.ok) return 'failed';
   return (await clear()) ? 'added' : 'stuck';
+}
+
+/**
+ * Saves an edit into the pack it was made in. `gone` or `changed`: at the moment of the write no pack, another pack or one
+ * without the scenario was waiting, and nothing was written.
+ */
+export function saveScenario(area: LocalArea, packId: string, id: string, draft: MockDef, marks: readonly Mark[], check: MockCheck | undefined): Promise<PendingUpdate> {
+  return updatePending(area, (cur) => (cur.packId === packId && cur.scenarios.some((s) => s.id === id) ? editedPack(cur, id, draft, marks, check) : undefined));
 }
 
 /** The marks the editor opens a scenario with: its problems kept on purpose, with the status of each cue. */

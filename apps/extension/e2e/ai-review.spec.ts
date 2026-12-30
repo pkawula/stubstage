@@ -386,3 +386,248 @@ test.describe('AC-12: the API file changed', () => {
     expect(await get(worker, API_KEY)).toBeUndefined();
   });
 });
+
+// #252: the open edit of the review is kept over a tab change and a panel close.
+const KEPT = 'stubstage:ai-draft';
+const keptEdit = (worker: Worker) => worker.evaluate(async (k) => (await chrome.storage.session.get(k))[k] as { packId: string; draft: { id: string } } | undefined, KEPT);
+const inLocal = (worker: Worker) => worker.evaluate(async () => JSON.stringify(await chrome.storage.local.get()));
+const unsavedChip = (p: Page) => p.getByText(text.editor.unsaved, { exact: true });
+const tab = (p: Page, name: 'Mocks' | 'Log' | 'Import' | 'AI') => p.getByRole('tab', { name }).click();
+const nameBox = (p: Page) => p.getByLabel(text.common.name, { exact: true });
+const editHeading = (p: Page, name: string) => p.getByRole('heading', { name: r.editTitle({ name }) });
+const openEdit = (p: Page, name: string) => p.getByRole('button', { name: r.editLabel({ name }) }).click();
+/** The panel closed and opened again, on the AI tab. */
+const reopen = async (p: Page) => {
+  await p.reload();
+  await tab(p, 'AI');
+};
+const twoPacks = async () => {
+  const pack = await packOf(named('users-missing.json'));
+  return { pack, a: pack.scenarios[0]!, b: pack.scenarios[1]! };
+};
+
+test.describe('#252: a kept edit', () => {
+  test('#252 AC-1: a name and an answer survive Mocks, Log and Import', async ({ context, worker, rig }) => {
+    const { pack, a } = await twoPacks();
+    const p = await reviewTab(context, worker, rig, { pack });
+    await openEdit(p, a.name);
+    await jsonEdit(p, (m) => {
+      m.name = 'Edited name';
+      bodyOf(m).extra = 'edited answer';
+    });
+    for (const other of ['Mocks', 'Log', 'Import'] as const) {
+      await tab(p, other);
+      await tab(p, 'AI');
+      await expect(editHeading(p, 'Edited name')).toBeFocused();
+      await expect(p.getByLabel(text.editor.asJson)).toHaveValue(/"name": "Edited name"[\s\S]*"extra": "edited answer"/);
+      await expect(unsavedChip(p)).toBeVisible();
+    }
+  });
+
+  test('#252 AC-2, AC-11: it survives a panel close, in the form and as invalid JSON; a clean edit does not; only storage.session holds it', async ({ context, worker, rig }) => {
+    const { pack, a } = await twoPacks();
+    const p = await reviewTab(context, worker, rig, { pack });
+    // clean: stays over a tab change, not over a close
+    await openEdit(p, a.name);
+    await tab(p, 'Log');
+    await tab(p, 'AI');
+    await expect(nameBox(p)).toHaveValue(a.name);
+    expect(await keptEdit(worker)).toBeUndefined();
+    await reopen(p);
+    await expect(heading(p, 2)).toBeVisible();
+    // changed, in the form
+    await openEdit(p, a.name);
+    await nameBox(p).fill('Kept over close');
+    await expect.poll(async () => (await keptEdit(worker))?.packId).toBe(pack.packId);
+    expect(await inLocal(worker)).not.toContain('Kept over close');
+    expect(await everything(worker)).not.toContain('Kept over close');
+    await reopen(p);
+    await expect(nameBox(p)).toHaveValue('Kept over close');
+    await expect(unsavedChip(p)).toBeVisible();
+    // invalid JSON text
+    await p.getByRole('button', { name: text.editor.editAsJson }).click();
+    await p.getByLabel(text.editor.asJson).fill('{"half": ');
+    await expect.poll(async () => JSON.stringify(await keptEdit(worker))).toContain('half');
+    await reopen(p);
+    await expect(p.getByLabel(text.editor.asJson)).toHaveValue('{"half": ');
+    await expect(unsavedChip(p)).toBeVisible();
+    expect(await inLocal(worker)).not.toContain('half');
+    // a browser close empties storage.session: the pack stays, the edit does not
+    await worker.evaluate(() => chrome.storage.session.clear());
+    await reopen(p);
+    await expect(heading(p, 2)).toBeVisible();
+  });
+
+  test('#252 AC-3, AC-4, AC-12: saved after a reopen it changes only its scenario; Stay keeps it; Discard and Save leave nothing; ticks stay', async ({ context, worker, rig }) => {
+    const { pack, a, b } = await twoPacks();
+    const p = await reviewTab(context, worker, rig, { pack });
+    const before = await everything(worker);
+    // Discard
+    await openEdit(p, a.name);
+    await nameBox(p).fill('Thrown away');
+    await reopen(p);
+    await p.getByRole('button', { name: r.backToList }).click();
+    const dialog = p.getByRole('dialog', { name: text.editor.leaveTitle });
+    await dialog.getByRole('button', { name: text.editor.stay }).click();
+    await expect(nameBox(p)).toHaveValue('Thrown away');
+    expect(await keptEdit(worker)).toBeDefined();
+    await p.getByRole('button', { name: r.backToList }).click();
+    await dialog.getByRole('button', { name: r.discardYes }).click();
+    await expect.poll(() => keptEdit(worker)).toBeUndefined();
+    await tab(p, 'Log');
+    await tab(p, 'AI');
+    await expect(heading(p, 2)).toBeVisible();
+    await reopen(p);
+    await expect(heading(p, 2)).toBeVisible();
+    expect(await pendingPack(worker)).toEqual(pack);
+    // Save, with a tick off
+    await p.getByRole('checkbox', { name: r.addLabel({ name: b.name }) }).uncheck();
+    await openEdit(p, a.name);
+    await nameBox(p).fill('Saved later');
+    await tab(p, 'Import');
+    await tab(p, 'AI');
+    await p.getByRole('button', { name: r.save }).click();
+    await expect(p.getByRole('button', { name: r.editLabel({ name: 'Saved later' }) })).toBeFocused();
+    await expect(p.getByRole('checkbox', { name: r.addLabel({ name: b.name }) })).not.toBeChecked();
+    await expect(p.getByRole('checkbox', { name: r.addLabel({ name: 'Saved later' }) })).toBeChecked();
+    const saved = await pendingPack(worker);
+    expect(saved.scenarios[0]!.name).toBe('Saved later');
+    expect(saved.scenarios[1]).toEqual(b);
+    expect(await everything(worker)).toBe(before);
+    await expect.poll(() => keptEdit(worker)).toBeUndefined();
+    await reopen(p);
+    await expect(row(p, 'Saved later')).toBeVisible();
+    // Save of an edit brought back by a reopen
+    await openEdit(p, b.name);
+    await nameBox(p).fill('Saved after reopen');
+    await reopen(p);
+    await p.getByRole('button', { name: r.save }).click();
+    await expect(p.getByRole('button', { name: r.editLabel({ name: 'Saved after reopen' }) })).toBeFocused();
+    expect((await pendingPack(worker)).scenarios.map((s) => s.name)).toEqual(['Saved later', 'Saved after reopen']);
+  });
+
+  test('#252 AC-5, AC-7: another window: a changed pack keeps the edit; a replaced or discarded pack drops it, also from the Log tab', async ({ context, worker, rig }) => {
+    const { pack, a } = await twoPacks();
+    const p = await reviewTab(context, worker, rig, { pack });
+    await openEdit(p, a.name);
+    await nameBox(p).fill('Still mine');
+    // the same pack changes elsewhere
+    await put(worker, { [PENDING]: { ...pack, scenarios: [pack.scenarios[0], { ...pack.scenarios[1]!, name: 'Renamed elsewhere' }] } });
+    await expect(nameBox(p)).toHaveValue('Still mine');
+    expect(await keptEdit(worker)).toBeDefined();
+    // replaced while the editor is open: the same scenario id is in the next pack
+    await put(worker, { [PENDING]: { ...pack, packId: 'pack-next' } });
+    await expect(heading(p, 2)).toBeVisible();
+    await expect.poll(() => keptEdit(worker)).toBeUndefined();
+    // discarded while another panel tab shows
+    await openEdit(p, a.name);
+    await nameBox(p).fill('Gone soon');
+    await expect.poll(async () => (await keptEdit(worker))?.packId).toBe('pack-next');
+    await tab(p, 'Log');
+    await worker.evaluate((k) => chrome.storage.local.remove(k), PENDING);
+    await expect.poll(() => keptEdit(worker)).toBeUndefined();
+    await tab(p, 'AI');
+    await expect(nameBox(p)).toHaveCount(0);
+  });
+
+  test('#252 AC-8: a stored value that cannot open shows the list and is removed', async ({ context, worker, rig }) => {
+    const { pack } = await twoPacks();
+    const p = await reviewTab(context, worker, rig, { pack });
+    for (const value of ['x', { draft: {} }, { packId: pack.packId, draft: { id: 's1' } }, { packId: pack.packId, draft: { id: 's99', isNew: false, start: {}, mock: {}, view: 'form' } }]) {
+      await worker.evaluate(([k, v]) => chrome.storage.session.set({ [k as string]: v }), [KEPT, value] as const);
+      await reopen(p);
+      await expect(heading(p, 2)).toBeVisible();
+      await expect(p.getByRole('alert')).toHaveCount(0);
+      await expect.poll(() => keptEdit(worker)).toBeUndefined();
+    }
+  });
+
+  test('#252 AC-9: the Mocks draft and the review edit keep their own changes', async ({ context, worker, rig }) => {
+    const { pack, a } = await twoPacks();
+    const p = await reviewTab(context, worker, rig, { pack });
+    const draftKept = () => worker.evaluate(async () => 'stubstage:draft' in (await chrome.storage.session.get()));
+    await tab(p, 'Mocks');
+    await p.getByRole('button', { name: 'New mock' }).click();
+    await p.locator('button.way').filter({ hasText: 'Answer it' }).click();
+    await nameBox(p).fill('Mocks draft');
+    await tab(p, 'AI');
+    await openEdit(p, a.name);
+    await nameBox(p).fill('Review edit');
+    await tab(p, 'Mocks');
+    await expect(nameBox(p)).toHaveValue('Mocks draft');
+    await reopen(p);
+    await expect(nameBox(p)).toHaveValue('Review edit');
+    await tab(p, 'Mocks');
+    await expect(nameBox(p)).toHaveValue('Mocks draft');
+    // saving the review edit leaves the Mocks draft
+    await tab(p, 'AI');
+    await p.getByRole('button', { name: r.save }).click();
+    await expect.poll(() => keptEdit(worker)).toBeUndefined();
+    expect(await draftKept()).toBe(true);
+    // discarding the Mocks draft leaves a new review edit
+    await openEdit(p, 'Review edit');
+    await nameBox(p).fill('Second edit');
+    await tab(p, 'Mocks');
+    await expect(nameBox(p)).toHaveValue('Mocks draft');
+    await p.getByRole('button', { name: 'Cancel' }).click();
+    await p.getByRole('dialog').getByRole('button', { name: r.discardYes }).click();
+    await expect.poll(draftKept).toBe(false);
+    expect(await keptEdit(worker)).toBeDefined();
+    await tab(p, 'AI');
+    await expect(nameBox(p)).toHaveValue('Second edit');
+  });
+
+  test('#252 AC-10: storage refuses the write: it is said, and the edit survives a tab change', async ({ context, worker, rig }) => {
+    const { pack, a } = await twoPacks();
+    const p = await reviewTab(context, worker, rig, { pack });
+    await openEdit(p, a.name);
+    await p.evaluate(() => {
+      Object.defineProperty(chrome.storage.session, 'set', { configurable: true, value: () => Promise.reject(new Error('quota exceeded')) });
+    });
+    await nameBox(p).fill('Not kept');
+    const alert = p.getByRole('alert').filter({ hasText: 'Your draft could not be kept' });
+    await expect(alert).toBeVisible();
+    await tab(p, 'Log');
+    await tab(p, 'AI');
+    await expect(nameBox(p)).toHaveValue('Not kept');
+    await expect(alert).toBeVisible();
+  });
+});
+
+test('#252 with #247: invalid JSON in a Body box, as the only change, survives Log and a panel close and stops Save', async ({ context, worker, rig }) => {
+  const { pack, a } = await twoPacks();
+  const p = await reviewTab(context, worker, rig, { pack });
+  await openEdit(p, a.name);
+  const body = p.getByLabel('Body (JSON)', { exact: true });
+  const kept = () => worker.evaluate(async (k) => JSON.stringify((await chrome.storage.session.get(k))[k]) ?? '', KEPT);
+  const broken = async () => {
+    await expect(body).toHaveValue('{"id":');
+    await expect(body).toHaveAccessibleDescription(/^Not valid JSON/);
+    await expect(unsavedChip(p)).toBeVisible();
+  };
+  // a fix the API file accepts: the answer as it was, one string changed
+  const fixed = JSON.parse(await body.inputValue()) as Record<string, unknown>;
+  const key = Object.keys(fixed).find((k) => typeof fixed[k] === 'string')!;
+  fixed[key] = 'fixed by hand';
+  await body.fill('{"id":');
+  await broken();
+  await tab(p, 'Log');
+  await tab(p, 'AI');
+  await broken();
+  await expect.poll(kept).toContain('Not valid JSON');
+  await reopen(p);
+  await broken();
+  // refused: the broken box takes the focus and the pack is as it was
+  await p.getByRole('button', { name: r.save }).click();
+  await expect(body).toBeFocused();
+  await broken();
+  expect(await pendingPack(worker)).toEqual(pack);
+  await body.fill(JSON.stringify(fixed));
+  await p.getByRole('button', { name: r.save }).click();
+  await expect(p.getByRole('button', { name: r.editLabel({ name: a.name }) })).toBeFocused();
+  const saved = await pendingPack(worker);
+  expect(JSON.stringify(saved.scenarios[0])).toContain('fixed by hand');
+  expect(saved.scenarios.slice(1)).toEqual(pack.scenarios.slice(1));
+  await expect.poll(() => keptEdit(worker)).toBeUndefined();
+  expect(await worker.evaluate(async () => JSON.stringify(await chrome.storage.session.get()))).not.toMatch(/ai-draft|stubstage:draft|Not valid JSON|fixed by hand/);
+});
