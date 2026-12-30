@@ -1,5 +1,6 @@
 import { FORMAT_VERSION, loadMockFile, type LoadError, type MockDef, type MockFile, type SceneDef } from '@stubstage/core/format';
 import { deepEqual } from './store';
+import type { Choice } from './api-check';
 import { DRAFT_KEY } from './keys';
 import { newStreamCue } from './stream-editor';
 import { wordsOf } from './problem-text';
@@ -280,6 +281,8 @@ export interface Draft {
   text?: string;
   /** The JSON boxes of the form that do not parse, by path (#247). The key is there only when one does. */
   bad?: Record<string, Bad>;
+  /** "Keep on purpose" and "Undo" not saved yet (#254, #257). The key is there only when there is one. */
+  choices?: Choice[];
 }
 
 /** The draft with these mistakes in place of its own. */
@@ -290,8 +293,16 @@ export function withBad(draft: Draft, bad: Record<string, Bad>): Draft {
   return d;
 }
 
+/** The draft with these choices in place of its own. */
+export function withChoices(draft: Draft, choices: Choice[]): Draft {
+  const d = { ...draft };
+  if (choices.length > 0) d.choices = choices;
+  else delete d.choices;
+  return d;
+}
+
 export function isDirty(d: Draft): boolean {
-  if (!deepEqual(d.mock, d.start) || Object.keys(d.bad ?? {}).length > 0) return true;
+  if (!deepEqual(d.mock, d.start) || Object.keys(d.bad ?? {}).length > 0 || (d.choices?.length ?? 0) > 0) return true;
   return d.view === 'json' && d.text !== undefined && !parseText(d.text).ok;
 }
 
@@ -307,7 +318,13 @@ export function parseDraft(value: unknown): Draft | undefined {
   if (!isRecord(value)) return undefined;
   const { id, isNew, start, mock, view, text } = value;
   if (typeof id !== 'string' || typeof isNew !== 'boolean' || !isRecord(start) || !isRecord(mock) || (view !== 'form' && view !== 'json') || (text !== undefined && typeof text !== 'string')) return undefined;
-  return withBad({ id, isNew, start, mock, view, ...(text === undefined ? {} : { text }) }, parseBad(value.bad));
+  return withChoices(withBad({ id, isNew, start, mock, view, ...(text === undefined ? {} : { text }) }, parseBad(value.bad)), parseChoices(value.choices, id));
+}
+
+/** The well formed choices of a stored draft, for its own mock. */
+function parseChoices(value: unknown, id: string): Choice[] {
+  if (!Array.isArray(value)) return [];
+  return value.flatMap((c) => (isRecord(c) && c.mock === id && typeof c.status === 'number' && typeof c.field === 'string' && typeof c.keep === 'boolean' ? [{ mock: id, status: c.status, field: c.field, keep: c.keep }] : []));
 }
 
 /** The well formed mistakes of a stored draft. */
@@ -323,7 +340,7 @@ export interface DraftArea {
   remove(key: string): Promise<void>;
 }
 export const readDraft = async (area: DraftArea) => parseDraft((await area.get(DRAFT_KEY))[DRAFT_KEY]);
-/** Keeps a draft with unsaved changes; removes the key for none or a clean one. Throws when storage refuses. */
+/** Keeps a draft with unsaved changes (also when a choice is the only one); removes the key for none or a clean one. Throws when storage refuses. */
 export async function keepDraft(area: DraftArea, d: Draft | undefined): Promise<void> {
   if (d && isDirty(d)) await area.set({ [DRAFT_KEY]: d });
   else await area.remove(DRAFT_KEY);

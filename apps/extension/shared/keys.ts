@@ -15,12 +15,12 @@ export const LIVE_KEY = 'stubstage:live';
  */
 export const OFF_KEY = 'stubstage:off';
 
-/** The one unsaved mock the editor holds (gh-13-14 AC-20). Only in `storage.session`: it survives a panel close, not a browser close. */
+/** The one unsaved mock the editor holds (gh-13-14 AC-20), with its choices about the API check (#257). Only in `storage.session`: it survives a panel close, not a browser close. */
 export const DRAFT_KEY = 'stubstage:draft';
 
 /**
  * The one unsaved edit of a scenario in the AI review (#252): `{ packId, draft }`, the draft as in `DRAFT_KEY`, its id the
- * scenario's. Only in `storage.session`: it survives a panel close, not a browser close. Removed when clean, saved or
+ * scenario's, so it holds the choices too. Only in `storage.session`: it survives a panel close, not a browser close. Removed when clean, saved or
  * discarded, and when the waiting pack is another one, is gone or no longer has the scenario. Never exported, never read by
  * the bridge or the page script. Read and written by the panel only (`shared/ai-draft.ts`).
  */

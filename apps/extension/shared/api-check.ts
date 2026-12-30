@@ -96,6 +96,20 @@ export const isMarked = (marks: readonly Mark[], mock: MockDef, p: Pick<Problem,
   const m = markOf(mock, p);
   return marks.some((x) => sameMark(x, m));
 };
+/** A "Keep on purpose" (`keep`) or "Undo" not saved yet (#254, #257). A stored one is a `Mark`. */
+export interface Choice extends Mark {
+  keep: boolean;
+}
+/** The marks of one mock as they are with its choices: only the chosen problems change. */
+export const applyChoices = (stored: readonly Mark[], choices: readonly Choice[]): Mark[] => [
+  ...stored.filter((m) => !choices.some((c) => sameMark(c, m))),
+  ...choices.filter((c) => c.keep).map(({ mock, status, field }) => ({ mock, status, field })),
+];
+/** The choices after one more: a choice that says what is stored already is none. */
+export const choose = (choices: readonly Choice[], mark: Mark, keep: boolean, stored: readonly Mark[]): Choice[] => {
+  const others = choices.filter((c) => !sameMark(c, mark));
+  return stored.some((m) => sameMark(m, mark)) === keep ? others : [...others, { ...mark, keep }];
+};
 /** The problems that are not kept on purpose. */
 export const openProblems = (mock: MockDef, check: MockCheck, marks: readonly Mark[]): Problem[] => check.problems.filter((p) => !isMarked(marks, mock, p));
 
