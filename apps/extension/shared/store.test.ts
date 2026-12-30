@@ -560,4 +560,90 @@ describe('a copy keeps the "Keep on purpose" choices (#268)', () => {
     expect(await ids(store)).toEqual(['a']);
     expect(marksOf(data)).toEqual([mark('a')]);
   });
+
+  describe('a mock imported as a copy (#275)', () => {
+    const fileOf = (mocks: MockDef[]) => ({ version: 1 as const, mocks, scenes: [] });
+    const renamed = (m: MockDef): MockDef => ({ ...m, name: `${m.name} v2` });
+    /** Saves `saved`, keeps both API files with these marks, imports `incoming` with "copy" for each. */
+    async function imported(saved: MockDef[], incoming: MockDef[], marks: KeptApi['marks'], socketMarks: KeptApi['marks'] = []) {
+      const f = fake(fileOf(saved));
+      await must(f.store.keepApi(open(marks)));
+      await must(f.store.keepApi(async(socketMarks), 'asyncapi'));
+      const writes = f.state.writes;
+      const { ids: copies } = await must(f.store.importFile(fileOf(saved), fileOf(incoming), Object.fromEntries(incoming.map((m) => [`mock:${m.id}`, 'copy' as const]))));
+      const value = f.data.get(API_KEY) as KeptApi & { asyncapi: KeptApi };
+      return { copies, writes: f.state.writes - writes, marks: value.marks, socketMarks: value.asyncapi.marks, store: f.store };
+    }
+
+    it('#275 AC-1: the copy is "On purpose" and the count of mocks that do not match stays', async () => {
+      const api: KeptApi = { ...open([mark('a')]), endpoints: [{ method: 'GET', path: '/a', responses: [{ status: 200, schema: { type: 'object', properties: { total: { type: 'number' } } } }] }] };
+      const a = mock('a', { match: { methods: ['GET'], url: { type: 'exact', value: '/a' } }, sequence: { pick: 'order', cues: [{ type: 'response', status: 200, json: { total: '1.5' } }] } });
+      const { store } = fake(fileOf([a]));
+      await must(store.keepApi(api));
+      await must(store.importFile(fileOf([a]), fileOf([renamed(a)]), { 'mock:a': 'copy' }));
+      const { mocks } = await must(store.read());
+      const marks = (await store.readApi())!.marks;
+      const checks = checksOf(mocks, api.endpoints);
+      expect(mocks.map((m) => verdictOf(m, checks.get(m.id), marks))).toEqual(['purpose', 'purpose']);
+      expect(cardView((await store.readApi())!, mocks, checks, 1).line).toBe(cardView(api, [a], checksOf([a], api.endpoints), 1).line);
+    });
+
+    it('#275 AC-2: each copy gets the marks of its mock under its own id, in the same write', async () => {
+      const saved = [mock('a'), mock('b'), mock('c')];
+      const before = [mark('a'), mark('c'), mark('b', 'id', 404)];
+      const r = await imported(saved, [renamed(saved[0]!), renamed(saved[1]!)], before);
+      expect(r.writes).toBe(1);
+      expect(r.marks).toEqual([...before, mark(r.copies[0]!), mark(r.copies[1]!, 'id', 404)]);
+    });
+
+    it('#275 AC-3: a problem that was not kept in the saved mock stays open in the copy', async () => {
+      const r = await imported([mock('a')], [renamed(mock('a'))], [mark('a')]);
+      expect(r.marks.filter((m) => m.mock === r.copies[0])).toEqual([mark(r.copies[0]!)]);
+    });
+
+    it('#275 AC-4: "add", "skip" and "replace" leave the marks as they are', async () => {
+      const saved = [mock('a'), mock('b')];
+      const { store, data } = fake(fileOf(saved));
+      await must(store.keepApi(open([mark('a'), mark('b')])));
+      await must(store.importFile(fileOf(saved), fileOf([renamed(saved[0]!), renamed(saved[1]!), mock('n')]), { 'mock:a': 'replace', 'mock:b': 'skip', 'mock:n': 'add' }));
+      expect(marksOf(data)).toEqual([mark('a'), mark('b')]);
+    });
+
+    it('#275 AC-5: marks go to the file of the kind of the copy', async () => {
+      const socket = mark('w', 'steps[0]', 0);
+      const r = await imported([ws('w')], [renamed(ws('w'))], [], [socket]);
+      expect(r.socketMarks).toEqual([socket, mark(r.copies[0]!, 'steps[0]', 0)]);
+      expect(r.marks).toEqual([]);
+    });
+
+    it.each([
+      ['HTTP', 'WebSocket', mock('a'), ws('a')],
+      ['WebSocket', 'HTTP', ws('a'), mock('a')],
+    ])('#275 AC-5: a %s mock copied from a %s version gets no marks', async (_, __, saved, incoming) => {
+      const r = await imported([saved], [incoming], [mark('a')], [mark('a', 'steps[0]', 0)]);
+      expect([r.marks, r.socketMarks]).toEqual([[mark('a')], [mark('a', 'steps[0]', 0)]]);
+    });
+
+    it('#275 AC-6: a refused import or a failed write stores nothing', async () => {
+      const { store, data, state } = fake(fileOf([mock('a')]));
+      await must(store.keepApi(open([mark('a')])));
+      const before = structuredClone([...data]);
+      const incoming = fileOf([renamed(mock('a'))]);
+      expect(await store.importFile(fileOf([mock('b')]), incoming, { 'mock:a': 'copy' })).toMatchObject({ ok: false, error: { type: 'conflict' } });
+      state.failWith = new Error('QUOTA_BYTES quota exceeded');
+      expect(await store.importFile(fileOf([mock('a')]), incoming, { 'mock:a': 'copy' })).toMatchObject({ ok: false, error: { type: 'storage-full' } });
+      expect([...data]).toEqual(before);
+    });
+
+    it('#275 AC-6: with no API file or no marks, the API file value is not written', async () => {
+      const { store, data } = fake(fileOf([mock('a')]));
+      await must(store.importFile(fileOf([mock('a')]), fileOf([renamed(mock('a'))]), { 'mock:a': 'copy' }));
+      expect(data.has(API_KEY)).toBe(false);
+      const saved = await must(store.read());
+      await must(store.keepApi(open([])));
+      const before = data.get(API_KEY);
+      await must(store.importFile(saved, fileOf([renamed(mock('a'))]), { 'mock:a': 'copy' }));
+      expect(data.get(API_KEY)).toBe(before);
+    });
+  });
 });

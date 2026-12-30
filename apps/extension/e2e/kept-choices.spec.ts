@@ -639,3 +639,22 @@ test('#268 AC-1: Copy of a mock kept on purpose is "On purpose" and the card cou
   await expect(card).toContainText(text.check.failing({ n: 0 }));
   expect(await marks(worker)).toEqual([mark('total'), mark('total', copy.id)]);
 });
+
+test('#275 AC-1: a mock imported as a copy is "On purpose" and the card count stays', async ({ context, worker, rig }) => {
+  await open(context, worker, rig, [one() as ReturnType<typeof mock>]);
+  await keepApi(worker, [mark('total')]);
+  const p = await panel(context, worker, rig);
+  const card = p.getByRole('region', { name: /^API file: / });
+  const rows = p.getByRole('listitem').filter({ has: p.getByRole('button', { name: /^Open g/ }) });
+  await expect(card).toContainText(text.check.failing({ n: 0 }));
+  await panelTab(p, 'Import').click();
+  await importInput(p).setInputFiles({ name: 'mocks.stubstage.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(file([one(undefined, { name: 'g2' })]))) });
+  await p.getByLabel(text.share.choice({ kind: 'mock', name: 'g2' })).selectOption('copy');
+  await p.getByRole('button', { name: text.offsite.importButton({ n: 0 }) }).click();
+  const copy = await added(worker);
+  await panelTab(p, 'Mocks').click();
+  await expect(rows).toHaveCount(2);
+  await expect(rows.getByText(text.check.chipPurpose, { exact: true })).toHaveCount(2);
+  await expect(card).toContainText(text.check.failing({ n: 0 }));
+  expect(await marks(worker)).toEqual([mark('total'), mark('total', copy.id)]);
+});

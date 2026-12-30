@@ -113,7 +113,7 @@ export function createStore(api: StoreApi) {
    * `add` is a new one, and is refused when the list cannot be read (it would wipe the others).
    */
   function change<T>(
-    edit: (file: MockFile, confirmed: readonly string[]) => StoreResult<{ file: MockFile; value: T; touched?: readonly string[] }>,
+    edit: (file: MockFile, confirmed: readonly string[]) => StoreResult<{ file: MockFile; value: T; touched?: readonly string[]; marks?: MarksOf | readonly MarksOf[] }>,
     add?: string | readonly string[],
     marks?: MarksOf | readonly MarksOf[],
   ): Promise<StoreResult<T>> {
@@ -130,7 +130,7 @@ export function createStore(api: StoreApi) {
       }
       const after = confirmed === undefined ? undefined : pruned(checked.file, confirmed, edited.value.touched ?? [], add);
       const write = after !== undefined && !deepEqual(after, confirmed) ? { [CONFIRM_KEY]: after } : {};
-      const apiWrite = await marksAfter(checked.file, marks);
+      const apiWrite = await marksAfter(checked.file, edited.value.marks ?? marks);
       try {
         // The page copy goes in the same call, so the two can never disagree.
         await api.storage.set({ [DATA_KEY]: checked.file, [LIVE_KEY]: encode(pageMocks(checked.file)), ...write, ...apiWrite });
@@ -187,13 +187,15 @@ export function createStore(api: StoreApi) {
         continue;
       }
       let next = pruneMarks(kept.marks, ids);
+      const ofKind = (id: string) => file.mocks.some((m) => m.id === id && kindOfMock(m) === kind);
       for (const marks of groups) {
-        if ('from' in marks) {
-          next = [...next, ...next.filter((m) => m.mock === marks.from).map((m) => ({ ...m, mock: marks.id }))];
-          continue;
-        }
-        const saved = file.mocks.find((m) => m.id === marks.id);
-        next = [...next.filter((m) => m.mock !== marks.id), ...(saved && kindOfMock(saved) === kind ? marks.list.filter((m) => m.mock === marks.id) : [])];
+        // A copy takes the marks of its original only when both are of this file's kind (#275).
+        const list = !('from' in marks)
+          ? marks.list.filter((m) => m.mock === marks.id)
+          : ofKind(marks.from)
+            ? next.filter((m) => m.mock === marks.from).map((m) => ({ ...m, mock: marks.id }))
+            : [];
+        next = [...next.filter((m) => m.mock !== marks.id), ...(ofKind(marks.id) ? list : [])];
       }
       if (!deepEqual(next, kept.marks)) changed = true;
       parts[kind] = deepEqual(next, kept.marks) ? raw : { ...raw, marks: next };
@@ -225,7 +227,7 @@ export function createStore(api: StoreApi) {
     });
   }
 
-  const ok = <T>(file: MockFile, value: T, touched: readonly string[] = []) => ({ ok: true as const, value: { file, value, touched } });
+  const ok = <T>(file: MockFile, value: T, touched: readonly string[] = [], marks?: MarksOf | readonly MarksOf[]) => ({ ok: true as const, value: { file, value, touched, marks } });
   const add = (file: MockFile, mock: MockDef, index?: number) => {
     const mocks = [...file.mocks, mock];
     const at = index === undefined ? mocks.length - 1 : index;
@@ -260,7 +262,7 @@ export function createStore(api: StoreApi) {
         const held = new Set(heldAfterImport(file, plan.file, confirmed).map((m) => m.id));
         const mocks = plan.file.mocks.map((m) => (held.has(m.id) ? { ...m, enabled: false } : m));
         const touched = mocks.filter((m) => !file.mocks.some((x) => x.id === m.id && deepEqual(x, m))).map((m) => m.id);
-        return ok({ ...plan.file, mocks }, { counts: plan.counts, notes: plan.notes, ids: touched }, touched);
+        return ok({ ...plan.file, mocks }, { counts: plan.counts, notes: plan.notes, ids: touched }, touched, plan.copies);
       }),
 
     /**
@@ -311,22 +313,16 @@ export function createStore(api: StoreApi) {
     updateMock: (base: MockDef, next: MockDef, marks?: readonly Mark[]) => change((file) => update(file, base, next), undefined, marks && { id: next.id, list: marks }),
 
     /** The copy has a new id, sits right after the original and keeps its scene and its "Keep on purpose" choices (#268). */
-    copyMock: (id: string) => {
-      const copyId = newId();
-      return change(
-        (file) => {
-          const at = file.mocks.findIndex((m) => m.id === id);
-          const original = file.mocks[at];
-          if (!original) return missing(text.common.mock);
-          const copy: MockDef = { ...structuredClone(original), id: copyId, name: text.store.copyName({ name: original.name }) };
-          const mocks = [...file.mocks];
-          mocks.splice(at + 1, 0, copy);
-          return ok({ ...file, mocks }, copy);
-        },
-        undefined,
-        { id: copyId, from: id },
-      );
-    },
+    copyMock: (id: string) =>
+      change((file) => {
+        const at = file.mocks.findIndex((m) => m.id === id);
+        const original = file.mocks[at];
+        if (!original) return missing(text.common.mock);
+        const copy: MockDef = { ...structuredClone(original), id: newId(), name: text.store.copyName({ name: original.name }) };
+        const mocks = [...file.mocks];
+        mocks.splice(at + 1, 0, copy);
+        return ok({ ...file, mocks }, copy, [], { id: copy.id, from: id });
+      }),
 
     deleteMock: (id: string) =>
       change((file) => (file.mocks.some((m) => m.id === id) ? ok({ ...file, mocks: file.mocks.filter((m) => m.id !== id) }, undefined, [id]) : missing(text.common.mock))),
