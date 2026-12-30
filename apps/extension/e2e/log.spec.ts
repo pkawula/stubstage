@@ -597,3 +597,137 @@ test.describe('issue 166: the log as JSON', () => {
     await expect(bed.getByRole('menuitem', { name: 'Copy as JSON' })).toBeEnabled();
   });
 });
+
+test.describe('issue 251: one double click makes one mock', () => {
+  type Ctx = import('@playwright/test').BrowserContext;
+  const count = async (worker: Worker) => ((await stored(worker)) as { mocks: unknown[] }).mocks.length;
+  const button = (bed: Page) => bed.getByRole('button', { name: 'Mock this request' });
+  const made = (bed: Page) => bed.getByRole('status').filter({ hasText: 'switched off' });
+  /** Time for a save that should not happen to show in the store. */
+  const settle = (bed: Page) => bed.waitForTimeout(500);
+
+  /** The panel on the Log with one request open. `dirty`: the saved mock "Kept" has unsaved changes in the editor. */
+  const opened = async (context: Ctx, worker: Worker, rig: Parameters<typeof open>[2], dirty: boolean) => {
+    const page = await open(context, worker, rig, dirty ? [{ ...echo(), name: 'Kept' }] : [], '/d251');
+    const tab = await tabOf(worker, rig.url + '/d251');
+    await page.evaluate((b) => fetch(`${b}/api/doc`).then((r) => r.status), rig.url);
+    await waitSeen(worker, tab, 1);
+    const bed = await panel(context, worker, tab);
+    if (dirty) {
+      await bed.getByRole('tab', { name: 'Mocks' }).click();
+      await bed.getByRole('button', { name: 'Open Kept' }).click();
+      await bed.getByRole('region', { name: 'Mock editor' }).getByLabel('Name', { exact: true }).fill('Kept changed');
+      await bed.getByRole('tab', { name: 'Log' }).click();
+    }
+    await rows(bed).first().getByRole('button').click();
+    return bed;
+  };
+
+  test('#251 AC-1: a double click with no unsaved changes stores one mock and opens it', async ({ context, worker, rig }) => {
+    const bed = await opened(context, worker, rig, false);
+    await button(bed).dblclick();
+    await expect(bed.getByRole('tab', { name: 'Mocks' })).toHaveAttribute('aria-selected', 'true');
+    await expect(bed.getByRole('region', { name: 'Mock editor' })).toBeVisible();
+    await settle(bed);
+    expect(await count(worker)).toBe(1);
+  });
+
+  test('#251 AC-2: with unsaved changes, a second click of a double or triple click after the save is done makes no mock', async ({ context, worker, rig }) => {
+    const bed = await opened(context, worker, rig, true);
+    await button(bed).click();
+    await expect(made(bed)).toBeVisible();
+    expect(await count(worker)).toBe(2);
+    await button(bed).hover();
+    for (const clickCount of [2, 3]) {
+      await bed.mouse.down({ clickCount });
+      await bed.mouse.up({ clickCount });
+    }
+    await settle(bed);
+    expect(await count(worker)).toBe(2);
+    await expect(bed.getByRole('tab', { name: 'Log' })).toHaveAttribute('aria-selected', 'true');
+    await expect(made(bed)).toBeVisible();
+    await bed.getByRole('tab', { name: 'Mocks' }).click();
+    await expect(bed.getByRole('region', { name: 'Mock editor' }).getByLabel('Name', { exact: true })).toHaveValue('Kept changed');
+  });
+
+  test('#251 AC-3: a held Enter makes one mock; a new press makes another', async ({ context, worker, rig }) => {
+    const bed = await opened(context, worker, rig, true);
+    await button(bed).focus();
+    await bed.keyboard.down('Enter');
+    await expect.poll(() => count(worker)).toBe(2);
+    // the key stays down: these are repeats, sent after the save is done
+    await bed.keyboard.down('Enter');
+    await bed.keyboard.down('Enter');
+    await settle(bed);
+    expect(await count(worker)).toBe(2);
+    await bed.keyboard.up('Enter');
+    await bed.keyboard.press('Enter');
+    await expect.poll(() => count(worker)).toBe(3);
+    await expect(button(bed)).toBeFocused();
+  });
+
+  test('#251 AC-4: after a refused save a separate click saves again', async ({ context, worker, rig }) => {
+    const bed = await opened(context, worker, rig, false);
+    await worker.evaluate(() => chrome.storage.local.set({ 'stubstage:data': { version: 99, mocks: [], scenes: [] } }));
+    await button(bed).click();
+    await expect(bed.getByRole('alert')).toBeVisible();
+    await seed(worker, file([]));
+    await button(bed).click();
+    await expect(bed.getByRole('region', { name: 'Mock editor' })).toBeVisible();
+    expect(await count(worker)).toBe(1);
+  });
+
+  test('#251 AC-4: after a save that throws a separate click saves again', async ({ context, worker, rig }) => {
+    const bed = await opened(context, worker, rig, false);
+    await bed.evaluate(() => {
+      const real = navigator.locks.request;
+      navigator.locks.request = (() => {
+        navigator.locks.request = real;
+        (window as unknown as { threw: boolean }).threw = true;
+        return Promise.reject(new Error('no lock'));
+      }) as typeof real;
+    });
+    await button(bed).click();
+    await expect.poll(() => bed.evaluate(() => (window as unknown as { threw?: boolean }).threw)).toBe(true);
+    expect(await count(worker)).toBe(0);
+    await button(bed).click();
+    await expect(bed.getByRole('region', { name: 'Mock editor' })).toBeVisible();
+    expect(await count(worker)).toBe(1);
+  });
+
+  test('#251 AC-5: a later single click on the same request makes a second mock', async ({ context, worker, rig }) => {
+    const bed = await opened(context, worker, rig, true);
+    await button(bed).click();
+    await expect.poll(() => count(worker)).toBe(2);
+    await expect(made(bed)).toBeVisible();
+    await button(bed).click();
+    await expect.poll(() => count(worker)).toBe(3);
+  });
+
+  test('#251 AC-5: a separate click while the save still runs is ignored', async ({ context, worker, rig }) => {
+    const bed = await opened(context, worker, rig, true);
+    await bed.evaluate(() => {
+      const real = navigator.locks.request.bind(navigator.locks) as (...a: unknown[]) => Promise<unknown>;
+      const gate = new Promise<void>((resolve) => ((window as unknown as { go: () => void }).go = resolve));
+      navigator.locks.request = ((...a: unknown[]) => gate.then(() => real(...a))) as typeof navigator.locks.request;
+    });
+    await button(bed).click();
+    await button(bed).click();
+    await bed.evaluate(() => (window as unknown as { go: () => void }).go());
+    await expect.poll(() => count(worker)).toBe(2);
+    await settle(bed);
+    expect(await count(worker)).toBe(2);
+  });
+
+  test('#251 AC-6: one click, one Enter and one Space each make one mock', async ({ context, worker, rig }) => {
+    const bed = await opened(context, worker, rig, true);
+    await button(bed).click();
+    await expect.poll(() => count(worker)).toBe(2);
+    await button(bed).press('Enter');
+    await expect.poll(() => count(worker)).toBe(3);
+    await button(bed).press('Space');
+    await expect.poll(() => count(worker)).toBe(4);
+    await settle(bed);
+    expect(await count(worker)).toBe(4);
+  });
+});
