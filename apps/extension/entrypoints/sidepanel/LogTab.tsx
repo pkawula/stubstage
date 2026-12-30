@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { MockDef, MockFile } from '@stubstage/core/format';
 import type { Who } from '@stubstage/core';
 import { store } from '../../shared/store';
@@ -63,20 +63,28 @@ export function LogTab({ tabId, pageUrl, file, onCreated }: { tabId: number | un
     a.click();
     setTimeout(() => URL.revokeObjectURL(href), 1000);
   };
+  /** Entries whose mock is being saved: a second click on one of them does nothing. */
+  const saving = useRef(new Set<string>());
   const create = async (entry: Stored) => {
-    let made: MockDef | undefined;
-    const r = await createFromEntry(
-      async (m: MockDef) => {
-        const saved = await store().createMock(m);
-        if (saved.ok) made = m;
-        return saved;
-      },
-      entry,
-      crypto.randomUUID(),
-    );
-    if (r.ok && made && onCreated(made)) return;
-    if (r.ok) say.ok(r.message);
-    else say.bad(text.panel.notSaved, r.errors.join(' '));
+    if (saving.current.has(entry.k)) return;
+    saving.current.add(entry.k);
+    try {
+      let made: MockDef | undefined;
+      const r = await createFromEntry(
+        async (m: MockDef) => {
+          const saved = await store().createMock(m);
+          if (saved.ok) made = m;
+          return saved;
+        },
+        entry,
+        crypto.randomUUID(),
+      );
+      if (r.ok && made && onCreated(made)) return;
+      if (r.ok) say.ok(r.message);
+      else say.bad(text.panel.notSaved, r.errors.join(' '));
+    } finally {
+      saving.current.delete(entry.k);
+    }
   };
 
   return (
@@ -145,7 +153,13 @@ export function LogTab({ tabId, pageUrl, file, onCreated }: { tabId: number | un
                     </div>
                   ))}
                 </dl>
-                <button onClick={() => void create(e)}>{text.log.createMock}</button>
+                <button
+                  // One double click or one held Enter makes one mock: later clicks of the same series and key repeats are dropped.
+                  onClick={(ev) => ev.detail <= 1 && void create(e)}
+                  onKeyDown={(ev) => ev.key === 'Enter' && ev.repeat && ev.preventDefault()}
+                >
+                  {text.log.createMock}
+                </button>
               </section>
             )}
             {(e.cueType === 'stream' || (e.notes?.length ?? 0) > 0) && (
