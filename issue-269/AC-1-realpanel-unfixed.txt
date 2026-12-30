@@ -1,0 +1,32 @@
+AC-4 n=30 mouse list before: {"top":1770.5,"w":360,"h":765,"max":1770,"active":"BODY \n    127.0.0.1OnMocksLogImport","activeY":-1770,"h2Y":-9999}
+AC-4 n=30 mouse editor: {"top":0,"w":360,"h":765,"max":1956,"active":"H2 Long mock","activeY":134,"h2Y":134}
+AC-7 n=30 mouse focus after leaving: {"top":1770.5,"w":360,"h":765,"max":1770,"active":"BUTTON long","activeY":461,"h2Y":-9999}
+AC-4 n=30 keyboard list before: {"top":1770.5,"w":360,"h":765,"max":1770,"active":"BUTTON long","activeY":461,"h2Y":-9999}
+AC-4 n=30 keyboard editor: {"top":0,"w":360,"h":765,"max":1956,"active":"H2 Long mock","activeY":134,"h2Y":134}
+AC-7 n=30 keyboard focus after leaving: {"top":1770.5,"w":360,"h":765,"max":1770,"active":"BUTTON long","activeY":461,"h2Y":-9999}
+AC-4 n=3 mouse list before: {"top":0,"w":360,"h":765,"max":0,"active":"BUTTON long","activeY":444,"h2Y":-9999}
+AC-4 n=3 mouse editor: {"top":0,"w":360,"h":765,"max":1956,"active":"H2 Long mock","activeY":134,"h2Y":134}
+AC-7 n=3 mouse focus after leaving: {"top":0,"w":360,"h":765,"max":0,"active":"BUTTON long","activeY":444,"h2Y":-9999}
+AC-4 n=3 keyboard list before: {"top":0,"w":360,"h":765,"max":0,"active":"BUTTON long","activeY":444,"h2Y":-9999}
+AC-4 n=3 keyboard editor: {"top":0,"w":360,"h":765,"max":1956,"active":"H2 Long mock","activeY":134,"h2Y":134}
+AC-7 n=3 keyboard focus after leaving: {"top":0,"w":360,"h":765,"max":0,"active":"BUTTON long","activeY":444,"h2Y":-9999}
+run 1: {"before":0,"settled":{"top":528.5,"w":360,"h":765,"max":1956,"active":"H2 Long mock","activeY":-395,"h2Y":-395},"laterTop":528.5,"address":"/api/long-changed"}
+run 2: {"before":0,"settled":{"top":815.5,"w":360,"h":765,"max":1956,"active":"H2 Long mock","activeY":-682,"h2Y":-682},"laterTop":815.5,"address":"/api/long-changed"}
+run 3: {"before":0,"settled":{"top":528.5,"w":360,"h":765,"max":1956,"active":"H2 Long mock","activeY":-395,"h2Y":-395},"laterTop":528.5,"address":"/api/long-changed"}
+run 4: {"before":0,"settled":{"top":528.5,"w":360,"h":765,"max":1956,"active":"H2 Long mock","activeY":-395,"h2Y":-395},"laterTop":528.5,"address":"/api/long-changed"}
+run 5: {"before":0,"settled":{"top":528.5,"w":360,"h":765,"max":1956,"active":"H2 Long mock","activeY":-395,"h2Y":-395},"laterTop":528.5,"address":"/api/long-changed"}
+AC-6 scrolled: {"top":1028.5,"w":360,"h":765,"max":1956,"active":"H2 Long mock","activeY":-895,"h2Y":-895}
+AC-6 text box found: true
+AC-6 after typing: {"top":1028.5,"w":360,"h":765,"max":2024,"active":"TEXTAREA Body (JSON)","activeY":240,"h2Y":-895}
+AC-6 after checkbox/radio (found false): {"top":1028.5,"w":360,"h":765,"max":2024,"active":"TEXTAREA Body (JSON)","activeY":240,"h2Y":-895}
+AC-6 after select (found true): {"top":1028.5,"w":360,"h":765,"max":1810,"active":"SELECT Cue type","activeY":76,"h2Y":-895}
+AC-6 after wider drag: {"top":1028.5,"w":360,"h":765,"max":1810,"active":"BODY \n    127.0.0.1OnMocksLogImport","activeY":-1028,"h2Y":-895}
+extra: Log tab and back: {"top":0,"w":360,"h":765,"max":1810,"active":"H2 Long mock","activeY":134,"h2Y":134}
+AC-7 click before save: {"top":1810.5,"w":360,"h":765,"max":1810,"active":"INPUT Address","activeY":-1517,"h2Y":-1677,"addressY":-1517}
+AC-7 click after save: {"top":0,"w":360,"h":765,"max":1836,"active":"INPUT Address","activeY":293,"h2Y":134}
+AC-7 Enter before save: {"top":1836.5,"w":360,"h":765,"max":1836,"active":"INPUT Address","activeY":-1543,"h2Y":-1703,"addressY":-1543}
+AC-7 Enter after save: {"top":0,"w":360,"h":765,"max":1836,"active":"INPUT Address","activeY":293,"h2Y":134}
+extra: valid Save from the end: {"top":1810.5,"w":360,"h":765,"max":1810,"active":"BUTTON Save","activeY":641,"h2Y":-1677}
+AC-7 focus after leaving: {"top":1789,"w":360,"h":765,"max":1789,"active":"BUTTON long","activeY":442,"h2Y":-9999}
+extra: new mock screen: {"top":0,"w":360,"h":765,"max":72,"active":"H2 What should happen?","activeY":123,"h2Y":-9999}
+console errors: []

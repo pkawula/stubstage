@@ -1,0 +1,103 @@
+
+Running 88 tests using 1 worker
+
+[1/88] e2e/editor-top.spec.ts:41:1 › #269 AC-3: a restored unsaved mock has focus on its heading and keeps the change
+[2/88] e2e/editor-top.spec.ts:53:5 › #269 AC-4: the last mock of a short list, opened by mouse, starts at the top with focus on the heading
+[3/88] e2e/editor-top.spec.ts:53:5 › #269 AC-4: the last mock of a short list, opened by keyboard, starts at the top with focus on the heading
+[4/88] e2e/editor-top.spec.ts:53:5 › #269 AC-4: the last mock of a long list, opened by mouse, starts at the top with focus on the heading
+[5/88] e2e/editor-top.spec.ts:53:5 › #269 AC-4: the last mock of a long list, opened by keyboard, starts at the top with focus on the heading
+[6/88] e2e/editor-top.spec.ts:71:1 › #269 AC-5: a restored mock in a panel that starts very narrow and grows to 360 px is at the top
+[7/88] e2e/editor-top.spec.ts:84:1 › #269 AC-6: scrolling down, then changing a field or the width, does not send the panel back to the top
+[8/88] e2e/editor.spec.ts:44:3 › AC-16: New mock › is a screen with six ways to start, each with what it does, and Record; Escape and Cancel go back and give focus back
+[9/88] e2e/editor.spec.ts:72:5 › AC-16: New mock › Answer it: opens a starting mock that is valid once the address is filled; Cancel saves nothing
+[10/88] e2e/editor.spec.ts:72:5 › AC-16: New mock › Answer in order: opens a starting mock that is valid once the address is filled; Cancel saves nothing
+[11/88] e2e/editor.spec.ts:72:5 › AC-16: New mock › Stream an answer: opens a starting mock that is valid once the address is filled; Cancel saves nothing
+[12/88] e2e/editor.spec.ts:72:5 › AC-16: New mock › Slow it down: opens a starting mock that is valid once the address is filled; Cancel saves nothing
+[13/88] e2e/editor.spec.ts:72:5 › AC-16: New mock › Make it fail: opens a starting mock that is valid once the address is filled; Cancel saves nothing
+[14/88] e2e/editor.spec.ts:72:5 › AC-16: New mock › Change what is sent: opens a starting mock that is valid once the address is filled; Cancel saves nothing
+[15/88] e2e/editor.spec.ts:105:3 › AC-17: the form › edits name, scene, methods, address, pick and cues with every field, and hides what does not apply
+[16/88] e2e/editor.spec.ts:195:3 › AC-17: the form › the last cue cannot be deleted; repeat, a random delay, after and the real server go to the file
+[17/88] e2e/editor.spec.ts:217:3 › AC-17: the form › changes to the request body and to the answer: replace, JSON Patch and Merge Patch; bad JSON stays in its box and blocks the save
+[18/88] e2e/editor.spec.ts:252:3 › AC-17: the form › redirect, address, query and header changes are only in the JSON view; nothing shows them as a form
+[19/88] e2e/editor.spec.ts:276:3 › AC-17: the form › a stream cue has its own form (gh-21), and the cue next to it saves as before
+[20/88] e2e/editor.spec.ts:302:3 › AC-18: Edit as JSON › edits the whole mock; form and back change nothing; the parts the form does not show are kept
+[21/88] e2e/editor.spec.ts:334:3 › AC-18: Edit as JSON › bad JSON stays in the box with its error; the form refuses until it is fixed; nothing is saved
+[22/88] e2e/editor.spec.ts:366:3 › AC-19: save checks with the loader › errors show beside their field and in a summary, the first field gets focus; a saved mock works on the open page within 1 second
+[23/88] e2e/editor.spec.ts:398:3 › AC-19: save checks with the loader › an empty box for a required number is an error at its field, not a crash
+[24/88] e2e/editor.spec.ts:412:3 › AC-20: drafts › shows Unsaved; leaving asks save, discard or stay; the draft is only in storage.session
+[25/88] e2e/editor.spec.ts:446:3 › AC-20: drafts › a draft stays through a panel tab or browser tab change, and comes back after the panel is closed and opened again
+[26/88] e2e/editor.spec.ts:481:3 › AC-20: drafts › a draft in the JSON view comes back in the JSON view, bad JSON included
+[27/88] e2e/editor.spec.ts:495:3 › AC-20: drafts › says so when a draft cannot be kept
+[28/88] e2e/editor.spec.ts:519:3 › AC-21: changed or deleted elsewhere › a mock changed elsewhere: nothing is overwritten; Load the saved one, or Save as a new mock
+[29/88] e2e/editor.spec.ts:540:3 › AC-21: changed or deleted elsewhere › Load the saved one replaces the draft with what is saved
+[30/88] e2e/editor.spec.ts:555:3 › AC-21: changed or deleted elsewhere › the banner never shows after the editor's own Save or Save as a new mock
+[31/88] e2e/editor.spec.ts:594:3 › AC-21: changed or deleted elsewhere › a mock deleted elsewhere: no Load the saved one; Save as a new mock still works
+[32/88] e2e/editor.spec.ts:614:3 › AC-22: Start from cue 1, Last played, Create mock › marks the cue that last answered in this tab; Start from cue 1 restarts this mock in this tab only
+[33/88] e2e/editor.spec.ts:635:3 › AC-22: Start from cue 1, Last played, Create mock › the mark goes on reload and on an edit
+[34/88] e2e/editor.spec.ts:652:3 › AC-22: Start from cue 1, Last played, Create mock › Mock this request in the log opens the new mock in the editor
+[35/88] e2e/editor.spec.ts:685:3 › AC-23 and AC-24: the editor looks right and is accessible › axe finds nothing in any state of the editor, light and dark
+[36/88] e2e/editor.spec.ts:721:3 › AC-23 and AC-24: the editor looks right and is accessible › keyboard: the editor works by keyboard, every control shows a focus outline, and nothing is cut off at 320 px and 160 px
+[37/88] e2e/editor.spec.ts:762:3 › AC-23 and AC-24: the editor looks right and is accessible › the editor follows the system colors live: the Last played mark is the limelight, text areas use the code color
+[38/88] e2e/editor.spec.ts:820:9 › #167: JSON editor scroll and select-all › AC-2/3/6: typing does not move the panel (320px, page scrolls, keyboard)
+[39/88] e2e/editor.spec.ts:820:9 › #167: JSON editor scroll and select-all › AC-2/3/6: typing does not move the panel (320px, page scrolls, agent)
+[40/88] e2e/editor.spec.ts:820:9 › #167: JSON editor scroll and select-all › AC-2/3/6: typing does not move the panel (320px, box scrolls, keyboard)
+[41/88] e2e/editor.spec.ts:820:9 › #167: JSON editor scroll and select-all › AC-2/3/6: typing does not move the panel (320px, box scrolls, agent)
+[42/88] e2e/editor.spec.ts:847:5 › #167: JSON editor scroll and select-all › AC-4: select-all in the box selects only its text (320px)
+[43/88] e2e/editor.spec.ts:862:5 › #167: JSON editor scroll and select-all › AC-5: an agent clicks in, selects all and types new JSON (320px)
+[44/88] e2e/editor.spec.ts:820:9 › #167: JSON editor scroll and select-all › AC-2/3/6: typing does not move the panel (420px, page scrolls, keyboard)
+[45/88] e2e/editor.spec.ts:820:9 › #167: JSON editor scroll and select-all › AC-2/3/6: typing does not move the panel (420px, page scrolls, agent)
+[46/88] e2e/editor.spec.ts:820:9 › #167: JSON editor scroll and select-all › AC-2/3/6: typing does not move the panel (420px, box scrolls, keyboard)
+[47/88] e2e/editor.spec.ts:820:9 › #167: JSON editor scroll and select-all › AC-2/3/6: typing does not move the panel (420px, box scrolls, agent)
+[48/88] e2e/editor.spec.ts:847:5 › #167: JSON editor scroll and select-all › AC-4: select-all in the box selects only its text (420px)
+[49/88] e2e/editor.spec.ts:862:5 › #167: JSON editor scroll and select-all › AC-5: an agent clicks in, selects all and types new JSON (420px)
+[50/88] e2e/editor.spec.ts:880:5 › #167: JSON editor scroll and select-all › AC-3: the off-site warning and the JSON error coming and going do not move the box (320px)
+[51/88] e2e/editor.spec.ts:880:5 › #167: JSON editor scroll and select-all › AC-3: the off-site warning and the JSON error coming and going do not move the box (420px)
+[52/88] e2e/editor.spec.ts:899:5 › #167: JSON editor scroll and select-all › no sideways overflow in the JSON view with the off-site warning and the JSON error showing (320px)
+[53/88] e2e/editor.spec.ts:899:5 › #167: JSON editor scroll and select-all › no sideways overflow in the JSON view with the off-site warning and the JSON error showing (160px)
+[54/88] e2e/editor.spec.ts:915:3 › #167: JSON editor scroll and select-all › AC-7: outside a text field select-all still selects the page, and the box stays resizable
+[55/88] e2e/editor.spec.ts:938:3 › issue 259: the leave dialog and a double click › #259 AC-3: later clicks of Stay do not move focus to a field
+[56/88] e2e/editor.spec.ts:945:3 › issue 259: the leave dialog and a double click › #259 AC-3, AC-5: later clicks of Discard touch no mock; a separate click or double click then works at once
+[57/88] e2e/editor.spec.ts:964:3 › issue 259: the leave dialog and a double click › #259 AC-6: Escape and Enter on a dialog button act as before, and the next key or click works
+[58/88] e2e/editor.spec.ts:983:3 › issue 259: the leave dialog and a double click › #259 AC-7: a refused save keeps the typed text; a separate click on Save tries again
+[59/88] e2e/editor.spec.ts:1018:3 › issue 260: a double click on Save › #260 AC-5: later clicks of a refused Save leave focus on the field with the mistake
+[60/88] e2e/editor.spec.ts:1031:3 › issue 260: a double click on Save › #260 AC-5: later clicks of a refused Save leave focus on the list of mistakes
+[61/88] e2e/editor.spec.ts:1050:5 › issue 260: a double click on Save › #260 AC-6: a double click on Save of a saved mock acts once
+[62/88] e2e/editor.spec.ts:1061:5 › issue 260: a double click on Save › #260 AC-6: a triple click on Save of a saved mock during a slow write acts once
+[63/88] e2e/editor.spec.ts:1074:5 › issue 260: a double click on Save › #260 AC-8: a separate click on Save of a saved mock while it saves writes nothing, and typed text stays
+[64/88] e2e/editor.spec.ts:1050:5 › issue 260: a double click on Save › #260 AC-6: a double click on Save of a new mock acts once
+[65/88] e2e/editor.spec.ts:1061:5 › issue 260: a double click on Save › #260 AC-6: a triple click on Save of a new mock during a slow write acts once
+[66/88] e2e/editor.spec.ts:1074:5 › issue 260: a double click on Save › #260 AC-8: a separate click on Save of a new mock while it saves writes nothing, and typed text stays
+[67/88] e2e/editor.spec.ts:1093:3 › issue 260: a double click on Save › #260 AC-8: after a failed save a separate click on Save tries again
+[68/88] e2e/panel.spec.ts:55:3 › AC-9: the header › shows the site and its switch; the switch changes the off list; follows the off list live
+[69/88] e2e/panel.spec.ts:70:3 › AC-9: the header › follows the user: tab change, another page, other windows each with their own tab, within 1 second
+[70/88] e2e/panel.spec.ts:98:3 › AC-9: the header › a site that is not allowed, a page that cannot be used, and a hidden address each say so
+[71/88] e2e/panel.spec.ts:118:3 › AC-9: the header › the list and the log of the panel come from the tab it follows
+[72/88] e2e/panel.spec.ts:138:3 › AC-10 and AC-11: the mock list › lists all mocks in scene groups then No scene with name, method, address, box and chip; shows changes made elsewhere within 1 second
+[73/88] e2e/panel.spec.ts:162:3 › AC-10 and AC-11: the mock list › switch, copy, delete (asks first, focus returns), move within the group; no Not supported yet chip; Scene is off
+[74/88] e2e/panel.spec.ts:216:3 › AC-12: scenes › add, rename, switch, move and delete (asks first, mocks stay); keyboard works
+[75/88] e2e/panel.spec.ts:257:3 › AC-13: search and empty states › finds by name, method or address in any case; empty states; 500 mocks answer a search within 200 ms
+e2e/panel.spec.ts:257:3 › AC-13: search and empty states › finds by name, method or address in any case; empty states; 500 mocks answer a search within 200 ms
+AC-13 search "MOCK 49": 11 rows in 32 ms
+
+AC-13 search "post": 250 rows in 41 ms
+
+AC-13 search "/API/item/12": 11 rows in 17 ms
+
+AC-13 search "zzz": 0 rows in 31 ms
+
+AC-13 search "": 500 rows in 77 ms
+
+[76/88] e2e/panel.spec.ts:281:3 › AC-13: search and empty states › "No mocks yet" with New mock, and "No mocks fit the search" with a clear button
+[77/88] e2e/panel.spec.ts:301:3 › AC-14: messages for loading, failures, broken and newer data › loading shows a message
+[78/88] e2e/panel.spec.ts:311:3 › AC-14: messages for loading, failures, broken and newer data › a read failure says so
+[79/88] e2e/panel.spec.ts:324:5 › AC-14: messages for loading, failures, broken and newer data › full storage says so, and the old data stays
+[80/88] e2e/panel.spec.ts:324:5 › AC-14: messages for loading, failures, broken and newer data › a failed save says so, and the old data stays
+[81/88] e2e/panel.spec.ts:345:5 › AC-14: messages for loading, failures, broken and newer data › broken data says so, turns every save control off and stays byte for byte
+[82/88] e2e/panel.spec.ts:345:5 › AC-14: messages for loading, failures, broken and newer data › newer data says so, turns every save control off and stays byte for byte
+[83/88] e2e/panel.spec.ts:368:3 › AC-15: log, import and restart › the Log tab has the log of the followed tab (filter, details, Create mock, help)
+[84/88] e2e/panel.spec.ts:383:3 › AC-15: log, import and restart › the Import tab exports and imports Stubstage files; other files are refused
+[85/88] e2e/panel.spec.ts:408:3 › AC-15: log, import and restart › "Start all from cue 1" restarts the counters of the current tab only
+[86/88] e2e/panel.spec.ts:443:3 › AC-23 and AC-24: the panel looks right and is accessible › axe finds nothing in any state of the panel, light and dark
+[87/88] e2e/panel.spec.ts:496:3 › AC-23 and AC-24: the panel looks right and is accessible › the panel colors follow the system live
+[88/88] e2e/panel.spec.ts:507:3 › AC-23 and AC-24: the panel looks right and is accessible › keyboard: tabs by arrows, a visible focus on every control, and nothing is cut off at 320 px and 200% zoom
+  88 passed (2.1m)

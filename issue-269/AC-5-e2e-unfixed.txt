@@ -1,0 +1,84 @@
+
+Running 7 tests using 1 worker
+
+[1/7] e2e/editor-top.spec.ts:41:1 › #269 AC-3: a restored unsaved mock has focus on its heading and keeps the change
+[2/7] e2e/editor-top.spec.ts:53:5 › #269 AC-4: the last mock of a short list, opened by mouse, starts at the top with focus on the heading
+  1) e2e/editor-top.spec.ts:53:5 › #269 AC-4: the last mock of a short list, opened by mouse, starts at the top with focus on the heading 
+
+    Error: expect(received).toBe(expected) // Object.is equality
+
+    Expected: 0
+    Received: 67
+
+    Call Log:
+    - Timeout 5000ms exceeded while waiting on the predicate
+
+      34 | async function expectAtTop(p: Page, name: string) {
+      35 |   await expect(heading(p, name)).toBeFocused();
+    > 36 |   await expect.poll(() => top(p)).toBe(0);
+         |                                   ^
+      37 |   await expect(p.getByRole('tab', { name: 'Mocks' })).toBeInViewport();
+      38 |   await expect(heading(p, name)).toBeInViewport();
+      39 | }
+        at expectAtTop (/tmp/claude-0/-home-user/0b81f40a-862b-5929-83cd-6823d223783e/scratchpad/verify/base/apps/extension/e2e/editor-top.spec.ts:36:35)
+        at /tmp/claude-0/-home-user/0b81f40a-862b-5929-83cd-6823d223783e/scratchpad/verify/base/apps/extension/e2e/editor-top.spec.ts:66:7
+
+    Error Context: ../../../pwout-base/editor-top--269-AC-4-the-l-a2ca1-p-with-focus-on-the-heading/error-context.md
+
+
+[3/7] e2e/editor-top.spec.ts:53:5 › #269 AC-4: the last mock of a short list, opened by keyboard, starts at the top with focus on the heading
+  2) e2e/editor-top.spec.ts:53:5 › #269 AC-4: the last mock of a short list, opened by keyboard, starts at the top with focus on the heading 
+
+    Error: expect(received).toBe(expected) // Object.is equality
+
+    Expected: 0
+    Received: 67
+
+    Call Log:
+    - Timeout 5000ms exceeded while waiting on the predicate
+
+      34 | async function expectAtTop(p: Page, name: string) {
+      35 |   await expect(heading(p, name)).toBeFocused();
+    > 36 |   await expect.poll(() => top(p)).toBe(0);
+         |                                   ^
+      37 |   await expect(p.getByRole('tab', { name: 'Mocks' })).toBeInViewport();
+      38 |   await expect(heading(p, name)).toBeInViewport();
+      39 | }
+        at expectAtTop (/tmp/claude-0/-home-user/0b81f40a-862b-5929-83cd-6823d223783e/scratchpad/verify/base/apps/extension/e2e/editor-top.spec.ts:36:35)
+        at /tmp/claude-0/-home-user/0b81f40a-862b-5929-83cd-6823d223783e/scratchpad/verify/base/apps/extension/e2e/editor-top.spec.ts:66:7
+
+    Error Context: ../../../pwout-base/editor-top--269-AC-4-the-l-dc4a8-p-with-focus-on-the-heading/error-context.md
+
+
+[4/7] e2e/editor-top.spec.ts:53:5 › #269 AC-4: the last mock of a long list, opened by mouse, starts at the top with focus on the heading
+[5/7] e2e/editor-top.spec.ts:53:5 › #269 AC-4: the last mock of a long list, opened by keyboard, starts at the top with focus on the heading
+[6/7] e2e/editor-top.spec.ts:71:1 › #269 AC-5: a restored mock in a panel that starts very narrow and grows to 360 px is at the top
+  3) e2e/editor-top.spec.ts:71:1 › #269 AC-5: a restored mock in a panel that starts very narrow and grows to 360 px is at the top 
+
+    Error: expect(received).toBe(expected) // Object.is equality
+
+    Expected: 0
+    Received: 284
+
+    Call Log:
+    - Timeout 5000ms exceeded while waiting on the predicate
+
+      34 | async function expectAtTop(p: Page, name: string) {
+      35 |   await expect(heading(p, name)).toBeFocused();
+    > 36 |   await expect.poll(() => top(p)).toBe(0);
+         |                                   ^
+      37 |   await expect(p.getByRole('tab', { name: 'Mocks' })).toBeInViewport();
+      38 |   await expect(heading(p, name)).toBeInViewport();
+      39 | }
+        at expectAtTop (/tmp/claude-0/-home-user/0b81f40a-862b-5929-83cd-6823d223783e/scratchpad/verify/base/apps/extension/e2e/editor-top.spec.ts:36:35)
+        at /tmp/claude-0/-home-user/0b81f40a-862b-5929-83cd-6823d223783e/scratchpad/verify/base/apps/extension/e2e/editor-top.spec.ts:80:3
+
+    Error Context: ../../../pwout-base/editor-top--269-AC-5-a-res-acf02-ows-to-360-px-is-at-the-top/error-context.md
+
+
+[7/7] e2e/editor-top.spec.ts:84:1 › #269 AC-6: scrolling down, then changing a field or the width, does not send the panel back to the top
+  3 failed
+    e2e/editor-top.spec.ts:53:5 › #269 AC-4: the last mock of a short list, opened by mouse, starts at the top with focus on the heading 
+    e2e/editor-top.spec.ts:53:5 › #269 AC-4: the last mock of a short list, opened by keyboard, starts at the top with focus on the heading 
+    e2e/editor-top.spec.ts:71:1 › #269 AC-5: a restored mock in a panel that starts very narrow and grows to 360 px is at the top 
+  4 passed (23.2s)

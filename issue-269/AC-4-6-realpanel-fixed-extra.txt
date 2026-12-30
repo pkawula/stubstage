@@ -1,0 +1,15 @@
+AC-4 n=10 mouse list before: {"top":446.5,"w":360,"h":765,"max":446,"active":"BODY \n    127.0.0.1OnMocksLogImport","activeY":-446,"h2Y":-9999}
+AC-4 n=10 mouse editor: {"top":0,"w":360,"h":765,"max":1956,"active":"H2 Long mock","activeY":134,"h2Y":134}
+AC-4 n=10 keyboard list before: {"top":446.5,"w":360,"h":765,"max":446,"active":"BUTTON long","activeY":461,"h2Y":-9999}
+AC-4 n=10 keyboard editor: {"top":0,"w":360,"h":765,"max":1956,"active":"H2 Long mock","activeY":134,"h2Y":134}
+AC-4 n=12 mouse list before: {"top":579,"w":360,"h":765,"max":579,"active":"BUTTON long","activeY":461,"h2Y":-9999}
+AC-4 n=12 mouse editor: {"top":0,"w":360,"h":765,"max":1956,"active":"H2 Long mock","activeY":134,"h2Y":134}
+AC-4 n=12 keyboard list before: {"top":579,"w":360,"h":765,"max":579,"active":"BUTTON long","activeY":461,"h2Y":-9999}
+AC-4 n=12 keyboard editor: {"top":0,"w":360,"h":765,"max":1956,"active":"H2 Long mock","activeY":134,"h2Y":134}
+restored: {"top":0,"w":360,"h":765,"max":1956,"active":"H2 Long mock","activeY":134,"h2Y":134}
+AC-6 restored, scrolled: {"top":500,"w":360,"h":765,"max":1956,"active":"H2 Long mock","activeY":-366,"h2Y":-366}
+drag wider from x: 1814
+AC-6 after wider: {"top":500,"w":460,"h":765,"max":1937,"active":"H2 Long mock","activeY":-366,"h2Y":-366}
+drag narrower from x: 1614
+AC-6 after narrower: {"top":500,"w":400,"h":765,"max":1937,"active":"H2 Long mock","activeY":-366,"h2Y":-366}
+console errors: []
