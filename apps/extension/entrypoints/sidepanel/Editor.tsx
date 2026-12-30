@@ -5,8 +5,8 @@ import type { Chip } from '../../shared/ai-review-view';
 import { kindOfMock, markOf, openProblems, sameMark, type KeptFiles, type Mark } from '../../shared/api-check';
 import { checkOne } from '../../shared/api-keep';
 import { followCheck } from '../../shared/check-follow';
-import { idOf, type Bad } from './fields';
-import { bodyMatchType, conflictOf, cuesOf, describe, getIn, isDirty, isRecord, keptBad, loaderErrors, parseText, pretty, saveErrors, type BodyMatch, type Draft, type FieldError, type J } from '../../shared/editor';
+import { idOf } from './fields';
+import { bodyMatchType, conflictOf, cuesOf, describe, getIn, isDirty, isRecord, keptBad, loaderErrors, parseText, pretty, saveErrors, withBad, type Bad, type BodyMatch, type Draft, type FieldError, type J } from '../../shared/editor';
 import { warnView } from '../../shared/network-view';
 import { deepEqual, store, type StoreResult } from '../../shared/store';
 import { text as ui } from '../../shared/text/text';
@@ -52,7 +52,8 @@ interface Props {
 export function Editor({ draft, setDraft, file, locked, tabId, played, save, onLeave, confirmed, files, live, ai }: Props) {
   const scenes = file?.scenes ?? [];
   const [submitted, setSubmitted] = useState(false);
-  const [bad, setBadState] = useState<Record<string, Bad>>({});
+  // Held in the draft, so it survives a tab change and a reopen (#247).
+  const bad = draft.bad ?? {};
   const say = useSay();
   const [blocked, setBlocked] = useState<string[]>();
   const [leaving, setLeaving] = useState(false);
@@ -86,7 +87,8 @@ export function Editor({ draft, setDraft, file, locked, tabId, played, save, onL
   const marksDirty = pending !== undefined && kept !== undefined && (pending.length !== savedMarks.length || pending.some((m) => !savedMarks.some((x) => sameMark(x, m))));
   // The type of the body condition the form shows (gh-51). Held, so typing does not change it; read anew after a JSON edit or a load.
   const [held, setHeld] = useState<{ id: string; type: BodyMatch }>();
-  const bodyType = bodyMatchType(getIn(draft.mock, ['match', 'body']), held?.id === draft.id ? held.type : undefined);
+  // A mistake of the "JSON body" box keeps its box, also when the last good JSON has the GraphQL shape.
+  const bodyType = bodyMatchType(getIn(draft.mock, ['match', 'body']), bad['match.body.json'] ? 'json' : held?.id === draft.id ? held.type : undefined);
   const onBodyType = (type: BodyMatch) => setHeld({ id: draft.id, type });
   if (draft.view === 'form' && (held?.id !== draft.id || held.type !== bodyType)) onBodyType(bodyType);
   /** The type a save judges by: the JSON view has no picker. */
@@ -127,18 +129,16 @@ export function Editor({ draft, setDraft, file, locked, tabId, played, save, onL
   const follow = (mock: J) => setCheck((old) => old && followCheck(old, draft.mock, mock));
   const change = (mock: J, reshape?: boolean) => {
     // A box that stays over a reshape keeps its mistake, also at a new cue number (#235).
-    const before = draft.mock;
-    if (reshape) setBadState((old) => keptBad(old, before, mock));
     follow(mock);
-    edit((d) => ({ ...d, mock }));
+    edit((d) => (reshape ? withBad({ ...d, mock }, keptBad(d.bad ?? {}, d.mock, mock)) : { ...d, mock }));
   };
   const setBad = (path: string, next: Bad | undefined) =>
-    setBadState((old) => {
-      if (next === undefined) {
-        if (!(path in old)) return old;
-        return Object.fromEntries(Object.entries(old).filter(([k]) => k !== path));
-      }
-      return old[path]?.text === next.text && old[path].message === next.message ? old : { ...old, [path]: next };
+    setDraft((old) => {
+      const d = mine(old);
+      if (!d) return old;
+      const { [path]: was, ...others } = d.bad ?? {};
+      if (was?.text === next?.text && was?.message === next?.message) return old;
+      return withBad(d, next ? { ...d.bad, [path]: next } : others);
     });
 
   // A scenario in the AI review needs a name: its scene is named after it (#35).
@@ -163,8 +163,7 @@ export function Editor({ draft, setDraft, file, locked, tabId, played, save, onL
   }, [tick]);
 
   const toJson = () => {
-    setBadState({});
-    edit((d) => ({ ...d, view: 'json', text: pretty(d.mock) }));
+    edit((d) => withBad({ ...d, view: 'json', text: pretty(d.mock) }, {}));
   };
   const toForm = () => {
     if (jsonProblem) {
@@ -278,17 +277,16 @@ export function Editor({ draft, setDraft, file, locked, tabId, played, save, onL
     if (ok) {
       setSubmitted(false);
       said(ui.editor.savedNew({ name: String((mock as J).name) }), mock as unknown as MockDef);
-      setDraft((old) => (old && old.id === draft.id ? { id, isNew: false, start: mock, mock, view: old.view, ...(old.view === 'json' ? { text: pretty(mock) } : {}) } : old));
+      setDraft((old) => (old && old.id === draft.id ? withBad({ id, isNew: false, start: mock, mock, view: old.view, ...(old.view === 'json' ? { text: pretty(mock) } : {}) }, old.bad ?? {}) : old));
     }
   };
   const loadSaved = () => {
     const saved = file?.mocks.find((m) => m.id === draft.id) as unknown as J | undefined;
     if (!saved) return;
     setSubmitted(false);
-    setBadState({});
     setHeld(undefined);
     follow(saved);
-    edit((d) => ({ ...d, start: saved, mock: saved, ...(d.view === 'json' ? { text: pretty(saved) } : {}) }));
+    edit((d) => withBad({ ...d, start: saved, mock: saved, ...(d.view === 'json' ? { text: pretty(saved) } : {}) }, {}));
   };
   const restart = async () => {
     if (tabId === undefined) return;
@@ -326,9 +324,7 @@ export function Editor({ draft, setDraft, file, locked, tabId, played, save, onL
   const warn = ai ? undefined : warnView(draft.mock as unknown as MockDef, confirmed);
   // An unsaved draft is saved and confirmed in one write (Amendment A2); a clean saved mock is confirmed and switched on.
   const unsaved = dirty || draft.isNew;
-  // A broken box is not part of the draft, so it stops this save also when nothing else changed (#235).
-  const savesFirst = unsaved || broken.length > 0;
-  const confirmProblems = warn && savesFirst ? (jsonProblem ? [jsonProblem] : [...saveErrors(draft.mock, scenes, draft.id, judged), ...broken].map((e) => `${describe(e.path)}: ${e.message}`)) : [];
+  const confirmProblems = warn && unsaved ? (jsonProblem ? [jsonProblem] : [...saveErrors(draft.mock, scenes, draft.id, judged), ...broken].map((e) => `${describe(e.path)}: ${e.message}`)) : [];
   /** `anyway`: saves with problems against the API file left, like Save anyway (AC-13). */
   const confirmTo = async (keys: string[], anyway = false) => {
     // "Save anyway" comes here too: a broken box stops it like Save, and so does a draft Save refuses (#253).
@@ -379,7 +375,7 @@ export function Editor({ draft, setDraft, file, locked, tabId, played, save, onL
           id="editor-warn"
           warn={warn}
           onConfirm={locked || conflict !== 'none' ? undefined : () => void confirmTo(warn.keys)}
-          {...(savesFirst ? { button: warn.saveConfirm, problems: confirmProblems } : {})}
+          {...(unsaved ? { button: warn.saveConfirm, problems: confirmProblems } : {})}
         />
       )}
     </div>

@@ -79,6 +79,8 @@ for (const end of ['Save', 'Discard'] as const) {
     await editorMenu(p, 'Edit as JSON');
     const value = await typed(p, (m) => void m.sequence.cues.push(null));
     await expect.poll(() => worker.evaluate(async () => JSON.stringify((await chrome.storage.session.get('stubstage:draft'))['stubstage:draft'] ?? ''))).toContain('null');
+    // The stored shape of a JSON view draft: no `bad` (#247 adds it only for a broken box of the form).
+    expect(await worker.evaluate(async () => Object.keys((await chrome.storage.session.get('stubstage:draft'))['stubstage:draft'] as object).sort())).toEqual(['id', 'isNew', 'mock', 'start', 'text', 'view']);
     const before = await stored(worker);
     await p.reload();
     await expect(area(p)).toHaveValue(value);
@@ -99,7 +101,7 @@ for (const end of ['Save', 'Discard'] as const) {
   });
 }
 
-test('#253 AC-3: a stuck draft put in storage.session before the panel opens', async ({ context, worker, rig }) => {
+test('#253 AC-3: a stuck draft in the shape from before the update (no `bad`), put in storage.session before the panel opens, opens', async ({ context, worker, rig }) => {
   const m = one();
   await open(context, worker, rig, [m]);
   const { sequence } = m as unknown as Mock;
