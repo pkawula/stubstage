@@ -597,8 +597,17 @@ describe('a copy keeps the "Keep on purpose" choices (#268)', () => {
     });
 
     it('#275 AC-3: a problem that was not kept in the saved mock stays open in the copy', async () => {
-      const r = await imported([mock('a')], [renamed(mock('a'))], [mark('a')]);
-      expect(r.marks.filter((m) => m.mock === r.copies[0])).toEqual([mark(r.copies[0]!)]);
+      const api: KeptApi = { ...open([mark('a')]), endpoints: [{ method: 'GET', path: '/a', responses: [{ status: 200, schema: { type: 'object', properties: { total: { type: 'number' }, id: { type: 'number' } } } }] }] };
+      const a = (json: object) => mock('a', { match: { methods: ['GET'], url: { type: 'exact', value: '/a' } }, sequence: { pick: 'order', cues: [{ type: 'response', status: 200, json }] } });
+      const saved = a({ total: '1.5' });
+      const { store } = fake(fileOf([saved]));
+      await must(store.keepApi(api));
+      const { ids } = await must(store.importFile(fileOf([saved]), fileOf([a({ total: '1.5', id: '2' })]), { 'mock:a': 'copy' }));
+      const { mocks } = await must(store.read());
+      const marks = (await store.readApi())!.marks;
+      const checks = checksOf(mocks, api.endpoints);
+      expect(mocks.map((m) => verdictOf(m, checks.get(m.id), marks))).toEqual(['purpose', 'bad']);
+      expect(marks.filter((m) => m.mock === ids[0])).toEqual([mark(ids[0]!)]);
     });
 
     it('#275 AC-4: "add", "skip" and "replace" leave the marks as they are', async () => {
