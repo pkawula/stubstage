@@ -46,22 +46,26 @@ test('#269 AC-3: a restored unsaved mock has focus on its heading and keeps the 
   await expect(address(p)).toHaveValue('/api/changed');
 });
 
-for (const way of ['mouse', 'keyboard'] as const) {
-  test(`#269 AC-4: the last mock of a long list, opened by ${way}, starts at the top with focus on the heading`, async ({ context, worker, rig }) => {
-    const ids = Array.from({ length: 30 }, (_, i) => `m${i}`);
-    await open(context, worker, rig, [...ids.map((id) => mock(id, `/api/${id}`, cue(reply()))), long('last')]);
-    const p = await panel(context, worker, rig.url + '/');
-    const row = p.locator('[data-open="last"]');
-    await expect(row).toBeVisible();
-    await p.evaluate(() => scrollTo(0, document.scrollingElement!.scrollHeight));
-    expect(await top(p)).toBeGreaterThan(0);
-    if (way === 'mouse') await row.click();
-    else {
-      await row.focus();
-      await p.keyboard.press('Enter');
-    }
-    await expectAtTop(p, 'last');
-  });
+// Short list: it scrolls so little that the heading is already in view, so focus alone would not scroll up to the header.
+// Long list: the heading is far above, so focus without a scroll of its own would leave the editor in the middle.
+for (const [list, count] of [['short', 3], ['long', 30]] as const) {
+  for (const way of ['mouse', 'keyboard'] as const) {
+    test(`#269 AC-4: the last mock of a ${list} list, opened by ${way}, starts at the top with focus on the heading`, async ({ context, worker, rig }) => {
+      const ids = Array.from({ length: count }, (_, i) => `m${i}`);
+      await open(context, worker, rig, [...ids.map((id) => mock(id, `/api/${id}`, cue(reply()))), long('last')]);
+      const p = await panel(context, worker, rig.url + '/');
+      const row = p.locator('[data-open="last"]');
+      await expect(row).toBeVisible();
+      await p.evaluate(() => scrollTo(0, document.scrollingElement!.scrollHeight));
+      expect(await top(p)).toBeGreaterThan(0);
+      if (way === 'mouse') await row.click();
+      else {
+        await row.focus();
+        await p.keyboard.press('Enter');
+      }
+      await expectAtTop(p, 'last');
+    });
+  }
 }
 
 test('#269 AC-5: a restored mock in a panel that starts very narrow and grows to 360 px is at the top', async ({ context, worker, rig }) => {
