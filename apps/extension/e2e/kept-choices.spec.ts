@@ -104,6 +104,23 @@ test('#254 AC-1 AC-3: Keep on purpose after "Save as a new mock" is stored for t
   await expect(unsaved(p)).toBeHidden();
 });
 
+test('#254 AC-2: Keep on purpose, Undo and a fix are off while "Save as a new mock" writes', async ({ context, worker, rig }) => {
+  const p = await editing(context, worker, rig, two(), [mark('total')]);
+  await theirs(worker, p);
+  // The write waits for its lock until the test lets it go.
+  await p.evaluate(() => {
+    const real = navigator.locks.request.bind(navigator.locks) as (...a: unknown[]) => Promise<unknown>;
+    const gate = new Promise<void>((resolve) => Object.assign(window, { letGo: resolve }));
+    navigator.locks.request = ((...a: unknown[]) => gate.then(() => real(...a))) as typeof navigator.locks.request;
+  });
+  const choices = [undoBtn(p, 'total'), keepBtn(p, 'id'), box(p).getByRole('button', { name: 'Use 2.5', exact: true })];
+  await saveAsNew(p);
+  for (const b of choices) await expect(b).toBeDisabled();
+  await p.evaluate(() => (window as unknown as { letGo(): void }).letGo());
+  await added(worker);
+  for (const b of choices) await expect(b).toBeEnabled();
+});
+
 test('#254 AC-2 AC-3: Keep on purpose before "Save as a new mock" is stored by that click', async ({ context, worker, rig }) => {
   const p = await editing(context, worker, rig);
   await nameBox(p).fill('mine');

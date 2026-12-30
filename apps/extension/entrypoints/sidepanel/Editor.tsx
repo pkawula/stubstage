@@ -280,7 +280,9 @@ export function Editor({ draft, setDraft, file, locked, tabId, played, save, onL
     }
     const result = run(mock as unknown as MockDef);
     // The new mock gets every mark the box shows, under its own id; the old mock keeps its marks (#254).
+    setSaving(mock);
     const ok = await save(async () => store().createMock(mock as unknown as MockDef, undefined, (await marksNow(mock as unknown as MockDef))?.map((m) => ({ ...m, mock: id }))));
+    setSaving(undefined);
     if (ok) {
       setSubmitted(false);
       said(ui.editor.savedNew({ name: String((mock as J).name) }), mock as unknown as MockDef);
