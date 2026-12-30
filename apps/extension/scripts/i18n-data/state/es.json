@@ -1399,8 +1399,6 @@
   "unchecked": [
     "panel.notSavedFull",
     "log.anyAnswer",
-    "record.ready",
-    "record.readyEmpty",
     "editor.startHints.fail",
     "form.addressType"
   ],

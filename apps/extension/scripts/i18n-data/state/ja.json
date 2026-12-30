@@ -1363,6 +1363,10 @@
       "round": "retranslated",
       "reason": "The mocks wait for the user's later per-mock confirm, which is 確認 everywhere in this feature (確認するまで, 確認待ち, 確認済み, and offsite.importButton: オフの状態で確認を待ちます), but \"確定を待ちます\" reuses the word for confirming the import; use 確認を待ちます so it matches the button next to it."
     },
+    "record.ready": {
+      "round": "retranslated",
+      "reason": "「記録の準備ができました」 reads as \"ready to start recording\", but the recording is finished and its result is available; say that, for example 「記録が完了しました。「{back}」でリクエストを確認できます。」."
+    },
     "form.lastPlayed": {
       "round": "retranslated",
       "reason": "'最後に再生' reads as an instruction ('play last'); this chip marks the cue that played most recently, so use '前回再生' or '最後に再生済み'."
@@ -1390,8 +1394,6 @@
   },
   "stillFlagged": {},
   "unchecked": [
-    "record.ready",
-    "record.readyEmpty",
     "form.requestChanged",
     "form.answerChanged"
   ],

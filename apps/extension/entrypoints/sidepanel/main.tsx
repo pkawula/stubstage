@@ -71,7 +71,8 @@ function Panel() {
   /** A recording stopped (#272): its screen takes the place of a mock with nothing unsaved; a mock with changes stays. */
   const showStopped = () => {
     setTab('Mocks');
-    setDraft((old) => (old && isDirty(old) ? old : undefined));
+    // Only with a clean mock open here: any write without one removes the kept draft, which may be another window's.
+    if (draft && !isDirty(draft)) setDraft((old) => (old && isDirty(old) ? old : undefined));
   };
   // A recording of this panel's tab (#22): only in this panel's memory.
   const rec = useRecording(() => {

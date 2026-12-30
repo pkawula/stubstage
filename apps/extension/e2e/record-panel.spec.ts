@@ -559,6 +559,16 @@ test('#272 AC-1: Stop with an unchanged mock open closes it and shows the list t
   await expect(message(panel)).toHaveCount(0);
 });
 
+test("#272 AC-14: Stop with no mock open leaves another window's kept draft", async ({ context, worker, lab }) => {
+  const { panel } = await recordShop(context, worker, lab);
+  // Written after this panel read the storage, as another window's panel does while it has unsaved changes.
+  const theirs = { id: 'theirs', isNew: true, start: { id: 'theirs' }, mock: { id: 'theirs', name: 'unsaved' }, view: 'form' };
+  await worker.evaluate((d) => chrome.storage.session.set({ 'stubstage:draft': d }), theirs);
+  await stopButton(panel).click();
+  await expect(recorded(panel)).toBeFocused();
+  expect(await worker.evaluate(async () => (await chrome.storage.session.get('stubstage:draft'))['stubstage:draft'])).toEqual(theirs);
+});
+
 test('#272 AC-2 AC-11: Stop keeps a mock with a changed field and says where the requests are; focus goes to its heading', async ({ context, worker, lab }) => {
   const { panel } = await recordingWithMock(context, worker, lab);
   await nameBox(panel).fill('mine');
@@ -659,6 +669,7 @@ test('#272 AC-4: Discard at "Back to the list" shows the list to pick from', asy
   const { panel } = await recordingWithMock(context, worker, lab);
   await nameBox(panel).fill('mine');
   await stopButton(panel).click();
+  await expect(message(panel)).toHaveText(READY);
   await backToList(panel).click();
   await leaveDialog(panel).getByRole('button', { name: 'Discard' }).click();
   await expect(recorded(panel)).toBeFocused();

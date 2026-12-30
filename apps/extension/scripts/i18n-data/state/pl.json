@@ -1394,10 +1394,7 @@
   },
   "stillFlagged": {},
   "unchecked": [
-    "log.anyAnswer",
-    "record.startHint",
-    "record.ready",
-    "record.readyEmpty"
+    "log.anyAnswer"
   ],
   "machineSince": []
 }
