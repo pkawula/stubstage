@@ -661,6 +661,8 @@
     "share.choice": "d42944fb6689",
     "share.choiceOption": "90bf10d627e0",
     "share.noSceneNote": "90367cf44ee3",
+    "share.change": "af616d9be388",
+    "share.securityMark": "16e2bbbf3fdc",
     "share.addAsCopy": "1da7f6321930",
     "share.importFile": "059f8e35fb8d",
     "share.drop": "454f5619ba96",
@@ -1624,6 +1626,8 @@
     "openapi.selectNone": "Literal word-for-word with English word order; the button clears the selection of the group, so say that naturally with the verb last, like \"Auswahl in {g} aufheben\"."
   },
   "unchecked": [
+    "share.change",
+    "share.securityMark",
     "form.repeatIs",
     "stream.kindHints.websocket"
   ],

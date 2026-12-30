@@ -837,6 +837,8 @@ export type Text = {
     choice: (params: { kind: "mock" | "scene" | "other"; name: string | number }) => string;
     choiceOption: (params: { choice: "add" | "skip" | "replace" | "other" }) => string;
     noSceneNote: string;
+    change: (params: { op: "add" | "set" | "remove" | "other"; name: string | number }) => string;
+    securityMark: string;
     addAsCopy: string;
     importFile: string;
     drop: string;

@@ -215,7 +215,20 @@ export interface PreviewItem {
   status: ItemStatus;
   /** Network changes by name and target address. Never header values. */
   networkChanges: string[];
+  /** The same changes as parts, in the same order, for a caller that has its own words. */
+  networkParts: NetworkPart[];
 }
+export interface NameChange {
+  op: 'add' | 'set' | 'remove';
+  name: string;
+  /** A header about sign-in, cookies or browser protection. */
+  sensitive: boolean;
+}
+/** One line of `networkChanges`, named after the field of the mock format it is about. */
+export type NetworkPart =
+  | { field: 'request.headers' | 'request.query' | 'response.headers'; changes: NameChange[] }
+  | { field: 'request.redirect'; address: string }
+  | { field: 'request.replaceUrl' };
 export interface Preview {
   scenes: PreviewItem[];
   mocks: PreviewItem[];
@@ -224,21 +237,28 @@ export interface Preview {
 /** Which choices fit a status. The first is the default. */
 export const choicesFor = (status: ItemStatus): Choice[] => (status === 'new' ? ['add', 'skip'] : status === 'same' ? ['skip'] : ['skip', 'replace', 'copy']);
 
-function networkChanges(m: MockDef): string[] {
-  const out: string[] = [];
-  const ops = (label: string, list: readonly { op: string; name: string }[] | undefined) => {
-    if (list && list.length > 0) out.push(`${label}: ${list.map((h) => `${h.op} ${h.name}${isSensitiveHeader(h.name) ? SENSITIVE_MARK : ''}`).join(', ')}`);
+function networkParts(m: MockDef): NetworkPart[] {
+  const out: NetworkPart[] = [];
+  const headers = (field: 'request.headers' | 'response.headers', list: readonly { op: NameChange['op']; name: string }[] | undefined) => {
+    if (list && list.length > 0) out.push({ field, changes: list.map((h) => ({ op: h.op, name: h.name, sensitive: isSensitiveHeader(h.name) })) });
   };
-  ops('request.headers', m.request?.headers);
-  if (m.request?.redirect !== undefined) out.push(`request.redirect: ${m.request.redirect}`);
-  if (m.request?.replaceUrl) out.push('request.replaceUrl');
+  headers('request.headers', m.request?.headers);
+  if (m.request?.redirect !== undefined) out.push({ field: 'request.redirect', address: m.request.redirect });
+  if (m.request?.replaceUrl) out.push({ field: 'request.replaceUrl' });
   const q = m.request?.query;
   if (q) {
-    const names = [...Object.keys(q.set ?? {}).sort().map((k) => `set ${k}`), ...(q.remove ?? []).map((k) => `remove ${k}`)];
-    if (names.length > 0) out.push(`request.query: ${names.join(', ')}`);
+    const named = (op: NameChange['op'], names: string[]) => names.map((name) => ({ op, name, sensitive: false }));
+    const changes = [...named('set', Object.keys(q.set ?? {}).sort()), ...named('remove', q.remove ?? [])];
+    if (changes.length > 0) out.push({ field: 'request.query', changes });
   }
-  ops('response.headers', m.response?.headers);
+  headers('response.headers', m.response?.headers);
   return out;
+}
+
+function lineOf(part: NetworkPart): string {
+  if (part.field === 'request.replaceUrl') return part.field;
+  if (part.field === 'request.redirect') return `${part.field}: ${part.address}`;
+  return `${part.field}: ${part.changes.map((c) => `${c.op} ${c.name}${c.sensitive ? SENSITIVE_MARK : ''}`).join(', ')}`;
 }
 
 const statusOf = (existing: unknown, incoming: unknown): ItemStatus => (existing === undefined ? 'new' : deepEqual(existing, incoming) ? 'same' : 'different');
@@ -253,16 +273,21 @@ export function previewImport(current: MockFile, incoming: MockFile): Preview {
     enabled: s.enabled,
     status: statusOf(current.scenes.find((x) => x.id === s.id), s),
     networkChanges: [],
+    networkParts: [],
   }));
-  const mocks = incoming.mocks.map((m): PreviewItem => ({
-    key: keyOf('mock', m.id),
-    kind: 'mock',
-    id: m.id,
-    name: m.name,
-    enabled: m.enabled,
-    status: statusOf(current.mocks.find((x) => x.id === m.id), m),
-    networkChanges: networkChanges(m),
-  }));
+  const mocks = incoming.mocks.map((m): PreviewItem => {
+    const parts = networkParts(m);
+    return {
+      key: keyOf('mock', m.id),
+      kind: 'mock',
+      id: m.id,
+      name: m.name,
+      enabled: m.enabled,
+      status: statusOf(current.mocks.find((x) => x.id === m.id), m),
+      networkChanges: parts.map(lineOf),
+      networkParts: parts,
+    };
+  });
   return { scenes, mocks };
 }
 

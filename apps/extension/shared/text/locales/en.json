@@ -834,6 +834,8 @@
     "choice": "Choice for {kind, select, mock {mock} scene {scene} other {{kind}}} {name}",
     "choiceOption": "{choice, select, add {add} skip {skip} replace {replace} other {add}}",
     "noSceneNote": "Added without a scene: its scene is skipped and does not exist.",
+    "change": "{op, select, add {add} set {set} remove {remove} other {set}} {name}",
+    "securityMark": "(security header: check)",
     "addAsCopy": "add as copy",
     "importFile": "Import a mock file",
     "drop": "Drop a Stubstage mock file",

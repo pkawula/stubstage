@@ -1,4 +1,5 @@
 import type { BrowserContext } from '@playwright/test';
+import { previewImport, type MockFile } from '@stubstage/core/format';
 import { expect, file, seed, stored, type Page, type Worker } from './fixtures';
 import { open, test } from './rig';
 import { m, panelFor, panelTab, settingsPage, shot, speak } from './layout';
@@ -112,5 +113,103 @@ for (const where of PLACES) {
     const english = await run('en', 'Choice for mock', 'Choice for scene', 'Confirm import');
     expect(english).toEqual([['Alfa true', 'Beta false'], ['Gamma true', 'Delta true', 'Delta (copy) false', 'Kappa true']]);
     expect(await run('pl', PL.choiceMock, PL.choiceScene, 'Potwierdź import')).toEqual(english);
+  });
+}
+
+// #280: the lines that say what an imported mock changes.
+
+const set = (name: string) => ({ op: 'set', name, value: 'SECRET' });
+const add = (name: string) => ({ op: 'add', name, value: 'SECRET' });
+const gone = (name: string) => ({ op: 'remove', name });
+const netMock = (id: string, request: Record<string, unknown> | undefined, response: unknown[] = []) =>
+  m(id, { name: id, match: { url: { type: 'contains', value: '/api' } }, ...(request ? { request } : {}), response: { headers: response } });
+
+/** All three kinds of line with words in them. */
+const CHANGES = file([netMock('n', { headers: [set('Cookie'), set('X-A')], query: { set: { page: 'SECRET' }, remove: ['old'] } }, [add('X-Out'), gone('X-Gone')])]);
+/** All five fields, all three header ops, a marked and an unmarked header, and a mock with no changes. */
+const EVERY = file([
+  netMock('m-redirect', { headers: [set('Cookie'), gone('X-A')], redirect: 'https://api.example.com/v2', query: { set: { page: 'SECRET' }, remove: ['old'] } }, [add('Set-Cookie'), set('X-Out'), gone('X-Gone')]),
+  netMock('m-replace', { replaceUrl: { find: '/api', with: 'SECRET' } }),
+  netMock('m-none', undefined),
+]);
+
+const changeLines = (p: Page) => p.locator('li.mock > .change');
+/** What a person could not fake with a name: the marks. */
+const marks = (p: Page) => changeLines(p).locator('strong');
+
+const PL_LINES = ['request.headers: ustaw Cookie (nagłówek bezpieczeństwa: sprawdź), ustaw X-A', 'request.query: ustaw page, usuń old', 'response.headers: dodaj X-Out, usuń X-Gone'];
+
+for (const where of PLACES) {
+  test.describe(`#280: ${where.name}`, () => {
+    test(`#280 AC-1, AC-2: the change lines are in the language of the extension (${where.name})`, async ({ context, worker, rig }) => {
+      await open(context, worker, rig, []);
+      const p = await preview(context, worker, rig.url + '/', where, 'pl', CHANGES);
+      await expect(changeLines(p)).toHaveText(PL_LINES, { useInnerText: true });
+      await expect(marks(p)).toHaveText(['(nagłówek bezpieczeństwa: sprawdź)']);
+      await p.setViewportSize({ width: 360, height: 900 });
+      await shot(p, `changes-pl-${where.name}`);
+      let before = PL_LINES.join('\n');
+      for (const lang of ['de', 'es', 'ja']) {
+        await speak(worker, p, lang);
+        const shown = (await changeLines(p).allTextContents()).join('\n');
+        expect(shown).not.toBe(before);
+        expect(shown).not.toMatch(/(?<![\p{L}.])(add|set|remove|security header|check)(?!\p{L})/iu);
+        for (const name of ['request.headers: ', 'request.query: ', 'response.headers: ', 'Cookie', 'X-A', 'page', 'old', 'X-Out', 'X-Gone']) expect(shown).toContain(name);
+        await expect(marks(p)).toHaveText([/\S/]);
+        before = shown;
+      }
+    });
+
+    test(`#280 AC-3: in English each line is the text of the core (${where.name})`, async ({ context, worker, rig }) => {
+      await open(context, worker, rig, []);
+      const p = await preview(context, worker, rig.url + '/', where, 'en', EVERY);
+      const core = previewImport(file([]) as unknown as MockFile, EVERY as unknown as MockFile).mocks;
+      expect(core.map((x) => x.networkChanges.length)).toEqual([4, 1, 0]);
+      for (const [i, item] of core.entries()) await expect(rows(p).nth(i).locator(':scope > .change')).toHaveText(item.networkChanges, { useInnerText: true });
+      expect((await changeLines(p).allTextContents()).join('\n')).toBe(core.flatMap((x) => x.networkChanges).join('\n'));
+      await expect(marks(p)).toHaveText(['(security header: check)', '(security header: check)']);
+      await p.setViewportSize({ width: 360, height: 900 });
+      await shot(p, `changes-en-${where.name}`);
+    });
+
+    test(`#280 AC-7: names that look like a mark, markup or a placeholder stay plain text (${where.name})`, async ({ context, worker, rig }) => {
+      const fake = ['x (security header: check)', '{name}', '<b>x</b>', 'a, set Cookie', 'u\u202Ez', 'p\u2069\u202Eq'];
+      const redirect = 'https://api.example.com/\u202E{name}<b>x</b>, set Cookie';
+      const hostile = file([netMock('h', { headers: [...fake.map(set), set('Sec-\u202Ex')], redirect, query: { remove: fake } })]);
+      await open(context, worker, rig, []);
+      const p = await preview(context, worker, rig.url + '/', where, 'en', hostile);
+      for (const [lang, op, del, mark] of [
+        ['en', 'set', 'remove', '(security header: check)'],
+        ['pl', 'ustaw', 'usuń', '(nagłówek bezpieczeństwa: sprawdź)'],
+      ] as const) {
+        await speak(worker, p, lang);
+        await expect(changeLines(p)).toHaveCount(3);
+        expect(await changeLines(p).allTextContents()).toEqual([
+          `request.headers: ${[...fake.map((n) => `${op} ${n}`), `${op} Sec-\u202Ex ${mark}`].join(', ')}`,
+          `request.redirect: ${redirect}`,
+          `request.query: ${fake.map((n) => `${del} ${n}`).join(', ')}`,
+        ]);
+        await expect(changeLines(p).locator('b')).toHaveCount(0);
+        await expect(marks(p)).toHaveText([mark]);
+        // Every name is boxed, so no direction character in it (also a stray U+2069) can reach the text after it.
+        await expect(changeLines(p).locator('bdi')).toHaveCount(fake.length * 2 + 2);
+        const lefts = await marks(p).evaluate((el) => {
+          const node = el.firstChild!;
+          const at = (i: number) => {
+            const r = document.createRange();
+            r.setStart(node, i);
+            r.setEnd(node, i + 1);
+            const b = r.getClientRects()[0]!;
+            return [b.top, b.left] as const;
+          };
+          return Array.from({ length: node.textContent!.length }, (_, i) => at(i));
+        });
+        lefts.slice(1).forEach(([top, left], i) => {
+          const [prevTop, prevLeft] = lefts[i]!;
+          if (Math.abs(top - prevTop) < 4) expect(left).toBeGreaterThanOrEqual(prevLeft);
+        });
+        await shot(p, `changes-hostile-${lang}-${where.name}`);
+      }
+    });
   });
 }

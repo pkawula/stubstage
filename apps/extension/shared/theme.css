@@ -49,6 +49,8 @@ button:disabled { cursor: default; opacity: 0.6; }
 .chip.bad { background: var(--bad-bg); color: var(--bad); }
 .chip.cue { background: var(--cue); color: var(--cue-ink); }
 .notice { margin: 0 0 14px; padding: 12px; border-radius: 10px; background: var(--sub); }
+/* A name or an address from an imported file (#280). A box of its own: a direction character in it cannot reach the text around it, and a `<bdi>` alone lets a stray U+2069 out. */
+.change bdi { display: inline-block; max-width: 100%; vertical-align: top; overflow-wrap: anywhere; }
 .notice.bad { background: var(--bad-bg); color: var(--bad); }
 .notice.ok { background: var(--ok-bg); color: var(--ok); }
 .notice.cue { background: var(--cue); color: var(--cue-ink); }

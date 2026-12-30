@@ -834,6 +834,8 @@
     "choice": "Opción para {kind, select, mock {el mock} scene {la escena} other {el mock}} {name}",
     "choiceOption": "{choice, select, add {añadir} skip {omitir} replace {reemplazar} other {añadir}}",
     "noSceneNote": "Añadido sin escena: su escena se omite y no existe.",
+    "change": "{op, select, add {añadir} set {establecer} remove {quitar} other {establecer}} {name}",
+    "securityMark": "(cabecera de seguridad: revísala)",
     "addAsCopy": "añadir como copia",
     "importFile": "Importar un archivo de mocks",
     "drop": "Suelta un archivo de mocks de Stubstage",

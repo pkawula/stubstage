@@ -834,6 +834,8 @@
     "choice": "Auswahl für {kind, select, mock {den Mock} scene {die Szene} other {den Mock}} {name}",
     "choiceOption": "{choice, select, add {hinzufügen} skip {überspringen} replace {ersetzen} other {hinzufügen}}",
     "noSceneNote": "Ohne Szene hinzugefügt: Die zugehörige Szene wird übersprungen und existiert nicht.",
+    "change": "{op, select, add {{name} hinzufügen} set {{name} setzen} remove {{name} entfernen} other {{name} setzen}}",
+    "securityMark": "(Sicherheits-Header: prüfen)",
     "addAsCopy": "als Kopie hinzufügen",
     "importFile": "Mock-Datei importieren",
     "drop": "Stubstage-Mock-Datei hier ablegen",

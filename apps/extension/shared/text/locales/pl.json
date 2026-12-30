@@ -834,6 +834,8 @@
     "choice": "Wybór dla {kind, select, mock {mocka} scene {sceny} other {mocka}} {name}",
     "choiceOption": "{choice, select, add {dodaj} skip {pomiń} replace {zastąp} other {dodaj}}",
     "noSceneNote": "Dodano bez sceny: jego scena jest pominięta i nie istnieje.",
+    "change": "{op, select, add {dodaj} set {ustaw} remove {usuń} other {ustaw}} {name}",
+    "securityMark": "(nagłówek bezpieczeństwa: sprawdź)",
     "addAsCopy": "dodaj jako kopię",
     "importFile": "Importuj plik mocków",
     "drop": "Upuść plik mocków Stubstage",

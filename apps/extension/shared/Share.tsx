@@ -17,6 +17,7 @@ import {
 import { DropFile } from './DropFile';
 import type { Done } from './import-done';
 import { useLanguage } from './language-react';
+import { NetworkLines } from './NetworkLines';
 import { warnView } from './network-view';
 import { text as ui } from './text/text';
 import { problemOf } from './panel-view';
@@ -164,11 +165,7 @@ export function MockPreview({ m }: { m: MockImport }) {
           ))}
         </select>
         {warn && <OffSiteWarning id={warnId} warn={warn} />}
-        {item.networkChanges.map((c) => (
-          <div key={c} className="notice">
-            {c}
-          </div>
-        ))}
+        <NetworkLines parts={item.networkParts} />
         {plan?.notes[item.key] && (
           <div role="note" className="notice">
             {plan.notes[item.key] === NO_SCENE_NOTE ? ui.share.noSceneNote : plan.notes[item.key]}

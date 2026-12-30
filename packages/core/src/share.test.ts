@@ -196,6 +196,30 @@ describe('AC-4: preview', () => {
     for (const secret of ['SECRET-REQ', 'SECRET-WITH', 'SECRET-Q', 'SECRET-RES']) expect(shown).not.toContain(secret);
   });
 
+  it('#280 AC-5: gives the same changes as parts, in the order of the text, with no values', () => {
+    const incoming = mini([
+      {
+        id: 'n',
+        extra: {
+          request: { headers: [{ op: 'set', name: 'Authorization', value: 'SECRET-REQ' }, { op: 'remove', name: 'X-A' }], redirect: 'https://api.example.com/v2', replaceUrl: { find: 'a', with: 'SECRET-WITH' }, query: { set: { z: 'SECRET-Z', q: 'SECRET-Q' }, remove: ['old'] } },
+          response: { headers: [{ op: 'add', name: 'Set-Cookie', value: 'SECRET-RES' }] },
+        },
+      },
+      { id: 'none' },
+    ]);
+    const [p, none] = previewImport(saved(), incoming).mocks;
+    expect(p?.networkParts).toEqual([
+      { field: 'request.headers', changes: [{ op: 'set', name: 'Authorization', sensitive: true }, { op: 'remove', name: 'X-A', sensitive: false }] },
+      { field: 'request.redirect', address: 'https://api.example.com/v2' },
+      { field: 'request.replaceUrl' },
+      { field: 'request.query', changes: [{ op: 'set', name: 'q', sensitive: false }, { op: 'set', name: 'z', sensitive: false }, { op: 'remove', name: 'old', sensitive: false }] },
+      { field: 'response.headers', changes: [{ op: 'add', name: 'Set-Cookie', sensitive: true }] },
+    ]);
+    expect(p?.networkChanges).toHaveLength(5);
+    expect(JSON.stringify(p)).not.toContain('SECRET');
+    expect(none?.networkParts).toEqual([]);
+  });
+
   it('does not change the data it is given', () => {
     const current = saved();
     const before = JSON.stringify(current);

@@ -834,6 +834,8 @@
     "choice": "{kind, select, mock {モック} scene {シーン} other {モック}} {name} の選択",
     "choiceOption": "{choice, select, add {追加} skip {スキップ} replace {置き換え} other {追加}}",
     "noSceneNote": "シーンなしで追加されました。このモックのシーンはスキップされ、存在しません。",
+    "change": "{op, select, add {{name} を追加} set {{name} を設定} remove {{name} を削除} other {{name} を設定}}",
+    "securityMark": "（セキュリティヘッダー：要確認）",
     "addAsCopy": "コピーとして追加",
     "importFile": "モックファイルをインポート",
     "drop": "Stubstage のモックファイルをドロップ",

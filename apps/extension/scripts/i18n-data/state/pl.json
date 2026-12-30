@@ -661,6 +661,8 @@
     "share.choice": "d42944fb6689",
     "share.choiceOption": "90bf10d627e0",
     "share.noSceneNote": "90367cf44ee3",
+    "share.change": "af616d9be388",
+    "share.securityMark": "16e2bbbf3fdc",
     "share.addAsCopy": "1da7f6321930",
     "share.importFile": "059f8e35fb8d",
     "share.drop": "454f5619ba96",
@@ -1394,6 +1396,8 @@
   "stillFlagged": {},
   "unchecked": [
     "log.anyAnswer",
+    "share.change",
+    "share.securityMark",
     "record.startHint"
   ],
   "machineSince": []
