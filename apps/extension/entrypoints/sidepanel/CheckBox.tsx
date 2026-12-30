@@ -21,7 +21,8 @@ interface Props {
   onMark(p: Problem): void;
   onUndo(p: Problem): void;
   onCancel(): void;
-  onSave(): void;
+  /** `anyway`: problems are left open ("Save anyway"); else this Save checks again (#248). */
+  onSave(anyway: boolean): void;
   ref?: Ref<HTMLDivElement>;
   /** In the AI review's editor (#35): the API file is named above, and a required field kept on purpose says so in words. */
   ai?: boolean;
@@ -114,7 +115,7 @@ export function CheckBox({ mode, name, mock, result, marks, busy, onFix, onMark,
           <button className="secondary" disabled={busy} onClick={onCancel}>
             {text.common.cancel}
           </button>
-          <button disabled={busy} onClick={onSave}>
+          <button disabled={busy} onClick={() => onSave(open > 0)}>
             {open > 0 ? text.check.saveAnyway : text.common.save}
           </button>
         </div>
