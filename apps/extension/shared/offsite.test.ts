@@ -20,6 +20,13 @@ const home = (id: string) => mk(id, { request: { redirect: `${A}/other`, headers
 const file = (...mocks: MockDef[]): MockFile => ({ version: 1, mocks, scenes: [] });
 const access = { origins: [`${A}/*`, 'https://evil.test/*'], off: [] };
 
+describe('#253 AC-6: an id that cannot become text', () => {
+  it('still warns, as not confirmed', () => {
+    const w = warnView(away('a', 'https://evil.test/x', { id: { toString: null } as unknown as string }), ['a|https://evil.test'])!;
+    expect(w.confirmed).toBe(false);
+  });
+});
+
 describe('AC-4, D4: the words', () => {
   it('names the destination, says what may go there, never that it was sent', () => {
     const w = warnView(away('a'), [])!;

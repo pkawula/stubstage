@@ -42,7 +42,8 @@ export function warnView(m: MockDef, confirmed: readonly string[]): WarnView | u
     to,
     chip,
     keys,
-    confirmed: keys.every((k) => confirmed.includes(entryOf(m.id, k))),
+    // In the JSON view the id can be anything, also a value that cannot become text (#253).
+    confirmed: typeof m.id === 'string' && keys.every((k) => confirmed.includes(entryOf(m.id, k))),
     confirm: { text: text.offsite.confirm({ to }), label: text.offsite.confirmLabel({ to, name }) },
     saveConfirm: { text: text.offsite.saveConfirm({ to }), label: text.offsite.saveConfirmLabel({ to, name }) },
   };

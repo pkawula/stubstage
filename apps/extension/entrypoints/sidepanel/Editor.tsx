@@ -6,7 +6,7 @@ import { kindOfMock, markOf, openProblems, sameMark, type KeptFiles, type Mark }
 import { checkOne } from '../../shared/api-keep';
 import { followCheck } from '../../shared/check-follow';
 import { idOf } from './fields';
-import { bodyMatchType, conflictOf, cuesOf, describe, getIn, isDirty, keptBad, loaderErrors, parseText, pretty, saveErrors, withBad, type Bad, type BodyMatch, type Draft, type FieldError, type J } from '../../shared/editor';
+import { bodyMatchType, conflictOf, cuesOf, describe, getIn, isDirty, isRecord, keptBad, loaderErrors, parseText, pretty, saveErrors, withBad, type Bad, type BodyMatch, type Draft, type FieldError, type J } from '../../shared/editor';
 import { warnView } from '../../shared/network-view';
 import { deepEqual, store, type StoreResult } from '../../shared/store';
 import { text as ui } from '../../shared/text/text';
@@ -236,11 +236,19 @@ export function Editor({ draft, setDraft, file, locked, tabId, played, save, onL
     if (!base.sequence) return;
     const cues = base.sequence.cues.map((c, i) => (i === p.cue && c.type === 'response' ? { ...c, json: applyFix(c.json, p.fix!) } : c));
     const mock = { ...base, sequence: { ...base.sequence, cues } } as MockDef;
-    const result = run(mock);
+    let next: typeof check | undefined = check;
+    try {
+      const result = run(mock);
+      if (result) next = { ...check, mock, result };
+    } catch {
+      // Another part of the draft cannot be checked (#253): only the fixed problem leaves the box.
+      const problems = check.result.problems.filter((x) => x !== p);
+      next = problems.length > 0 ? { ...check, result: { ...check.result, problems } } : undefined;
+    }
     // The fix rewrites the body of a response cue only, and text typed over the old one goes.
     if (base.sequence.cues[p.cue]?.type === 'response') setBad(`sequence.cues.${p.cue}.json`, undefined);
     edit((d) => ({ ...d, mock: mock as unknown as J, ...(d.view === 'json' ? { text: pretty(mock as unknown as J) } : {}) }));
-    if (result) setCheck({ ...check, mock, result });
+    setCheck(next);
     setCheckTick((n) => n + 1);
   };
   const mark = (p: Problem) => {
@@ -290,7 +298,7 @@ export function Editor({ draft, setDraft, file, locked, tabId, played, save, onL
     }
   };
 
-  const hasStream = !ai && cuesOf(draft.mock).some((c) => c.type === 'stream');
+  const hasStream = !ai && cuesOf(draft.mock).some((c) => isRecord(c) && c.type === 'stream');
   // "Play again" runs the saved mock: the restart message, then a reload of the tab so the stream starts from step 1.
   const playWhy = draft.isNew || dirty ? ui.editor.playAgainDirty : tabId === undefined ? ui.editor.playAgainNoTab : undefined;
   const playAgain = async () => {
@@ -319,8 +327,8 @@ export function Editor({ draft, setDraft, file, locked, tabId, played, save, onL
   const confirmProblems = warn && unsaved ? (jsonProblem ? [jsonProblem] : [...saveErrors(draft.mock, scenes, draft.id, judged), ...broken].map((e) => `${describe(e.path)}: ${e.message}`)) : [];
   /** `anyway`: saves with problems against the API file left, like Save anyway (AC-13). */
   const confirmTo = async (keys: string[], anyway = false) => {
-    // "Save anyway" comes here too: a broken box stops it like Save.
-    if (broken.length > 0) {
+    // "Save anyway" comes here too: a broken box stops it like Save, and so does a draft Save refuses (#253).
+    if (broken.length > 0 || (unsaved && (jsonProblem || saveErrors(draft.mock, scenes, draft.id, judged).length > 0))) {
       setSubmitted(true);
       say.clear();
       setTick((n) => n + 1);
