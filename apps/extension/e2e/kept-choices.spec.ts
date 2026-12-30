@@ -623,3 +623,19 @@ test('#257 AC-14: Add in the AI review leaves a Mocks draft whose only change is
   await expect(nameBox(p)).toHaveValue('g');
   await isKept(p, 'total');
 });
+
+test('#268 AC-1: Copy of a mock kept on purpose is "On purpose" and the card count stays', async ({ context, worker, rig }) => {
+  await open(context, worker, rig, [one() as ReturnType<typeof mock>]);
+  await keepApi(worker, [mark('total')]);
+  const p = await panel(context, worker, rig);
+  const card = p.getByRole('region', { name: /^API file: / });
+  const rows = p.getByRole('listitem').filter({ has: p.getByRole('button', { name: /^Open g/ }) });
+  await expect(card).toContainText(text.check.failing({ n: 0 }));
+  await expect(rows.getByText(text.check.chipPurpose, { exact: true })).toHaveCount(1);
+  await pick(p, text.common.more({ name: 'g' }), text.common.copy);
+  const copy = await added(worker);
+  await expect(rows).toHaveCount(2);
+  await expect(rows.getByText(text.check.chipPurpose, { exact: true })).toHaveCount(2);
+  await expect(card).toContainText(text.check.failing({ n: 0 }));
+  expect(await marks(worker)).toEqual([mark('total'), mark('total', copy.id)]);
+});

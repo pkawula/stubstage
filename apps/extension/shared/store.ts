@@ -71,8 +71,8 @@ export const heldAfterImport = (base: MockFile, next: MockFile, confirmed: reado
 /** The keys the caller saw are exactly what the mock needs now. */
 const sameEntries = (need: readonly string[], id: string, keys: readonly string[]): boolean => need.length === keys.length && keys.every((k) => need.includes(entryOf(id, k)));
 
-/** The marks one save sets for its mock. */
-type MarksOf = { id: string; list: readonly Mark[] };
+/** The marks one save sets for its mock: the given list, or those stored for the mock it is a copy of (`from`). */
+type MarksOf = { id: string; list: readonly Mark[] } | { id: string; from: string };
 
 /** Move the item with `id` to `index` (clamped). */
 function moved<T extends { id: string }>(list: readonly T[], id: string, index: number): T[] | undefined {
@@ -188,6 +188,10 @@ export function createStore(api: StoreApi) {
       }
       let next = pruneMarks(kept.marks, ids);
       for (const marks of groups) {
+        if ('from' in marks) {
+          next = [...next, ...next.filter((m) => m.mock === marks.from).map((m) => ({ ...m, mock: marks.id }))];
+          continue;
+        }
         const saved = file.mocks.find((m) => m.id === marks.id);
         next = [...next.filter((m) => m.mock !== marks.id), ...(saved && kindOfMock(saved) === kind ? marks.list.filter((m) => m.mock === marks.id) : [])];
       }
@@ -306,17 +310,23 @@ export function createStore(api: StoreApi) {
     /** `base` is the copy the editor started from. If the saved item differs, nothing is saved. `marks`: as in `createMock`. */
     updateMock: (base: MockDef, next: MockDef, marks?: readonly Mark[]) => change((file) => update(file, base, next), undefined, marks && { id: next.id, list: marks }),
 
-    /** The copy has a new id, sits right after the original and keeps its scene. */
-    copyMock: (id: string) =>
-      change((file) => {
-        const at = file.mocks.findIndex((m) => m.id === id);
-        const original = file.mocks[at];
-        if (!original) return missing(text.common.mock);
-        const copy: MockDef = { ...structuredClone(original), id: newId(), name: text.store.copyName({ name: original.name }) };
-        const mocks = [...file.mocks];
-        mocks.splice(at + 1, 0, copy);
-        return ok({ ...file, mocks }, copy);
-      }),
+    /** The copy has a new id, sits right after the original and keeps its scene and its "Keep on purpose" choices (#268). */
+    copyMock: (id: string) => {
+      const copyId = newId();
+      return change(
+        (file) => {
+          const at = file.mocks.findIndex((m) => m.id === id);
+          const original = file.mocks[at];
+          if (!original) return missing(text.common.mock);
+          const copy: MockDef = { ...structuredClone(original), id: copyId, name: text.store.copyName({ name: original.name }) };
+          const mocks = [...file.mocks];
+          mocks.splice(at + 1, 0, copy);
+          return ok({ ...file, mocks }, copy);
+        },
+        undefined,
+        { id: copyId, from: id },
+      );
+    },
 
     deleteMock: (id: string) =>
       change((file) => (file.mocks.some((m) => m.id === id) ? ok({ ...file, mocks: file.mocks.filter((m) => m.id !== id) }, undefined, [id]) : missing(text.common.mock))),
