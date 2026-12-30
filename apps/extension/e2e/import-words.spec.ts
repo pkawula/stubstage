@@ -67,7 +67,7 @@ for (const where of PLACES) {
       expect(shown).not.toMatch(/(?<!\p{L})(scene|new|same|different|add|skip|replace)(?!\p{L})/iu);
     });
 
-    test(`#270 AC-3: the accessible name in German, Spanish and Japanese (${where.name})`, async ({ context, worker, rig }) => {
+    test(`#270 AC-3: the accessible name in German, Spanish and Japanese, and the Spanish rows (${where.name})`, async ({ context, worker, rig }) => {
       await open(context, worker, rig, []);
       await seed(worker, SAVED);
       const p = await preview(context, worker, rig.url + '/', where, 'de', INCOMING);
@@ -80,6 +80,9 @@ for (const where of PLACES) {
         await expect(p.getByRole('combobox', { name: mockName, exact: true })).toBeVisible();
         await expect(p.getByRole('combobox', { name: sceneName, exact: true })).toBeVisible();
       }
+      // The state word agrees with "escena" (feminine) and with "mock" (masculine).
+      await speak(worker, p, 'es');
+      await expect(rows(p).locator(':scope > span.muted')).toHaveText(['(escena, activada, igual)', '(escena, desactivada, diferente)', '(escena, activada, nueva)', '(mock, activado, igual)', '(mock, desactivado, diferente)', '(mock, activado, nuevo)']);
     });
 
     test(`#270 AC-6: the note about a mock added without a scene is in the language (${where.name})`, async ({ context, worker, rig }) => {

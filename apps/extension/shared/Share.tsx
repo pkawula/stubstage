@@ -155,7 +155,7 @@ export function MockPreview({ m }: { m: MockImport }) {
     const warnId = `import-warn-${item.key.replace(/[^A-Za-z0-9_-]/g, '_')}`;
     return (
       <li key={item.key} className="mock">
-        <strong>{item.name}</strong> <span className="muted">{ui.share.row({ kind: item.kind, state: item.enabled ? ui.share.rowOn : ui.share.rowOff, status: item.status })}</span>
+        <strong>{item.name}</strong> <span className="muted">{ui.share.row({ kind: item.kind, on: item.enabled, status: item.status })}</span>
         <select aria-label={ui.share.choice({ kind: item.kind, name: item.name })} aria-describedby={warn ? warnId : undefined} value={chosen} disabled={options.length === 1} onChange={(e) => m.setChoice(item.key, e.target.value as Choice)}>
           {options.map((o) => (
             <option key={o} value={o}>
