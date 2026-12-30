@@ -108,30 +108,34 @@ export function details(e: Stored): [string, string][] {
 }
 
 /**
- * The mock "Create mock" makes from an entry: switched off, that method, the exact host and path (no query), and an
- * empty 200 text answer. Undefined when the address cannot be read.
+ * The mock "Create mock" makes from an entry: switched off, that method, the exact host and path (no query), and one
+ * cue of its kind: an empty 200 text answer, or for a WebSocket or EventSource a stream with no steps that stays open.
+ * Undefined when the address cannot be read or does not fit the kind.
  */
-export function mockFromEntry(e: Pick<Stored, 'method' | 'url'>, id: string): MockDef | undefined {
+export function mockFromEntry(e: Pick<Stored, 'kind' | 'method' | 'url'>, id: string): MockDef | undefined {
   let u: URL;
   try {
     u = new URL(e.url);
   } catch {
     return undefined;
   }
-  if (u.protocol !== 'http:' && u.protocol !== 'https:') return undefined;
+  if (!(e.kind === 'websocket' ? ['ws:', 'wss:'] : ['http:', 'https:']).includes(u.protocol)) return undefined;
   return {
     id,
     name: `${e.method} ${u.host}${u.pathname}`.slice(0, 120),
     enabled: false,
     match: { methods: [e.method], url: { type: 'exact', value: `${u.origin}${u.pathname}` } },
-    sequence: { pick: 'order', cues: [{ type: 'response', status: 200, text: '' }] },
+    sequence: {
+      pick: 'order',
+      cues: [e.kind === 'websocket' || e.kind === 'eventsource' ? { type: 'stream', kind: e.kind, steps: [], end: 'never' } : { type: 'response', status: 200, text: '' }],
+    },
   };
 }
 
 /** What the panel shows after "Create mock": saved (switched off), or the errors. */
 export async function createFromEntry(
   save: (mock: MockDef) => Promise<StoreResult<unknown>>,
-  entry: Pick<Stored, 'method' | 'url'>,
+  entry: Pick<Stored, 'kind' | 'method' | 'url'>,
   id: string,
 ): Promise<{ ok: true; message: string } | { ok: false; errors: string[] }> {
   const mock = mockFromEntry(entry, id);
