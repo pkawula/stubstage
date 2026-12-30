@@ -1,0 +1,192 @@
+$ playwright test kept-choices bad-json check-follow ai-review odd-values editor check saving --trace off
+[1/190] e2e/ai-review.spec.ts:82:3 › AC-1, AC-3, AC-10, AC-13, AC-14: Review and Dropped › rows, chips, dropped disclosure, footer; again after reload; nothing written; keyboard order; axe
+[2/190] e2e/ai-review.spec.ts:150:3 › AC-1, AC-3, AC-10, AC-13, AC-14: Review and Dropped › a pack with nothing kept: "No scenarios to add", Dropped shows, Add is off, Try again works with no confirm
+[3/190] e2e/ai-review.spec.ts:164:3 › AC-5, AC-6, AC-7: Edit › a broken scenario opens with its problem kept on purpose; fixing it makes it valid; focus returns to Edit
+[4/190] e2e/ai-review.spec.ts:203:3 › AC-5, AC-6, AC-7: Edit › a problem left open asks "Save anyway", then the chip reads "Doesn't match"; a kept-on-purpose one reads "Breaks on purpose"
+[5/190] e2e/ai-review.spec.ts:233:3 › AC-5, AC-6, AC-7: Edit › Cancel and Back with unsaved changes ask; Discard drops the draft and leaves the pack; a clean Back does not ask
+[6/190] e2e/ai-review.spec.ts:264:1 › #247 AC-6: invalid text in a scenario makes Back and Cancel ask
+[7/190] e2e/ai-review.spec.ts:283:3 › AC-8, AC-9, AC-14: Add › a run on the fake provider, review, untick one, Add: scenes and marks in one write, Mocks tab, focus, announcement; the scenes play
+[8/190] e2e/ai-review.spec.ts:315:3 › AC-8, AC-9, AC-14: Add › a write that fails shows an alert; nothing is added; the pack and the ticks stay
+[9/190] e2e/ai-review.spec.ts:332:3 › AC-11: Try again › a confirm names N; Cancel keeps the review; Discard opens the form with the endpoint, kinds and count; no call
+[10/190] e2e/ai-review.spec.ts:356:3 › AC-12: the API file changed › a replaced file that no longer agrees: "Doesn't match" and unticked; Add counts the ticked ones
+[11/190] e2e/ai-review.spec.ts:371:3 › AC-12: the API file changed › no API file: "Not checked", Edit saves without a check, Add still works
+[12/190] e2e/ai-review.spec.ts:410:3 › #252: a kept edit › #252 AC-1: a name and an answer survive Mocks, Log and Import
+[13/190] e2e/ai-review.spec.ts:427:3 › #252: a kept edit › #252 AC-2, AC-11: it survives a panel close, in the form and as invalid JSON; a clean edit does not; only storage.session holds it
+[14/190] e2e/ai-review.spec.ts:461:3 › #252: a kept edit › #252 AC-3, AC-4, AC-12: saved after a reopen it changes only its scenario; Stay keeps it; Discard and Save leave nothing; ticks stay
+[15/190] e2e/ai-review.spec.ts:509:3 › #252: a kept edit › #252 AC-5, AC-7: another window: a changed pack keeps the edit; a replaced or discarded pack drops it, also from the Log tab
+[16/190] e2e/ai-review.spec.ts:533:3 › #252: a kept edit › #252 AC-8: a stored value that cannot open shows the list and is removed
+[17/190] e2e/ai-review.spec.ts:545:3 › #252: a kept edit › #252 AC-9: the Mocks draft and the review edit keep their own changes
+[18/190] e2e/ai-review.spec.ts:580:3 › #252: a kept edit › #252 AC-10: storage refuses the write: it is said, and the edit survives a tab change
+[19/190] e2e/ai-review.spec.ts:597:1 › #252 with #247: invalid JSON in a Body box, as the only change, survives Log and a panel close and stops Save
+[20/190] e2e/bad-json.spec.ts:57:1 › #235 AC-1 AC-2: the error stays over another change; a fix is stored
+[21/190] e2e/bad-json.spec.ts:73:1 › #235 AC-3: a box of a cue stays broken when an unrelated part changes
+[22/190] e2e/bad-json.spec.ts:95:1 › #235 AC-3 AC-9: a box of a change stays broken over unrelated parts, and goes with its type
+[23/190] e2e/bad-json.spec.ts:143:1 › #235 AC-4: the error moves with its cue through delete and move
+[24/190] e2e/bad-json.spec.ts:167:1 › #235 AC-5: the error goes with its deleted cue, also with equal bodies
+[25/190] e2e/bad-json.spec.ts:178:1 › #235 AC-6: a copy before moves the error; a copy of the broken cue has the last valid body
+[26/190] e2e/bad-json.spec.ts:191:3 › #235 AC-7: with equal bodies (null) invalid text never stays without its error
+[27/190] e2e/bad-json.spec.ts:191:3 › #235 AC-7: with equal bodies (a number) invalid text never stays without its error
+[28/190] e2e/bad-json.spec.ts:191:3 › #235 AC-7: with equal bodies (a string) invalid text never stays without its error
+[29/190] e2e/bad-json.spec.ts:212:1 › #235 AC-8 AC-11: two broken cues keep their own text and error, listed by their number now
+[30/190] e2e/bad-json.spec.ts:234:1 › #235 AC-9: a box that goes takes its error along; other errors stay
+[31/190] e2e/bad-json.spec.ts:273:1 › #235 AC-10: Fill body shows the filled body without an error; errors of later cues follow
+[32/190] e2e/bad-json.spec.ts:289:1 › #235 AC-10: Fill body with the same value as before clears the error too
+[33/190] e2e/bad-json.spec.ts:302:1 › #235 AC-10: a fix of the API check that rewrites a broken body drops its error
+[34/190] e2e/bad-json.spec.ts:313:1 › #235 AC-10: a fix that rewrites no body keeps the error of the cue now at that number
+[35/190] e2e/bad-json.spec.ts:329:1 › #235 AC-13: cues are added, copied, moved, deleted and retyped as before
+[36/190] e2e/bad-json.spec.ts:348:3 › #235 AC-14: Save and confirm refuses a broken box that is the only edit
+[37/190] e2e/bad-json.spec.ts:348:3 › #235 AC-14: Save and confirm refuses a broken box that is one of two edits
+[38/190] e2e/bad-json.spec.ts:366:1 › #235 AC-14: Save anyway after Save and confirm refuses a broken box
+[39/190] e2e/bad-json.spec.ts:385:3 › #235 AC-14: Save as a new mock refuses a broken box that is the only edit
+[40/190] e2e/bad-json.spec.ts:385:3 › #235 AC-14: Save as a new mock refuses a broken box that is one of two edits
+[41/190] e2e/bad-json.spec.ts:422:1 › #247 AC-1 AC-2: the text and its error come back after each tab; a save is refused until fixed
+[42/190] e2e/bad-json.spec.ts:438:1 › #247 AC-3: every JSON box comes back visible, each with its own text
+[43/190] e2e/bad-json.spec.ts:473:1 › #247 AC-4: a picked "JSON body" keeps its box although the last good value has the GraphQL shape
+[44/190] e2e/bad-json.spec.ts:493:1 › #247 AC-5 AC-6: invalid text alone is unsaved, comes back after a reopen, and Back asks
+[45/190] e2e/bad-json.spec.ts:524:1 › #247 AC-7: "Mock this request" in the Log saves the mock and leaves the invalid text open
+[46/190] e2e/bad-json.spec.ts:542:1 › #247 AC-7: "Show mocks" after an import leaves the invalid text open
+[47/190] e2e/bad-json.spec.ts:555:1 › #247 AC-8: after coming back the error follows its cue and goes with its box
+[48/190] e2e/bad-json.spec.ts:578:1 › #247 AC-8: after coming back, "Save and confirm", "Save anyway" and "Save as a new mock" are refused
+[49/190] e2e/bad-json.spec.ts:605:1 › #247 AC-9: "Edit as JSON" and "Load the saved one" drop the invalid text for good
+[50/190] e2e/check-follow.spec.ts:56:1 › #248 AC-1: after a move, up or down, Use changes only the cue of the problem
+[51/190] e2e/check-follow.spec.ts:67:1 › #248 AC-1: moving the other cue past the bad one
+[52/190] e2e/check-follow.spec.ts:76:1 › #248 AC-2: a copy or delete before the bad cue and a cue added at the end
+[53/190] e2e/check-follow.spec.ts:88:1 › #248 AC-3: a copy leaves the problem with the original; the next check lists the copy
+[54/190] e2e/check-follow.spec.ts:100:1 › #248 AC-4: a deleted cue takes its problems; Remove all cues takes all and Add cues brings none back
+[55/190] e2e/check-follow.spec.ts:121:1 › #248 AC-5: equal cues keep their own problem over a delete and a move
+[56/190] e2e/check-follow.spec.ts:133:1 › #248 AC-6: moves, copies and deletes in a row, also after a fix
+[57/190] e2e/check-follow.spec.ts:149:1 › #248 AC-7: another cue type drops its problems; another body kind drops the body ones, not the status one
+[58/190] e2e/check-follow.spec.ts:167:1 › #248 AC-8: an edit in place keeps the problem; Use works on the body as it is now
+[59/190] e2e/check-follow.spec.ts:177:1 › #248 AC-9: after a move, a fix clears only the error of the body it writes
+[60/190] e2e/check-follow.spec.ts:187:1 › #248 AC-9: a fix of the cue whose own text is broken replaces that text
+[61/190] e2e/check-follow.spec.ts:196:1 › #248 AC-10: in the JSON view, problems follow moved, added and deleted cues and stay over an edit in place
+[62/190] e2e/check-follow.spec.ts:210:1 › #248 AC-11: a cue moved and edited at once leaves the box; text that is not JSON changes nothing
+[63/190] e2e/check-follow.spec.ts:224:1 › #248 AC-12: Load the saved version follows the cues
+[64/190] e2e/check-follow.spec.ts:239:1 › #248 AC-13: Keep on purpose after a swap marks the status of its cue; Undo after another move removes it
+[65/190] e2e/check-follow.spec.ts:268:1 › #248 AC-14, AC-18: the box closes with its last problem, the buttons return, and a cue change never focuses it
+[66/190] e2e/check-follow.spec.ts:286:1 › #248 AC-15: the box of Save follows the cues; Save anyway stores the order as it is
+[67/190] e2e/check-follow.spec.ts:298:1 › #248 AC-15: the box of Save and confirm follows the cues; Save anyway there also confirms
+[68/190] e2e/check-follow.spec.ts:316:3 › #248 AC-16: with all kept on purpose, the box's Save lists a new problem first (from Save)
+[69/190] e2e/check-follow.spec.ts:316:3 › #248 AC-16: with all kept on purpose, the box's Save lists a new problem first (from Save and confirm)
+[70/190] e2e/check-follow.spec.ts:336:1 › #248 AC-17: in the editor of the AI review the box follows the cues; Save scenario stores them in the pack only
+[71/190] e2e/check.spec.ts:105:3 › AC-10: the import keeps the file › the empty Import screen says it, the checkbox is on above the footer, and 0 endpoints keeps the file only
+[72/190] e2e/check.spec.ts:133:3 › AC-10: the import keeps the file › importing endpoints with it on replaces the kept file; with it off nothing is kept
+[73/190] e2e/check.spec.ts:156:3 › AC-11, AC-12: the card and the labels › no API file: no card, no labels
+[74/190] e2e/check.spec.ts:164:3 › AC-11, AC-12: the card and the labels › the card counts the mocks that no longer match; one label per row; the note shows with "On purpose"
+[75/190] e2e/check.spec.ts:194:3 › AC-13, AC-14: the editor › Save with problems: the box names each field; Cancel keeps the draft; a fix and a mark, then Save
+[76/190] e2e/check.spec.ts:246:3 › AC-13, AC-14: the editor › Save anyway saves as it is; an enum fix uses the example; a mock with no problems saves as today
+[77/190] e2e/check.spec.ts:274:3 › AC-13, AC-14: the editor, with Save and confirm and Back › "Save and confirm" runs the check like Save; Save anyway there also confirms
+[78/190] e2e/check.spec.ts:295:3 › AC-13, AC-14: the editor, with Save and confirm and Back › a "Keep on purpose" not saved yet is an unsaved change: Back asks
+[79/190] e2e/check.spec.ts:322:3 › AC-15, AC-16, AC-17: replace, remove, delete, storage › Replace file opens a picker; a changed file updates the labels, keeps marks and shows "Changed"
+[80/190] e2e/check.spec.ts:345:3 › AC-15, AC-16, AC-17: replace, remove, delete, storage › an unreadable file shows the import error and keeps the old file; full storage keeps it too
+[81/190] e2e/check.spec.ts:362:3 › AC-15, AC-16, AC-17: replace, remove, delete, storage › Remove asks first, then deletes the file and marks; mocks stay
+[82/190] e2e/check.spec.ts:382:3 › AC-15, AC-16, AC-17: replace, remove, delete, storage › deleting a mock drops its marks
+[83/190] e2e/check.spec.ts:392:3 › AC-15, AC-16, AC-17: replace, remove, delete, storage › the card works by keyboard
+[84/190] e2e/editor.spec.ts:43:3 › AC-16: New mock › is a screen with six ways to start, each with what it does, and Record; Escape and Cancel go back and give focus back
+[85/190] e2e/editor.spec.ts:71:5 › AC-16: New mock › Answer it: opens a starting mock that is valid once the address is filled; Cancel saves nothing
+[86/190] e2e/editor.spec.ts:71:5 › AC-16: New mock › Answer in order: opens a starting mock that is valid once the address is filled; Cancel saves nothing
+[87/190] e2e/editor.spec.ts:71:5 › AC-16: New mock › Stream an answer: opens a starting mock that is valid once the address is filled; Cancel saves nothing
+[88/190] e2e/editor.spec.ts:71:5 › AC-16: New mock › Slow it down: opens a starting mock that is valid once the address is filled; Cancel saves nothing
+[89/190] e2e/editor.spec.ts:71:5 › AC-16: New mock › Make it fail: opens a starting mock that is valid once the address is filled; Cancel saves nothing
+[90/190] e2e/editor.spec.ts:71:5 › AC-16: New mock › Change what is sent: opens a starting mock that is valid once the address is filled; Cancel saves nothing
+[91/190] e2e/editor.spec.ts:104:3 › AC-17: the form › edits name, scene, methods, address, pick and cues with every field, and hides what does not apply
+[92/190] e2e/editor.spec.ts:194:3 › AC-17: the form › the last cue cannot be deleted; repeat, a random delay, after and the real server go to the file
+[93/190] e2e/editor.spec.ts:216:3 › AC-17: the form › changes to the request body and to the answer: replace, JSON Patch and Merge Patch; bad JSON stays in its box and blocks the save
+[94/190] e2e/editor.spec.ts:251:3 › AC-17: the form › redirect, address, query and header changes are only in the JSON view; nothing shows them as a form
+[95/190] e2e/editor.spec.ts:275:3 › AC-17: the form › a stream cue has its own form (gh-21), and the cue next to it saves as before
+[96/190] e2e/editor.spec.ts:301:3 › AC-18: Edit as JSON › edits the whole mock; form and back change nothing; the parts the form does not show are kept
+[97/190] e2e/editor.spec.ts:333:3 › AC-18: Edit as JSON › bad JSON stays in the box with its error; the form refuses until it is fixed; nothing is saved
+[98/190] e2e/editor.spec.ts:365:3 › AC-19: save checks with the loader › errors show beside their field and in a summary, the first field gets focus; a saved mock works on the open page within 1 second
+[99/190] e2e/editor.spec.ts:397:3 › AC-19: save checks with the loader › an empty box for a required number is an error at its field, not a crash
+[100/190] e2e/editor.spec.ts:411:3 › AC-20: drafts › shows Unsaved; leaving asks save, discard or stay; the draft is only in storage.session
+[101/190] e2e/editor.spec.ts:445:3 › AC-20: drafts › a draft stays through a panel tab or browser tab change, and comes back after the panel is closed and opened again
+[102/190] e2e/editor.spec.ts:480:3 › AC-20: drafts › a draft in the JSON view comes back in the JSON view, bad JSON included
+[103/190] e2e/editor.spec.ts:494:3 › AC-20: drafts › says so when a draft cannot be kept
+[104/190] e2e/editor.spec.ts:518:3 › AC-21: changed or deleted elsewhere › a mock changed elsewhere: nothing is overwritten; Load the saved one, or Save as a new mock
+[105/190] e2e/editor.spec.ts:539:3 › AC-21: changed or deleted elsewhere › Load the saved one replaces the draft with what is saved
+[106/190] e2e/editor.spec.ts:554:3 › AC-21: changed or deleted elsewhere › the banner never shows after the editor's own Save or Save as a new mock
+[107/190] e2e/editor.spec.ts:593:3 › AC-21: changed or deleted elsewhere › a mock deleted elsewhere: no Load the saved one; Save as a new mock still works
+[108/190] e2e/editor.spec.ts:613:3 › AC-22: Start from cue 1, Last played, Create mock › marks the cue that last answered in this tab; Start from cue 1 restarts this mock in this tab only
+[109/190] e2e/editor.spec.ts:634:3 › AC-22: Start from cue 1, Last played, Create mock › the mark goes on reload and on an edit
+[110/190] e2e/editor.spec.ts:651:3 › AC-22: Start from cue 1, Last played, Create mock › Mock this request in the log opens the new mock in the editor
+[111/190] e2e/editor.spec.ts:684:3 › AC-23 and AC-24: the editor looks right and is accessible › axe finds nothing in any state of the editor, light and dark
+[112/190] e2e/editor.spec.ts:720:3 › AC-23 and AC-24: the editor looks right and is accessible › keyboard: the editor works by keyboard, every control shows a focus outline, and nothing is cut off at 320 px and 160 px
+[113/190] e2e/editor.spec.ts:761:3 › AC-23 and AC-24: the editor looks right and is accessible › the editor follows the system colors live: the Last played mark is the limelight, text areas use the code color
+[114/190] e2e/editor.spec.ts:819:9 › #167: JSON editor scroll and select-all › AC-2/3/6: typing does not move the panel (320px, page scrolls, keyboard)
+[115/190] e2e/editor.spec.ts:819:9 › #167: JSON editor scroll and select-all › AC-2/3/6: typing does not move the panel (320px, page scrolls, agent)
+[116/190] e2e/editor.spec.ts:819:9 › #167: JSON editor scroll and select-all › AC-2/3/6: typing does not move the panel (320px, box scrolls, keyboard)
+[117/190] e2e/editor.spec.ts:819:9 › #167: JSON editor scroll and select-all › AC-2/3/6: typing does not move the panel (320px, box scrolls, agent)
+[118/190] e2e/editor.spec.ts:846:5 › #167: JSON editor scroll and select-all › AC-4: select-all in the box selects only its text (320px)
+[119/190] e2e/editor.spec.ts:861:5 › #167: JSON editor scroll and select-all › AC-5: an agent clicks in, selects all and types new JSON (320px)
+[120/190] e2e/editor.spec.ts:819:9 › #167: JSON editor scroll and select-all › AC-2/3/6: typing does not move the panel (420px, page scrolls, keyboard)
+[121/190] e2e/editor.spec.ts:819:9 › #167: JSON editor scroll and select-all › AC-2/3/6: typing does not move the panel (420px, page scrolls, agent)
+[122/190] e2e/editor.spec.ts:819:9 › #167: JSON editor scroll and select-all › AC-2/3/6: typing does not move the panel (420px, box scrolls, keyboard)
+[123/190] e2e/editor.spec.ts:819:9 › #167: JSON editor scroll and select-all › AC-2/3/6: typing does not move the panel (420px, box scrolls, agent)
+[124/190] e2e/editor.spec.ts:846:5 › #167: JSON editor scroll and select-all › AC-4: select-all in the box selects only its text (420px)
+[125/190] e2e/editor.spec.ts:861:5 › #167: JSON editor scroll and select-all › AC-5: an agent clicks in, selects all and types new JSON (420px)
+[126/190] e2e/editor.spec.ts:879:5 › #167: JSON editor scroll and select-all › AC-3: the off-site warning and the JSON error coming and going do not move the box (320px)
+[127/190] e2e/editor.spec.ts:879:5 › #167: JSON editor scroll and select-all › AC-3: the off-site warning and the JSON error coming and going do not move the box (420px)
+[128/190] e2e/editor.spec.ts:898:5 › #167: JSON editor scroll and select-all › no sideways overflow in the JSON view with the off-site warning and the JSON error showing (320px)
+[129/190] e2e/editor.spec.ts:898:5 › #167: JSON editor scroll and select-all › no sideways overflow in the JSON view with the off-site warning and the JSON error showing (160px)
+[130/190] e2e/editor.spec.ts:914:3 › #167: JSON editor scroll and select-all › AC-7: outside a text field select-all still selects the page, and the box stays resizable
+[131/190] e2e/kept-choices.spec.ts:93:1 › #254 AC-1 AC-3: Keep on purpose after "Save as a new mock" is stored for the new mock by one Save
+[132/190] e2e/kept-choices.spec.ts:107:1 › #254 AC-2: Keep on purpose, Undo and a fix are off while "Save as a new mock" writes
+[133/190] e2e/kept-choices.spec.ts:124:1 › #254 AC-2 AC-3: Keep on purpose before "Save as a new mock" is stored by that click
+[134/190] e2e/kept-choices.spec.ts:142:3 › #254 AC-3: with the old mock deleted elsewhere, no mark with its id is stored (Keep before)
+[135/190] e2e/kept-choices.spec.ts:142:3 › #254 AC-3: with the old mock deleted elsewhere, no mark with its id is stored (Keep after)
+[136/190] e2e/kept-choices.spec.ts:158:1 › #254 AC-4: the new mock gets the stored mark too; the old mock keeps its own only
+[137/190] e2e/kept-choices.spec.ts:168:1 › #254 AC-4: an Undo before "Save as a new mock" leaves the mark with the old mock only
+[138/190] e2e/kept-choices.spec.ts:179:1 › #254 AC-5: the box is about the new mock: no Cancel / Save anyway, a fix acts on it, none without problems
+[139/190] e2e/kept-choices.spec.ts:196:1 › #254 AC-5: no box when what was saved has no problem
+[140/190] e2e/kept-choices.spec.ts:205:1 › #254 AC-6: a refused or failed "Save as a new mock" stores nothing and keeps the choices
+[141/190] e2e/kept-choices.spec.ts:232:1 › #257 AC-7: a name change and Keep on purpose come back after Log, Import and AI; Save stores both
+[142/190] e2e/kept-choices.spec.ts:246:1 › #257 AC-8: they come back after the panel is closed and opened
+[143/190] e2e/kept-choices.spec.ts:259:1 › #257 AC-9: Undo of a stored mark comes back; Save stops at it and Save anyway removes the mark
+[144/190] e2e/kept-choices.spec.ts:275:1 › #257 AC-11: a new mock with a choice shows the box again, and Save stores it
+[145/190] e2e/kept-choices.spec.ts:299:1 › #257 AC-12: after coming back a choice follows its cue, in the form and the JSON view; Save stores the status of its cue
+[146/190] e2e/kept-choices.spec.ts:328:1 › #257 AC-13: Save and confirm stores the choices too
+[147/190] e2e/kept-choices.spec.ts:343:1 › #257 AC-14: a choice alone is unsaved: chip, session, Play again, Last played, Back, Log and Show mocks
+[148/190] e2e/kept-choices.spec.ts:384:1 › #257 AC-15: Keep then Undo, and Undo then Keep of a stored mark, leave nothing unsaved
+[149/190] e2e/kept-choices.spec.ts:399:1 › #257 AC-16: a failed save keeps the choices; after Save or Discard none is left
+[150/190] e2e/kept-choices.spec.ts:428:1 › #257 AC-17: a draft of an older version opens with the stored marks and is not changed
+[151/190] e2e/kept-choices.spec.ts:441:1 › #257 AC-19: with a value the check cannot read, the editor opens and the choice shows once the mock is valid
+[152/190] e2e/kept-choices.spec.ts:454:1 › #257 AC-20: storage refuses the draft: it is said, and the choice survives a tab change
+[153/190] e2e/kept-choices.spec.ts:465:1 › #257 AC-21: the API file loads after the draft: nothing is lost, also by a Save before it loads
+[154/190] e2e/kept-choices.spec.ts:485:1 › #257 AC-22: marks changed elsewhere stay; only the chosen problems change
+[155/190] e2e/kept-choices.spec.ts:543:3 › #257 AC-10: in the AI review, Keep on purpose comes back (tab); Save scenario writes the pack only
+[156/190] e2e/kept-choices.spec.ts:565:3 › #257 AC-10: in the AI review, Undo of a stored mark comes back (tab); Save anyway removes it
+[157/190] e2e/kept-choices.spec.ts:543:3 › #257 AC-10: in the AI review, Keep on purpose comes back (reopen); Save scenario writes the pack only
+[158/190] e2e/kept-choices.spec.ts:565:3 › #257 AC-10: in the AI review, Undo of a stored mark comes back (reopen); Save anyway removes it
+[159/190] e2e/kept-choices.spec.ts:587:1 › #257 AC-14: Add in the AI review leaves a Mocks draft whose only change is a choice
+[160/190] e2e/odd-values.spec.ts:64:5 › #253 AC-1 AC-2: a cue of null keeps the editor and Save names it (without an API file)
+[161/190] e2e/odd-values.spec.ts:64:5 › #253 AC-1 AC-2: a cue of 5 keeps the editor and Save names it (without an API file)
+[162/190] e2e/odd-values.spec.ts:64:5 › #253 AC-1 AC-2: a cue of "x" keeps the editor and Save names it (without an API file)
+[163/190] e2e/odd-values.spec.ts:64:5 › #253 AC-1 AC-2: a cue of [] keeps the editor and Save names it (without an API file)
+[164/190] e2e/odd-values.spec.ts:64:5 › #253 AC-1 AC-2: a cue of null keeps the editor and Save names it (with an API file)
+[165/190] e2e/odd-values.spec.ts:64:5 › #253 AC-1 AC-2: a cue of 5 keeps the editor and Save names it (with an API file)
+[166/190] e2e/odd-values.spec.ts:64:5 › #253 AC-1 AC-2: a cue of "x" keeps the editor and Save names it (with an API file)
+[167/190] e2e/odd-values.spec.ts:64:5 › #253 AC-1 AC-2: a cue of [] keeps the editor and Save names it (with an API file)
+[168/190] e2e/odd-values.spec.ts:77:3 › #253 AC-3 AC-4: after a reload the draft with a null cue opens again, then Save
+[169/190] e2e/odd-values.spec.ts:77:3 › #253 AC-3 AC-4: after a reload the draft with a null cue opens again, then Discard
+[170/190] e2e/odd-values.spec.ts:104:1 › #253 AC-3: a stuck draft in the shape from before the update (no `bad`), put in storage.session before the panel opens, opens
+[171/190] e2e/odd-values.spec.ts:139:1 › #253 AC-5: an odd value anywhere the editor reads keeps it, and Save names the field
+[172/190] e2e/odd-values.spec.ts:159:1 › #253 AC-6: an id that cannot become text on a mock with a redirect
+[173/190] e2e/odd-values.spec.ts:175:3 › #253 AC-7: Use fixes the text and drops that problem only, with a null cue
+[174/190] e2e/odd-values.spec.ts:175:3 › #253 AC-7: Use fixes the text and drops that problem only, with a null stream step
+[175/190] e2e/odd-values.spec.ts:175:3 › #253 AC-7: Use fixes the text and drops that problem only, with match.methods [null]
+[176/190] e2e/odd-values.spec.ts:175:3 › #253 AC-7: Use fixes the text and drops that problem only, with match.url.value 5
+[177/190] e2e/odd-values.spec.ts:199:5 › #253 AC-8: the box's Save after Save and confirm refuses a null cue
+[178/190] e2e/odd-values.spec.ts:199:5 › #253 AC-8: the box's Save anyway after Save and confirm refuses a null cue
+[179/190] e2e/odd-values.spec.ts:199:5 › #253 AC-8: the box's Save after Save and confirm refuses text that is not JSON
+[180/190] e2e/odd-values.spec.ts:199:5 › #253 AC-8: the box's Save anyway after Save and confirm refuses text that is not JSON
+[181/190] e2e/odd-values.spec.ts:224:1 › #253 AC-9: a null cue in the editor of the AI review
+[182/190] e2e/odd-values.spec.ts:258:1 › #253 AC-10: Play again shows for a mock with a stream cue, also next to a null cue
+[183/190] e2e/saving.spec.ts:39:1 › AC-8: a mock that is off, or in a scene that is off, is not used and its data never reaches the page
+[184/190] e2e/saving.spec.ts:61:1 › AC-9: saved data and working mocks survive a service worker restart
+[185/190] e2e/saving.spec.ts:87:1 › AC-9: saved data survives a browser restart and mocks work
+[186/190] e2e/saving.spec.ts:109:1 › AC-10: an open page uses changes within 1 second, keeps cue positions of unchanged mocks, restarts the others
+[187/190] e2e/saving.spec.ts:153:1 › AC-11: two panels changing different items both keep their change; an outdated edit is refused
+[188/190] e2e/saving.spec.ts:176:1 › AC-13: broken or newer stored data gives the page no mocks, shows the warning and is never overwritten
+[189/190] e2e/saving.spec.ts:195:1 › AC-19: page URL is the address of the frame that makes the request
+[190/190] e2e/saving.spec.ts:207:1 › data written without a page copy gets one from the worker and then works
+  190 passed (6.0m)
