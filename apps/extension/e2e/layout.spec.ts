@@ -1,4 +1,4 @@
-import type { Page, Worker } from '@playwright/test';
+import type { Locator, Page, Worker } from '@playwright/test';
 import { expect, file, seed } from './fixtures';
 import { cue, mock, open, reply, test } from './rig';
 import { axeBoth, clipping, CLIPS_ON_PURPOSE, HAR, importInput, m, OPENAPI, panelFor, panelTab, popupFor, scenes, settingsPage, shot, speak, stream, two } from './layout';
@@ -162,6 +162,101 @@ test.describe('AC-4, AC-11: Settings', () => {
     await expect(newer.getByRole('alert')).toHaveCount(1);
     await check(worker, newer, 'settings-problem', SETTINGS);
   });
+});
+
+// #271: two layout faults of the side panel, in the shipped languages.
+
+/** The height and width of a button, and the width of the content of its bar. */
+const measure = (button: Locator) =>
+  button.evaluate((el) => {
+    const bar = el.parentElement!;
+    const css = getComputedStyle(bar);
+    return { height: el.getBoundingClientRect().height, width: el.getBoundingClientRect().width, content: bar.clientWidth - parseFloat(css.paddingLeft) - parseFloat(css.paddingRight) };
+  });
+const usual = async (button: Locator) => {
+  const box = await measure(button);
+  expect(Math.abs(box.height - 44), `height ${box.height}`).toBeLessThanOrEqual(1);
+  expect(Math.abs(box.width - box.content), `width ${box.width} of ${box.content}`).toBeLessThanOrEqual(1);
+};
+
+test('#271 AC-8: "Confirm import" has the usual height, with and without the hint', async ({ context, worker, rig }) => {
+  await open(context, worker, rig, []);
+  const p = await panelFor(context, worker, rig.url + '/');
+  await p.setViewportSize({ width: 360, height: 900 });
+  await panelTab(p, 'Import').click();
+  const away = m('away', { request: { redirect: `${rig.two}/api/echo` } });
+  const upload = (data: unknown) => importInput(p).setInputFiles({ name: 'in.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(data)) });
+  await upload(file([away]));
+  await expect(p.getByText('1 mock will wait for your confirm, switched off.')).toBeVisible();
+  const confirm = p.getByRole('button', { name: /^Confirm import/ });
+  await usual(confirm);
+  await shot(p, 'confirm-with-hint');
+  await p.getByRole('button', { name: /Remove/ }).first().click();
+  await upload(file([m('plain')]));
+  await expect(p.locator('.sheet-foot .hint')).toHaveCount(0);
+  await usual(confirm);
+});
+
+test('#271 AC-9: the create button under a hint has the usual height', async ({ context, worker, rig }) => {
+  await open(context, worker, rig, []);
+  const p = await panelFor(context, worker, rig.url + '/');
+  await p.setViewportSize({ width: 360, height: 900 });
+  await panelTab(p, 'Import').click();
+  await importInput(p).setInputFiles({ name: 'log.har', mimeType: 'application/json', buffer: Buffer.from(HAR) });
+  await expect(p.locator('.har-row')).toHaveCount(3);
+  for (const box of await p.locator('.har-row input[type=checkbox]').all()) await box.uncheck();
+  const create = p.locator('.sheet-foot:has(> .hint) > button');
+  await expect(create).toBeDisabled();
+  await usual(create);
+  await shot(p, 'har-nothing-picked');
+});
+
+test('#271 AC-10: a bar without a hint keeps two buttons on one row, and wraps them when there is no room', async ({ context, worker, rig }) => {
+  await open(context, worker, rig, [m('a')]);
+  const p = await panelFor(context, worker, rig.url + '/');
+  const tops = () => p.locator('.p-foot button').evaluateAll((all) => all.map((b) => Math.round(b.getBoundingClientRect().top)));
+  await p.setViewportSize({ width: 360, height: 900 });
+  await expect(p.locator('.p-foot button')).toHaveCount(2);
+  const wide = await tops();
+  expect(wide[0]).toBe(wide[1]);
+  await p.setViewportSize({ width: 240, height: 900 });
+  const narrow = await tops();
+  expect(narrow[1]).toBeGreaterThan(narrow[0]!);
+});
+
+test('#271 AC-11: each tab name is on one line at 360 and 345 px, in every language, with each tab selected', async ({ context, worker, rig }) => {
+  await open(context, worker, rig, [m('a')]);
+  const p = await panelFor(context, worker, rig.url + '/');
+  const tabs = p.locator('.panel > .tabs [role=tab]');
+  await expect(tabs).toHaveCount(4);
+  const bad: string[] = [];
+  const seen: string[] = [];
+  for (const lang of ['en', 'de', 'es', 'ja', 'pl']) {
+    await speak(worker, p, lang);
+    for (const width of [360, 345]) {
+      await p.setViewportSize({ width, height: 900 });
+      for (let selected = 0; selected < 4; selected++) {
+        await tabs.nth(selected).click();
+        await expect(tabs.nth(selected)).toHaveAttribute('aria-selected', 'true');
+        const names = await tabs.evaluateAll((all) =>
+          all.map((el) => {
+            const range = document.createRange();
+            range.selectNodeContents(el);
+            const lines = new Set([...range.getClientRects()].map((r) => Math.round(r.top))).size;
+            return { name: el.textContent ?? '', lines, cut: el.scrollWidth > el.clientWidth, width: Math.round(el.getBoundingClientRect().width * 10) / 10 };
+          }),
+        );
+        const where = `${lang} ${width}px, tab ${selected + 1} selected`;
+        seen.push(`${where}: ${names.map((n) => `${n.name} ${n.width}`).join(' | ')}`);
+        bad.push(...names.filter((n) => n.lines !== 1 || n.cut).map((n) => `${where}: "${n.name}" ${n.lines} lines${n.cut ? ', cut' : ''}`));
+        const over = await p.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+        if (over > 0) bad.push(`${where}: the page scrolls sideways by ${over}px`);
+        if (selected === 2) await shot(p, `tabs-${lang}-${width}`);
+      }
+    }
+  }
+  if (process.env.LAYOUT_SHOTS) console.log(seen.join('\n'));
+  expect(bad).toEqual([]);
 });
 
 test('the allowlist of text that is cut on purpose has a reason for every entry', () => {

@@ -835,7 +835,10 @@ export type Text = {
     imported: (params: { added: string | number; replaced: string | number; copied: string | number; skipped: string | number }) => string;
     rowOn: string;
     rowOff: string;
-    choice: (params: { kind: string | number; name: string | number }) => string;
+    row: (params: { kind: "mock" | "scene" | "other"; state: string | number; status: "new" | "same" | "different" | "other" }) => string;
+    choice: (params: { kind: "mock" | "scene" | "other"; name: string | number }) => string;
+    choiceOption: (params: { choice: "add" | "skip" | "replace" | "other" }) => string;
+    noSceneNote: string;
     addAsCopy: string;
     importFile: string;
     drop: string;
