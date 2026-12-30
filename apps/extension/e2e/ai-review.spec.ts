@@ -593,3 +593,41 @@ test.describe('#252: a kept edit', () => {
     await expect(alert).toBeVisible();
   });
 });
+
+test('#252 with #247: invalid JSON in a Body box, as the only change, survives Log and a panel close and stops Save', async ({ context, worker, rig }) => {
+  const { pack, a } = await twoPacks();
+  const p = await reviewTab(context, worker, rig, { pack });
+  await openEdit(p, a.name);
+  const body = p.getByLabel('Body (JSON)', { exact: true });
+  const kept = () => worker.evaluate(async (k) => JSON.stringify((await chrome.storage.session.get(k))[k]) ?? '', KEPT);
+  const broken = async () => {
+    await expect(body).toHaveValue('{"id":');
+    await expect(body).toHaveAccessibleDescription(/^Not valid JSON/);
+    await expect(unsavedChip(p)).toBeVisible();
+  };
+  // a fix the API file accepts: the answer as it was, one string changed
+  const fixed = JSON.parse(await body.inputValue()) as Record<string, unknown>;
+  const key = Object.keys(fixed).find((k) => typeof fixed[k] === 'string')!;
+  fixed[key] = 'fixed by hand';
+  await body.fill('{"id":');
+  await broken();
+  await tab(p, 'Log');
+  await tab(p, 'AI');
+  await broken();
+  await expect.poll(kept).toContain('Not valid JSON');
+  await reopen(p);
+  await broken();
+  // refused: the broken box takes the focus and the pack is as it was
+  await p.getByRole('button', { name: r.save }).click();
+  await expect(body).toBeFocused();
+  await broken();
+  expect(await pendingPack(worker)).toEqual(pack);
+  await body.fill(JSON.stringify(fixed));
+  await p.getByRole('button', { name: r.save }).click();
+  await expect(p.getByRole('button', { name: r.editLabel({ name: a.name }) })).toBeFocused();
+  const saved = await pendingPack(worker);
+  expect(JSON.stringify(saved.scenarios[0])).toContain('fixed by hand');
+  expect(saved.scenarios.slice(1)).toEqual(pack.scenarios.slice(1));
+  await expect.poll(() => keptEdit(worker)).toBeUndefined();
+  expect(await worker.evaluate(async () => JSON.stringify(await chrome.storage.session.get()))).not.toMatch(/ai-draft|stubstage:draft|Not valid JSON|fixed by hand/);
+});
