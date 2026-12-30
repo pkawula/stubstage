@@ -115,7 +115,7 @@ export function CheckBox({ mode, name, mock, result, marks, busy, onFix, onMark,
           <button className="secondary" disabled={busy} onClick={onCancel}>
             {text.common.cancel}
           </button>
-          <button disabled={busy} onClick={() => onSave(open > 0)}>
+          <button data-once disabled={busy} onClick={() => onSave(open > 0)}>
             {open > 0 ? text.check.saveAnyway : text.common.save}
           </button>
         </div>

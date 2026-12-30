@@ -8,7 +8,7 @@ import { text } from '../shared/text/text';
 import { checkText, scenarioWords } from '../shared/text/compose';
 import { expect, file, seed, stored, type Page, type Worker } from './fixtures';
 import { test } from './rig';
-import { clickAs, tripleOver } from './series';
+import { clickAs, dblclickLeft, tripleOver, watchWrites } from './series';
 
 // Issue 35: the review of a pending pack (AiDropped), the edit of one scenario (AiEdit), Add, Try again, a changed API file.
 // Packs are built from the #34 recorded fixtures; the one run goes through the #34 fake provider. No network, no key.
@@ -778,4 +778,103 @@ test.describe('issue 259: a double click on a dialog button', () => {
     await expect(preview(p)).toBeVisible();
     expect(await get(worker, 'testAiCalls')).toBeUndefined();
   });
+});
+
+test.describe('issue 260: a double click on Save', () => {
+  const saveButton = (p: Page) => p.getByRole('button', { name: r.save, exact: true });
+  const box = (p: Page) => p.locator('.check-box');
+  const anyway = (p: Page) => box(p).getByRole('button', { name: text.check.saveAnyway });
+  const editButton = (p: Page, name: string) => p.getByRole('button', { name: r.editLabel({ name }) });
+  const feedback = (p: Page) => p.getByRole('heading', { name: text.feedback.title });
+  /** Time for a click that should do nothing to show what it did. */
+  const settle = (p: Page) => p.waitForTimeout(500);
+  /** The first scenario open in the editor, changed in the JSON view. */
+  const editing = async (context: BrowserContext, worker: Worker, rig: { url: string }, change: (mock: Record<string, unknown>) => void, size = { width: 420, height: 920 }) => {
+    const pack = await packOf(named('users-default.json'));
+    const a = pack.scenarios[0]!;
+    const p = await reviewTab(context, worker, rig, { pack });
+    await p.setViewportSize(size);
+    await openEdit(p, a.name);
+    await jsonEdit(p, change);
+    return { p, pack, a };
+  };
+  const noName = (m: Record<string, unknown>) => delete bodyOf(m).name;
+  const rename = (m: Record<string, unknown>) => (m.name = 'Changed name');
+  const stopped = async (p: Page, worker: Worker, pack: PendingPack) => {
+    await expect(anyway(p)).toBeVisible();
+    await settle(p);
+    await expect(box(p)).toBeFocused();
+    await expect(feedback(p)).toHaveCount(0);
+    expect(await pendingPack(worker)).toEqual(pack);
+  };
+  const listShows = async (p: Page, n: number, name: string) => {
+    await expect(heading(p, n)).toBeVisible();
+    await settle(p);
+    await expect(p.getByRole('dialog')).toHaveCount(0);
+    await expect(feedback(p)).toHaveCount(0);
+    await expect(editButton(p, name)).toBeFocused();
+  };
+
+  test('#260 AC-1: a double click on Save with a problem shows the box and saves nothing', async ({ context, worker, rig }) => {
+    const { p, pack } = await editing(context, worker, rig, noName);
+    await saveButton(p).dblclick();
+    await stopped(p, worker, pack);
+  });
+
+  test('#260 AC-1: the left of Save in a small panel does not open Send feedback', async ({ context, worker, rig }) => {
+    const { p, pack } = await editing(context, worker, rig, noName, { width: 360, height: 600 });
+    await dblclickLeft(saveButton(p));
+    await stopped(p, worker, pack);
+  });
+
+  test('#260 AC-6: a double and a triple click on Save without problems save once and press nothing in the list', async ({ context, worker, rig }) => {
+    const { p, pack } = await editing(context, worker, rig, rename);
+    const writes = await watchWrites(p, PENDING, true);
+    await clickAs(p, saveButton(p), 1, 2, 3);
+    await writes.release();
+    await expect(heading(p, pack.scenarios.length)).toBeVisible();
+    await clickAs(p, p.getByRole('button', { name: text.ai.tryAgain }), 2, 3);
+    await listShows(p, pack.scenarios.length, 'Changed name');
+    expect(await writes.count()).toBe(1);
+  });
+
+  test('#260 AC-8: a separate click on Save while the save runs writes nothing', async ({ context, worker, rig }) => {
+    const { p, pack } = await editing(context, worker, rig, rename);
+    const writes = await watchWrites(p, PENDING, true);
+    await clickAs(p, saveButton(p), 1);
+    await clickAs(p, saveButton(p), 1);
+    await settle(p);
+    await writes.release();
+    await listShows(p, pack.scenarios.length, 'Changed name');
+    expect(await writes.count()).toBe(1);
+  });
+
+  for (const kept of [false, true]) {
+    const which = kept ? '"Save" with the problem kept on purpose' : '"Save anyway"';
+    const open = async (context: BrowserContext, worker: Worker, rig: { url: string }) => {
+      const at = await editing(context, worker, rig, noName);
+      await saveButton(at.p).click();
+      await expect(anyway(at.p)).toBeVisible();
+      if (kept) await box(at.p).getByRole('button', { name: text.check.keepOnPurpose }).click();
+      return { ...at, button: kept ? box(at.p).getByRole('button', { name: text.common.save, exact: true }) : anyway(at.p) };
+    };
+
+    test(`#260 AC-7: a double click on ${which} saves once and leaves the list`, async ({ context, worker, rig }) => {
+      const { p, pack, a, button } = await open(context, worker, rig);
+      const writes = await watchWrites(p, PENDING);
+      await button.dblclick();
+      await listShows(p, pack.scenarios.length, a.name);
+      expect(await writes.count()).toBe(1);
+    });
+
+    test(`#260 AC-7: later clicks of ${which} press nothing in the list`, async ({ context, worker, rig }) => {
+      const { p, pack, a, button } = await open(context, worker, rig);
+      const writes = await watchWrites(p, PENDING);
+      await clickAs(p, button, 1);
+      await expect(heading(p, pack.scenarios.length)).toBeVisible();
+      await clickAs(p, p.getByRole('button', { name: text.ai.tryAgain }), 2, 3);
+      await listShows(p, pack.scenarios.length, a.name);
+      expect(await writes.count()).toBe(1);
+    });
+  }
 });

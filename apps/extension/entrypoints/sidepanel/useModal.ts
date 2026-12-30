@@ -1,16 +1,19 @@
 import { useEffect, useRef } from 'react';
 
 // A modal dialog closes on the first click of a double click, and the rest of the series would land on what shows below (#259).
+// A save button acts once, and saving can move the page under the pointer (#260): such a button opts in with `data-once`, on it or around it.
 // Later clicks are told by the browser's own count (`detail` > 1), so there is no waiting time, and keys (0) are never touched.
 
-/** The dialog whose button got the first click of the running series, if any. */
+/** Where the running series got its first click: a `data-once` button, or the dialog around another button. */
 let pressed: Element | null = null;
 
 function dropRestOfSeries(e: MouseEvent) {
   if (e.detail <= 1) {
-    if (e.type === 'mousedown') pressed = (e.target as Element).closest('button')?.closest('dialog') ?? null;
-  } else if (pressed && !pressed.isConnected) {
-    // The press too: it is what moves focus to a field and opens a select.
+    if (e.type !== 'mousedown') return;
+    const button = (e.target as Element).closest('button');
+    pressed = button?.closest('[data-once]') ? button : (button?.closest('dialog') ?? null);
+  } else if (pressed && (pressed.tagName === 'BUTTON' || !pressed.isConnected)) {
+    // A button drops them wherever they land; a dialog only once it is gone. The press too: it is what moves focus to a field and opens a select.
     e.preventDefault();
     e.stopPropagation();
   }
