@@ -209,6 +209,23 @@ test.describe('AC-3, AC-6, AC-7: the timeline', () => {
     await expect(savedNote(p)).toBeVisible();
   });
 
+  test('#267 AC-10: with no steps, the "ends at once" line shows only for an ending that ends the stream, and follows the choice at once', async ({ context, worker, rig }) => {
+    await open(context, worker, rig, [streamMock('s', '/api/s', stream({ kind: 'websocket', format: undefined, steps: [], end: 'never' }))]);
+    const p = await panelFor(context, worker, rig.url + '/');
+    await openMock(p, 's');
+    const line = editor(p).getByText('No steps yet. The stream ends at once');
+    const end = editor(p).getByLabel(/After the last step/);
+    await expect(end.locator('option:checked')).toHaveText('Stay open');
+    await expect(editor(p).getByRole('button', { name: 'Add step' })).toBeVisible();
+    await expect(line).toHaveCount(0);
+    await end.selectOption({ label: 'Close' });
+    await expect(line).toBeVisible();
+    await end.selectOption({ label: 'Stay open' });
+    await expect(line).toHaveCount(0);
+    await end.selectOption({ label: 'Fail' });
+    await expect(line).toBeVisible();
+  });
+
   test('an empty timeline says so; 200 steps stay usable: typing updates within 100 ms', async ({ context, worker, rig }) => {
     const many = Array.from({ length: 200 }, (_, i) => ({ do: 'send', text: `m${i}` }));
     await open(context, worker, rig, [streamMock('empty', '/api/e', stream({ steps: [] })), streamMock('many', '/api/m', stream({ steps: many }))]);

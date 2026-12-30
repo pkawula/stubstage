@@ -863,7 +863,8 @@ for (const [first, second, kind, label, scheme] of [
       await expect(editor.getByRole('radio', { name: label, exact: true })).toBeChecked();
       await expect(editor.getByLabel(/After the last step/).locator('option:checked')).toHaveText('Stay open');
       await expect(editor.getByRole('button', { name: 'Add step' })).toBeVisible();
-      await expect(editor.getByText('No steps')).toBeVisible();
+      // AC-10: it stays open, so the editor must not say the stream ends at once.
+      await expect(editor.getByText('No steps yet')).toHaveCount(0);
       await expect(bed.getByText('Not saved')).toHaveCount(0);
       const data = (await stored(worker)) as { mocks: { id: string; enabled: boolean; match: unknown; sequence: unknown }[] };
       expect(data.mocks).toHaveLength(1);
