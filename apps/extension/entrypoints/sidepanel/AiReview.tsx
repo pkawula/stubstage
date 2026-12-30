@@ -2,11 +2,11 @@ import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import type { MockDef } from '@stubstage/core/format';
 import { stableJson } from '@stubstage/core/ai-payload';
 import { cleanNote, standInMock, type Kind, type PendingPack } from '@stubstage/core/ai-scenarios';
-import { discardPending, updatePending } from '../../shared/ai-pending';
-import { addThenClear, defaultTicks, editedPack, formOf, marksOfScenario, mockOf, retryView, reviewView, scenesToAdd, ticksAfterApi, type Chip, type RowView } from '../../shared/ai-review-view';
+import { discardPending } from '../../shared/ai-pending';
+import { addThenClear, defaultTicks, formOf, marksOfScenario, mockOf, retryView, reviewView, saveScenario, scenesToAdd, ticksAfterApi, type Chip, type RowView } from '../../shared/ai-review-view';
 import type { RunForm } from '../../shared/ai-run-view';
 import type { KeptApi, KeptFiles } from '../../shared/api-check';
-import type { Draft, J } from '../../shared/editor';
+import type { J } from '../../shared/editor';
 import type { LocalArea } from '../../shared/off';
 import { nameOf } from '../../shared/ai-settings-view';
 import { problemOf } from '../../shared/panel-view';
@@ -19,7 +19,8 @@ import { AiErrorBox, type useConnection } from './AiParts';
 import { AiNote } from './AiNote';
 import { AiPreview } from './AiPreview';
 import type { AiRunFlow } from './ai-run-flow';
-import { Editor } from './Editor';
+import { Editor, type SetDraft } from './Editor';
+import type { ReviewEdit } from './hooks';
 import { useLanguage } from '../../shared/language-react';
 
 const t = text.ai.gen.reviewScreen;
@@ -46,7 +47,7 @@ function Row({ row, ticked, onTick, onEdit }: { row: RowView; ticked: boolean; o
  * Design AiDropped and AiEdit (#35): what the AI wrote and what it dropped, an edit of any kept scenario in the mock editor, and
  * the ones the user ticks becoming scenes. Nothing is written to the mocks until Add; an edit changes the pending pack only.
  */
-export function AiReview({ pack, api, focus, flow, conn, site, onAdded, onRetry }: { pack: PendingPack; api: KeptApi | undefined; focus: boolean; flow: AiRunFlow; conn: ReturnType<typeof useConnection>; site?: Site; onAdded: (firstMock: string, scenes: number) => void; onRetry: (form: RunForm) => void }) {
+export function AiReview({ pack, api, focus, flow, review, conn, site, onAdded, onRetry }: { pack: PendingPack; api: KeptApi | undefined; focus: boolean; flow: AiRunFlow; review: ReviewEdit; conn: ReturnType<typeof useConnection>; site?: Site; onAdded: (firstMock: string, scenes: number) => void; onRetry: (form: RunForm) => void }) {
   const language = useLanguage(); // the words of the view follow the language
   const view = useMemo(() => (void language, reviewView(pack, api)), [pack, api, language]);
   // A retry round replaces this screen with the progress screen: what was ticked comes back, and the new scenarios start ticked.
@@ -57,7 +58,16 @@ export function AiReview({ pack, api, focus, flow, conn, site, onAdded, onRetry 
     const known = new Set(m.known);
     return new Set([...m.ticked.filter((id) => view.rows.some((r) => r.id === id)), ...defaultTicks(view).filter((id) => !known.has(id))]);
   });
-  const [draft, setDraft] = useState<Draft>();
+  // The open edit is held in the panel (#252). One of another pack never shows: scenario ids repeat.
+  const { setEdit } = review;
+  const draft = review.edit?.packId === pack.packId ? review.edit.draft : undefined;
+  const setDraft: SetDraft = (next) =>
+    setEdit((old) => {
+      const mine = old?.packId === pack.packId ? old : undefined;
+      if (typeof next !== 'function') return next ? { packId: pack.packId, draft: next } : mine ? undefined : old;
+      const d = next(mine?.draft);
+      return d === mine?.draft ? old : d && { packId: pack.packId, draft: d };
+    });
   const [error, setError] = useState<string>();
   const [busy, setBusy] = useState(false);
   const [added, setAdded] = useState(false);
@@ -128,6 +138,11 @@ export function AiReview({ pack, api, focus, flow, conn, site, onAdded, onRetry 
             {error}
           </p>
         )}
+        {review.kept && (
+          <p role="alert" className="notice bad">
+            {review.kept}
+          </p>
+        )}
         <Editor
           draft={draft}
           setDraft={setDraft}
@@ -149,8 +164,8 @@ export function AiReview({ pack, api, focus, flow, conn, site, onAdded, onRetry 
           ai={{
             chip: row.chip,
             save: async (mock: MockDef, marks, result): Promise<StoreResult<unknown>> => {
-              const r = await updatePending(local(), (cur) => editedPack(cur, editing.id, mock, marks, result));
-              return r === 'saved' ? { ok: true, value: undefined } : { ok: false, error: { type: 'write-failed', message: r === 'gone' ? t.gone : text.ai.gen.keepFailed } };
+              const r = await saveScenario(local(), pack.packId, editing.id, mock, marks, result);
+              return r === 'saved' ? { ok: true, value: undefined } : { ok: false, error: { type: 'write-failed', message: r === 'failed' ? text.ai.gen.keepFailed : t.gone } };
             },
           }}
         />
