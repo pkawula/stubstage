@@ -909,6 +909,8 @@
     "record.again": "3a32b23fb22b",
     "record.recorded": "c4ae24be3289",
     "record.recording": "94d3f5faf99a",
+    "record.ready": "62914573d32e",
+    "record.readyEmpty": "feff256c7da0",
     "record.sequence": "f2c4bc2c23a5",
     "record.streamSteps": "6fcbba7dc8af",
     "record.streamCut": "cb27e3aa77cf",
@@ -1393,7 +1395,9 @@
   "stillFlagged": {},
   "unchecked": [
     "log.anyAnswer",
-    "record.startHint"
+    "record.startHint",
+    "record.ready",
+    "record.readyEmpty"
   ],
   "machineSince": []
 }

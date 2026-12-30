@@ -1107,6 +1107,8 @@ export type Text = {
     again: string;
     recorded: (params: { host: string | number }) => string;
     recording: string;
+    ready: (params: { back: string | number }) => string;
+    readyEmpty: string;
     sequence: (params: { n: string | number }) => string;
     streamSteps: (params: { n: number }) => string;
     streamCut: (params: { n: number }) => string;
