@@ -318,7 +318,7 @@ test('#235 AC-10: a fix that rewrites no body keeps the error of the cue now at 
   await p.getByRole('button', { name: 'Open g' }).click();
   const use = editor(p).getByRole('button', { name: 'Use 49.9' });
   await expect(use).toBeVisible();
-  // The check box still names cue 1, where the other cue is now.
+  // The other cue takes number 1: the check box follows its own cue to number 2 (#248).
   await menu(p, 2, 'Move up');
   await breakIt(body(p, 1));
   await use.click();

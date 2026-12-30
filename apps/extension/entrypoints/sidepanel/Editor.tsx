@@ -4,6 +4,7 @@ import { applyFix, type MockCheck, type Problem } from '@stubstage/core/check';
 import type { Chip } from '../../shared/ai-review-view';
 import { kindOfMock, markOf, openProblems, sameMark, type KeptFiles, type Mark } from '../../shared/api-check';
 import { checkOne } from '../../shared/api-keep';
+import { followCheck } from '../../shared/check-follow';
 import { idOf } from './fields';
 import { bodyMatchType, conflictOf, cuesOf, describe, getIn, isDirty, keptBad, loaderErrors, parseText, pretty, saveErrors, withBad, type Bad, type BodyMatch, type Draft, type FieldError, type J } from '../../shared/editor';
 import { warnView } from '../../shared/network-view';
@@ -124,8 +125,11 @@ export function Editor({ draft, setDraft, file, locked, tabId, played, save, onL
     setBlocked(undefined);
     setDraft((old) => (mine(old) ? fn(old!) : old));
   };
+  /** The check box follows the cues of the draft as they become `mock` (#248). */
+  const follow = (mock: J) => setCheck((old) => old && followCheck(old, draft.mock, mock));
   const change = (mock: J, reshape?: boolean) => {
     // A box that stays over a reshape keeps its mistake, also at a new cue number (#235).
+    follow(mock);
     edit((d) => (reshape ? withBad({ ...d, mock }, keptBad(d.bad ?? {}, d.mock, mock)) : { ...d, mock }));
   };
   const setBad = (path: string, next: Bad | undefined) =>
@@ -176,6 +180,7 @@ export function Editor({ draft, setDraft, file, locked, tabId, played, save, onL
   const typeJson = (value: string) => {
     const p = parseText(value);
     if (p.ok && !deepEqual(p.value, draft.mock)) setHeld(undefined);
+    if (p.ok) follow(p.value);
     edit((d) => ({ ...d, text: value, mock: p.ok ? p.value : d.mock }));
   };
 
@@ -232,8 +237,7 @@ export function Editor({ draft, setDraft, file, locked, tabId, played, save, onL
     const cues = base.sequence.cues.map((c, i) => (i === p.cue && c.type === 'response' ? { ...c, json: applyFix(c.json, p.fix!) } : c));
     const mock = { ...base, sequence: { ...base.sequence, cues } } as MockDef;
     const result = run(mock);
-    // The fix rewrites the body of a response cue only, and text typed over the old one goes. The check box may be older than a
-    // move or delete, so the cue at this number can be of another type: its box stays.
+    // The fix rewrites the body of a response cue only, and text typed over the old one goes.
     if (base.sequence.cues[p.cue]?.type === 'response') setBad(`sequence.cues.${p.cue}.json`, undefined);
     edit((d) => ({ ...d, mock: mock as unknown as J, ...(d.view === 'json' ? { text: pretty(mock as unknown as J) } : {}) }));
     if (result) setCheck({ ...check, mock, result });
@@ -273,6 +277,7 @@ export function Editor({ draft, setDraft, file, locked, tabId, played, save, onL
     if (!saved) return;
     setSubmitted(false);
     setHeld(undefined);
+    follow(saved);
     edit((d) => withBad({ ...d, start: saved, mock: saved, ...(d.view === 'json' ? { text: pretty(saved) } : {}) }, {}));
   };
   const restart = async () => {
@@ -495,7 +500,7 @@ export function Editor({ draft, setDraft, file, locked, tabId, played, save, onL
             setCheck(undefined);
             setBackTick((n) => n + 1);
           }}
-          onSave={() => void (check.confirm !== undefined ? confirmTo(check.confirm, true) : submit(true))}
+          onSave={(anyway) => void (check.confirm !== undefined ? confirmTo(check.confirm, anyway) : submit(anyway))}
         />
       )}
       {check?.mode !== 'save' && (
