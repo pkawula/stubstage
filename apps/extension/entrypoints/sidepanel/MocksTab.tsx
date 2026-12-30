@@ -103,10 +103,15 @@ function SceneHead({ group, locked, save, ask }: { group: Group; locked: boolean
     setEditing(false);
     requestAnimationFrame(() => head.current?.querySelector<HTMLElement>('[data-more]')?.focus());
   };
+  /** A rename is running: a second one would be refused as a conflict (#265). */
+  const writing = useRef(false);
   const rename = async () => {
     const next = name.trim();
-    if (next === '') return;
-    if (await save(() => store().updateScene(scene, { ...scene, name: next }))) done();
+    if (next === '' || writing.current) return;
+    writing.current = true;
+    const ok = await save(() => store().updateScene(scene, { ...scene, name: next }));
+    writing.current = false;
+    if (ok) done();
   };
   return (
     <div className="ghead" ref={head}>
@@ -122,7 +127,9 @@ function SceneHead({ group, locked, save, ask }: { group: Group; locked: boolean
             {text.mocks.sceneName}
             <input autoFocus dir="auto" value={name} onChange={(e) => setName(e.target.value)} />
           </label>
-          <button type="submit">{text.common.save}</button>
+          <button type="submit" data-once>
+            {text.common.save}
+          </button>
           <button type="button" className="secondary" onClick={done}>
             {text.common.cancel}
           </button>
@@ -200,10 +207,15 @@ export function MocksTab({ file, locked, query, setQuery, onOpen, onNew, restore
     to?.focus({ preventScroll: true });
   };
   const doomed = asking?.kind === 'mock' ? file?.mocks.find((m) => m.id === asking.id) : undefined;
+  /** A scene is being added: a second submit would add it again (#265). */
+  const creating = useRef(false);
   const addScene = async () => {
     const name = sceneName.trim();
-    if (name === '') return;
-    if (await save(() => store().createScene({ id: crypto.randomUUID(), name, enabled: true }))) {
+    if (name === '' || creating.current) return;
+    creating.current = true;
+    const ok = await save(() => store().createScene({ id: crypto.randomUUID(), name, enabled: true }));
+    creating.current = false;
+    if (ok) {
       setAdding(false);
       setSceneName('');
     }
@@ -276,7 +288,7 @@ export function MocksTab({ file, locked, query, setQuery, onOpen, onNew, restore
                 {text.mocks.newSceneName}
                 <input autoFocus dir="auto" value={sceneName} onChange={(e) => setSceneName(e.target.value)} />
               </label>
-              <button type="submit" disabled={locked}>
+              <button type="submit" data-once disabled={locked}>
                 {text.common.add}
               </button>
               <button type="button" className="secondary" onClick={() => setAdding(false)}>

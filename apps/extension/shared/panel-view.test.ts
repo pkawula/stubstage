@@ -79,9 +79,31 @@ describe('listView', () => {
     expect(v.state).toBe('list');
     expect(v.groups[0]!.size).toBe(0);
   });
-  it('keeps the move targets when a search hides neighbours', () => {
-    const rows = listView(f, '/api/e').groups.flatMap((g) => g.rows);
-    expect(rows.map((r) => [r.id, r.up])).toEqual([['e', 3]]);
+  const search = file([mock('aa1'), mock('bb'), mock('aa2'), mock('aa3')]);
+  const moves = (f: MockFile, q: string) => listView(f, q).groups.flatMap((g) => g.rows.map((r) => [r.id, r.up, r.down]));
+  it('#273 AC-6: up goes above the previous visible mock', () => {
+    expect(moves(search, 'aa')[1]).toEqual(['aa2', 0, 3]);
+  });
+  it('#273 AC-7: down goes below the next visible mock', () => {
+    expect(moves(search, 'aa')[0]).toEqual(['aa1', undefined, 2]);
+  });
+  it('#273 AC-8: the first and last visible mock of a group have no further move, and a move stays in the group', () => {
+    expect(moves(search, 'aa')[2]).toEqual(['aa3', 2, undefined]);
+    expect(moves(search, 'aa2')).toEqual([['aa2', undefined, undefined]]);
+    expect(moves(f, '/api/e')).toEqual([['e', undefined, undefined]]);
+    const two = file([mock('x1', { sceneId: 's1' }), mock('n'), mock('x2', { sceneId: 's2' }), mock('x3', { sceneId: 's1' })], f.scenes);
+    expect(moves(two, 'x')).toEqual([['x1', undefined, 3], ['x3', 0, undefined], ['x2', undefined, undefined]]);
+  });
+  it('#273 AC-9: a scene moves past the next visible scene; the first and last visible have no further move', () => {
+    const scenes = ['S1', 'S2', 'S3'].map((id) => ({ id, name: id, enabled: true }));
+    const three = file([mock('aa1', { sceneId: 'S1' }), mock('bb', { sceneId: 'S2' }), mock('aa3', { sceneId: 'S3' }), mock('aa4')], scenes);
+    const at = (q: string) => listView(three, q).groups.filter((g) => g.scene).map((g) => [g.name, g.sceneUp, g.sceneDown]);
+    expect(at('aa')).toEqual([['S1', undefined, 2], ['S3', 0, undefined]]);
+    expect(at('bb')).toEqual([['S2', undefined, undefined]]);
+  });
+  it('#273 AC-10: a search of only spaces keeps every move target', () => {
+    const all = (q: string) => listView(f, q).groups.map((g) => [g.sceneUp, g.sceneDown, g.rows.map((r) => [r.up, r.down])]);
+    expect(all('  ')).toEqual(all(''));
   });
   it('stays quick with 500 mocks', () => {
     const big = file(Array.from({ length: 500 }, (_, i) => mock(`m${i}`)));
