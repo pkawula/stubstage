@@ -463,6 +463,71 @@ test.describe('AC-16 and AC-17: the side panel', () => {
     await expect(bed.getByText(/never keeps headers, bodies or response data/)).toBeVisible();
     await expect(bed.getByText(/Secrets in the path, or under other names, are not hidden/)).toBeVisible();
   });
+
+  /** Picks POST on a log that has one POST request. */
+  const pickPost = async (bed: Page) => {
+    await expect(rows(bed)).toHaveCount(1);
+    await bed.getByLabel('Method').selectOption('POST');
+    await expect(rows(bed)).toHaveCount(1);
+  };
+
+  test('#266 AC-1, AC-2: a picked method stays shown after Clear and a request of another method, until "Any method" is picked', async ({ context, worker, rig }) => {
+    const page = await open(context, worker, rig, [], '/m266');
+    const tab = await tabOf(worker, rig.url + '/m266');
+    await page.evaluate((b) => fetch(`${b}/api/echo?post=1`, { method: 'POST', body: 'x' }), rig.url);
+    await waitSeen(worker, tab, 1);
+    const bed = await panel(context, worker, tab);
+    const box = bed.getByLabel('Method');
+    await pickPost(bed);
+    await pick(bed, LOG_MENU, 'Clear');
+    await expect(bed.getByText('No requests yet')).toBeVisible();
+    await expect(box).toHaveValue('POST');
+    await expect(box.locator('option:checked')).toHaveText('POST');
+    await page.evaluate((b) => fetch(`${b}/api/echo?get=1`), rig.url);
+    await expect(bed.getByText('No requests fit the filter')).toBeVisible();
+    await expect(box).toHaveValue('POST');
+    await expect(box.locator('option:checked')).toHaveText('POST');
+    await expect(rows(bed)).toHaveCount(0);
+    await box.selectOption({ label: 'Any method' });
+    await expect(rows(bed)).toHaveCount(1);
+    await expect(rows(bed).first()).toContainText('get=1');
+    await expect(box.locator('option:checked')).toHaveText('Any method');
+    await expect(box.locator('option')).toHaveText(['Any method', 'GET']);
+  });
+
+  test('#266 AC-3: a picked method stays shown when the panel follows a tab whose log does not have it', async ({ context, worker, rig }) => {
+    await seed(worker, file([]));
+    /** The page of the tab `make` opens. */
+    const opened = async <T,>(make: () => Promise<T>) => {
+      const event = context.waitForEvent('page');
+      const made = await make();
+      const page = await event;
+      await page.waitForLoadState();
+      return { page, made };
+    };
+    const first = await opened(() => worker.evaluate(async (u) => (await chrome.windows.create({ url: u, focused: true }))!.id!, `${rig.url}/first266`));
+    const win = first.made;
+    const second = await opened(() => worker.evaluate(async ([w, u]) => (await chrome.tabs.create({ windowId: w as number, url: u as string, active: false })).id!, [win, `${rig.url}/second266`] as const));
+    const tabA = await tabOf(worker, rig.url + '/first266');
+    await first.page.evaluate((b) => fetch(`${b}/api/echo?post=1`, { method: 'POST', body: 'x' }), rig.url);
+    await waitSeen(worker, tabA, 1);
+    await second.page.evaluate((b) => fetch(`${b}/api/echo?get=1`), rig.url);
+    await waitSeen(worker, second.made, 1);
+    await worker.evaluate((t) => chrome.tabs.update(t, { active: true }), tabA);
+    // The panel is in a window of its own, so it does not become the tab it follows.
+    const { page: bed } = await opened(() => worker.evaluate(async (u) => void (await chrome.windows.create({ url: u })), `chrome-extension://${extensionId(worker)}/sidepanel.html?window=${win}`));
+    await bed.getByRole('tab', { name: 'Log' }).click();
+    const box = bed.getByLabel('Method');
+    await pickPost(bed);
+    await worker.evaluate((t) => chrome.tabs.update(t, { active: true }), second.made);
+    await expect(bed.getByText('No requests fit the filter')).toBeVisible();
+    await expect(box).toHaveValue('POST');
+    await expect(box.locator('option:checked')).toHaveText('POST');
+    await expect(rows(bed)).toHaveCount(0);
+    await box.selectOption({ label: 'Any method' });
+    await expect(rows(bed)).toHaveCount(1);
+    await expect(rows(bed).first()).toContainText('get=1');
+  });
 });
 
 // Issue 166: Copy as JSON and Export JSON.

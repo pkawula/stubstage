@@ -47,6 +47,20 @@ describe('AC-16 the list', () => {
   });
 });
 
+describe('issue 266: the methods offered by the filter', () => {
+  const offered = (entries: Stored[], method: string) => viewOf(record(entries), { ...NO_FILTER, method }).methods;
+  const list = [e(1, { method: 'PUT' }), e(2), e(3, { method: 'PUT' }), e(4)];
+  it('#266 AC-4: a picked method that no entry has is offered too, sorted, each once (also with an empty log)', () => {
+    expect(offered(list, 'POST')).toEqual(['GET', 'POST', 'PUT']);
+    expect(offered([], 'POST')).toEqual(['POST']);
+  });
+  it('#266 AC-5: with no method filter, or one that is in the log, only the methods of the log are offered', () => {
+    expect(offered(list, '')).toEqual(['GET', 'PUT']);
+    expect(offered(list, 'PUT')).toEqual(['GET', 'PUT']);
+    expect(offered([], '')).toEqual([]);
+  });
+});
+
 describe('AC-14 the panel draws at most 200 rows', () => {
   it('cuts to the newest 200 of 1,000', () => {
     const v = viewOf(record(Array.from({ length: 1000 }, (_, i) => e(i + 1))), NO_FILTER);

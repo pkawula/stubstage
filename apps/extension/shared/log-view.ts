@@ -46,7 +46,7 @@ export interface LogView {
   dropped: number;
   /** Missed requests in the log (not filtered). */
   missed: number;
-  /** The methods in the log, for the filter. */
+  /** The methods in the log, and the picked one, for the filter. */
   methods: string[];
 }
 
@@ -59,7 +59,8 @@ export function viewOf(record: LogRecord, filter: LogFilter): LogView {
     seen: record.seen,
     dropped: record.dropped,
     missed: record.entries.filter((e) => e.who === 'missed').length,
-    methods: [...new Set(record.entries.map((e) => e.method))].sort(),
+    // The picked one stays offered when no entry has it: without its option the box would show "Any method".
+    methods: [...new Set([...record.entries.map((e) => e.method), ...(filter.method === '' ? [] : [filter.method])])].sort(),
   };
 }
 
