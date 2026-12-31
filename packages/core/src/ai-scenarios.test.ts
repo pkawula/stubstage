@@ -971,6 +971,31 @@ describe('#288 repair of fixed values', () => {
       expect(!r.ok && r.failure).toMatchObject({ field: 'a', rule: 'enum' });
     }
   });
+  it('#288 AC-5 AC-10: a property named `body` is not the whole body', () => {
+    const schema = obj({ title: { type: 'string' }, body: { type: 'string' }, source: { const: 'server' } });
+    for (const source of [{ source: 'ai' }, {}]) {
+      const r = tried(schema, { title: 't', ...source }, broken('body', 'required'), 'missing');
+      expect(keptBody(r)).toEqual({ title: 't', source: 'server' });
+    }
+    // The property itself, broken on purpose, keeps its value; so does what is in it.
+    const inner = obj({ body: obj({ k: { const: 'K' } }), o: { const: 1 } });
+    expect(keptBody(tried(inner, { body: { k: 'x' }, o: 2 }, broken('body.k', 'const')))).toEqual({ body: { k: 'x' }, o: 1 });
+    // Without such a property, `body` still means the whole body.
+    const whole = tried(obj({ o: { const: 1 } }), { o: 2 }, broken('body', 'required'));
+    expect(!whole.ok && whole.failure).toMatchObject({ field: 'o', rule: 'const' });
+    // A repair on a `body` property does not throw the others away, and another problem is still the one named.
+    const two = obj({ body: { enum: ['b'] }, source: { const: 'server' }, n: { type: 'integer' } });
+    const other = tried(two, { body: 'x', source: 'ai', n: 'no' }, {}, 'normal');
+    expect(!other.ok && other.failure).toMatchObject({ field: 'n', rule: 'type' });
+    expect(keptBody(tried(two, { body: 'x', source: 'ai', n: 1 }, {}, 'normal'))).toEqual({ body: 'b', source: 'server', n: 1 });
+  });
+  it('#288 AC-12: a rule only the put-in value breaks is never named, on the same field or another', () => {
+    const same = tried(obj({ a: { type: 'string', enum: ['xy'], minLength: 5 } }), { a: 'zzzzzz' });
+    expect(!same.ok && same.failure).toMatchObject({ field: 'a', rule: 'enum' });
+    const elsewhere = { ...obj({ kind: { enum: ['a'] }, n: { type: 'integer' } }), if: { properties: { kind: { const: 'a' } } }, then: { properties: { n: { minimum: 5 } } } };
+    const r = tried(elsewhere, { kind: 'z', n: 1 }, {}, 'normal');
+    expect(!r.ok && r.failure).toMatchObject({ field: 'kind', rule: 'enum' });
+  });
   it('#288 AC-13: no request holds an allowed value or a repaired body, across retries and a retry round', async () => {
     // The object value breaks its own schema, so a problem would name a key of the inserted value.
     const secret = ep(obj({ source: { const: 'PLANTED-CONST' }, mode: { enum: ['PLANTED-ENUM'] }, gone: { const: 'PLANTED-GONE' }, meta: { enum: [{ PLANTEDKEY: 1 }], type: 'object', additionalProperties: false }, total: { type: 'integer' } }, ['total', 'gone']));

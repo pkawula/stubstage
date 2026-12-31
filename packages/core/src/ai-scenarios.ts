@@ -1,5 +1,6 @@
-import { applyFix, checkMock, type ApiEndpoint, type CheckText, type Problem, type Rule } from './check';
+import { applyFix, checkMock, declaresProperty, type ApiEndpoint, type CheckText, type Problem, type Rule } from './check';
 import type { CueDef, MockDef, MockFile } from './format';
+import { listedResponse } from './link';
 import { buildAiPayload, stableJson } from './ai-payload';
 import { sitePageUrl } from './site-url';
 
@@ -355,8 +356,14 @@ function streamCue(endpoint: ApiEndpoint, status: number, steps: { text: string;
 
 // --- Fixed values (#288) ---
 
-/** `field` is `of` or lies inside it. */
-const within = (field: string, of: string): boolean => of === 'body' || field === of || field.startsWith(`${of}.`) || field.startsWith(`${of}[`);
+/** `field` is `of` or lies inside it, as names: the whole body (`body`) is judged by the caller. */
+const within = (field: string, of: string): boolean => field === of || field.startsWith(`${of}.`) || field.startsWith(`${of}[`);
+
+/** Whether `path` is `of` or lies inside it. */
+const under = (path: readonly (string | number)[] | undefined, of: readonly (string | number)[]): boolean => !!path && of.every((key, i) => path[i] === key);
+
+/** The key of a problem, to see whether a second check found one the first did not. */
+const problemKey = (p: Problem): string => `${p.cue}\u0000${p.field}\u0000${p.rule}`;
 
 /** A copy of `made` with the allowed value of each problem put in. A stream step with nothing to put in keeps its text. */
 function putFixed(made: Made, problems: readonly Problem[]): Made {
@@ -456,12 +463,20 @@ export function tryCheck(raw: unknown, slot: Slot, ctx: CheckContext): Tried {
   // Fixed values the AI was never shown are put in here (#288), but not in, or around, the field it broke on purpose.
   // A left-out field in a missing or edge answer not marked broken stays out: the gap may be what the scenario is about.
   const gapMayBeMeant = marked === 'valid' && (slot.kind === 'missing' || slot.kind === 'edge');
-  const fixes = checked.problems.filter((p) => p.fixed && !(p.rule === 'required' && gapMayBeMeant) && !(marked === 'broken' && (within(p.field, bField) || within(bField, p.field))));
+  // `breaksField: "body"` is the whole body, unless the answer's schema has a property of that name.
+  const head = cues[0];
+  const wholeBody = bField === 'body' && head?.type === 'response' && !declaresProperty(listedResponse(endpoint, head.status)?.schema, 'body');
+  const meant = (p: Problem) => marked === 'broken' && (wholeBody || p.path?.length === 0 || within(p.field, bField) || within(bField, p.field));
+  const fixes = checked.problems.filter((p) => p.fixed && !(p.rule === 'required' && gapMayBeMeant) && !meant(p));
   if (fixes.length > 0) {
     const repaired = putFixed(made, fixes);
     const again = check(repaired);
-    // A problem inside a value that was put in would name parts of the API file in a retry: then judge the answer as written.
-    const inserted = again.checked.problems.some((p) => fixes.some((f) => f.cue === p.cue && p.field !== f.field && within(p.field, f.field)));
+    // What only the put-in value breaks (a problem at or inside it, or one the answer did not have) would tell a retry about the
+    // API file: then judge the answer as written.
+    const before = new Set(checked.problems.map(problemKey));
+    const inserted = again.checked.problems.some(
+      (p) => !before.has(problemKey(p)) || fixes.some((f) => f.cue === p.cue && under(p.path, f.fixed!.step === undefined ? f.fixed!.path : [f.fixed!.step, ...f.fixed!.path])),
+    );
     if (!inserted) {
       made = repaired;
       ({ checked, types } = again);

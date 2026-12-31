@@ -163,6 +163,8 @@ export interface Problem {
   message: string;
   detail?: string;
   fix?: Fix;
+  /** Where in the body the problem is (#288): `field` cannot tell a property named `body` from the whole body. In a stream it starts with the step's index. Not set for `status` and WebSocket problems. */
+  path?: (string | number)[];
   /** `enum` / `const`, and `required` of a field with such a schema: the allowed value the AI scenarios put in (#288); the editor offers `fix`, not this. A stream step is text: `step` names it, `asText` says the text itself is the value. */
   fixed?: { path: (string | number)[]; value: unknown; step?: number; asText?: true };
 }
@@ -421,6 +423,11 @@ interface RawError {
 }
 
 function describe(e: RawError, p: Prepared, body: unknown, text: CheckText, endpointExample: unknown): Omit<Problem, 'cue' | 'status'> | undefined {
+  const found = problemOf(e, p, body, text, endpointExample);
+  return found && { path: typedPath(body, e.instanceLocation), ...found };
+}
+
+function problemOf(e: RawError, p: Prepared, body: unknown, text: CheckText, endpointExample: unknown): Omit<Problem, 'cue' | 'status'> | undefined {
   const path = typedPath(body, e.instanceLocation);
   const rule = RULES[e.keyword];
 
@@ -435,7 +442,7 @@ function describe(e: RawError, p: Prepared, body: unknown, text: CheckText, endp
     const at = fieldOf([...path, name]);
     // `contains` is not looked into: a value put there could change which items match.
     const found = e.keywordLocation.includes('/contains/') ? undefined : fixedFor(p.root, [...path, name], endpointExample);
-    return { field: at, rule: 'required', message: text.required(at), ...(found ? { fixed: { path: [...path, name], value: found.value } } : {}) };
+    return { field: at, path: [...path, name], rule: 'required', message: text.required(at), ...(found ? { fixed: { path: [...path, name], value: found.value } } : {}) };
   }
   const field = fieldOf(path);
   const value = valueAt(body, path);
@@ -499,6 +506,11 @@ function partsOf(root: Obj, node: unknown, seen: Set<unknown> = new Set()): Obj[
   seen.add(node);
   const more = [...(typeof node.$ref === 'string' ? [lookupRef(root, node.$ref)] : []), ...(Array.isArray(node.allOf) ? node.allOf : [])];
   return [node, ...more.flatMap((m) => partsOf(root, m, seen))];
+}
+
+/** Whether the body schema names a property `name` at its top. */
+export function declaresProperty(schema: Obj | undefined, name: string): boolean {
+  return !!schema && partsOf(schema, schema).some((n) => isObj(n.properties) && Object.hasOwn(n.properties, name));
 }
 
 /** The schemas a value's parts give its member `key`. */
@@ -631,6 +643,7 @@ function prefixed(found: Found, prefix: string): Found {
     const out = { ...p, field: under(prefix, p.field) };
     delete out.fix;
     delete out.fixed;
+    delete out.path;
     return out;
   });
   return { problems, skipped: found.skipped.map((f) => under(prefix, f)) };
@@ -690,8 +703,13 @@ function checkStreamSteps(cue: StreamCue, stream: NonNullable<ApiResponse['strea
     const found = checkBody(target.schema!, value, undefined, withPrefix(text, `steps[${i}]`));
     const r = prefixed(found, `steps[${i}]`);
     const asText = value === step.text ? { asText: true as const } : {};
-    // `prefixed` drops `fixed` (WebSocket steps have no use for it); put it back with the step it belongs to.
-    out.problems.push(...r.problems.map((p, n) => (found.problems[n]!.fixed ? { ...p, fixed: { ...found.problems[n]!.fixed!, step: i, ...asText } } : p)));
+    // `prefixed` drops `path` and `fixed` (WebSocket steps have no use for them); put them back with the step they belong to.
+    out.problems.push(
+      ...r.problems.map((p, n) => {
+        const { path = [], fixed } = found.problems[n]!;
+        return { ...p, path: [i, ...path], ...(fixed ? { fixed: { ...fixed, step: i, ...asText } } : {}) };
+      }),
+    );
     out.skipped.push(...r.skipped);
   });
   return out;
