@@ -657,9 +657,12 @@
     "share.pathSaved": "3271f25e3148",
     "share.pathImport": "52c8f798de8e",
     "share.imported": "3b4480aa9a94",
-    "share.rowOn": "db3d405b1067",
-    "share.rowOff": "da7a68734367",
-    "share.choice": "1c9a696dcadd",
+    "share.row": "838ee4073524",
+    "share.choice": "d42944fb6689",
+    "share.choiceOption": "90bf10d627e0",
+    "share.noSceneNote": "90367cf44ee3",
+    "share.change": "af616d9be388",
+    "share.securityMark": "16e2bbbf3fdc",
     "share.addAsCopy": "1da7f6321930",
     "share.importFile": "059f8e35fb8d",
     "share.drop": "454f5619ba96",
@@ -1341,14 +1344,6 @@
     "share.exportWarning": {
       "round": "retranslated",
       "reason": "“valores y cuerpos de cabeceras” makes bodies belong to headers; say “valores de cabeceras y cuerpos”."
-    },
-    "share.rowOn": {
-      "round": "retranslated",
-      "reason": "“sí” is inconsistent with on/off elsewhere (common.on “Activado”); use “activado”."
-    },
-    "share.rowOff": {
-      "round": "retranslated",
-      "reason": "“no” is inconsistent with on/off elsewhere (common.off “Desactivado”); use “desactivado”."
     },
     "importer.waitNote": {
       "round": "retranslated",

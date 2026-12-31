@@ -6,6 +6,7 @@ import {
   planImport,
   previewImport,
   MAX_IMPORT_BYTES,
+  NO_SCENE_NOTE,
   problem,
   tooBig,
   type Choice,
@@ -16,6 +17,7 @@ import {
 import { DropFile } from './DropFile';
 import type { Done } from './import-done';
 import { useLanguage } from './language-react';
+import { NetworkLines } from './NetworkLines';
 import { warnView } from './network-view';
 import { text as ui } from './text/text';
 import { problemOf } from './panel-view';
@@ -154,23 +156,19 @@ export function MockPreview({ m }: { m: MockImport }) {
     const warnId = `import-warn-${item.key.replace(/[^A-Za-z0-9_-]/g, '_')}`;
     return (
       <li key={item.key} className="mock">
-        <strong>{item.name}</strong> <span className="muted">({item.kind}, {item.enabled ? ui.share.rowOn : ui.share.rowOff}, {item.status})</span>
+        <strong>{item.name}</strong> <span className="muted">{ui.share.row({ kind: item.kind, on: item.enabled, status: item.status })}</span>
         <select aria-label={ui.share.choice({ kind: item.kind, name: item.name })} aria-describedby={warn ? warnId : undefined} value={chosen} disabled={options.length === 1} onChange={(e) => m.setChoice(item.key, e.target.value as Choice)}>
           {options.map((o) => (
             <option key={o} value={o}>
-              {o === 'copy' ? ui.share.addAsCopy : o}
+              {o === 'copy' ? ui.share.addAsCopy : ui.share.choiceOption({ choice: o })}
             </option>
           ))}
         </select>
         {warn && <OffSiteWarning id={warnId} warn={warn} />}
-        {item.networkChanges.map((c) => (
-          <div key={c} className="notice">
-            {c}
-          </div>
-        ))}
+        <NetworkLines parts={item.networkParts} />
         {plan?.notes[item.key] && (
           <div role="note" className="notice">
-            {plan.notes[item.key]}
+            {plan.notes[item.key] === NO_SCENE_NOTE ? ui.share.noSceneNote : plan.notes[item.key]}
           </div>
         )}
       </li>
