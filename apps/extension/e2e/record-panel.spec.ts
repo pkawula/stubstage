@@ -5,8 +5,14 @@ import type { AddressInfo } from 'node:net';
 import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import type { BrowserContext, Locator } from '@playwright/test';
+import { runScenarios, standInPayload, type AskResult } from '@stubstage/core/ai-scenarios';
+import { askResultOf, ENDPOINTS, loadFixtures } from '../shared/ai-scenario-fixtures';
+import { newStreamCue } from '../shared/stream-editor';
+import { checkText, scenarioWords } from '../shared/text/compose';
 import { expect, file, seed, stored, test as base, type Page, type Worker } from './fixtures';
+import { axeBoth, clipping, speak } from './layout';
 import { tripleOver } from './series';
+import { editorMenu } from './ui';
 
 // Issue 22c: "Record this page" in the side panel (AC-9 to AC-15). The panel is opened as a tab for the shop page's tab.
 const JWT = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiI3In0.ZmFrZS1zaWduYXR1cmU';
@@ -481,4 +487,356 @@ test.describe('#92 AC-12: a recorded socket keeps one name', () => {
     const d = (await stored(worker)) as Saved;
     expect(d.mocks.slice(1).map((m) => [m.name, m.sequence.cues[0]!.kind])).toEqual([['WS /api/live', 'websocket']]);
   });
+});
+
+// Issue 272: Stop while a mock is open.
+const editor = (p: Page) => p.getByRole('region', { name: 'Mock editor' });
+const heading = (p: Page) => editor(p).getByRole('heading', { level: 2 });
+const nameBox = (p: Page) => editor(p).getByLabel('Name', { exact: true });
+/** The message above the open mock. */
+const message = (p: Page) => p.locator('#tabpanel [data-stopped]');
+const READY = 'The recording is ready. “Back to the list” shows its requests.';
+const NOTHING_CAUGHT = 'The recording stopped. Nothing was caught.';
+const FULL = 'Recording stopped by itself: it reached 50 MB, the most one recording keeps.';
+const stopButton = (p: Page) => banner(p).getByRole('button', { name: 'Stop and pick requests' });
+const recorded = (p: Page) => p.getByRole('heading', { name: 'Recorded 127.0.0.1' });
+const backToList = (p: Page) => editor(p).getByRole('button', { name: 'Back to the list' });
+const saveButton = (p: Page) => editor(p).locator('.bar:not(.check-foot)').getByRole('button', { name: 'Save', exact: true });
+const leaveDialog = (p: Page) => p.getByRole('dialog', { name: 'Leave with unsaved changes?' });
+const tabNamed = (p: Page, name: string) => p.getByRole('tab', { name });
+const mocksNow = async (worker: Worker) => ((await stored(worker)) as { mocks: { name: string; match: unknown }[] }).mocks;
+
+/** "Mock this request" on the Log's entry of the cart call: the new mock is saved and opens. */
+async function mockCart(p: Page) {
+  await tabNamed(p, 'Log').click();
+  await p.getByRole('button', { name: /GET \/api\/cart/ }).first().click();
+  await p.getByRole('button', { name: 'Mock this request' }).click();
+  await expect(editor(p)).toBeVisible();
+}
+/** A recording with the shop's calls, and the mock of its cart call open. */
+async function recordingWithMock(context: BrowserContext, worker: Worker, lab: Lab) {
+  const got = await recordShop(context, worker, lab);
+  await mockCart(got.panel);
+  return got;
+}
+/** Calls with big answers until the recording is at 50 MB and stops itself. */
+const fill = (shop: Page) =>
+  shop.evaluate(async () => {
+    for (let i = 0; i < 55; i++) await (await fetch('/api/payment', { method: 'POST' })).arrayBuffer();
+  });
+const autoStopped = (p: Page) => expect(banner(p)).toHaveCount(0, { timeout: 30_000 });
+/** Counts what a screen reader is told: additions with `words` into a live region that is already in the page. */
+const listen = (p: Page, words: string) =>
+  p.evaluate((w) => {
+    const g = window as unknown as { said: number };
+    g.said = 0;
+    new MutationObserver((records) => {
+      for (const r of records) {
+        const at = r.target instanceof Element ? r.target : r.target.parentElement;
+        if (!at?.closest('[aria-live="polite"]')) continue;
+        for (const n of r.type === 'characterData' ? [r.target] : r.addedNodes) if (n.textContent?.includes(w)) g.said++;
+      }
+    }).observe(document.body, { childList: true, characterData: true, subtree: true });
+  }, words);
+const said = (p: Page) => p.evaluate(() => (window as unknown as { said: number }).said);
+
+test('#272 AC-1: Stop with an unchanged mock open closes it and shows the list to pick from; a mock opened later gets the message', async ({ context, worker, lab }) => {
+  const { panel } = await recordingWithMock(context, worker, lab);
+  const before = JSON.stringify(await stored(worker));
+  await stopButton(panel).click();
+  await expect(recorded(panel)).toBeFocused();
+  await expect(picker(panel).getByRole('checkbox')).toHaveCount(4);
+  await expect(editor(panel)).toHaveCount(0);
+  await expect(panel.getByRole('dialog')).toHaveCount(0);
+  await expect(message(panel)).toHaveCount(0);
+  expect(JSON.stringify(await stored(worker))).toBe(before);
+
+  await mockCart(panel);
+  await expect(message(panel)).toHaveText(READY);
+  await expect(panel.getByText('Unsaved', { exact: true })).toBeHidden();
+  await backToList(panel).click();
+  await expect(recorded(panel)).toBeFocused();
+  await expect(message(panel)).toHaveCount(0);
+});
+
+test("#272 AC-14: Stop with no mock open leaves another window's kept draft", async ({ context, worker, lab }) => {
+  const { panel } = await recordShop(context, worker, lab);
+  // Written after this panel read the storage, as another window's panel does while it has unsaved changes.
+  const theirs = { id: 'theirs', isNew: true, start: { id: 'theirs' }, mock: { id: 'theirs', name: 'unsaved' }, view: 'form' };
+  await worker.evaluate((d) => chrome.storage.session.set({ 'stubstage:draft:1': d }), theirs);
+  await stopButton(panel).click();
+  await expect(recorded(panel)).toBeFocused();
+  expect(await worker.evaluate(async () => (await chrome.storage.session.get('stubstage:draft:1'))['stubstage:draft:1'])).toEqual(theirs);
+});
+
+test("#282 AC-2: Stop with a clean mock open leaves another window's kept draft", async ({ context, worker, lab }) => {
+  const { panel } = await recordingWithMock(context, worker, lab);
+  const theirs = { id: 'theirs', isNew: true, start: { id: 'theirs' }, mock: { id: 'theirs', name: 'unsaved' }, view: 'form' };
+  await worker.evaluate((d) => chrome.storage.session.set({ 'stubstage:draft:1': d }), theirs);
+  await stopButton(panel).click();
+  await expect(recorded(panel)).toBeFocused();
+  await panel.waitForTimeout(300);
+  expect(await worker.evaluate(async () => (await chrome.storage.session.get('stubstage:draft:1'))['stubstage:draft:1'])).toEqual(theirs);
+});
+
+test('#272 AC-2 AC-11: Stop keeps a mock with a changed field and says where the requests are; focus goes to its heading', async ({ context, worker, lab }) => {
+  const { panel } = await recordingWithMock(context, worker, lab);
+  await nameBox(panel).fill('mine');
+  await listen(panel, 'recording is ready');
+  await stopButton(panel).click();
+  await expect(message(panel)).toHaveText(READY);
+  await expect(panel.getByRole('status').filter({ hasText: READY })).toHaveCount(1);
+  await expect(panel.getByRole('dialog')).toHaveCount(0);
+  await expect(nameBox(panel)).toHaveValue('mine');
+  await expect(heading(panel)).toBeFocused();
+  // Once: also not again when the tab is shown again.
+  await tabNamed(panel, 'Log').click();
+  await tabNamed(panel, 'Mocks').click();
+  await expect(message(panel)).toHaveText(READY);
+  expect(await said(panel)).toBe(1);
+});
+
+test('#272 AC-2: Stop keeps invalid text in the JSON view', async ({ context, worker, lab }) => {
+  const { panel } = await recordingWithMock(context, worker, lab);
+  await editorMenu(panel, 'Edit as JSON');
+  await editor(panel).getByLabel('Mock as JSON').fill('{ "name": ');
+  await stopButton(panel).click();
+  await expect(message(panel)).toHaveText(READY);
+  await expect(editor(panel).getByLabel('Mock as JSON')).toHaveValue('{ "name": ');
+  await expect(panel.getByRole('dialog')).toHaveCount(0);
+});
+
+test('#272 AC-2: Stop keeps a mock whose only change is a "Keep on purpose" choice', async ({ context, worker, lab }) => {
+  const { panel } = await recordShop(context, worker, lab);
+  await worker.evaluate(() =>
+    chrome.storage.local.set({
+      'stubstage:api': { name: 'api.yaml', format: 'OpenAPI 3.1', updated: Date.now(), notLoaded: 0, marks: [], newly: [], endpoints: [{ method: 'GET', path: '/api/cart', responses: [{ status: 200, schema: { type: 'object', properties: { total: { type: 'number' } } } }] }] },
+    }),
+  );
+  await mockCart(panel);
+  await editorMenu(panel, 'Edit as JSON');
+  const box = editor(panel).getByLabel('Mock as JSON');
+  const mock = JSON.parse(await box.inputValue()) as { sequence: { cues: unknown[] } };
+  mock.sequence.cues = [{ type: 'response', status: 200, json: { total: '1.5' } }];
+  await box.fill(JSON.stringify(mock));
+  await saveButton(panel).click();
+  await editor(panel).getByRole('button', { name: 'Save anyway' }).click();
+  await expect(panel.getByText('Unsaved', { exact: true })).toBeHidden();
+  await editor(panel).getByRole('button', { name: 'Keep on purpose' }).click();
+  await expect(panel.getByText('Unsaved', { exact: true })).toBeVisible();
+  await stopButton(panel).click();
+  await expect(message(panel)).toHaveText(READY);
+  await expect(editor(panel).getByRole('button', { name: 'Undo' })).toBeVisible();
+});
+
+test('#272 AC-3 AC-13: the message uses the words of the button in every language and fits 360 px', async ({ context, worker, lab }) => {
+  const { panel } = await recordingWithMock(context, worker, lab);
+  await nameBox(panel).fill('mine');
+  await stopButton(panel).click();
+  await expect(message(panel)).toHaveText(READY);
+  await panel.setViewportSize({ width: 360, height: 900 });
+  const words = (lang: string) => (JSON.parse(readFileSync(new URL(`../shared/text/locales/${lang}.json`, import.meta.url), 'utf8')) as { editor: { back: string }; record: { ready: string } });
+  for (const lang of ['de', 'es', 'ja', 'pl', 'en-XL', 'ar-XB']) {
+    await speak(worker, panel, lang);
+    const button = (await panel.locator('.editor .bar:not(.check-foot) button.secondary').innerText()).trim();
+    await expect(message(panel)).toContainText(button);
+    if (!lang.includes('-')) await expect(message(panel)).toHaveText(words(lang).record.ready.replace('{back}', words(lang).editor.back));
+    expect(await clipping(panel), lang).toEqual([]);
+    await axeBoth(panel, lang);
+  }
+  await speak(worker, panel, 'en');
+});
+
+test('#272 AC-4: "Back to the list" asks; Stay and a refused Save keep the mock and the message, a Save that works shows the list', async ({ context, worker, lab }) => {
+  const { panel } = await recordingWithMock(context, worker, lab);
+  await nameBox(panel).fill('mine');
+  await stopButton(panel).click();
+  await backToList(panel).click();
+  await leaveDialog(panel).getByRole('button', { name: 'Stay' }).click();
+  await expect(message(panel)).toHaveText(READY);
+  await expect(nameBox(panel)).toHaveValue('mine');
+  await panel.evaluate(() => {
+    const g = window as unknown as { set: typeof chrome.storage.local.set };
+    g.set = chrome.storage.local.set;
+    Object.defineProperty(chrome.storage.local, 'set', { configurable: true, value: () => Promise.reject(new Error('quota exceeded')) });
+  });
+  await backToList(panel).click();
+  await leaveDialog(panel).getByRole('button', { name: 'Save' }).click();
+  await expect(panel.getByRole('alert')).toBeVisible();
+  await expect(message(panel)).toHaveText(READY);
+  await expect(nameBox(panel)).toHaveValue('mine');
+  await panel.evaluate(() => {
+    Object.defineProperty(chrome.storage.local, 'set', { configurable: true, value: (window as unknown as { set: unknown }).set });
+  });
+  await backToList(panel).click();
+  await leaveDialog(panel).getByRole('button', { name: 'Save' }).click();
+  await expect(recorded(panel)).toBeFocused();
+  await expect(message(panel)).toHaveCount(0);
+  expect((await mocksNow(worker)).map((m) => m.name)).toContain('mine');
+});
+
+test('#272 AC-4: Discard at "Back to the list" shows the list to pick from', async ({ context, worker, lab }) => {
+  const { panel } = await recordingWithMock(context, worker, lab);
+  await nameBox(panel).fill('mine');
+  await stopButton(panel).click();
+  await expect(message(panel)).toHaveText(READY);
+  await backToList(panel).click();
+  await leaveDialog(panel).getByRole('button', { name: 'Discard' }).click();
+  await expect(recorded(panel)).toBeFocused();
+  await expect(message(panel)).toHaveCount(0);
+  expect((await mocksNow(worker)).map((m) => m.name)).not.toContain('mine');
+});
+
+test('#272 AC-5 AC-12: Save keeps the mock and the message, which stays; then "Back to the list" asks nothing', async ({ context, worker, lab }) => {
+  const { panel } = await recordingWithMock(context, worker, lab);
+  await nameBox(panel).fill('mine');
+  await stopButton(panel).click();
+  await saveButton(panel).click();
+  await expect(panel.getByRole('status').filter({ hasText: 'Saved “mine”' })).toBeVisible();
+  await panel.waitForTimeout(6000);
+  await expect(message(panel)).toHaveText(READY);
+  await backToList(panel).click();
+  await expect(panel.getByRole('dialog')).toHaveCount(0);
+  await expect(recorded(panel)).toBeFocused();
+});
+
+for (const changed of [false, true]) {
+  test(`#272 AC-6: Stop on the Log tab shows the Mocks tab (${changed ? 'changed' : 'unchanged'} mock)`, async ({ context, worker, lab }) => {
+    const { panel } = await recordingWithMock(context, worker, lab);
+    if (changed) await nameBox(panel).fill('mine');
+    await tabNamed(panel, 'Log').click();
+    await listen(panel, 'recording is ready');
+    await stopButton(panel).click();
+    await expect(tabNamed(panel, 'Mocks')).toHaveAttribute('aria-selected', 'true');
+    if (!changed) return void (await expect(recorded(panel)).toBeFocused());
+    await expect(message(panel)).toHaveText(READY);
+    await expect(nameBox(panel)).toHaveValue('mine');
+    await expect(heading(panel)).toBeFocused();
+    expect(await said(panel)).toBe(1);
+  });
+}
+
+test('#272 AC-6: an unsaved edit in the AI review is not a change of the mock, and is still there', async ({ context, worker, lab }) => {
+  const fx = loadFixtures().find((f) => f.file === 'users-missing.json')!.fixture;
+  const endpoint = ENDPOINTS[fx.endpoint]!;
+  let n = 0;
+  const { pack } = await runScenarios(
+    { endpoint, kinds: fx.kinds, count: fx.count, model: fx.model, provider: 'ollama', site: 'localhost', apiName: 'orders-api.yaml', payloadText: standInPayload(endpoint).text, text: checkText, words: scenarioWords },
+    { ask: async (): Promise<AskResult> => askResultOf(fx.replies[Math.min(n++, fx.replies.length - 1)]!), now: () => new Date('2026-12-09T12:00:00Z'), uuid: () => 'pack-e2e', seed: () => 7 },
+  );
+  const { panel } = await recordingWithMock(context, worker, lab);
+  await worker.evaluate((values) => chrome.storage.local.set(values), {
+    'stubstage:ai': { provider: 'ollama', models: { ollama: 'qwen3:30b-a3b' } },
+    'stubstage:api': { name: 'orders-api.yaml', format: 'OpenAPI 3.1', updated: Date.now(), endpoints: [ENDPOINTS.users], notLoaded: 0, marks: [], newly: [] },
+    'stubstage:ai-pending': pack,
+  });
+  await tabNamed(panel, 'AI').click();
+  await panel.getByRole('button', { name: `Edit ${pack.scenarios[0]!.name}` }).click();
+  await panel.getByRole('button', { name: 'Edit as JSON' }).click();
+  const box = panel.getByLabel('Mock as JSON');
+  const edited = JSON.stringify({ ...(JSON.parse(await box.inputValue()) as object), name: 'Edited' });
+  await box.fill(edited);
+  await stopButton(panel).click();
+  await expect(recorded(panel)).toBeFocused();
+  await tabNamed(panel, 'AI').click();
+  await expect(panel.getByLabel('Mock as JSON')).toHaveValue(edited);
+});
+
+for (const changed of [false, true]) {
+  test(`#272 AC-7: nothing caught, with ${changed ? 'unsaved changes' : 'an unchanged mock'}`, async ({ context, worker, lab }) => {
+    const { shop, panel } = await setup(context, worker, lab);
+    await shop.evaluate(() => (window as unknown as { one(p: string): Promise<string> }).one('/api/cart'));
+    await startRecording(panel);
+    await mockCart(panel);
+    if (changed) await nameBox(panel).fill('mine');
+    await stopButton(panel).click();
+    if (changed) {
+      await expect(message(panel)).toHaveText(NOTHING_CAUGHT);
+      await expect(nameBox(panel)).toHaveValue('mine');
+      // AC-12: the recording is dropped (its tab closed), so the message goes.
+      await shop.close();
+      await expect(message(panel)).toHaveCount(0);
+      await expect(nameBox(panel)).toHaveValue('mine');
+    } else {
+      await expect(panel.getByText('Nothing was caught. Use the page, then stop.')).toBeVisible();
+      await expect(recorded(panel)).toBeFocused();
+      await expect(editor(panel)).toHaveCount(0);
+    }
+  });
+}
+
+for (const [changed, tab] of [[false, 'Mocks'], [false, 'Log'], [true, 'Mocks'], [true, 'Import']] as const) {
+  test(`#272 AC-8: a stop at the limit, ${changed ? 'changed' : 'unchanged'} mock, ${tab} tab`, async ({ context, worker, lab }) => {
+    const { shop, panel } = await recordingWithMock(context, worker, lab);
+    if (changed) await nameBox(panel).fill('mine');
+    await tabNamed(panel, tab).click();
+    await fill(shop);
+    await autoStopped(panel);
+    await expect(tabNamed(panel, 'Mocks')).toHaveAttribute('aria-selected', 'true');
+    if (changed) {
+      await expect(message(panel)).toContainText(FULL);
+      await expect(message(panel)).toContainText(READY);
+      await expect(nameBox(panel)).toHaveValue('mine');
+    } else {
+      await expect(recorded(panel)).toBeFocused();
+      await expect(editor(panel)).toHaveCount(0);
+    }
+  });
+}
+
+test('#272 AC-9: a stop at the limit leaves an open dialog of an unchanged mock, its text and the mock', async ({ context, worker, lab }) => {
+  const { shop, panel } = await recordingWithMock(context, worker, lab);
+  await editorMenu(panel, 'Edit as JSON');
+  const box = editor(panel).getByLabel('Mock as JSON');
+  const mock = JSON.parse(await box.inputValue()) as { sequence: { cues: unknown[] } };
+  mock.sequence.cues = [newStreamCue()];
+  await box.fill(JSON.stringify(mock));
+  await editorMenu(panel, 'Edit as form');
+  await saveButton(panel).click();
+  await expect(panel.getByText('Unsaved', { exact: true })).toBeHidden();
+  await editor(panel).getByRole('button', { name: 'Paste a recorded stream' }).click();
+  const dialog = panel.getByRole('dialog', { name: 'Paste a recorded stream' });
+  await dialog.getByLabel('Recorded stream').fill('data: kept');
+  await fill(shop);
+  await autoStopped(panel);
+  await expect(dialog.getByLabel('Recorded stream')).toHaveValue('data: kept');
+  await expect(dialog.getByLabel('Recorded stream')).toBeFocused();
+  await expect(message(panel)).toContainText(READY);
+  await panel.keyboard.press('Escape');
+  await expect(editor(panel)).toBeVisible();
+  await expect(message(panel)).toContainText(READY);
+});
+
+test('#272 AC-10: a save that runs when Stop is pressed finishes once, and the message stays', async ({ context, worker, lab }) => {
+  const { panel } = await recordingWithMock(context, worker, lab);
+  const count = (await mocksNow(worker)).length;
+  await nameBox(panel).fill('mine');
+  await panel.evaluate(() => {
+    const real = navigator.locks.request.bind(navigator.locks) as (...a: unknown[]) => Promise<unknown>;
+    const gate = new Promise<void>((resolve) => Object.assign(window, { letGo: resolve }));
+    navigator.locks.request = ((...a: unknown[]) => gate.then(() => real(...a))) as typeof navigator.locks.request;
+  });
+  await saveButton(panel).click();
+  await stopButton(panel).click();
+  await expect(message(panel)).toHaveText(READY);
+  await panel.evaluate(() => (window as unknown as { letGo(): void }).letGo());
+  await expect(panel.getByRole('status').filter({ hasText: 'Saved “mine”' })).toHaveCount(1);
+  await expect(message(panel)).toHaveText(READY);
+  await expect(panel.getByText('Unsaved', { exact: true })).toBeHidden();
+  const names = (await mocksNow(worker)).map((m) => m.name);
+  expect([names.length, names.filter((x) => x === 'mine').length]).toEqual([count, 1]);
+});
+
+test('#272 AC-11: a stop by itself while the user types moves neither focus nor caret', async ({ context, worker, lab }) => {
+  const { shop, panel } = await recordingWithMock(context, worker, lab);
+  await nameBox(panel).fill('mine');
+  await nameBox(panel).press('Home');
+  await nameBox(panel).press('ArrowRight');
+  await listen(panel, 'recording is ready');
+  await fill(shop);
+  await autoStopped(panel);
+  await expect(message(panel)).toContainText(READY);
+  await expect(nameBox(panel)).toBeFocused();
+  expect(await nameBox(panel).evaluate((e) => (e as HTMLInputElement).selectionStart)).toBe(1);
+  expect(await said(panel)).toBe(1);
 });

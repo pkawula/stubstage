@@ -912,6 +912,8 @@
     "record.again": "3a32b23fb22b",
     "record.recorded": "c4ae24be3289",
     "record.recording": "94d3f5faf99a",
+    "record.ready": "62914573d32e",
+    "record.readyEmpty": "feff256c7da0",
     "record.sequence": "f2c4bc2c23a5",
     "record.streamSteps": "6fcbba7dc8af",
     "record.streamCut": "cb27e3aa77cf",
@@ -1363,6 +1365,10 @@
     "importer.waitNote": {
       "round": "retranslated",
       "reason": "The mocks wait for the user's later per-mock confirm, which is 確認 everywhere in this feature (確認するまで, 確認待ち, 確認済み, and offsite.importButton: オフの状態で確認を待ちます), but \"確定を待ちます\" reuses the word for confirming the import; use 確認を待ちます so it matches the button next to it."
+    },
+    "record.ready": {
+      "round": "retranslated",
+      "reason": "「記録の準備ができました」 reads as \"ready to start recording\", but the recording is finished and its result is available; say that, for example 「記録が完了しました。「{back}」でリクエストを確認できます。」."
     },
     "form.lastPlayed": {
       "round": "retranslated",

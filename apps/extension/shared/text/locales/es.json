@@ -1107,6 +1107,8 @@
     "again": "Grabar de nuevo",
     "recorded": "{host} grabado",
     "recording": "la grabación",
+    "ready": "La grabación está lista. «{back}» muestra sus solicitudes.",
+    "readyEmpty": "La grabación se detuvo. No se capturó nada.",
     "sequence": "La misma llamada {n} veces, se convierte en una secuencia",
     "streamSteps": "{n, plural, one {{n, number, ::group-off} paso} many {{n, number, ::group-off} de pasos} other {{n, number, ::group-off} pasos}}, con tiempos conservados",
     "streamCut": "{n, plural, one {Se conserva el primer paso} many {Se conservan los primeros {n, number, ::group-off} de pasos} other {Se conservan los primeros {n, number, ::group-off} pasos}}, con tiempos conservados",

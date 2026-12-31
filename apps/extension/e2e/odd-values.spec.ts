@@ -78,9 +78,9 @@ for (const end of ['Save', 'Discard'] as const) {
     const p = await editing(context, worker, rig, one());
     await editorMenu(p, 'Edit as JSON');
     const value = await typed(p, (m) => void m.sequence.cues.push(null));
-    await expect.poll(() => worker.evaluate(async () => JSON.stringify((await chrome.storage.session.get('stubstage:draft'))['stubstage:draft'] ?? ''))).toContain('null');
+    await expect.poll(() => worker.evaluate(async () => JSON.stringify(Object.entries(await chrome.storage.session.get(null)).find(([k]) => k.startsWith('stubstage:draft:'))?.[1] ?? ''))).toContain('null');
     // The stored shape of a JSON view draft: no `bad` (#247 adds it only for a broken box of the form).
-    expect(await worker.evaluate(async () => Object.keys((await chrome.storage.session.get('stubstage:draft'))['stubstage:draft'] as object).sort())).toEqual(['id', 'isNew', 'mock', 'start', 'text', 'view']);
+    expect(await worker.evaluate(async () => Object.keys(Object.entries(await chrome.storage.session.get(null)).find(([k]) => k.startsWith('stubstage:draft:'))![1] as object).sort())).toEqual(['id', 'isNew', 'mock', 'start', 'text', 'view']);
     const before = await stored(worker);
     await p.reload();
     await expect(area(p)).toHaveValue(value);
@@ -107,7 +107,7 @@ test('#253 AC-3: a stuck draft in the shape from before the update (no `bad`), p
   const { sequence } = m as unknown as Mock;
   const odd = { ...m, sequence: { ...sequence, cues: [...sequence.cues, null] } };
   const value = JSON.stringify(odd, null, 2);
-  await worker.evaluate((draft) => chrome.storage.session.set({ 'stubstage:draft': draft }), { id: 'g', isNew: false, start: m, mock: odd, view: 'json', text: value } as object);
+  await worker.evaluate(async (draft) => chrome.storage.session.set({ [`stubstage:draft:${(await chrome.windows.getCurrent()).id}`]: draft }), { id: 'g', isNew: false, start: m, mock: odd, view: 'json', text: value } as object);
   const p = await panelFor(context, worker, rig.url + '/');
   await expect(area(p)).toHaveValue(value);
 });

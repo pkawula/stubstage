@@ -1107,6 +1107,8 @@
     "again": "Nagraj ponownie",
     "recorded": "Nagrano {host}",
     "recording": "nagranie",
+    "ready": "Nagranie jest gotowe. „{back}” pokazuje jego żądania.",
+    "readyEmpty": "Nagrywanie zatrzymano. Nic nie przechwycono.",
     "sequence": "To samo wywołanie {n} razy, staje się sekwencją",
     "streamSteps": "{n, plural, one {{n, number, ::group-off} krok} few {{n, number, ::group-off} kroki} many {{n, number, ::group-off} kroków} other {{n, number, ::group-off} kroku}}, z czasami",
     "streamCut": "Zachowano początek: {n, plural, one {{n, number, ::group-off} krok} few {{n, number, ::group-off} kroki} many {{n, number, ::group-off} kroków} other {{n, number, ::group-off} kroku}}, z czasami",
