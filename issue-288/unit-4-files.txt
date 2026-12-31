@@ -1,0 +1,9 @@
+
+ RUN  v5.1.2 /home/user/stubstage
+
+
+ Test Files  4 passed (4)
+      Tests  218 passed (218)
+   Start at  18:09:13
+   Duration  790ms (tests 48%, import 30%, transform 19%, setup 2%, worker 1%)
+

@@ -1,0 +1,3 @@
+base case 1-wrong: calls=5 kept=0 dropped=[["Cart with two items","_lab.source","const","_lab.source must be \"server\""],["Cart without total","_lab.source","const","_lab.source must be \"server\""]]
+base case 2-leftout: calls=5 kept=0 dropped=[["Cart with two items","_lab.source","required","_lab.source is missing"],["Cart without total","_lab.source","required","_lab.source is missing"]]
+console errors: []

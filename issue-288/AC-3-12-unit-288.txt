@@ -1,0 +1,31 @@
+
+ RUN  v5.1.2 /home/user/stubstage
+
+ ✓ packages/core/src/ai-scenarios.test.ts > #288 repair of fixed values > #288 AC-1: a wrong value: const is put in, a field left out on purpose stays out, 1 call 9ms
+ ✓ packages/core/src/ai-scenarios.test.ts > #288 repair of fixed values > #288 AC-1: a left-out value: const is put in, a field left out on purpose stays out, 1 call 2ms
+ ✓ packages/core/src/ai-scenarios.test.ts > #288 repair of fixed values > #288 AC-3: the answers of tries 2 and 3 are repaired too, with no extra call 1ms
+ ✓ packages/core/src/ai-scenarios.test.ts > #288 repair of fixed values > #288 AC-4: const, the allowed example value, else the first; JSON types kept 1ms
+ ✓ packages/core/src/ai-scenarios.test.ts > #288 repair of fixed values > #288 AC-5: nested objects and each wrong array item; the rest is unchanged 0ms
+ ✓ packages/core/src/ai-scenarios.test.ts > #288 repair of fixed values > #288 AC-5: each response of goodBadGood 0ms
+ ✓ packages/core/src/ai-scenarios.test.ts > #288 repair of fixed values > #288 AC-6: wrong type and null are repaired with a fixed value; an allowed null stays 1ms
+ ✓ packages/core/src/ai-scenarios.test.ts > #288 repair of fixed values > #288 AC-7: SSE and NDJSON steps are repaired; other steps keep their text 1ms
+ ✓ packages/core/src/ai-scenarios.test.ts > #288 repair of fixed values > #288 AC-8: the field broken on purpose keeps its value 1ms
+ ✓ packages/core/src/ai-scenarios.test.ts > #288 repair of fixed values > #288 AC-9: the meant field, what is in it and around it, is not repaired under another rule 1ms
+ ✓ packages/core/src/ai-scenarios.test.ts > #288 repair of fixed values > #288 AC-10: a left-out fixed value is filled in, also nested, in arrays, through $ref and allOf 1ms
+ ✓ packages/core/src/ai-scenarios.test.ts > #288 repair of fixed values > #288 AC-10: the meant field left out on purpose stays out (a) 0ms
+ ✓ packages/core/src/ai-scenarios.test.ts > #288 repair of fixed values > #288 AC-10: missing and edge not marked broken keep the gap, wrong values are still repaired (b) 2ms
+ ✓ packages/core/src/ai-scenarios.test.ts > #288 repair of fixed values > #288 AC-10: parents, optional, not fixed and oneOf / anyOf fields are not filled in (c, d) 0ms
+ ✓ packages/core/src/ai-scenarios.test.ts > #288 repair of fixed values > #288 AC-11: another problem still fails, names that one, and the next try starts fresh 1ms
+ ✓ packages/core/src/ai-scenarios.test.ts > #288 repair of fixed values > #288 AC-12: a repair that does not clear the problem fails as before, without throwing 0ms
+ ✓ packages/core/src/ai-scenarios.test.ts > #288 repair of fixed values > #288 AC-5 AC-10: a property named `body` is not the whole body 1ms
+ ✓ packages/core/src/ai-scenarios.test.ts > #288 repair of fixed values > #288 AC-12: a rule only the put-in value breaks is never named, on the same field or another 0ms
+ ✓ packages/core/src/ai-scenarios.test.ts > #288 repair of fixed values > #288 AC-13: no request holds an allowed value or a repaired body, across retries and a retry round 9ms
+ ✓ packages/core/src/ai-scenarios.test.ts > #288 repair of fixed values > #288 AC-14: prompts, hints, system and schema texts are unchanged 1ms
+ ✓ apps/extension/shared/ai-scenarios.test.ts > AC-8: kept scenarios of every fixture re-check the same > #288 AC-1: the made broken-two-problems answer is kept on try 1, the accidental enum repaired 21ms
+ ✓ apps/extension/shared/ai-scenarios.test.ts > #288 docs > #288 AC-15: the review section says a fixed value is put in on your computer 0ms
+
+ Test Files  2 passed | 2 skipped (4)
+      Tests  22 passed | 196 skipped (218)
+   Start at  18:09:36
+   Duration  645ms (import 48%, transform 33%, tests 14%, setup 3%, worker 2%)
+
