@@ -407,7 +407,7 @@ test.describe('AC-19: save checks with the loader', () => {
 });
 
 test.describe('AC-20: drafts', () => {
-  const draftKey = (worker: Worker) => worker.evaluate(async () => ({ session: 'stubstage:draft' in (await chrome.storage.session.get()), local: 'stubstage:draft' in (await chrome.storage.local.get()) }));
+  const draftKey = (worker: Worker) => worker.evaluate(async () => ({ session: Object.keys(await chrome.storage.session.get()).some((k) => k.startsWith('stubstage:draft:')), local: Object.keys(await chrome.storage.local.get()).some((k) => k.startsWith('stubstage:draft')) }));
 
   test('shows Unsaved; leaving asks save, discard or stay; the draft is only in storage.session', async ({ context, worker, rig }) => {
     await open(context, worker, rig, [m('a')]);

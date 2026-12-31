@@ -11,6 +11,7 @@ import { problemOf, type Problem } from '../../shared/panel-view';
 import { isDirty, keepDraft, readDraft, type Draft, type DraftArea } from '../../shared/editor';
 import { readStats, statsKey } from '../../shared/tab-stats';
 import { text } from '../../shared/text/text';
+import { useSay } from './Toast';
 
 const api = browser as unknown as SiteApi;
 const e2e = import.meta.env.MODE === 'e2e';
@@ -196,13 +197,40 @@ function useKept<T>(read: (area: DraftArea) => Promise<T | undefined>, keep: (ar
   return { value, set, kept, forget, after };
 }
 
-/** The unsaved mock of the editor. */
+/** The window this panel is in; the test build can name it (`?window=`). */
+async function panelWindow(): Promise<number | undefined> {
+  const win = named('window');
+  return win !== null ? Number(win) : (await browser.windows.getCurrent().catch(() => undefined))?.id;
+}
+const openWindows = async () => (await browser.windows.getAll()).flatMap((w) => w.id ?? []);
+
+/** `read` and `keep` of the draft, both for the panel's window, which is asked for once. */
+function windowDraft() {
+  const win = panelWindow();
+  return {
+    read: async (area: DraftArea) => readDraft(area, await win, openWindows),
+    keep: async (area: DraftArea, d: Draft | undefined) => keepDraft(area, await win, d),
+  };
+}
+
+/** The unsaved mock of the editor, one for each browser window (#282). */
 export function useDraft(): { draft: Draft | undefined; setDraft: (next: DraftUpdate) => void; kept: string | undefined } {
-  const { value: draft, set: setDraft, kept } = useKept(readDraft, keepDraft, isDirty);
+  const [io] = useState(windowDraft);
+  const { value: draft, set: setDraft, kept } = useKept(io.read, io.keep, isDirty);
   return { draft, setDraft, kept };
 }
 
 const editDirty = (e: KeptEdit) => isDirty(e.draft);
+
+/** `read`, `keep` and `drop` of the review's edit, all for the panel's window (#286), which is asked for once. */
+function windowEdit() {
+  const win = panelWindow();
+  return {
+    read: async (area: DraftArea) => readKeptEdit(area, await win, openWindows),
+    keep: async (area: DraftArea, e: KeptEdit | undefined) => keepEdit(area, await win, e),
+    drop: async (area: DraftArea, local: Pick<DraftArea, 'get'>, held: KeptEdit | undefined) => dropStaleEdit(area, await win, local, held),
+  };
+}
 
 export interface ReviewEdit {
   edit: KeptEdit | undefined;
@@ -212,16 +240,20 @@ export interface ReviewEdit {
 
 /**
  * The unsaved edit of the AI review (#252), held here so it outlives the AI tab. It goes, on every tab, when the waiting pack
- * is added, discarded or replaced, also by another panel window.
+ * is added, discarded or replaced, also by another panel window, and unsaved changes that go with it are said (#286). One for
+ * each browser window.
  */
 export function useReviewEdit(): ReviewEdit {
-  const { value: edit, set: setEdit, kept, forget, after } = useKept(readKeptEdit, keepEdit, editDirty);
+  const [io] = useState(windowEdit);
+  const { value: edit, set: setEdit, kept, forget, after } = useKept(io.read, io.keep, editDirty);
+  const say = useSay();
   useEffect(() => {
     // In line with the writes, so it judges what is really stored.
     const check = () =>
       after(async (current) => {
         const held = current();
-        const stale = await dropStaleEdit(browser.storage.session, browser.storage.local, held).catch(() => false);
+        const { stale, lost } = await io.drop(browser.storage.session, browser.storage.local, held).catch(() => ({ stale: false, lost: false }));
+        if (lost) say.bad(text.ai.gen.reviewScreen.gone);
         const now = current();
         if (stale && now?.packId === held!.packId && now.draft.id === held!.draft.id) forget();
       });
@@ -229,6 +261,6 @@ export function useReviewEdit(): ReviewEdit {
     const changed = (c: Record<string, unknown>, area: string) => void (area === 'local' && AI_PENDING_KEY in c && check());
     browser.storage.onChanged.addListener(changed);
     return () => browser.storage.onChanged.removeListener(changed);
-  }, [forget, after]);
+  }, [io, say, forget, after]);
   return { edit, setEdit, kept };
 }

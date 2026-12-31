@@ -1104,6 +1104,8 @@
     "again": "Erneut aufzeichnen",
     "recorded": "{host} aufgezeichnet",
     "recording": "die Aufnahme",
+    "ready": "Die Aufnahme ist bereit. „{back}“ zeigt ihre Anfragen.",
+    "readyEmpty": "Die Aufnahme wurde gestoppt. Nichts erfasst.",
     "sequence": "Gleicher Aufruf {n}-mal, wird zur Sequenz",
     "streamSteps": "{n, plural, one {{n, number, ::group-off} Schritt} other {{n, number, ::group-off} Schritte}}, Timing bleibt erhalten",
     "streamCut": "{n, plural, one {Der erste Schritt bleibt erhalten, Timing bleibt erhalten} other {Die ersten {n, number, ::group-off} Schritte bleiben erhalten, Timing bleibt erhalten}}",

@@ -63,7 +63,12 @@ export function Editor({ draft, setDraft, file, locked, tabId, played, save, onL
   const [seed, setSeed] = useState('1');
   const summary = useRef<HTMLDivElement>(null);
 
-  useEffect(() => title.current?.focus(), []);
+  // The editor starts at the top. Its focus must not scroll: a restored mock opens while Chrome's panel is still 0 px wide,
+  // where the heading is far down (#269).
+  useEffect(() => {
+    window.scrollTo(0, 0);
+    title.current?.focus({ preventScroll: true });
+  }, []);
   const form = useRef<HTMLElement>(null);
   /** A mistake with no field of its own in the form (only the list above it can say it). */
   const [homeless, setHomeless] = useState(false);

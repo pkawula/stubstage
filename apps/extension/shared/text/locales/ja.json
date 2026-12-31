@@ -1104,6 +1104,8 @@
     "again": "もう一度記録",
     "recorded": "{host} を記録しました",
     "recording": "記録",
+    "ready": "記録が完了しました。「{back}」でリクエストを確認できます。",
+    "readyEmpty": "記録を停止しました。何も取得されませんでした。",
     "sequence": "同じ呼び出しが {n} 回あり、シーケンスになります",
     "streamSteps": "{n, plural, other {{n, number, ::group-off} ステップ}}、タイミングを保持",
     "streamCut": "最初の{n, plural, other {{n, number, ::group-off} ステップ}}を保持、タイミングを保持",
