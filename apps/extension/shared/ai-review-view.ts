@@ -4,6 +4,7 @@ import type { ApiEndpoint } from '@stubstage/core/check';
 import { endpointLabel, KINDS, openSlots, scenesFromPack, type Kind, type PackScenario, type PendingPack, type Slot } from '@stubstage/core/ai-scenarios';
 import { updatePending, type PendingUpdate } from './ai-pending';
 import type { LocalArea } from './off';
+import { deepEqual } from './store';
 import { nameOf, type Connection } from './ai-settings-view';
 import { isMarked, markOf, type KeptApi, type Mark } from './api-check';
 import { checkOne } from './api-keep';
@@ -157,10 +158,18 @@ export async function addThenClear(add: () => Promise<{ ok: boolean }>, clear: (
 
 /**
  * Saves an edit into the pack it was made in. `gone` or `changed`: at the moment of the write no pack, another pack or one
- * without the scenario was waiting, and nothing was written.
+ * without the scenario was waiting. `conflict`: the scenario's mock is no longer the one the edit started from (`start`), e.g.
+ * another window saved it (#286). Nothing was written in all three.
  */
-export function saveScenario(area: LocalArea, packId: string, id: string, draft: MockDef, marks: readonly Mark[], check: MockCheck | undefined): Promise<PendingUpdate> {
-  return updatePending(area, (cur) => (cur.packId === packId && cur.scenarios.some((s) => s.id === id) ? editedPack(cur, id, draft, marks, check) : undefined));
+export async function saveScenario(area: LocalArea, packId: string, id: string, start: unknown, draft: MockDef, marks: readonly Mark[], check: MockCheck | undefined): Promise<PendingUpdate | 'conflict'> {
+  let conflict = false;
+  const result = await updatePending(area, (cur) => {
+    const s = cur.packId === packId ? cur.scenarios.find((x) => x.id === id) : undefined;
+    if (!s) return undefined;
+    conflict = !deepEqual(mockOf(s), start);
+    return conflict ? undefined : editedPack(cur, id, draft, marks, check);
+  });
+  return conflict ? 'conflict' : result;
 }
 
 /** The marks the editor opens a scenario with: its problems kept on purpose, with the status of each cue. */

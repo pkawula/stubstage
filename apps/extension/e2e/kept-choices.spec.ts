@@ -1,7 +1,7 @@
 import type { BrowserContext, Worker } from '@playwright/test';
 import { runScenarios, standInPayload, type AskResult, type PendingPack } from '@stubstage/core/ai-scenarios';
 import { askResultOf, ENDPOINTS, loadFixtures } from '../shared/ai-scenario-fixtures';
-import { AI_DRAFT_KEY, DRAFT_KEY } from '../shared/keys';
+import { AI_DRAFT_PREFIX, DRAFT_PREFIX, draftKey } from '../shared/keys';
 import { newStreamCue } from '../shared/stream-editor';
 import { checkText, scenarioWords } from '../shared/text/compose';
 import { text } from '../shared/text/text';
@@ -22,7 +22,8 @@ const setMarks = (worker: Worker, list: object[]) =>
     await chrome.storage.local.set({ 'stubstage:api': { ...api, marks: next } });
   }, list);
 const confirmed = (worker: Worker) => worker.evaluate(async () => (await chrome.storage.local.get('stubstage:confirmed'))['stubstage:confirmed']);
-const inSession = (worker: Worker, key = DRAFT_KEY) => worker.evaluate(async (k) => (await chrome.storage.session.get(k))[k], key);
+/** The kept value under `key`; `DRAFT_PREFIX`: the Mocks draft, of whichever window. */
+const inSession = (worker: Worker, key = DRAFT_PREFIX) => worker.evaluate(async (k) => Object.entries(await chrome.storage.session.get(null)).find(([name]) => name.startsWith(k))?.[1], key);
 const mark = (field: string, id = 'g', status = 200) => ({ mock: id, status, field });
 
 const editor = (p: Page) => p.getByRole('region', { name: 'Mock editor' });
@@ -450,7 +451,11 @@ test('#257 AC-16: a failed save keeps the choices; after Save or Discard none is
 });
 
 const keptDraft = (mockNow: Obj, start: Obj, over: Obj = {}) => ({ id: 'g', isNew: false, start, mock: mockNow, view: 'form', ...over });
-const setDraft = (worker: Worker, value: unknown) => worker.evaluate(([k, v]) => chrome.storage.session.set({ [k as string]: v }), [DRAFT_KEY, value] as const);
+/** Put before the panel opens, under the window its tab will be in. */
+const setDraft = async (worker: Worker, value: unknown) => {
+  const win = await worker.evaluate(async () => (await chrome.windows.getCurrent()).id!);
+  await worker.evaluate(([k, v]) => chrome.storage.session.set({ [k as string]: v }), [draftKey(win), value] as const);
+};
 
 test('#257 AC-17: a draft of an older version opens with the stored marks and is not changed', async ({ context, worker, rig }) => {
   await open(context, worker, rig, [two() as ReturnType<typeof mock>]);
@@ -603,7 +608,7 @@ for (const how of ['tab', 'reopen'] as const) {
     await boxButton(p, 'Save anyway').click();
     await expect.poll(async () => (await pendingPack(worker)).scenarios[0]!.edit?.marked).toEqual([]);
     expect((await pendingPack(worker)).scenarios[0]!.edit?.open).toHaveLength(1);
-    await expect.poll(() => inSession(worker, AI_DRAFT_KEY)).toBeUndefined();
+    await expect.poll(() => inSession(worker, AI_DRAFT_PREFIX)).toBeUndefined();
     expect(await untouched(worker)).toBe(before);
     await openScenario(p, a.name);
     await expect(keptItems(p)).toHaveCount(0);
