@@ -2,6 +2,7 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { dirname, join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { dripFetch, type Piece } from './ai-drip-fixtures';
 import { AI_ORIGINS, Call, IDLE_MS, keyFor, makeAdapters, type AiAdapter, type AiEvent, type RemoteProviderId, type GenerateRequest } from './ai';
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -585,4 +586,183 @@ describe('#30 AC-19: OpenRouter key check', () => {
   it('401/403 -> key (403: the recorded 401 with the status changed)', async () => {
     for (const status of [401, 403]) expect(await adapter('openrouter', fakeFetch({ ...fixture('openrouter', 'err-401'), status }).fn).checkKey!(KEY, new AbortController().signal)).toEqual({ ok: false, error: { kind: 'key', status } });
   });
+});
+
+const sse = (data: unknown) => `data: ${JSON.stringify(data)}\n\n`;
+const chatDelta = (delta: Record<string, unknown>) => sse({ choices: [{ index: 0, delta, finish_reason: null }] });
+const anthropicDelta = (delta: Record<string, unknown>) => sse({ type: 'content_block_delta', index: 0, delta });
+/** What comes before the first piece of the answer, one piece of it, and the normal end, per provider. */
+const opening: Record<RemoteProviderId, string> = { anthropic: sse({ type: 'content_block_start', index: 0, content_block: { type: 'text' } }), openai: '', openrouter: '' };
+const written: Record<RemoteProviderId, (text: string) => string> = {
+  anthropic: (text) => anthropicDelta({ type: 'text_delta', text }),
+  openai: (text) => chatDelta({ content: text }),
+  openrouter: (text) => chatDelta({ content: text }),
+};
+const chatEnd = `${sse({ choices: [{ index: 0, delta: {}, finish_reason: 'stop' }] })}data: [DONE]\n\n`;
+const closing: Record<RemoteProviderId, string> = { anthropic: sse({ type: 'message_delta', delta: { stop_reason: 'end_turn' } }) + sse({ type: 'message_stop' }), openai: chatEnd, openrouter: chatEnd };
+/** Runs `generate` on fake timers against a body that arrives over time. */
+function dripRun(p: RemoteProviderId, everyMs: number, piece: Piece, status = 200) {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+  const f = dripFetch(everyMs, piece, status);
+  const ctl = new AbortController();
+  const got = { events: [] as AiEvent[], ended: false };
+  void (async () => {
+    for await (const e of adapter(p, f.fn).generate(REQ, KEY, ctl.signal)) got.events.push(e);
+    got.ended = true;
+  })();
+  return { got, signals: f.signals, ctl };
+}
+/** Not ended just before `ms`, ended at `ms`. */
+async function endsAt(got: { ended: boolean }, ms: number) {
+  await vi.advanceTimersByTimeAsync(ms - 1);
+  expect(got.ended, `not ended before ${ms} ms`).toBe(false);
+  await vi.advanceTimersByTimeAsync(1);
+  await vi.advanceTimersByTimeAsync(0);
+  expect(got.ended, `ended at ${ms} ms`).toBe(true);
+}
+const COMMENT = ': OPENROUTER PROCESSING\n\n';
+const OFFLINE: AiEvent[] = [{ type: 'error', error: { kind: 'offline' } }];
+
+describe('#291: a call that gets no answer ends', () => {
+  it('#291 AC-1: openrouter, only comment lines every 15 s -> one offline error at 300 s, the request aborted', async () => {
+    const { got, signals } = dripRun('openrouter', 15_000, () => COMMENT);
+    await endsAt(got, 300_000);
+    expect(got.events).toEqual(OFFLINE);
+    expect(signals[0]!.aborted).toBe(true);
+  });
+
+  const keepAlive: [RemoteProviderId, string, string][] = [
+    ['openrouter', 'an event with empty content', sse({ choices: [{ index: 0, delta: { content: '' }, finish_reason: null }] })],
+    ['openai', 'a role-only event', sse({ choices: [{ index: 0, delta: { role: 'assistant' }, finish_reason: null }] })],
+    ['anthropic', 'ping', `event: ping\n${sse({ type: 'ping' })}`],
+    ['openai', 'bytes with no line end', 'x'],
+  ];
+  for (const [p, what, piece] of keepAlive) {
+    it(`#291 AC-2: ${p}, only ${what} -> the same end at 300 s`, async () => {
+      const { got, signals } = dripRun(p, 15_000, () => piece);
+      await endsAt(got, 300_000);
+      expect(got.events).toEqual(OFFLINE);
+      expect(signals[0]!.aborted).toBe(true);
+    });
+  }
+
+  for (const p of PROVIDERS) {
+    it(`#291 AC-3: ${p}, part of an answer then keep-alive data -> offline 300 s after the last piece, no result`, async () => {
+      // The piece arrives at 60 s.
+      const { got } = dripRun(p, 15_000, (n) => (n === 0 ? opening[p] + COMMENT : n === 4 ? written[p]('{"mocks":') : COMMENT));
+      await endsAt(got, 360_000);
+      expect(got.events).toEqual([{ type: 'progress', chars: 9 }, ...OFFLINE]);
+    });
+  }
+
+  for (const p of PROVIDERS) {
+    it(`#291 AC-4: ${p}, one piece of the answer every 290 s for over 15 minutes -> the full result`, async () => {
+      const text = JSON.stringify(ANSWER);
+      const parts = [0, 1, 2, 3, 4].map((i) => text.slice(i * 9, i === 4 ? undefined : i * 9 + 9));
+      expect(parts.join('')).toBe(text);
+      const { got, signals } = dripRun(p, 10_000, (n) => {
+        if (n <= 116) return n % 29 === 0 ? (n === 0 ? opening[p] : '') + written[p](parts[n / 29]!) : COMMENT;
+        return n === 117 ? closing[p] : null;
+      });
+      await vi.advanceTimersByTimeAsync(1_160_000);
+      expect(got.ended).toBe(false);
+      expect(signals[0]!.aborted).toBe(false);
+      await vi.advanceTimersByTimeAsync(20_000);
+      expect(last(got.events)).toEqual({ type: 'result', value: ANSWER });
+    });
+  }
+
+  it('#291 AC-5: openrouter, reasoning every 30 s for over 10 minutes then the answer -> the full result, no progress for reasoning', async () => {
+    const { got } = dripRun('openrouter', 30_000, (n) => {
+      if (n <= 20) return chatDelta({ content: '', reasoning: 'hmm' });
+      if (n === 21) return written.openrouter(JSON.stringify(ANSWER)) + closing.openrouter;
+      return null;
+    });
+    await vi.advanceTimersByTimeAsync(600_000);
+    expect(got).toEqual({ events: [], ended: false });
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(got.events).toEqual([{ type: 'progress', chars: JSON.stringify(ANSWER).length }, { type: 'result', value: ANSWER }]);
+  });
+  const thinking: [RemoteProviderId, string, string][] = [
+    ['openrouter', 'reasoning_content', chatDelta({ reasoning_content: 'hmm' })],
+    ['openrouter', 'reasoning_details', chatDelta({ reasoning_details: [{ type: 'reasoning.encrypted', data: 'x' }] })],
+    ['openai', 'refusal', chatDelta({ refusal: 'No' })],
+    ['anthropic', 'thinking_delta', anthropicDelta({ type: 'thinking_delta', thinking: 'hmm' })],
+  ];
+  for (const [p, field, piece] of thinking) {
+    it(`#291 AC-5: ${p}, ${field} counts as the model writing`, async () => {
+      const { got, ctl } = dripRun(p, 30_000, () => piece);
+      await vi.advanceTimersByTimeAsync(900_000);
+      expect(got).toEqual({ events: [], ended: false });
+      ctl.abort();
+    });
+  }
+
+  const failures: [number, AiEvent][] = [
+    [429, { type: 'error', error: { kind: 'limit', status: 429 } }],
+    [500, { type: 'error', error: { kind: 'provider', status: 500 } }],
+  ];
+  for (const [status, event] of failures) {
+    it(`#291 AC-6: an HTTP ${status} body that drips without end -> the error for the status at 300 s`, async () => {
+      const { got, signals } = dripRun('openrouter', 15_000, () => 'x', status);
+      await endsAt(got, 300_000);
+      expect(got.events).toEqual([event]);
+      expect(signals[0]!.aborted).toBe(true);
+    });
+  }
+
+  it('#291 AC-10: Stop while only keep-alive data arrives ends at once, with no event and no timer left', async () => {
+    const { got, signals, ctl } = dripRun('openrouter', 15_000, () => COMMENT);
+    await vi.advanceTimersByTimeAsync(100_000);
+    ctl.abort();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(got).toEqual({ events: [], ended: true });
+    expect(signals[0]!.aborted).toBe(true);
+    expect(vi.getTimerCount()).toBe(0);
+  });
+  it('#291 AC-10: no timer is left after a result or an error', async () => {
+    const ok = dripRun('openai', 1000, (n) => (n === 0 ? written.openai(JSON.stringify(ANSWER)) + closing.openai : null));
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(last(ok.got.events)).toEqual({ type: 'result', value: ANSWER });
+    expect(vi.getTimerCount()).toBe(0);
+    const failed = dripRun('openai', 15_000, () => COMMENT);
+    await vi.advanceTimersByTimeAsync(300_000);
+    expect(failed.got.events).toEqual(OFFLINE);
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it('#291 AC-11: anthropic, thinking that is not shown, each new content block counts as the model writing', async () => {
+    const start = (index: number, type: string) => sse({ type: 'content_block_start', index, content_block: { type } });
+    // Thinking starts at 250 s, the text block at 500 s and its text at 750 s, with only pings between.
+    const answer = anthropicDelta({ type: 'text_delta', text: JSON.stringify(ANSWER) }).replace('"index":0', '"index":1') + closing.anthropic;
+    const at: Record<number, string> = { 10: start(0, 'thinking'), 20: start(1, 'text'), 30: answer };
+    const { got } = dripRun('anthropic', 25_000, (n) => (n <= 30 ? (at[n] ?? `event: ping\n${sse({ type: 'ping' })}`) : null));
+    await vi.advanceTimersByTimeAsync(750_000);
+    expect(last(got.events)).toEqual({ type: 'result', value: ANSWER });
+  });
+
+  const whole = JSON.stringify(ANSWER);
+  const after: [string, Record<RemoteProviderId, string | undefined>][] = [
+    ['silent', { anthropic: undefined, openai: undefined, openrouter: undefined }],
+    ['sending keep-alive data', { anthropic: `event: ping\n${sse({ type: 'ping' })}`, openai: COMMENT, openrouter: COMMENT }],
+  ];
+  for (const p of PROVIDERS) {
+    for (const [what, keep] of after) {
+      it(`#291 AC-12: ${p}, answer and end marker, the connection stays open ${what} -> the full result at once`, async () => {
+        const { got, signals } = dripRun(p, 15_000, (n) => (n === 0 ? opening[p] + written[p](whole) + closing[p] : keep[p]));
+        await vi.advanceTimersByTimeAsync(0);
+        expect(got).toEqual({ events: [{ type: 'progress', chars: whole.length }, { type: 'result', value: ANSWER }], ended: true });
+        expect(signals[0]!.aborted).toBe(true);
+        expect(vi.getTimerCount()).toBe(0);
+      });
+    }
+    it(`#291 AC-12: ${p}, a cut-off answer and end marker on an open connection -> output at once`, async () => {
+      const end = closing[p].replace('"end_turn"', '"max_tokens"').replace('"stop"', '"length"');
+      const { got, signals } = dripRun(p, 15_000, (n) => (n === 0 ? opening[p] + written[p]('{"mocks":') + end : undefined));
+      await vi.advanceTimersByTimeAsync(0);
+      expect(got).toEqual({ events: [{ type: 'progress', chars: 9 }, { type: 'error', error: { kind: 'output' } }], ended: true });
+      expect(signals[0]!.aborted).toBe(true);
+      expect(vi.getTimerCount()).toBe(0);
+    });
+  }
 });

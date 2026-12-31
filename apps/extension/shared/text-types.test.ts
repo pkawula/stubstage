@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { ProblemText } from './problem-text';
-import { text, type Text } from './text/text';
+import { i18n, text, type Catalog, type Text } from './text/text';
 
 // AC-2: the wrapper is typed from en.json. Each `@ts-expect-error` below must stay an error: when a wrong call starts to compile,
 // `pnpm typecheck` fails on the unused directive. The function is never called; the checker is the test.
@@ -45,6 +45,15 @@ describe('typed wrapper (AC-2)', () => {
     expect(text.scenarioCheck.statusKind({ kind: 'error', status: 200 })).toBe('status 200 is not a 4xx or 5xx the API file lists');
     expect(text.importer.openApiName({ swagger: true, version: '2.0' })).toBe('Swagger 2.0');
     expect(text.common.idCannotChange({ what: 'scene' })).toBe('The id of a scene cannot change');
+  });
+  it.each(['en', 'de', 'es', 'ja', 'pl'])('#297 AC-2: the %s status sentences name the status themselves, so no field goes in front', async (tag) => {
+    const catalog = (await import(`./text/compiled/${tag}.json`)) as { default: Catalog };
+    i18n.switchTo(tag, catalog.default);
+    try {
+      for (const kind of ['error', 'stream', 'goodBadGood', 'other'] as const) expect(text.scenarioCheck.statusKind({ kind, status: 200 })).toMatch(/(status|estado|ステータス) 200/i);
+    } finally {
+      i18n.switchTo('en', catalog.default);
+    }
   });
   it('every problem code of core has a message', () => {
     const table: ProblemText = text.problem;

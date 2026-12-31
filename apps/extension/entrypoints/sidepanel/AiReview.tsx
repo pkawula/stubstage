@@ -262,7 +262,7 @@ export function AiReview({ pack, api, focus, flow, review, conn, site, onAdded, 
                     <span className="chip bad">{text.ai.gen.chip.dropped}</span>
                   </span>
                   <span>
-                    {d.before}<span className="mono">{d.field}</span>{d.after} {t.stillWrong}
+                    {d.before}{d.field && <span className="mono">{d.field}</span>}{d.after} {t.stillWrong}
                   </span>
                 </li>
               ))}
