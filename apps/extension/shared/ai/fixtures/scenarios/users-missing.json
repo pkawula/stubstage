@@ -2,7 +2,7 @@
   "source": "recorded",
   "model": "qwen3:30b-a3b",
   "date": "2026-12-09",
-  "note": "Missing data only: the model may answer with a 4xx or a status the file does not list. Recorded with the prompt before 34c (kept: the #35 review tests use its drops); a re-record with the 34c prompt kept 3 of 4.",
+  "note": "Missing data only: the model may answer with a 4xx or a status the file does not list. Recorded with the prompt before 34c (kept: the #35 review tests use its drops); a re-record with the 34c prompt kept 3 of 4. Outcome since #288: slot 1 needs no retry, so the later replies land on other slots and the last drop (body, other) is an effect of the replay, not of a real run.",
   "endpoint": "users",
   "kinds": [
     "missing"
@@ -215,18 +215,14 @@
   "outcome": {
     "kept": [
       "missing:User without email",
+      "missing:User without name",
       "missing:User without role"
     ],
     "dropped": [
       {
         "kind": "missing",
-        "field": "name",
-        "rule": "required"
-      },
-      {
-        "kind": "missing",
-        "field": "role",
-        "rule": "required"
+        "field": "body",
+        "rule": "other"
       }
     ]
   }

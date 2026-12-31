@@ -29,12 +29,14 @@ const put = (worker: Worker, items: Record<string, unknown>) => worker.evaluate(
 const kept = (endpoints: unknown[] = [ENDPOINTS.users]) => ({ name: 'orders-api.yaml', format: 'OpenAPI 3.1', updated: Date.now(), endpoints, notLoaded: 0, marks: [], newly: [] });
 const OLLAMA = { provider: 'ollama', models: { ollama: 'qwen3:30b-a3b' } };
 
+/** The connected model: a retry is off when the pack's model is another one, and a hand-made fixture names none. */
+const MODEL = 'qwen3:30b-a3b';
 async function packOf(fx: ScenarioFixture): Promise<PendingPack> {
   const endpoint = ENDPOINTS[fx.endpoint]!;
   let n = 0;
   const ask = async (): Promise<AskResult> => askResultOf(fx.replies[Math.min(n++, fx.replies.length - 1)]!);
   const run = await runScenarios(
-    { endpoint, kinds: fx.kinds, count: fx.count, model: fx.model, provider: 'ollama', site: 'localhost', apiName: 'orders-api.yaml', payloadText: standInPayload(endpoint).text, text: checkText, words: scenarioWords },
+    { endpoint, kinds: fx.kinds, count: fx.count, model: MODEL, provider: 'ollama', site: 'localhost', apiName: 'orders-api.yaml', payloadText: standInPayload(endpoint).text, text: checkText, words: scenarioWords },
     { ask, now: () => new Date('2026-12-09T12:00:00Z'), uuid: () => 'pack-e2e', seed: () => 7 },
   );
   return run.pack;
@@ -83,7 +85,7 @@ test.describe('AC-1, AC-3, AC-10, AC-13, AC-14: Review and Dropped', () => {
   test('rows, chips, dropped disclosure, footer; again after reload; nothing written; keyboard order; axe', async ({ context, worker, rig }) => {
     const seen: string[] = [];
     context.on('request', (q) => void seen.push(q.url()));
-    const pack = await packOf(named('users-missing.json'));
+    const pack = await packOf(named('made-missing-two-dropped.json'));
     expect(pack.scenarios).toHaveLength(2);
     expect(pack.dropped).toHaveLength(2);
     const p = await reviewTab(context, worker, rig, { pack });
@@ -163,7 +165,7 @@ test.describe('AC-1, AC-3, AC-10, AC-13, AC-14: Review and Dropped', () => {
 
 test.describe('AC-5, AC-6, AC-7: Edit', () => {
   test('a broken scenario opens with its problem kept on purpose; fixing it makes it valid; focus returns to Edit', async ({ context, worker, rig }) => {
-    const pack = await packOf(named('users-missing.json'));
+    const pack = await packOf(named('made-missing-two-dropped.json'));
     const s = pack.scenarios[0]!;
     const p = await reviewTab(context, worker, rig, { pack });
     const before = await everything(worker);
@@ -232,7 +234,7 @@ test.describe('AC-5, AC-6, AC-7: Edit', () => {
   });
 
   test('Cancel and Back with unsaved changes ask; Discard drops the draft and leaves the pack; a clean Back does not ask', async ({ context, worker, rig }) => {
-    const pack = await packOf(named('users-missing.json'));
+    const pack = await packOf(named('made-missing-two-dropped.json'));
     const s = pack.scenarios[0]!;
     const p = await reviewTab(context, worker, rig, { pack });
     await p.getByRole('button', { name: r.editLabel({ name: s.name }) }).click();
@@ -263,7 +265,7 @@ test.describe('AC-5, AC-6, AC-7: Edit', () => {
 });
 
 test('#247 AC-6: invalid text in a scenario makes Back and Cancel ask', async ({ context, worker, rig }) => {
-  const pack = await packOf(named('users-missing.json'));
+  const pack = await packOf(named('made-missing-two-dropped.json'));
   const s = pack.scenarios[0]!;
   const p = await reviewTab(context, worker, rig, { pack });
   await p.getByRole('button', { name: r.editLabel({ name: s.name }) }).click();
@@ -331,7 +333,7 @@ test.describe('AC-8, AC-9, AC-14: Add', () => {
 
 test.describe('AC-11: Try again', () => {
   test('a confirm names N; Cancel keeps the review; Discard opens the form with the endpoint, kinds and count; no call', async ({ context, worker, rig }) => {
-    const pack = await packOf(named('users-missing.json'));
+    const pack = await packOf(named('made-missing-two-dropped.json'));
     const p = await reviewTab(context, worker, rig, { pack, api: kept([ENDPOINTS.feed, ENDPOINTS.users]) });
     await p.getByRole('button', { name: text.ai.tryAgain }).click();
     const d = p.getByRole('dialog', { name: r.discardTitle({ n: 2 }) });
@@ -354,7 +356,7 @@ test.describe('AC-11: Try again', () => {
 });
 
 test('#263 AC-2: later clicks of Try again leave the dialog and the pack', async ({ context, worker, rig }) => {
-  const pack = await packOf(named('users-missing.json'));
+  const pack = await packOf(named('made-missing-two-dropped.json'));
   const p = await reviewTab(context, worker, rig, { pack });
   await tripleOver(p, p.getByRole('button', { name: text.ai.tryAgain }), p.getByRole('dialog').getByRole('button', { name: r.discardYes }));
   await p.waitForTimeout(500);
@@ -413,7 +415,7 @@ const reopen = async (p: Page) => {
   await tab(p, 'AI');
 };
 const twoPacks = async () => {
-  const pack = await packOf(named('users-missing.json'));
+  const pack = await packOf(named('made-missing-two-dropped.json'));
   return { pack, a: pack.scenarios[0]!, b: pack.scenarios[1]! };
 };
 

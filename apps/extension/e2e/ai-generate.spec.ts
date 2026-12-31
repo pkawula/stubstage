@@ -340,8 +340,8 @@ test.describe('AC-12: Stop, errors, closing', () => {
     await p.getByRole('tab', { name: 'Log' }).click();
     await p.getByRole('tab', { name: 'AI' }).click();
     await expect(review(p, 6)).toBeVisible();
-    // one call per recorded reply (the first, then the retries the recorded run needed)
-    expect(await calls(worker)).toHaveLength(fx.replies.length);
+    // one call: the recorded retries were for a role outside the enum, which is now put right on this computer (#288)
+    expect(await calls(worker)).toHaveLength(1);
   });
 });
 

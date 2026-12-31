@@ -532,7 +532,7 @@ test('#257 AC-22: marks changed elsewhere stay; only the chosen problems change'
 // --- the AI review (AC-10, and AC-14 for Add) ---
 const r = text.ai.gen.reviewScreen;
 async function packOf() {
-  const fx = loadFixtures().find((f) => f.file === 'users-missing.json')!.fixture;
+  const fx = loadFixtures().find((f) => f.file === 'made-missing-two-dropped.json')!.fixture;
   const endpoint = ENDPOINTS[fx.endpoint]!;
   let n = 0;
   return (
