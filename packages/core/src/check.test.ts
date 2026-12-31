@@ -402,7 +402,7 @@ describe('issue 25 AC-13: WebSocket steps against "Server sends" shapes', () => 
   it('a bad step names the field under steps[i], with #26 words, no fix', () => {
     const r = wsRun(ws('/v2/quotes/:s', [send({ symbol: 'A', price: 1 }), send({ symbol: 'A', price: '9', side: 'hold' })]));
     expect(r.problems).toEqual([
-      { cue: 0, field: 'steps[1].price', rule: 'type', message: text.typeMessage(['number'], 'steps[1].price'), detail: text.typeDetail('text', '"9"') },
+      { cue: 0, field: 'steps[1].price', rule: 'type', types: ['number'], message: text.typeMessage(['number'], 'steps[1].price'), detail: text.typeDetail('text', '"9"') },
       { cue: 0, field: 'steps[1].side', rule: 'enum', message: text.enumMessage(['buy', 'sell'], 'steps[1].side'), detail: text.enumDetail('“hold”') },
     ]);
   });

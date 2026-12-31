@@ -163,6 +163,8 @@ export interface Problem {
   message: string;
   detail?: string;
   fix?: Fix;
+  /** Expected JSON types of this problem, for rule `type` only (#298): a retry names one problem and must give its types. */
+  types?: string[];
   /** Where in the body the problem is (#288): `field` cannot tell a property named `body` from the whole body. In a stream it starts with the step's index. Not set for `status` and WebSocket problems. */
   path?: (string | number)[];
   /** `enum` / `const`, and `required` of a field with such a schema: the allowed value the AI scenarios put in (#288); the editor offers `fix`, not this. A stream step is text: `step` names it, `asText` says the text itself is the value. */
@@ -454,7 +456,7 @@ function problemOf(e: RawError, p: Prepared, body: unknown, text: CheckText, end
       const expected = (Array.isArray(at) ? at : [at]).filter((t): t is string => typeof t === 'string');
       if (expected.length === 0) return { field, rule: 'other', message: text.other('type', field) };
       if (value === null) return { field, rule: 'null', message: text.notNull(field) };
-      const out: Omit<Problem, 'cue' | 'status'> = { field, rule: 'type', message: text.typeMessage(expected, field), detail: text.typeDetail(kindOf(value), show(value)) };
+      const out: Omit<Problem, 'cue' | 'status'> = { field, rule: 'type', types: expected, message: text.typeMessage(expected, field), detail: text.typeDetail(kindOf(value), show(value)) };
       const wantsNumber = expected.some((t) => t === 'number' || t === 'integer');
       if (typeof value === 'string' && wantsNumber && !expected.includes('string') && value.trim() !== '') {
         const n = Number(value);

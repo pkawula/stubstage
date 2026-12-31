@@ -473,13 +473,8 @@ export function tryCheck(raw: unknown, slot: Slot, ctx: CheckContext): Tried {
     match: { methods: [endpoint.method.toUpperCase()], url: { type: 'param', value: colonPath(endpoint.path) } },
     sequence: { pick: 'order', after: 'last', cues },
   };
-  const check = (mock: Made) => {
-    // Expected types of a `type` problem, for the retry prompt.
-    let types: string[] | undefined;
-    const text: CheckText = { ...ctx.text, typeMessage: (expected, field) => ((types ??= [...expected]), ctx.text.typeMessage(expected, field)) };
-    return { checked: checkMock({ ...mock, id: 'try' }, [endpoint], text), types };
-  };
-  let { checked, types } = check(made);
+  const check = (mock: Made) => checkMock({ ...mock, id: 'try' }, [endpoint], ctx.text);
+  let checked = check(made);
   if (checked.state !== 'checked' || checked.endpoint !== `${endpoint.method} ${endpoint.path}`) return fail('status', 'other', 'notChecked', name);
   // Fixed values the AI was never shown are put in here (#288), but not in, or around, the field it broke on purpose.
   // A left-out field in a missing or edge answer not marked broken stays out: the gap may be what the scenario is about.
@@ -495,17 +490,17 @@ export function tryCheck(raw: unknown, slot: Slot, ctx: CheckContext): Tried {
     // What only the put-in value breaks (a problem at or inside it, or one the answer did not have) would tell a retry about the
     // API file: then judge the answer as written.
     const before = new Set(checked.problems.map(problemKey));
-    const inserted = again.checked.problems.some(
+    const inserted = again.problems.some(
       (p) => !before.has(problemKey(p)) || fixes.some((f) => f.cue === p.cue && under(p.path, f.fixed!.step === undefined ? f.fixed!.path : [f.fixed!.step, ...f.fixed!.path])),
     );
     if (!inserted) {
       made = repaired;
-      ({ checked, types } = again);
+      checked = again;
     }
   }
   const problems = checked.problems;
   const first = problems[0];
-  const failed = (p: (typeof problems)[number]): Tried => ({ ok: false, name, failure: { field: p.field, rule: p.rule, message: p.message, ...(p.rule !== 'status' ? { sentence: true as const } : {}), ...(p.rule === 'type' && types ? { types } : {}) } });
+  const failed = (p: (typeof problems)[number]): Tried => ({ ok: false, name, failure: { field: p.field, rule: p.rule, message: p.message, ...(p.rule !== 'status' ? { sentence: true as const } : {}), ...(p.types ? { types: p.types } : {}) } });
   if (marked === 'valid') return first ? failed(first) : { ok: true, scenario: { name, kind: slot.kind, intent, mock: made } };
   // Broken on purpose: only the field and rule named, which `[]` can find in several list items (#296).
   if (!first) return { ok: false, name, failure: { field: bField, rule: 'other', message: words.shape('notBroken'), reason: 'notBroken' } };

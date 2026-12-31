@@ -1104,3 +1104,40 @@ describe('#296 a list field broken on purpose', () => {
     expect(seen[1]!.prompt).toContain('<failure>\n{"field":"items[0].n","rule":"min"}\n</failure>');
   });
 });
+
+// --- #298: the types of a retry belong to the field it names ---
+
+describe('#298 the types of the named field', () => {
+  const two = obj({ a: { type: 'integer' }, b: { type: 'boolean' } });
+  const bad = { a: 'x', b: 'y' };
+  const named = { field: 'b', rule: 'type', types: ['boolean'] };
+  it('#298 AC-1: a later wrong type than the meant one is named with its own types', () => {
+    expect(failureOf(tried(two, bad, broken('a', 'type')))).toMatchObject(named);
+  });
+  it.each(['missing', 'edge'] as const)('#298 AC-2: %s: the retry holds the types of the field it names', async (kind) => {
+    const { out, seen } = run([kind], 1, [reply(said(S(kind), bad, broken('a', 'type')))], {}, ep(two));
+    await out;
+    const block = seen[1]!.prompt.split('<failure>\n')[1]!.split('\n</failure>')[0]!;
+    expect(block).toContain('"field":"b"');
+    expect(block).toBe('{"field":"b","rule":"type","types":["boolean"]}');
+    expect(block).not.toContain('integer');
+  });
+  it('#298 AC-3: list items: the types are those of the named field', () => {
+    const list = obj({ items: { type: 'array', items: obj({ name: { type: 'string' }, price: { type: 'number' } }) } });
+    const body = { items: [{ name: 1, price: 2 }, { name: 'b', price: 'free' }] };
+    expect(failureOf(tried(list, body, broken('items[0].name', 'type')))).toMatchObject({ field: 'items[1].price', rule: 'type', types: ['number'] });
+  });
+  it('#298 AC-3: stream steps: the types are those of the named field', () => {
+    const rows: ApiEndpoint = { method: 'POST', path: '/api/rows', responses: [{ status: 200, stream: { format: 'ndjson', itemSchema: obj({ n: { type: 'number' }, ok: { type: 'boolean' } }, []) } }] };
+    const made = answer(S('stream'), { cues: [], streamStatus: 200, steps: ['{"n":1}', '{"ok":"yes"}', '{"n":"x"}'].map((t) => ({ text: t, event: null })) });
+    expect(failureOf(tryCheck(made, S('stream'), ctx(rows)))).toMatchObject({ field: 'steps[1].ok', rule: 'type', types: ['boolean'] });
+  });
+  it('#298 AC-4: one wrong type carries its types; another rule has none', () => {
+    expect(failureOf(tried(two, { a: 1, b: 'y' }, {}, 'normal'))).toMatchObject(named);
+    const min = obj({ a: { type: 'integer', minimum: 5 }, b: { type: 'boolean' } });
+    const f = failureOf(tried(min, { a: 1, b: 'y' }, {}, 'normal'));
+    expect(f).toMatchObject({ field: 'a', rule: 'min' });
+    expect(f).not.toHaveProperty('types');
+    expect(failureOf(tried(two, bad, broken('b', 'type')))).toMatchObject({ field: 'a', rule: 'type', types: ['integer'] });
+  });
+});
