@@ -25,7 +25,7 @@ const said = (p: Page) => p.getByRole('alert').filter({ hasText: r.gone });
 const keptItems = (p: Page) => p.locator('.check-box .check-item').filter({ hasText: text.check.keptOnPurpose });
 
 async function packOf(): Promise<PendingPack> {
-  const fx = loadFixtures().find((f) => f.file === 'users-missing.json')!.fixture;
+  const fx = loadFixtures().find((f) => f.file === 'made-missing-two-dropped.json')!.fixture;
   const endpoint = ENDPOINTS[fx.endpoint]!;
   let n = 0;
   const run = await runScenarios(

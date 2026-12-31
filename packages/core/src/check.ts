@@ -163,6 +163,8 @@ export interface Problem {
   message: string;
   detail?: string;
   fix?: Fix;
+  /** `enum` / `const`, and `required` of a field with such a schema: the allowed value the AI scenarios put in (#288); the editor offers `fix`, not this. A stream step is text: `step` names it, `asText` says the text itself is the value. */
+  fixed?: { path: (string | number)[]; value: unknown; step?: number; asText?: true };
 }
 export interface NotChecked {
   cue: number;
@@ -431,7 +433,9 @@ function describe(e: RawError, p: Prepared, body: unknown, text: CheckText, endp
     const name = /"([^"]*)"/.exec(e.error)?.[1];
     if (name === undefined) return undefined;
     const at = fieldOf([...path, name]);
-    return { field: at, rule: 'required', message: text.required(at) };
+    // `contains` is not looked into: a value put there could change which items match.
+    const found = e.keywordLocation.includes('/contains/') ? undefined : fixedFor(p.root, [...path, name], endpointExample);
+    return { field: at, rule: 'required', message: text.required(at), ...(found ? { fixed: { path: [...path, name], value: found.value } } : {}) };
   }
   const field = fieldOf(path);
   const value = valueAt(body, path);
@@ -457,9 +461,9 @@ function describe(e: RawError, p: Prepared, body: unknown, text: CheckText, endp
       const allowed = Array.isArray(at) ? at : [];
       const out: Omit<Problem, 'cue' | 'status'> = { field, rule: 'enum', message: text.enumMessage(allowed.map(showEnum), field), detail: text.enumDetail(quote(value)) };
       if (allowed.length > 0) {
-        const example = valueAt(endpointExample, path);
-        const pick = example !== undefined && allowed.some((a) => JSON.stringify(a) === JSON.stringify(example)) ? example : allowed[0];
+        const pick = pickAllowed(allowed, valueAt(endpointExample, path));
         out.fix = { label: text.fixEnum(showEnum(pick)), path, value: pick };
+        out.fixed = { path, value: pick };
       }
       return out;
     }
@@ -480,7 +484,7 @@ function describe(e: RawError, p: Prepared, body: unknown, text: CheckText, endp
     case 'format':
       return { field, rule, message: text.format(String(at), field) };
     case 'const':
-      return { field, rule, message: text.constant(show(at), field) };
+      return { field, rule, message: text.constant(show(at), field), fixed: { path, value: at } };
     case 'oneOf':
       return { field, rule, message: text.oneOf(field) };
     default:
@@ -488,6 +492,39 @@ function describe(e: RawError, p: Prepared, body: unknown, text: CheckText, endp
       return { field, rule: 'other', message: text.other(e.keyword, field) };
   }
 }
+
+/** `node` with everything its `$ref` and `allOf` bring in. */
+function partsOf(root: Obj, node: unknown, seen: Set<unknown> = new Set()): Obj[] {
+  if (!isObj(node) || seen.has(node)) return [];
+  seen.add(node);
+  const more = [...(typeof node.$ref === 'string' ? [lookupRef(root, node.$ref)] : []), ...(Array.isArray(node.allOf) ? node.allOf : [])];
+  return [node, ...more.flatMap((m) => partsOf(root, m, seen))];
+}
+
+/** The schemas a value's parts give its member `key`. */
+function memberOf(root: Obj, parts: readonly Obj[], key: string | number): Obj[] {
+  return parts.flatMap((n) => {
+    let s: unknown;
+    if (typeof key === 'number') s = Array.isArray(n.prefixItems) && key < n.prefixItems.length ? n.prefixItems[key] : n.items;
+    else if (isObj(n.properties) && Object.hasOwn(n.properties, key)) s = n.properties[key];
+    else if (!isObj(n.patternProperties)) s = n.additionalProperties;
+    return partsOf(root, s);
+  });
+}
+
+/** The value for a left-out field whose own schema is a fixed value (#288): the same choice as for a wrong one. */
+function fixedFor(root: Obj, path: readonly (string | number)[], example: unknown): { value: unknown } | undefined {
+  const parts = path.reduce<Obj[]>((at, key) => memberOf(root, at, key), partsOf(root, root));
+  if (parts.some((n) => n.oneOf !== undefined || n.anyOf !== undefined)) return undefined;
+  const constant = parts.find((n) => n.const !== undefined);
+  if (constant) return { value: constant.const };
+  const allowed = parts.find((n) => Array.isArray(n.enum))?.enum as unknown[] | undefined;
+  return allowed && allowed.length > 0 ? { value: pickAllowed(allowed, valueAt(example, path)) } : undefined;
+}
+
+/** The example value when it is allowed, else the first allowed one. */
+const pickAllowed = (allowed: readonly unknown[], example: unknown): unknown =>
+  example !== undefined && allowed.some((a) => JSON.stringify(a) === JSON.stringify(example)) ? example : allowed[0];
 
 /** Drops container errors ("Property x does not match schema") and the branch errors under a oneOf/anyOf error. */
 function leafErrors(errors: readonly RawError[]): RawError[] {
@@ -593,6 +630,7 @@ function prefixed(found: Found, prefix: string): Found {
   const problems = found.problems.map((p) => {
     const out = { ...p, field: under(prefix, p.field) };
     delete out.fix;
+    delete out.fixed;
     return out;
   });
   return { problems, skipped: found.skipped.map((f) => under(prefix, f)) };
@@ -648,8 +686,12 @@ function checkStreamSteps(cue: StreamCue, stream: NonNullable<ApiResponse['strea
   if (!target.schema) return out;
   cue.steps.forEach((step, i) => {
     if (step.do !== 'send' || step.text === undefined) return;
-    const r = prefixed(checkBody(target.schema!, target.parse ? valueOfText(step.text) : step.text, undefined, withPrefix(text, `steps[${i}]`)), `steps[${i}]`);
-    out.problems.push(...r.problems);
+    const value = target.parse ? valueOfText(step.text) : step.text;
+    const found = checkBody(target.schema!, value, undefined, withPrefix(text, `steps[${i}]`));
+    const r = prefixed(found, `steps[${i}]`);
+    const asText = value === step.text ? { asText: true as const } : {};
+    // `prefixed` drops `fixed` (WebSocket steps have no use for it); put it back with the step it belongs to.
+    out.problems.push(...r.problems.map((p, n) => (found.problems[n]!.fixed ? { ...p, fixed: { ...found.problems[n]!.fixed!, step: i, ...asText } } : p)));
     out.skipped.push(...r.skipped);
   });
   return out;

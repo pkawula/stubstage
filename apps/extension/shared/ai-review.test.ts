@@ -65,8 +65,8 @@ describe('AC-3, AC-4: dropped', () => {
     expect(`${v.dropped[0]!.before}${v.dropped[0]!.field}${v.dropped[0]!.after}`).toBe(`${pack.dropped[0]!.message.startsWith(pack.dropped[0]!.field + ' ') ? pack.dropped[0]!.message : pack.dropped[0]!.field + ' ' + pack.dropped[0]!.message}.`);
     expect(v.dropped[0]!.after.endsWith('.')).toBe(true);
   });
-  it('the recorded users-missing run keeps two and drops two', async () => {
-    const pack = await packOf(named('users-missing.json'));
+  it('a users-missing run that keeps two and drops two', async () => {
+    const pack = await packOf(named('made-missing-two-dropped.json'));
     const v = reviewView(pack, api());
     expect(v.rows).toHaveLength(2);
     expect(v.dropped).toHaveLength(2);

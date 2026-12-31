@@ -215,18 +215,14 @@
   "outcome": {
     "kept": [
       "missing:User without email",
+      "missing:User without name",
       "missing:User without role"
     ],
     "dropped": [
       {
         "kind": "missing",
-        "field": "name",
-        "rule": "required"
-      },
-      {
-        "kind": "missing",
-        "field": "role",
-        "rule": "required"
+        "field": "body",
+        "rule": "other"
       }
     ]
   }

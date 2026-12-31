@@ -193,8 +193,8 @@
   ],
   "outcome": {
     "kept": [
-      "normal:User with valid role",
-      "missing:User with missing role",
+      "normal:User with all fields",
+      "missing:User without email",
       "edge:User with edge values",
       "error:User not found",
       "normal:Another user with all fields",

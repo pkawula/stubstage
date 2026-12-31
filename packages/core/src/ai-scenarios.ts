@@ -1,4 +1,4 @@
-import { checkMock, type ApiEndpoint, type CheckText, type Rule } from './check';
+import { applyFix, checkMock, type ApiEndpoint, type CheckText, type Problem, type Rule } from './check';
 import type { CueDef, MockDef, MockFile } from './format';
 import { buildAiPayload, stableJson } from './ai-payload';
 import { sitePageUrl } from './site-url';
@@ -353,6 +353,30 @@ function streamCue(endpoint: ApiEndpoint, status: number, steps: { text: string;
   return { type: 'stream', kind: 'fetch', format: 'ndjson', ...(status === 200 ? {} : { status }), steps: list, end: 'close' };
 }
 
+// --- Fixed values (#288) ---
+
+/** `field` is `of` or lies inside it. */
+const within = (field: string, of: string): boolean => of === 'body' || field === of || field.startsWith(`${of}.`) || field.startsWith(`${of}[`);
+
+/** A copy of `made` with the allowed value of each problem put in. A stream step with nothing to put in keeps its text. */
+function putFixed(made: Made, problems: readonly Problem[]): Made {
+  const cues = made.sequence!.cues.map((cue, i): CueDef => {
+    const mine = problems.flatMap((p) => (p.cue === i && p.fixed ? [p.fixed] : []));
+    if (mine.length === 0) return cue;
+    if (cue.type === 'response') return { ...cue, json: mine.reduce<unknown>((json, f) => applyFix(json, f), cue.json) };
+    if (cue.type !== 'stream') return cue;
+    const steps = cue.steps.map((step, n) => {
+      const here = mine.filter((f) => f.step === n);
+      if (here.length === 0 || step.do !== 'send' || step.text === undefined) return step;
+      const asText = here[0]!.asText;
+      const value = here.reduce<unknown>((v, f) => applyFix(v, f), asText ? step.text : (JSON.parse(step.text) as unknown));
+      return { ...step, text: asText && typeof value === 'string' ? value : JSON.stringify(value) };
+    });
+    return { ...cue, steps };
+  });
+  return { ...made, sequence: { ...made.sequence!, cues } };
+}
+
 /** Checks the answer of one slot. Never throws. */
 export function tryCheck(raw: unknown, slot: Slot, ctx: CheckContext): Tried {
   const { endpoint, words } = ctx;
@@ -415,17 +439,34 @@ export function tryCheck(raw: unknown, slot: Slot, ctx: CheckContext): Tried {
     }
   }
 
-  const made: Made = {
+  let made: Made = {
     name,
     enabled: true,
     match: { methods: [endpoint.method.toUpperCase()], url: { type: 'param', value: colonPath(endpoint.path) } },
     sequence: { pick: 'order', after: 'last', cues },
   };
-  // Expected types of a `type` problem, for the retry prompt.
-  let types: string[] | undefined;
-  const text: CheckText = { ...ctx.text, typeMessage: (expected, field) => ((types ??= [...expected]), ctx.text.typeMessage(expected, field)) };
-  const checked = checkMock({ ...made, id: 'try' }, [endpoint], text);
+  const check = (mock: Made) => {
+    // Expected types of a `type` problem, for the retry prompt.
+    let types: string[] | undefined;
+    const text: CheckText = { ...ctx.text, typeMessage: (expected, field) => ((types ??= [...expected]), ctx.text.typeMessage(expected, field)) };
+    return { checked: checkMock({ ...mock, id: 'try' }, [endpoint], text), types };
+  };
+  let { checked, types } = check(made);
   if (checked.state !== 'checked' || checked.endpoint !== `${endpoint.method} ${endpoint.path}`) return fail('status', 'other', 'notChecked', name);
+  // Fixed values the AI was never shown are put in here (#288), but not in, or around, the field it broke on purpose.
+  // A left-out field in a missing or edge answer not marked broken stays out: the gap may be what the scenario is about.
+  const gapMayBeMeant = marked === 'valid' && (slot.kind === 'missing' || slot.kind === 'edge');
+  const fixes = checked.problems.filter((p) => p.fixed && !(p.rule === 'required' && gapMayBeMeant) && !(marked === 'broken' && (within(p.field, bField) || within(bField, p.field))));
+  if (fixes.length > 0) {
+    const repaired = putFixed(made, fixes);
+    const again = check(repaired);
+    // A problem inside a value that was put in would name parts of the API file in a retry: then judge the answer as written.
+    const inserted = again.checked.problems.some((p) => fixes.some((f) => f.cue === p.cue && p.field !== f.field && within(p.field, f.field)));
+    if (!inserted) {
+      made = repaired;
+      ({ checked, types } = again);
+    }
+  }
   const problems = checked.problems;
   const first = problems[0];
   const failed = (p: (typeof problems)[number]): Tried => ({ ok: false, name, failure: { field: p.field, rule: p.rule, message: p.message, ...(p.rule !== 'status' ? { sentence: true as const } : {}), ...(p.rule === 'type' && types ? { types } : {}) } });
