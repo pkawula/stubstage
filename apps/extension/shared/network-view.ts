@@ -40,15 +40,18 @@ export function warnView(m: MockDef, confirmed: readonly string[]): WarnView | u
   const to = dest === undefined ? text.offsite.headersTo : h ? text.offsite.toAndHeaders({ to: dest }) : dest;
   const keys = [...(o ? [o.key] : []), ...(h ? [h.key] : [])];
   const name = typeof m.name === 'string' ? visible(m.name) : '';
+  // In the JSON view the id can be anything, also a value that cannot become text (#253).
+  const done = typeof m.id === 'string' && keys.every((k) => confirmed.includes(entryOf(m.id, k)));
+  // A confirmed mock no longer waits, so its header part only names the headers (#284).
+  const headers = h ? (done ? text.offsite.chipHeaders({ names }) : text.offsite.headersWarn({ names })) : undefined;
   const chip = [...(dest !== undefined ? [text.offsite.chip({ to: dest })] : []), ...(h ? [text.offsite.chipHeaders({ names })] : [])].join(' · ');
   return {
     title: text.offsite.title,
-    text: [...(o ? [textOf(o)] : []), ...(h ? [text.offsite.headersWarn({ names })] : [])].join(' '),
+    text: [...(o ? [textOf(o)] : []), ...(headers !== undefined ? [headers] : [])].join(' '),
     to,
     chip,
     keys,
-    // In the JSON view the id can be anything, also a value that cannot become text (#253).
-    confirmed: typeof m.id === 'string' && keys.every((k) => confirmed.includes(entryOf(m.id, k))),
+    confirmed: done,
     confirm: { text: text.offsite.confirm({ to }), label: text.offsite.confirmLabel({ to, name }) },
     saveConfirm: { text: text.offsite.saveConfirm({ to }), label: text.offsite.saveConfirmLabel({ to, name }) },
   };

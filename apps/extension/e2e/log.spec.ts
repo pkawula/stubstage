@@ -1,3 +1,6 @@
+import { createHash } from 'node:crypto';
+import { createServer } from 'node:http';
+import type { AddressInfo, Socket } from 'node:net';
 import type { Page, Worker } from '@playwright/test';
 import { badge, expect, file, seed, stored } from './fixtures';
 import { cue, mock, open, reply, test } from './rig';
@@ -463,6 +466,71 @@ test.describe('AC-16 and AC-17: the side panel', () => {
     await expect(bed.getByText(/never keeps headers, bodies or response data/)).toBeVisible();
     await expect(bed.getByText(/Secrets in the path, or under other names, are not hidden/)).toBeVisible();
   });
+
+  /** Picks POST on a log that has one POST request. */
+  const pickPost = async (bed: Page) => {
+    await expect(rows(bed)).toHaveCount(1);
+    await bed.getByLabel('Method').selectOption('POST');
+    await expect(rows(bed)).toHaveCount(1);
+  };
+
+  test('#266 AC-1, AC-2: a picked method stays shown after Clear and a request of another method, until "Any method" is picked', async ({ context, worker, rig }) => {
+    const page = await open(context, worker, rig, [], '/m266');
+    const tab = await tabOf(worker, rig.url + '/m266');
+    await page.evaluate((b) => fetch(`${b}/api/echo?post=1`, { method: 'POST', body: 'x' }), rig.url);
+    await waitSeen(worker, tab, 1);
+    const bed = await panel(context, worker, tab);
+    const box = bed.getByLabel('Method');
+    await pickPost(bed);
+    await pick(bed, LOG_MENU, 'Clear');
+    await expect(bed.getByText('No requests yet')).toBeVisible();
+    await expect(box).toHaveValue('POST');
+    await expect(box.locator('option:checked')).toHaveText('POST');
+    await page.evaluate((b) => fetch(`${b}/api/echo?get=1`), rig.url);
+    await expect(bed.getByText('No requests fit the filter')).toBeVisible();
+    await expect(box).toHaveValue('POST');
+    await expect(box.locator('option:checked')).toHaveText('POST');
+    await expect(rows(bed)).toHaveCount(0);
+    await box.selectOption({ label: 'Any method' });
+    await expect(rows(bed)).toHaveCount(1);
+    await expect(rows(bed).first()).toContainText('get=1');
+    await expect(box.locator('option:checked')).toHaveText('Any method');
+    await expect(box.locator('option')).toHaveText(['Any method', 'GET']);
+  });
+
+  test('#266 AC-3: a picked method stays shown when the panel follows a tab whose log does not have it', async ({ context, worker, rig }) => {
+    await seed(worker, file([]));
+    /** The page of the tab `make` opens. */
+    const opened = async <T,>(make: () => Promise<T>) => {
+      const event = context.waitForEvent('page');
+      const made = await make();
+      const page = await event;
+      await page.waitForLoadState();
+      return { page, made };
+    };
+    const first = await opened(() => worker.evaluate(async (u) => (await chrome.windows.create({ url: u, focused: true }))!.id!, `${rig.url}/first266`));
+    const win = first.made;
+    const second = await opened(() => worker.evaluate(async ([w, u]) => (await chrome.tabs.create({ windowId: w as number, url: u as string, active: false })).id!, [win, `${rig.url}/second266`] as const));
+    const tabA = await tabOf(worker, rig.url + '/first266');
+    await first.page.evaluate((b) => fetch(`${b}/api/echo?post=1`, { method: 'POST', body: 'x' }), rig.url);
+    await waitSeen(worker, tabA, 1);
+    await second.page.evaluate((b) => fetch(`${b}/api/echo?get=1`), rig.url);
+    await waitSeen(worker, second.made, 1);
+    await worker.evaluate((t) => chrome.tabs.update(t, { active: true }), tabA);
+    // The panel is in a window of its own, so it does not become the tab it follows.
+    const { page: bed } = await opened(() => worker.evaluate(async (u) => void (await chrome.windows.create({ url: u })), `chrome-extension://${extensionId(worker)}/sidepanel.html?window=${win}`));
+    await bed.getByRole('tab', { name: 'Log' }).click();
+    const box = bed.getByLabel('Method');
+    await pickPost(bed);
+    await worker.evaluate((t) => chrome.tabs.update(t, { active: true }), second.made);
+    await expect(bed.getByText('No requests fit the filter')).toBeVisible();
+    await expect(box).toHaveValue('POST');
+    await expect(box.locator('option:checked')).toHaveText('POST');
+    await expect(rows(bed)).toHaveCount(0);
+    await box.selectOption({ label: 'Any method' });
+    await expect(rows(bed)).toHaveCount(1);
+    await expect(rows(bed).first()).toContainText('get=1');
+  });
 });
 
 // Issue 166: Copy as JSON and Export JSON.
@@ -731,3 +799,96 @@ test.describe('issue 251: one double click makes one mock', () => {
     expect(await count(worker)).toBe(4);
   });
 });
+
+/** A real server for one socket or event stream address. It counts what reaches it. */
+const liveServer = async () => {
+  const hits: string[] = [];
+  const open: Socket[] = [];
+  const server = createServer((req, res) => {
+    hits.push(req.url!);
+    res.writeHead(200, { 'content-type': 'text/event-stream', 'access-control-allow-origin': '*' }).write(': real\n\n');
+  });
+  server.on('upgrade', (req, socket: Socket) => {
+    hits.push(req.url!);
+    open.push(socket);
+    const accept = createHash('sha1').update(`${req.headers['sec-websocket-key']}258EAFA5-E914-47DA-95CA-C5AB0DC85B11`).digest('base64');
+    socket.write(`HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: ${accept}\r\n\r\n`);
+  });
+  await new Promise<void>((done) => server.listen(0, done));
+  return {
+    host: `127.0.0.1:${(server.address() as AddressInfo).port}`,
+    hits,
+    close: () => {
+      for (const s of open) s.destroy();
+      server.closeAllConnections();
+      server.close();
+    },
+  };
+};
+
+/** Opens a WebSocket or an EventSource in the page, and gives what it saw after `ms`. */
+const listen = (page: Page, kind: 'websocket' | 'eventsource', url: string, ms: number) =>
+  page.evaluate(
+    async ([k, u, ms]) => {
+      const c = k === 'websocket' ? new WebSocket(u) : new EventSource(u);
+      const seen: string[] = [];
+      for (const type of ['open', 'message', 'error', 'close']) c.addEventListener(type, () => seen.push(type));
+      await new Promise((r) => setTimeout(r, ms));
+      const state = c.readyState;
+      seen.push('end');
+      c.close();
+      return { seen: seen.slice(0, seen.indexOf('end')), state };
+    },
+    [kind, url, ms] as const,
+  );
+
+for (const [first, second, kind, label, scheme] of [
+  ['AC-5', 'AC-7', 'websocket', 'WebSocket', 'ws'],
+  ['AC-6', 'AC-8', 'eventsource', 'EventSource', 'http'],
+] as const) {
+  test(`#267 ${first} and ${second}: Mock this request on a ${label} saves a switched-off Stream mock that stays open, and switched on it answers the same address`, async ({ context, worker, rig }) => {
+    const live = await liveServer();
+    try {
+      const address = `${scheme}://${live.host}/live`;
+      const page = await open(context, worker, rig, [], '/live');
+      const tab = await tabOf(worker, rig.url + '/live');
+      expect((await listen(page, kind, `${address}?token=secret-1&q=1`, 300)).seen).toEqual(['open']);
+      await waitSeen(worker, tab, 1);
+      const bed = await panel(context, worker, tab);
+      await rows(bed).first().getByRole('button').click();
+      await bed.getByRole('button', { name: 'Mock this request' }).click();
+      const editor = bed.getByRole('region', { name: 'Mock editor' });
+      await expect(editor).toBeVisible();
+      await expect(editor.getByLabel('Cue type')).toHaveValue('stream');
+      await expect(editor.getByRole('radio', { name: label, exact: true })).toBeChecked();
+      await expect(editor.getByLabel(/After the last step/).locator('option:checked')).toHaveText('Stay open');
+      await expect(editor.getByRole('button', { name: 'Add step' })).toBeVisible();
+      // AC-10: it stays open, so the editor must not say the stream ends at once.
+      await expect(editor.getByText('No steps yet')).toHaveCount(0);
+      await expect(bed.getByText('Not saved')).toHaveCount(0);
+      const data = (await stored(worker)) as { mocks: { id: string; enabled: boolean; match: unknown; sequence: unknown }[] };
+      expect(data.mocks).toHaveLength(1);
+      expect(data.mocks[0]).toMatchObject({ enabled: false, match: { methods: ['GET'], url: { type: 'exact', value: address } } });
+      expect(data.mocks[0]!.sequence).toEqual({ pick: 'order', cues: [{ type: 'stream', kind, steps: [], end: 'never' }] });
+
+      // Switched on, the same address (also with another query) is answered inside the page.
+      await bed.getByRole('button', { name: 'Back to the list' }).click();
+      await bed.getByRole('list').getByRole('checkbox').first().click();
+      await expect.poll(async () => ((await stored(worker)) as typeof data).mocks[0]!.enabled).toBe(true);
+      await page.reload();
+      await page.bringToFront();
+      const hits = live.hits.length;
+      // A WebSocket is watched for 1 s after it opens; an EventSource past its 3 s retry time.
+      const out = await listen(page, kind, `${address}?other=2`, kind === 'websocket' ? 1500 : 4000);
+      expect(out).toEqual({ seen: ['open'], state: 1 });
+      expect(live.hits).toHaveLength(hits);
+      const rec = await waitSeen(worker, tab, 2);
+      expect(rec.entries.at(-1)).toMatchObject({ who: 'mock', mockId: data.mocks[0]!.id, cue: 1, cueType: 'stream' });
+      await bed.bringToFront();
+      await bed.getByRole('tab', { name: 'Log' }).click();
+      await expect(rows(bed).first()).toContainText(`Mock "GET ${live.host}/live"`);
+    } finally {
+      live.close();
+    }
+  });
+}

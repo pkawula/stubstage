@@ -47,6 +47,20 @@ describe('AC-16 the list', () => {
   });
 });
 
+describe('issue 266: the methods offered by the filter', () => {
+  const offered = (entries: Stored[], method: string) => viewOf(record(entries), { ...NO_FILTER, method }).methods;
+  const list = [e(1, { method: 'PUT' }), e(2), e(3, { method: 'PUT' }), e(4)];
+  it('#266 AC-4: a picked method that no entry has is offered too, sorted, each once (also with an empty log)', () => {
+    expect(offered(list, 'POST')).toEqual(['GET', 'POST', 'PUT']);
+    expect(offered([], 'POST')).toEqual(['POST']);
+  });
+  it('#266 AC-5: with no method filter, or one that is in the log, only the methods of the log are offered', () => {
+    expect(offered(list, '')).toEqual(['GET', 'PUT']);
+    expect(offered(list, 'PUT')).toEqual(['GET', 'PUT']);
+    expect(offered([], '')).toEqual([]);
+  });
+});
+
 describe('AC-14 the panel draws at most 200 rows', () => {
   it('cuts to the newest 200 of 1,000', () => {
     const v = viewOf(record(Array.from({ length: 1000 }, (_, i) => e(i + 1))), NO_FILTER);
@@ -68,7 +82,7 @@ describe('AC-16 details', () => {
 
 describe('AC-17 Create mock', () => {
   it('makes a switched-off mock with the method, exact host and path (no query) and an empty 200 text answer', () => {
-    const m = mockFromEntry({ method: 'POST', url: 'https://shop.test:8443/api/items/7?token=***&q=1' }, 'new-id')!;
+    const m = mockFromEntry({ kind: 'fetch', method: 'POST', url: 'https://shop.test:8443/api/items/7?token=***&q=1' }, 'new-id')!;
     expect(m).toEqual({
       id: 'new-id',
       name: 'POST shop.test:8443/api/items/7',
@@ -79,7 +93,45 @@ describe('AC-17 Create mock', () => {
     expect(loadMockFile({ version: 1, mocks: [m], scenes: [] }).ok).toBe(true);
   });
   it('gives nothing for an address that cannot be a mock', () => {
-    for (const url of ['data:', 'blob:', 'nonsense', '']) expect(mockFromEntry({ method: 'GET', url }, 'x'), url).toBeUndefined();
+    for (const url of ['data:', 'blob:', 'nonsense', '']) expect(mockFromEntry({ kind: 'fetch', method: 'GET', url }, 'x'), url).toBeUndefined();
+  });
+  it.each([
+    ['AC-1', 'websocket', 'wss://shop.test:8443'],
+    ['AC-1', 'websocket', 'ws://shop.test:8443'],
+    ['AC-2', 'eventsource', 'https://shop.test:8443'],
+    ['AC-2', 'eventsource', 'http://shop.test:8443'],
+  ] as const)('#267 %s: a %s entry at %s gives a switched-off stream mock with no steps that stays open', (_ac, kind, origin) => {
+    const m = mockFromEntry({ kind, method: 'GET', url: `${origin}/live?token=***&q=1` }, 'new-id')!;
+    expect(m).toEqual({
+      id: 'new-id',
+      name: 'GET shop.test:8443/live',
+      enabled: false,
+      match: { methods: ['GET'], url: { type: 'exact', value: `${origin}/live` } },
+      sequence: { pick: 'order', cues: [{ type: 'stream', kind, steps: [], end: 'never' }] },
+    });
+    expect(loadMockFile({ version: 1, mocks: [m], scenes: [] }).ok).toBe(true);
+  });
+  it('#267 AC-3: an xhr entry gives the same 200 text answer as a fetch entry', () => {
+    expect(mockFromEntry({ kind: 'xhr', method: 'DELETE', url: 'http://shop.test/a?x=1' }, 'i')).toEqual({
+      id: 'i',
+      name: 'DELETE shop.test/a',
+      enabled: false,
+      match: { methods: ['DELETE'], url: { type: 'exact', value: 'http://shop.test/a' } },
+      sequence: { pick: 'order', cues: [{ type: 'response', status: 200, text: '' }] },
+    });
+  });
+  it('#267 AC-4: an address that does not fit the kind saves nothing and gives the address error', async () => {
+    const bad = [
+      ...(['fetch', 'xhr', 'eventsource'] as const).flatMap((kind) => ['ws://shop.test/x', 'wss://shop.test/x'].map((url) => ({ kind, url }))),
+      ...['http://shop.test/x', 'https://shop.test/x'].map((url) => ({ kind: 'websocket' as const, url })),
+      ...(['fetch', 'xhr', 'eventsource', 'websocket'] as const).flatMap((kind) => ['data:', 'blob:', 'blob:https://shop.test/1', 'nonsense', ''].map((url) => ({ kind, url }))),
+    ];
+    const saved: unknown[] = [];
+    for (const b of bad) {
+      const r = await createFromEntry(async (m) => (saved.push(m), { ok: true, value: undefined }), { ...b, method: 'GET' }, 'x');
+      expect(r, `${b.kind} ${b.url}`).toEqual({ ok: false, errors: ['The address of this request cannot be used for a mock'] });
+    }
+    expect(saved).toEqual([]);
   });
   it('saves one mock through the store, switched off, and shows its errors', async () => {
     const data = new Map<string, unknown>();
@@ -91,17 +143,17 @@ describe('AC-17 Create mock', () => {
       },
     };
     const store = createStore(api);
-    const first = await createFromEntry((m) => store.createMock(m), { method: 'GET', url: 'https://shop.test/api/items?x=1' }, 'a');
+    const first = await createFromEntry((m) => store.createMock(m), { kind: 'fetch', method: 'GET', url: 'https://shop.test/api/items?x=1' }, 'a');
     expect(first).toEqual({ ok: true, message: 'Mock "GET shop.test/api/items" created, switched off' });
     const saved = data.get(DATA_KEY) as { mocks: { id: string; enabled: boolean }[] };
     expect(saved.mocks.map((m) => [m.id, m.enabled])).toEqual([['a', false]]);
     expect(data.get(LIVE_KEY)).toBe('[]'); // switched off: pages do not get it
     // the same id again, a bad address, a broken store: errors are shown
-    const again = await createFromEntry((m) => store.createMock(m), { method: 'GET', url: 'https://shop.test/api/items' }, 'a');
+    const again = await createFromEntry((m) => store.createMock(m), { kind: 'fetch', method: 'GET', url: 'https://shop.test/api/items' }, 'a');
     expect(again.ok).toBe(false);
-    expect((await createFromEntry((m) => store.createMock(m), { method: 'GET', url: 'nonsense' }, 'b')).ok).toBe(false);
+    expect((await createFromEntry((m) => store.createMock(m), { kind: 'fetch', method: 'GET', url: 'nonsense' }, 'b')).ok).toBe(false);
     data.set(DATA_KEY, { version: 99 });
-    const broken = await createFromEntry((m) => store.createMock(m), { method: 'GET', url: 'https://shop.test/x' }, 'c');
+    const broken = await createFromEntry((m) => store.createMock(m), { kind: 'fetch', method: 'GET', url: 'https://shop.test/x' }, 'c');
     expect(broken).toMatchObject({ ok: false });
     expect((broken as { errors: string[] }).errors.length).toBeGreaterThan(0);
   });
