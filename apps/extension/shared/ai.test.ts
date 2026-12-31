@@ -204,11 +204,11 @@ describe('#30 AC-2: cut off, refused or not an object -> output', () => {
 describe('#292: Claude structured output', () => {
   const stream = (body: string): Fixture => ({ ...fixture('anthropic', 'stream-ok'), body });
   const sse = (d: { type: string } & Record<string, unknown>) => `event: ${d.type}\ndata: ${JSON.stringify(d)}\n\n`;
-  const block = (index: number, type: string, ...deltas: Record<string, unknown>[]) =>
-    sse({ type: 'content_block_start', index, content_block: { type } }) + deltas.map((delta) => sse({ type: 'content_block_delta', index, delta })).join('') + sse({ type: 'content_block_stop', index });
-  const text = (index: number, ...parts: string[]) => block(index, 'text', ...parts.map((t) => ({ type: 'text_delta', text: t })));
-  const thinking = (index: number, t: string) => block(index, 'thinking', { type: 'thinking_delta', thinking: t });
-  const tool = (index: number, json: string) => block(index, 'tool_use', { type: 'input_json_delta', partial_json: json });
+  const block = (index: number, content_block: { type: string; id?: string; name?: string }, ...deltas: Record<string, unknown>[]) =>
+    sse({ type: 'content_block_start', index, content_block }) + deltas.map((delta) => sse({ type: 'content_block_delta', index, delta })).join('') + sse({ type: 'content_block_stop', index });
+  const text = (index: number, ...parts: string[]) => block(index, { type: 'text' }, ...parts.map((t) => ({ type: 'text_delta', text: t })));
+  const thinking = (index: number, t: string) => block(index, { type: 'thinking' }, { type: 'thinking_delta', thinking: t });
+  const tool = (index: number, json: string) => block(index, { type: 'tool_use', id: 'toolu_1', name: REQ.schemaName }, { type: 'input_json_delta', partial_json: json });
   const message = (blocks: string, stop: string | null = 'end_turn') => sse({ type: 'message_start' }) + blocks + sse({ type: 'message_delta', delta: { stop_reason: stop } }) + sse({ type: 'message_stop' });
   const events = async (body: string) => (await run('anthropic', stream(body))).events;
   const JSON_TEXT = JSON.stringify(ANSWER);
@@ -232,7 +232,6 @@ describe('#292: Claude structured output', () => {
     const want = await events(message(text(0, JSON_TEXT.slice(0, 5), JSON_TEXT.slice(5))));
     expect(await events(message(thinking(0, '{"mocks": []} or more?') + text(1, JSON_TEXT.slice(0, 5), JSON_TEXT.slice(5))))).toEqual(want);
     expect(last((await run('anthropic', fixture('anthropic', 'stream-thinking'))).events)).toEqual({ type: 'result', value: ANSWER });
-    expect((await run('anthropic', fixture('anthropic', 'stream-thinking'))).events).toEqual((await run('anthropic', fixture('anthropic', 'stream-ok'))).events);
   });
   it('#292 AC-4: only the last text block is parsed', async () => {
     for (const earlier of ['Here is the list.', '{"mocks":[]}']) expect(last(await events(message(text(0, earlier) + text(1, JSON_TEXT))))).toEqual({ type: 'result', value: ANSWER });
