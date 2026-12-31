@@ -170,6 +170,8 @@ fieldset.sub legend { padding: 0; font-weight: 700; }
 input[aria-invalid='true'], select[aria-invalid='true'], textarea[aria-invalid='true'] { border-color: var(--bad); border-width: 2px; }
 .pair { align-items: flex-end; }
 .pair > .field, .pair > select { flex: 1 1 120px; min-width: 0; }
+/* The Log filters are as wide as their widest option, so the text is never cut: side by side when both fit, stacked when not (#287). */
+.filters .pair > select { flex: 1 1 auto; width: auto; max-width: 100%; }
 .pair.top { align-items: flex-start; }
 .pair > .field.methods { flex: 0 1 auto; min-width: 118px; max-width: 100%; }
 .pair > .methods + .field { flex: 1 1 150px; }
