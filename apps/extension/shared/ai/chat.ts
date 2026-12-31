@@ -14,9 +14,13 @@ function decoder(provider: 'openai' | 'openrouter'): Decoder {
   let text = '';
   let refused = false;
   let finish: unknown;
+  let ended = false;
   return {
     push(e: SseEvent) {
-      if (e.data === '[DONE]') return undefined;
+      if (e.data === '[DONE]') {
+        ended = true;
+        return undefined;
+      }
       let d: Obj;
       try {
         d = obj(JSON.parse(e.data));
@@ -36,6 +40,7 @@ function decoder(provider: 'openai' | 'openrouter'): Decoder {
       const other = [delta.refusal, delta.reasoning, delta.reasoning_content].some((v) => typeof v === 'string' && v !== '');
       return other || (Array.isArray(delta.reasoning_details) && delta.reasoning_details.length > 0) ? 'wrote' : undefined;
     },
+    ended: () => ended,
     end() {
       return refused || finish !== 'stop' ? { type: 'error', error: { kind: 'output' } } : asObject(text);
     },

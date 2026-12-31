@@ -45,6 +45,7 @@ function decoder(schemaName: string): Decoder {
       else if (d.type === 'message_stop') ended = true;
       return undefined;
     },
+    ended: () => ended,
     end() {
       if (!ended || block === -1 || (stop !== 'tool_use' && stop !== 'end_turn' && stop !== 'stop_sequence')) return { type: 'error', error: { kind: 'output' } };
       return asObject(json);
@@ -87,7 +88,7 @@ export function anthropic(deps: AiDeps): AiAdapter {
         max_tokens: MAX_TOKENS,
         system: req.system,
         messages: [{ role: 'user', content: req.prompt }],
-        tools: [{ name: req.schemaName, description: 'Return the answer. Call this exactly once.', input_schema: req.schema }],
+        tools: [{ name: req.schemaName, description: 'Return the answer. Call this exactly once.', input_schema: req.schema, eager_input_streaming: true }],
         tool_choice: { type: 'tool', name: req.schemaName },
         stream: true,
       };

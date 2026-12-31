@@ -451,4 +451,29 @@ describe('#291: an Ollama call that gets no answer ends', () => {
     await vi.advanceTimersByTimeAsync(211_000);
     expect(got).toEqual({ events: done, ended: true });
   });
+
+  for (const [what, keep] of [['silent', undefined], ['sending empty lines', line({})]] as const) {
+    it(`#291 AC-12: an answer and done: true, the connection stays open ${what} -> the full result at once`, async () => {
+      const { got, signals } = dripRun(15_000, (n) => (n === 0 ? line({ content: JSON.stringify(ANSWER) }) + finish : keep));
+      await vi.advanceTimersByTimeAsync(0);
+      expect(got).toEqual({ events: done, ended: true });
+      expect(signals[0]!.aborted).toBe(true);
+      expect(vi.getTimerCount()).toBe(0);
+    });
+  }
+  it('#291 AC-12: the last text on the done: true line, and done_reason length -> output at once on an open connection', async () => {
+    const { got } = dripRun(15_000, (n) => (n === 0 ? line({ content: '{' }, { done: true, done_reason: 'length' }) : undefined));
+    await vi.advanceTimersByTimeAsync(0);
+    expect(got).toEqual({ events: [{ type: 'progress', chars: 1 }, { type: 'error', error: { kind: 'output' } }], ended: true });
+    expect(vi.getTimerCount()).toBe(0);
+  });
+  it('#291 AC-13: the answer limit starts at the first body byte: first line at 179 s, first word at 400 s -> the full result', async () => {
+    const { got } = dripRun(1000, (n) => {
+      if (n === 400) return line({ content: JSON.stringify(ANSWER) }) + finish;
+      if (n >= 179 && n < 400 && (n - 179) % 30 === 0) return line({});
+      return n < 400 ? undefined : null;
+    });
+    await vi.advanceTimersByTimeAsync(401_000);
+    expect(got).toEqual({ events: done, ended: true });
+  });
 });

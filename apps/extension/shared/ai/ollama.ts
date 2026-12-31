@@ -36,6 +36,7 @@ function decoder(): Decoder {
       }
       return typeof thinking === 'string' && thinking ? 'wrote' : undefined;
     },
+    ended: () => done,
     end() {
       return !done || (reason !== undefined && reason !== 'stop') ? { type: 'error', error: { kind: 'output' } } : asObject(text);
     },

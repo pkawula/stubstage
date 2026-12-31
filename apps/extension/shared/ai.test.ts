@@ -134,7 +134,7 @@ describe('#30 AC-1: calls and structured output', () => {
     expect(h.get('authorization')).toBeNull();
     const body = JSON.parse(String(init.body));
     expect(body).toMatchObject({ model: 'm-1', system: 'You write mocks.', stream: true, messages: [{ role: 'user', content: 'Users API' }] });
-    expect(body.tools).toEqual([{ name: 'mock_list', description: expect.any(String), input_schema: SCHEMA }]);
+    expect(body.tools).toEqual([{ name: 'mock_list', description: expect.any(String), input_schema: SCHEMA, eager_input_streaming: true }]);
     expect(body.tool_choice).toEqual({ type: 'tool', name: 'mock_list' });
     expectProgressThenResult(events);
   });
@@ -666,4 +666,38 @@ describe('#291: a call that gets no answer ends', () => {
     expect(failed.got.events).toEqual(OFFLINE);
     expect(vi.getTimerCount()).toBe(0);
   });
+
+  it('#291 AC-11: the anthropic tool asks for eager input streaming; the rest of the request is unchanged', async () => {
+    const f = fakeFetch(fixture('anthropic', 'stream-ok'));
+    await collect(adapter('anthropic', f.fn).generate(REQ, KEY, new AbortController().signal));
+    const body = JSON.parse(String(f.sent[0]!.init.body));
+    expect(body.tools).toEqual([{ name: 'mock_list', description: expect.any(String), input_schema: SCHEMA, eager_input_streaming: true }]);
+    expect(body.tool_choice).toEqual({ type: 'tool', name: 'mock_list' });
+    expect(Object.keys(body).sort()).toEqual(['max_tokens', 'messages', 'model', 'stream', 'system', 'tool_choice', 'tools']);
+  });
+
+  const whole = JSON.stringify(ANSWER);
+  const after: [string, Record<RemoteProviderId, string | undefined>][] = [
+    ['silent', { anthropic: undefined, openai: undefined, openrouter: undefined }],
+    ['sending keep-alive data', { anthropic: `event: ping\n${sse({ type: 'ping' })}`, openai: COMMENT, openrouter: COMMENT }],
+  ];
+  for (const p of PROVIDERS) {
+    for (const [what, keep] of after) {
+      it(`#291 AC-12: ${p}, answer and end marker, the connection stays open ${what} -> the full result at once`, async () => {
+        const { got, signals } = dripRun(p, 15_000, (n) => (n === 0 ? opening[p] + written[p](whole) + closing[p] : keep[p]));
+        await vi.advanceTimersByTimeAsync(0);
+        expect(got).toEqual({ events: [{ type: 'progress', chars: whole.length }, { type: 'result', value: ANSWER }], ended: true });
+        expect(signals[0]!.aborted).toBe(true);
+        expect(vi.getTimerCount()).toBe(0);
+      });
+    }
+    it(`#291 AC-12: ${p}, a cut-off answer and end marker on an open connection -> output at once`, async () => {
+      const end = closing[p].replace('"tool_use"', '"max_tokens"').replace('"stop"', '"length"');
+      const { got, signals } = dripRun(p, 15_000, (n) => (n === 0 ? opening[p] + written[p]('{"mocks":') + end : undefined));
+      await vi.advanceTimersByTimeAsync(0);
+      expect(got).toEqual({ events: [{ type: 'progress', chars: 9 }, { type: 'error', error: { kind: 'output' } }], ended: true });
+      expect(signals[0]!.aborted).toBe(true);
+      expect(vi.getTimerCount()).toBe(0);
+    });
+  }
 });

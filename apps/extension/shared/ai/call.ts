@@ -35,7 +35,7 @@ export interface CallInit {
  * One request to one provider, with everything that keeps the key safe and the call bounded: the URL must be on the provider's
  * origin (checked before fetch), no cookies, no redirects, no cache; the caller's abort, too long without data (`limits`) and,
  * with `answerMs`, too long without model output abort the fetch.
- * Never throws. Call `done()` when finished: it clears the timer and aborts anything still open.
+ * Never throws. Call `done()` when finished: it clears the timers and aborts anything still open.
  */
 export class Call {
   readonly #ctl = new AbortController();
@@ -229,7 +229,9 @@ export class Call {
  */
 export interface Decoder {
   push(e: SseEvent): number | 'wrote' | AiError | undefined;
-  /** Called once the stream ended by itself: the result, or `output` when the answer is cut off, refused or not an object. */
+  /** The provider's end marker arrived: nothing more is read, even when the connection stays open (#291). */
+  ended(): boolean;
+  /** Called at the end marker, or once the stream ended by itself: the result, or `output` when the answer is cut off, refused or not an object. */
   end(): AiEvent;
 }
 
@@ -265,16 +267,19 @@ export async function* streamCall(deps: AiDeps, provider: NetProviderId, signal:
       const r = decoder.push(ev);
       if (r === 'wrote') call.wrote();
       else if (typeof r === 'number') {
-        if (r === chars) continue;
-        chars = r;
-        call.wrote();
-        yield { type: 'progress', chars };
+        if (r !== chars) {
+          chars = r;
+          call.wrote();
+          yield { type: 'progress', chars };
+        }
       } else if (r) {
         yield { type: 'error', error: r };
         return;
       }
+      if (decoder.ended()) break;
     }
-    const end = call.outcome;
+    if (signal.aborted) return;
+    const end = decoder.ended() ? 'ok' : call.outcome;
     if (end === 'cancel') return;
     yield end === 'ok' ? decoder.end() : { type: 'error', error: end };
   } catch {
