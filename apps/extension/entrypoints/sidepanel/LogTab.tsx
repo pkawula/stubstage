@@ -18,7 +18,7 @@ const EMPTY = emptyLog();
 const warnIdOf = (k: string) => `logwarn-${k.replace(/[^A-Za-z0-9_-]/g, (c) => `_${c.charCodeAt(0).toString(16)}`)}`;
 
 /** The request log of the tab the panel follows. */
-export function LogTab({ tabId, pageUrl, file, onCreated }: { tabId: number | undefined; /** The address of the page the panel follows (for the export). */ pageUrl?: string | undefined; /** The saved mocks: entries of a mock that may send requests to another site show its warning. */ file: MockFile | undefined; /** A mock was made from an entry: the panel opens it in the editor. False when it could not (an unsaved draft is open). */ onCreated(mock: MockDef): boolean }) {
+export function LogTab({ tabId, pageUrl, file, confirmed, onCreated }: { tabId: number | undefined; /** The address of the page the panel follows (for the export). */ pageUrl?: string | undefined; /** The saved mocks: entries of a mock that may send requests to another site show its warning. */ file: MockFile | undefined; /** The confirmed destinations, for the warning. */ confirmed: readonly string[]; /** A mock was made from an entry: the panel opens it in the editor. False when it could not (an unsaved draft is open). */ onCreated(mock: MockDef): boolean }) {
   const [loaded, setLoaded] = useState<{ tab: number; record: LogRecord }>();
   const record = loaded && loaded.tab === tabId ? loaded.record : EMPTY;
   const [filter, setFilter] = useState<LogFilter>(NO_FILTER);
@@ -130,7 +130,7 @@ export function LogTab({ tabId, pageUrl, file, onCreated }: { tabId: number | un
       {view.fit > view.rows.length && <p>{text.log.showing({ shown: view.rows.length, fit: view.fit })}</p>}
       <ul aria-label={text.log.requests} className="plain log">
         {view.rows.map((e) => {
-          const warn = logWarning(e, file);
+          const warn = logWarning(e, file, confirmed);
           return (
           <li key={e.k} data-who={e.who}>
             <button className="logrow" aria-expanded={open === e.k} aria-describedby={warn ? warnIdOf(e.k) : undefined} onClick={() => setPicked(open === e.k ? undefined : { tab: tabId, k: e.k })}>

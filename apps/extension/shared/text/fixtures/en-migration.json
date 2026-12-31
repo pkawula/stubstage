@@ -2712,14 +2712,6 @@
    "skipped"
   ]
  },
- "share.rowOn": {
-  "to": "share.rowOn",
-  "mode": "string"
- },
- "share.rowOff": {
-  "to": "share.rowOff",
-  "mode": "string"
- },
  "share.choice": {
   "to": "share.choice",
   "mode": "named",

@@ -314,7 +314,7 @@ function Panel() {
             )}
           </>
         )}
-        {tab === 'Log' && <LogTab tabId={target.tabId} pageUrl={target.url} file={file} onCreated={onCreated} />}
+        {tab === 'Log' && <LogTab tabId={target.tabId} pageUrl={target.url} file={file} confirmed={confirmed} onCreated={onCreated} />}
         {tab === 'AI' && (
           <AiPanel flow={ai} review={reviewEdit} api={apiFiles.openapi} site={site.state && site.state.kind !== 'unsupported' && site.state.kind !== 'hidden' && site.state.kind !== 'none' && site.state.kind !== 'allow' ? site.state.site : undefined} onImport={() => setTab('Import')} onDone={() => setTab('Mocks')} onAdded={onAdded} />
         )}

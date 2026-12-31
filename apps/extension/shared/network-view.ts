@@ -17,6 +17,9 @@ export interface WarnView {
   saveConfirm: { text: string; label: string };
 }
 
+/** A name or an address from a mock, for display in a sentence: a direction character shows as its code, so the words around it keep their order (#280). */
+const visible = (s: string) => s.replace(/[\u061C\u200E\u200F\u202A-\u202E\u2066-\u2069]/g, (c) => `[U+${c.charCodeAt(0).toString(16).toUpperCase().padStart(4, '0')}]`);
+
 const destinationOf = (o: OffSite): string => o.origin ?? text.offsite.unknownSite;
 function textOf(o: OffSite): string {
   if (o.origin === undefined) return text.offsite.unknownTo;
@@ -26,24 +29,29 @@ function textOf(o: OffSite): string {
 
 /** The warning of a mock that may send requests to another site or changes sensitive headers, as plain data. Undefined for any other mock. */
 export function warnView(m: MockDef, confirmed: readonly string[]): WarnView | undefined {
-  const o = offSiteOf(m);
+  const found = offSiteOf(m);
   const h = sensitiveHeadersOf(m);
-  if (!o && !h) return undefined;
-  const names = h?.names.join(', ') ?? '';
+  if (!found && !h) return undefined;
+  // For display only: the keys below are made from the mock as it is.
+  const o = found && (found.origin === undefined ? found : { ...found, origin: visible(found.origin) });
+  const names = visible(h?.names.join(', ') ?? '');
   const dest = o ? destinationOf(o) : undefined;
   // What the buttons and the waiting line name: the site, the header changes, or both.
   const to = dest === undefined ? text.offsite.headersTo : h ? text.offsite.toAndHeaders({ to: dest }) : dest;
   const keys = [...(o ? [o.key] : []), ...(h ? [h.key] : [])];
-  const name = typeof m.name === 'string' ? m.name : '';
+  const name = typeof m.name === 'string' ? visible(m.name) : '';
+  // In the JSON view the id can be anything, also a value that cannot become text (#253).
+  const done = typeof m.id === 'string' && keys.every((k) => confirmed.includes(entryOf(m.id, k)));
+  // A confirmed mock no longer waits, so its header part only names the headers (#284).
+  const headers = h ? (done ? text.offsite.chipHeaders({ names }) : text.offsite.headersWarn({ names })) : undefined;
   const chip = [...(dest !== undefined ? [text.offsite.chip({ to: dest })] : []), ...(h ? [text.offsite.chipHeaders({ names })] : [])].join(' · ');
   return {
     title: text.offsite.title,
-    text: [...(o ? [textOf(o)] : []), ...(h ? [text.offsite.headersWarn({ names })] : [])].join(' '),
+    text: [...(o ? [textOf(o)] : []), ...(headers !== undefined ? [headers] : [])].join(' '),
     to,
     chip,
     keys,
-    // In the JSON view the id can be anything, also a value that cannot become text (#253).
-    confirmed: typeof m.id === 'string' && keys.every((k) => confirmed.includes(entryOf(m.id, k))),
+    confirmed: done,
     confirm: { text: text.offsite.confirm({ to }), label: text.offsite.confirmLabel({ to, name }) },
     saveConfirm: { text: text.offsite.saveConfirm({ to }), label: text.offsite.saveConfirmLabel({ to, name }) },
   };

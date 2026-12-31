@@ -281,7 +281,8 @@ export function StreamBody({ path, cue }: { path: Path; cue: J }) {
         </span>
       </div>
       {list.length === 0 ? (
-        <p className="muted">{ui.stream.noSteps}</p>
+        // A stream that stays open does not end, so the line would be untrue.
+        cue.end !== 'never' && <p className="muted">{ui.stream.noSteps}</p>
       ) : (
         <ol ref={ol} aria-labelledby={`${eid}-h`} className="plain timeline">
           {list.map((_, i) => (

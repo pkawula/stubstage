@@ -833,9 +833,12 @@ export type Text = {
     pathSaved: string;
     pathImport: string;
     imported: (params: { added: string | number; replaced: string | number; copied: string | number; skipped: string | number }) => string;
-    rowOn: string;
-    rowOff: string;
-    choice: (params: { kind: string | number; name: string | number }) => string;
+    row: (params: { kind: "mock" | "scene" | "other"; on: boolean; status: "new" | "same" | "different" | "other" }) => string;
+    choice: (params: { kind: "mock" | "scene" | "other"; name: string | number }) => string;
+    choiceOption: (params: { choice: "add" | "skip" | "replace" | "other" }) => string;
+    noSceneNote: string;
+    change: (params: { op: "add" | "set" | "remove" | "other"; name: string | number }) => string;
+    securityMark: string;
     addAsCopy: string;
     importFile: string;
     drop: string;
