@@ -1,0 +1,13 @@
+Real side panel, fix build, XTEST unless said.
+triple click on menu Delete (m1, m5): dialog stays, 6 stored
+four clicks 140 ms apart (m1, m5): the mock is DELETED. Events: detail 1 (menu Delete), 2 and 3 dropped, then detail 1 again on "Delete mock". Rows 2,3,4,6: nothing under the pointer, 6 stored
+double click with 60 / 300 / 450 ms gap (m1, m5): dialog, 6 stored
+double click, then a separate click on "Delete mock" 100 ms later (m3): only m3 deleted
+double click on "Delete mock" (m2, m5): that mock only, nothing below acts
+double click on "Keep it" (m2, m5): closes, 6 stored, no editor, no menu
+keyboard: Enter on Delete -> focus "Keep it"; Enter again closes, 6 stored; Space -> "Keep it"; Escape -> "..." button; Tab, Enter on "Delete mock" deletes m2
+double click Delete (m5), then Enter: closes, 6 stored. Then Tab, Enter: m5 deleted (normal steps)
+editor "..." menu: Edit as JSON, Start from cue 1 (no other Delete)
+dark theme and 638 px wide panel: dialog, 6 stored
+switch and mock check box: 2 clicks end as began; 3 toggled; 4 as began; 5 toggled
+console errors: none

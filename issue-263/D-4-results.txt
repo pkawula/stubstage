@@ -1,0 +1,19 @@
+Stream mock, six send steps a-f, real side panel, XTEST double click 140 ms. Order of messages after one double click.
+The button was placed in the middle (center), near the top, or near the bottom of the panel.
+
+case                    base            fix (12ce323)
+center Up step 3        cabdef (2)      cabdef (2)   <- moved two places
+center Up step 4        adbcef (2)      adbcef (2)   <- two places
+top    Up step 3        cabdef (2)      cabdef (2)   <- two places
+top    Up step 4        adbcef (2)      adbcef (2)   <- two places
+bottom Up step 3        abcdef (undone) acbdef (1)
+bottom Up step 4        abcdef (undone) abdcef (1)
+center Down step 3      abcdef (undone) abdcef (1)
+top    Down step 3      adbcef (2)      abdcef (1)
+bottom Down step 3      abcdef (undone) abdcef (1)
+Delete step 2, any      2 removed       1 removed
+Delete step 3, any      2 removed       1 removed
+Two separate clicks (fix): Up twice = two places; Delete twice = two steps.
+
+Two-place Up: the page scrolls up by one row between the clicks (scrollY 2203 -> 1667 -> 1131), so the same
+button (same element, its label now "Move step 2 up") stays under the pointer and the second click counts.

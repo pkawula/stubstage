@@ -1,0 +1,17 @@
+Real side panel, 360 x 825, scale 2, production build. XTEST double click, 140 ms gap. Base = origin/batch/8-after-v1 (ff817b1), fix = 12ce323.
+
+Delete in the menu, six mocks     base                        fix
+rows 1, 5                         no dialog, mock deleted     dialog, 6 stored
+rows 2, 3, 4, 6                   dialog, 6 stored            dialog, 6 stored
+
+Back to the list (mock of 3 cues, statuses of the page's fetch before / after)
+m1, m3                            201 / 201 (restarted)       201 / 202 (kept)
+
+#264 table and rename
+Cancel "What should happen?" (low left)  201/201, restart toast   201/202, no toast
+Add (new scene)                   editor opens                no editor
+New mock (empty list)             editor opens                "What should happen?", no editor
+Show mocks                        editor opens                list, no editor
+Scene rename, Cancel (middle)     mock a1's editor opens      form closes only
+Scene rename, Save (middle)       form closes, renamed        form closes, renamed
+Scene rename, both (bottom edge)  form closes only            form closes only
