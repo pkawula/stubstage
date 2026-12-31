@@ -86,15 +86,16 @@ export interface RowView {
 export interface DroppedView {
   key: string;
   name: string;
+  /** Empty when the sentence needs no field in front of it (#297). */
   field: string;
   /** The words before the field, usually none ("" in English: "total must be a number."). */
   before: string;
   /** The words after the field: " must be a number." (a full stop at the end). */
   after: string;
 }
-const parts = (field: string, message: string, whole: boolean): { before: string; after: string } => {
+const parts = (field: string, message: string, whole: boolean): { field: string; before: string; after: string } => {
   const p = fieldParts(field, message, whole);
-  return { before: p.before, after: /[.!?。]$/.test(p.after) ? p.after : `${p.after}.` };
+  return { field: p.bare ? '' : field, before: p.before, after: /[.!?。]$/.test(p.after) ? p.after : `${p.after}.` };
 };
 /** A slot that ended with nothing written and was not dropped (#109): no checkbox, no Edit. */
 export interface FailedView {
@@ -119,7 +120,7 @@ export function reviewView(pack: PendingPack, api: KeptApi | undefined): ReviewV
       const { chip, drift } = chipOf(s, api, checkScenario(s, api));
       return { id: s.id, name: s.name, chip, drift };
     }),
-    dropped: pack.dropped.map((d, i) => ({ key: `${i}|${d.name}`, name: d.name, field: d.field, ...parts(d.field, d.message, d.sentence === true) })),
+    dropped: pack.dropped.map((d, i) => ({ key: `${i}|${d.name}`, name: d.name, ...parts(d.field, d.message, d.sentence === true) })),
     failed: (pack.failed ?? []).map((f) => ({ key: `${f.slot}|${f.kind}`, name: text.ai.gen.kind[f.kind] ?? f.kind, chip: text.ai.gen.chip.failed, reason: failReason(f.reason, nameOf(pack.provider)) })),
   };
 }

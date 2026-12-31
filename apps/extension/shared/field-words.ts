@@ -23,11 +23,13 @@ export function fieldAt(message: string, field: string): number {
  * The words around the field: `{ before, after }`, so the page writes `before`, the field in mono type, `after`.
  * `whole`: the message is a sentence with the field inside (a rule of the API file): it is split there. Otherwise the message is the words that
  * follow the field (a scenario shape, a text kept earlier): the field goes first, and a leading copy of the field in the words is dropped.
+ * `bare`: a `status` sentence that names the status in its own words ("Status 200 …", "el estado 200 …"): the page writes it without the field (#297).
  */
-export function fieldParts(field: string, message: string, whole: boolean): { before: string; after: string } {
+export function fieldParts(field: string, message: string, whole: boolean): { before: string; after: string; bare?: true } {
   if (whole) {
     const at = fieldAt(message, field);
     if (at !== -1) return { before: message.slice(0, at), after: message.slice(at + field.length) };
+    if (field === 'status') return { before: message, after: '', bare: true };
   }
   const words = message.startsWith(`${field} `) ? message.slice(field.length + 1) : message;
   return { before: '', after: words === '' ? '' : ` ${words}` };

@@ -2,7 +2,7 @@ import type { ApiEndpoint } from '@stubstage/core/check';
 import { KINDS, MAX_COUNT, MAX_TRIES, MIN_COUNT, endpointLabel, kindAvailable, streamOnly, type Kind, type SlotState } from '@stubstage/core/ai-scenarios';
 import { errorText, type Connection } from './ai-settings-view';
 import type { AiError } from './ai/types';
-import { fieldAt } from './field-words';
+import { fieldAt, fieldParts } from './field-words';
 import { text } from './text/text';
 
 // The AI tab's screens without the DOM (issue 34): AiHome's form, AiProgress's rows. `AiGenerate.tsx` shows them.
@@ -103,7 +103,7 @@ export interface ProgressView {
 /** The slot's reason for a retry: a rule's sentence (it holds the field), or the field and the words, or just the text. */
 const why = (field: string, message: string, whole: boolean): string => {
   if (!field) return message;
-  return whole && fieldAt(message, field) !== -1 ? message : `${field} ${message}`;
+  return whole && (fieldAt(message, field) !== -1 || fieldParts(field, message, whole).bare) ? message : `${field} ${message}`;
 };
 
 /** Why a slot ended `failed` (#109), in our words: the error kind of the call, or `stopped`. `name` is the provider's name. */

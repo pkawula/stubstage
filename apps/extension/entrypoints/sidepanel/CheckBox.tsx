@@ -30,7 +30,7 @@ interface Props {
 
 /** "status must be …": the sentence with its field in mono type, wherever the language puts it. `words` (a fixed text) goes after the field. */
 function Title({ p, id, words: given }: { p: Problem; id: string; words?: string }) {
-  const { before, after } = fieldParts(p.field, given ?? p.message, given === undefined);
+  const { before, after, bare } = fieldParts(p.field, given ?? p.message, given === undefined);
   return (
     <strong id={id} className="check-title">
       {p.status !== undefined && (
@@ -41,7 +41,7 @@ function Title({ p, id, words: given }: { p: Problem; id: string; words?: string
           </span>{' '}
         </>
       )}
-      {before}<span className="mono check-field">{p.field}</span>{after}
+      {before}{!bare && <span className="mono check-field">{p.field}</span>}{after}
     </strong>
   );
 }
