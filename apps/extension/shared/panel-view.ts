@@ -38,7 +38,7 @@ export interface Row {
   warn?: WarnView;
   /** Against the kept API file (issue 26): "Doesn't match", "On purpose" or "Not in API file". None when not checked or fine. */
   check?: Chip;
-  /** The place (in the whole file) the mock goes to for "up" or "down" inside its group; undefined at the ends. */
+  /** The place (in the whole file) the mock goes to for "up" or "down": that of the next shown mock of its group; undefined at the ends. */
   up?: number;
   down?: number;
 }
@@ -46,7 +46,7 @@ export interface Group {
   key: string;
   name: string;
   scene?: SceneDef;
-  /** Scene moves: the index in the scene list. */
+  /** Scene moves: the index in the scene list of the next shown scene. */
   sceneUp?: number;
   sceneDown?: number;
   rows: Row[];
@@ -103,10 +103,9 @@ export function listView(file: MockFile, query: string, confirmed: readonly stri
     const key = groupOf(m);
     members.set(key, [...(members.get(key) ?? []), i]);
   });
-  const rowOf = (i: number): Row => {
+  // `list`: the shown mocks of the group, so a move always changes what is on the screen.
+  const rowOf = (i: number, at: number, list: number[]): Row => {
     const m = file.mocks[i]!;
-    const list = members.get(groupOf(m))!;
-    const at = list.indexOf(i);
     const scene = file.scenes.find((s) => s.id === m.sceneId);
     const warn = warnView(m, confirmed);
     const check = api && checkChip(m, api);
@@ -126,21 +125,26 @@ export function listView(file: MockFile, query: string, confirmed: readonly stri
       ...(at < list.length - 1 ? { down: list[at + 1]! } : {}),
     };
   };
-  const make = (key: string, name: string, scene?: SceneDef, sceneAt?: number): Group => {
+  const make = (key: string, name: string, scene?: SceneDef): Group => {
     const all = members.get(key) ?? [];
     const rows = all.filter((i) => words === '' || haystack(file.mocks[i]!).includes(words)).map(rowOf);
     return {
       key,
       name,
       ...(scene ? { scene } : {}),
-      ...(sceneAt !== undefined && sceneAt > 0 ? { sceneUp: sceneAt - 1 } : {}),
-      ...(sceneAt !== undefined && sceneAt < file.scenes.length - 1 ? { sceneDown: sceneAt + 1 } : {}),
       rows,
       size: all.length,
     };
   };
-  const groups = [...file.scenes.map((s, i) => make(s.id, s.name, s, i)), ...(members.has(NO_SCENE) ? [make(NO_SCENE, text.common.noScene)] : [])];
+  const groups = [...file.scenes.map((s) => make(s.id, s.name, s)), ...(members.has(NO_SCENE) ? [make(NO_SCENE, text.common.noScene)] : [])];
   const visible = words === '' ? groups : groups.filter((g) => g.rows.length > 0);
+  visible.forEach((g, i) => {
+    if (!g.scene) return;
+    const above = visible[i - 1]?.scene;
+    const below = visible[i + 1]?.scene;
+    if (above) g.sceneUp = file.scenes.indexOf(above);
+    if (below) g.sceneDown = file.scenes.indexOf(below);
+  });
   const shown = groups.reduce((n, g) => n + g.rows.length, 0);
   const onPurpose = visible.some((g) => g.rows.some((r) => r.check?.text === text.check.chipPurpose));
   const played = groups.flatMap((g) => members.get(g.key) ?? []);

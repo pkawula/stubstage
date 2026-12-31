@@ -1104,6 +1104,8 @@
     "again": "Record again",
     "recorded": "Recorded {host}",
     "recording": "the recording",
+    "ready": "The recording is ready. “{back}” shows its requests.",
+    "readyEmpty": "The recording stopped. Nothing was caught.",
     "sequence": "Same call {n} times, becomes a sequence",
     "streamSteps": "{n, plural, one {{n, number, ::group-off} step} other {{n, number, ::group-off} steps}}, timing kept",
     "streamCut": "First {n, plural, one {{n, number, ::group-off} step} other {{n, number, ::group-off} steps}} kept, timing kept",

@@ -12,7 +12,7 @@ const draft = (over: Partial<Draft> = {}): Draft => ({ id: 'g', isNew: false, st
 function area() {
   const data = new Map<string, unknown>();
   const a: DraftArea = {
-    get: async (k) => (data.has(k) ? { [k]: structuredClone(data.get(k)) } : {}),
+    get: async (k) => Object.fromEntries([...data].filter(([key]) => k === null || key === k).map(([key, v]) => [key, structuredClone(v)])),
     set: async (items) => void Object.entries(items).forEach(([k, v]) => data.set(k, structuredClone(v))),
     remove: async (k) => void data.delete(k),
   };
@@ -26,11 +26,11 @@ describe('#257: choices in the draft', () => {
     expect(isDirty(chosen)).toBe(true);
     expect(isDirty(draft({ choices: [{ ...total, keep: false }] }))).toBe(true);
     const mocks = area();
-    await keepDraft(mocks.a, chosen);
-    expect(await readDraft(mocks.a)).toStrictEqual(chosen);
+    await keepDraft(mocks.a, 1, chosen);
+    expect(await readDraft(mocks.a, 1, async () => [1])).toStrictEqual(chosen);
     const review = area();
-    await keepEdit(review.a, { packId: 'p', draft: chosen });
-    expect(await readKeptEdit(review.a)).toStrictEqual({ packId: 'p', draft: chosen });
+    await keepEdit(review.a, 1, { packId: 'p', draft: chosen });
+    expect(await readKeptEdit(review.a, 1, async () => [1])).toStrictEqual({ packId: 'p', draft: chosen });
   });
 
   it('#257 AC-15: Keep then Undo, or Undo then Keep of a stored mark, leaves no choice', async () => {
@@ -40,8 +40,8 @@ describe('#257: choices in the draft', () => {
     expect(choose([], total, false, [total])).toEqual([{ ...total, keep: false }]);
     expect(choose([{ ...id, keep: true }], total, true, [])).toEqual([{ ...id, keep: true }, { ...total, keep: true }]);
     const { a, data } = area();
-    await keepDraft(a, chosen);
-    await keepDraft(a, draft({ choices: [] }));
+    await keepDraft(a, 1, chosen);
+    await keepDraft(a, 1, draft({ choices: [] }));
     expect(data.size).toBe(0);
   });
 

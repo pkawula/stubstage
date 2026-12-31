@@ -12,8 +12,8 @@ import { useHarImport, type HarImport } from './har-import';
 export type RecordPhase =
   | { kind: 'off' }
   | { kind: 'on'; host: string; startedAt: number; rows: RecordRow[]; count: number }
-  /** Stopped with nothing caught. */
-  | { kind: 'empty'; host: string }
+  /** Stopped with nothing caught. `full`: why it stopped by itself. */
+  | { kind: 'empty'; host: string; full?: string }
   /** Stopped: the calls are read in the worker, then picked. `full`: why it stopped by itself. */
   | { kind: 'pick'; host: string; title?: string; took: number; count: number; full?: string };
 
@@ -33,6 +33,8 @@ export interface Recorder {
   create(sceneName: string): Promise<void>;
   /** True once after the user moved to another recording screen (start, stop, record again): its heading takes focus. */
   takeFocus(): boolean;
+  /** The user left the editor: a stopped recording's screen takes focus when it shows (#272). */
+  focusStopped(): void;
 }
 
 /** `onAutoStop`: the recording stopped by itself (a cap), so the screen can move to where the pick is. */
@@ -69,7 +71,7 @@ export function useRecording(onAutoStop?: () => void): Recorder {
     // The calls now live in the worker only.
     drop();
     focus.current = true;
-    if (calls.length === 0) return setPhase({ kind: 'empty', host: a.host });
+    if (calls.length === 0) return setPhase({ kind: 'empty', host: a.host, ...(full ? { full } : {}) });
     openCalls(calls, a.host, a.site);
     setPhase({ kind: 'pick', host: a.host, title: a.title, took: Date.now() - a.startedAt, count: calls.length, ...(full ? { full } : {}) });
   }, [drop, openCalls]);
@@ -154,5 +156,10 @@ export function useRecording(onAutoStop?: () => void): Recorder {
     return yes;
   }, []);
 
-  return { phase, har, note, clearNote, start, stop, discard, again, create, takeFocus };
+  // By the ref, not the phase: the caller may hold this from before the recording stopped.
+  const focusStopped = useCallback(() => {
+    if (!rec.current) focus.current = true;
+  }, []);
+
+  return { phase, har, note, clearNote, start, stop, discard, again, create, takeFocus, focusStopped };
 }

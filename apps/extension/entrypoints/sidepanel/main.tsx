@@ -68,9 +68,22 @@ function Panel() {
   const imp = useImport(confirmed, importSite);
   // An AI scenario run (#34) stays here too: it goes on while another tab is shown, and closing the panel cancels it.
   const ai = useAiRun();
+  /** A recording stopped (#272): its screen takes the place of a mock with nothing unsaved; a mock with changes stays. */
+  const showStopped = () => {
+    setTab('Mocks');
+    // Only with a clean mock open here: a write without one removes this window's kept draft.
+    if (draft && !isDirty(draft)) setDraft((old) => (old && isDirty(old) ? old : undefined));
+  };
   // A recording of this panel's tab (#22): only in this panel's memory.
-  const rec = useRecording(() => setTab('Mocks'));
+  const rec = useRecording(() => {
+    // Stopped by itself: a dialog of the open mock, with what is typed there, stays too.
+    if (tab === 'Mocks' && document.querySelector('.editor dialog[open]')) return;
+    showStopped();
+  });
   const recording = rec.phase.kind !== 'off';
+  // Above a mock that stayed open: where the stopped recording is.
+  const stopped = draft && (rec.phase.kind === 'pick' || rec.phase.kind === 'empty') ? rec.phase : undefined;
+  const stoppedText = stopped && [stopped.full, stopped.kind === 'pick' ? text.record.ready({ back: text.editor.back }) : text.record.readyEmpty].filter(Boolean).join(' ');
   // What happened last (mocks made, tab closed) goes at the next move: another tab, or an editor.
   const { clearNote } = rec;
   useEffect(() => {
@@ -228,12 +241,18 @@ function Panel() {
           startedAt={rec.phase.startedAt}
           onStop={() => {
             rec.stop();
-            setTab('Mocks');
+            showStopped();
+            // The Stop button is gone: a mock that stayed open gets focus on its heading (a closed one is not there).
+            requestAnimationFrame(() => document.querySelector<HTMLElement>('.editor .ed-title h2')?.focus());
           }}
         />
       )}
       <div aria-live="polite" className="sr-only">
         {announce && <p role="status">{announce}</p>}
+      </div>
+      {/* Outside the tab's content, so it is in the page before its text and says it once, whichever tabs are shown after. */}
+      <div aria-live="polite" className="sr-only">
+        {stopped && <p role="status">{stoppedText}</p>}
       </div>
       <div role="tabpanel" id="tabpanel" aria-labelledby={`tab-${tab}`} className="p-body" hidden={!!feedback}>
         {tab === 'Mocks' && (
@@ -253,6 +272,11 @@ function Panel() {
                 {kept}
               </p>
             )}
+            {stopped && (
+              <p className="notice cue" data-stopped>
+                {stoppedText}
+              </p>
+            )}
             {draft ? (
               <Editor
                 draft={draft}
@@ -268,6 +292,7 @@ function Panel() {
                 onLeave={(to) => {
                   setBack(to);
                   setQuery('');
+                  rec.focusStopped();
                 }}
               />
             ) : data.status === 'loading' ? null : recording ? (

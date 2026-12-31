@@ -236,6 +236,13 @@ describe('AC-5: choices', () => {
     expect(plan.file.mocks.map((m) => [m.id, m.name])).toEqual([['a', 'A2'], ['b', 'Mock b'], ['c', 'C2'], ['x', 'Mock x'], ['y', 'Mock y']]);
   });
 
+  it('#275 AC-2: the plan says which mock became which copy', () => {
+    const incoming = mini([{ id: 'a', name: 'A2' }, { id: 'b', name: 'B2' }, { id: 'c', name: 'C2' }, { id: 'n' }]);
+    const plan = planImport(saved(), incoming, { 'mock:a': 'copy', 'mock:b': 'copy', 'mock:c': 'replace' }, newId);
+    const [first, second] = ids(plan.file).slice(-3);
+    expect(plan.copies).toEqual([{ id: first, from: 'a' }, { id: second, from: 'b' }]);
+  });
+
   it('copy adds a new id at the end and leaves the original', () => {
     const incoming = mini([{ id: 'b', name: 'B2' }]);
     const plan = planImport(saved(), incoming, { 'mock:b': 'copy' }, newId);
