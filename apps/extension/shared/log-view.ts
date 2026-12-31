@@ -83,9 +83,9 @@ export function answerOf(e: Stored): string {
 export const warning = (e: Stored): string | undefined => (e.who === 'missed' ? notMocked(e.reason) : undefined);
 
 /** The warning of an entry whose mock may send requests to another site (gh-55), as that mock is saved now. Claims nothing about the request. */
-export function logWarning(e: Stored, file: MockFile | undefined): WarnView | undefined {
+export function logWarning(e: Stored, file: MockFile | undefined, confirmed: readonly string[]): WarnView | undefined {
   const m = e.mockId === undefined ? undefined : file?.mocks.find((x) => x.id === e.mockId);
-  return m ? warnView(m, []) : undefined;
+  return m ? warnView(m, confirmed) : undefined;
 }
 
 /** The details of an entry, as label and value pairs. Nothing the log does not keep. */

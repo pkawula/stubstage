@@ -293,3 +293,35 @@ test('A1 (R-1): a confirmed unknown destination is held again when `with` change
   await p.waitForTimeout(300);
   expect(await count()).toBe(0); // switched on by hand: still waits
 });
+
+test('#284 AC-1, AC-4, AC-7, AC-8: the Log and the editor show a confirmed header mock as confirmed, live, with no confirm button', async ({ context, worker, rig }) => {
+  const cookie = { id: 'cookie', name: 'Cookie', enabled: true, match: { url: { type: 'exact', value: `${rig.url}/api/echo` } }, response: { headers: [{ op: 'set', name: 'Set-Cookie', value: 'a=1' }] } };
+  const waiting = 'Warning: This mock changes sensitive headers (set-cookie), which can affect sign-in, cookies or browser protection. It will wait for your confirm before it changes requests.';
+  const done = 'Warning: Changes set-cookie (Confirmed)';
+  const page = await open(context, worker, rig, [cookie]);
+  const p = await panelFor(context, worker, rig.url + '/');
+  await page.evaluate((u) => fetch(`${u}/api/echo`), rig.url);
+  await p.getByRole('tab', { name: 'Log' }).click();
+  const row = p.getByRole('list', { name: 'Requests' }).getByRole('listitem');
+  await expect(row).toHaveCount(1);
+  const warning = row.locator('.warn');
+  const head = row.getByRole('button').first();
+  await expect(warning).toHaveText(waiting);
+  await expect(head).toHaveAccessibleDescription(waiting);
+  await expect(row.getByRole('button', { name: /confirm/i })).toHaveCount(0);
+  // Take the stored key from the list's confirm button, clear it, then write it from elsewhere while the Log is open.
+  await p.getByRole('tab', { name: 'Mocks' }).click();
+  await p.getByRole('button', { name: 'Confirm the header changes for mock Cookie' }).first().click();
+  await expect.poll(() => confirmed(worker)).toHaveLength(1);
+  const stored = (await confirmed(worker)) as string[];
+  await worker.evaluate(() => chrome.storage.local.remove('stubstage:confirmed'));
+  await p.getByRole('tab', { name: 'Log' }).click();
+  await expect(warning).toHaveText(waiting);
+  await worker.evaluate((c) => chrome.storage.local.set({ 'stubstage:confirmed': c }), stored);
+  await expect(warning).toHaveText(done);
+  await expect(head).toHaveAccessibleDescription(done);
+  await expect(row.getByRole('button', { name: /confirm/i })).toHaveCount(0);
+  await p.getByRole('tab', { name: 'Mocks' }).click();
+  await p.getByRole('button', { name: 'Open Cookie' }).click();
+  await expect(p.getByRole('region', { name: 'Mock editor' }).locator('#editor-warn')).toHaveText(done);
+});
