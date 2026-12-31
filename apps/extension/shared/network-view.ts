@@ -17,6 +17,9 @@ export interface WarnView {
   saveConfirm: { text: string; label: string };
 }
 
+/** A name or an address from a mock, for display in a sentence: a direction character shows as its code, so the words around it keep their order (#280). */
+const visible = (s: string) => s.replace(/[\u061C\u200E\u200F\u202A-\u202E\u2066-\u2069]/g, (c) => `[U+${c.charCodeAt(0).toString(16).toUpperCase().padStart(4, '0')}]`);
+
 const destinationOf = (o: OffSite): string => o.origin ?? text.offsite.unknownSite;
 function textOf(o: OffSite): string {
   if (o.origin === undefined) return text.offsite.unknownTo;
@@ -26,15 +29,17 @@ function textOf(o: OffSite): string {
 
 /** The warning of a mock that may send requests to another site or changes sensitive headers, as plain data. Undefined for any other mock. */
 export function warnView(m: MockDef, confirmed: readonly string[]): WarnView | undefined {
-  const o = offSiteOf(m);
+  const found = offSiteOf(m);
   const h = sensitiveHeadersOf(m);
-  if (!o && !h) return undefined;
-  const names = h?.names.join(', ') ?? '';
+  if (!found && !h) return undefined;
+  // For display only: the keys below are made from the mock as it is.
+  const o = found && (found.origin === undefined ? found : { ...found, origin: visible(found.origin) });
+  const names = visible(h?.names.join(', ') ?? '');
   const dest = o ? destinationOf(o) : undefined;
   // What the buttons and the waiting line name: the site, the header changes, or both.
   const to = dest === undefined ? text.offsite.headersTo : h ? text.offsite.toAndHeaders({ to: dest }) : dest;
   const keys = [...(o ? [o.key] : []), ...(h ? [h.key] : [])];
-  const name = typeof m.name === 'string' ? m.name : '';
+  const name = typeof m.name === 'string' ? visible(m.name) : '';
   const chip = [...(dest !== undefined ? [text.offsite.chip({ to: dest })] : []), ...(h ? [text.offsite.chipHeaders({ names })] : [])].join(' · ');
   return {
     title: text.offsite.title,

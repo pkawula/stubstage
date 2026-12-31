@@ -68,9 +68,9 @@ export function createI18n(fallback: Catalog): I18n {
       values = Object.fromEntries(Object.entries(values).map(([k, v]) => [k, typeof v === 'string' && names.has(k) ? `${FSI}${v}${PDI}` : v]));
     }
     const out = formatter(lang, id, ast).format(values);
-    // An object value (an element) stays one: the message comes back as its parts, for the caller to render.
-    if (Array.isArray(out)) return out.every((part) => typeof part === 'string') ? out.join('') : (out as unknown as string);
-    return String(out);
+    // An object value (an element) stays one: the message comes back as its parts, or as the element when it is the only part.
+    if (Array.isArray(out) && out.every((part) => typeof part === 'string')) return out.join('');
+    return typeof out === 'object' ? (out as unknown as string) : String(out);
   };
   function render(id: string, values?: Values): string {
     const own = catalog[id];

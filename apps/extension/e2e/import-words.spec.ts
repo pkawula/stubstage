@@ -213,3 +213,37 @@ for (const where of PLACES) {
     });
   });
 }
+
+// #280 AC-9: the warning about other sites and sensitive headers, for names that hold direction characters.
+const DIRECTION = /[\u061C\u200E\u200F\u202A-\u202E\u2066-\u2069]/;
+const TURNED = file([m('t', { name: 'n\u202Em', match: { url: { type: 'contains', value: '/api' } }, request: { headers: [set('Sec-\u202Ex'), set('Sec-p\u2069\u202Eq')] }, response: {} })]);
+
+for (const where of PLACES) {
+  test(`#280 AC-9: names with direction characters leave the words of the warning in order (${where.name})`, async ({ context, worker, rig }) => {
+    await open(context, worker, rig, []);
+    const p = await preview(context, worker, rig.url + '/', where, 'en', TURNED);
+    const warning = rows(p).locator('[id^="import-warn-"]');
+    for (const [lang, words] of [
+      ['en', 'sensitive headers (sec-[U+202E]x, sec-p[U+2069][U+202E]q)'],
+      ['pl', 'wrażliwe nagłówki (sec-[U+202E]x, sec-p[U+2069][U+202E]q)'],
+    ] as const) {
+      await speak(worker, p, lang);
+      await expect(warning).toContainText(words);
+      expect(await warning.textContent()).not.toMatch(DIRECTION);
+      await shot(p, `warning-${lang}-${where.name}`);
+    }
+  });
+}
+
+test('#280 AC-9: the chip and the button name in the mock list show the codes', async ({ context, worker, rig }) => {
+  await open(context, worker, rig, []);
+  await seed(worker, TURNED);
+  const p = await panelFor(context, worker, rig.url + '/');
+  const chip = p.locator('.chip.warn');
+  await expect(chip).toContainText('sec-[U+202E]x');
+  expect(await chip.textContent()).not.toMatch(DIRECTION);
+  const label = await p.locator('.warn-row button').getAttribute('aria-label');
+  expect(label).toContain('n[U+202E]m');
+  expect(label).not.toMatch(DIRECTION);
+});
+

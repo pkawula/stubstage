@@ -37,3 +37,15 @@ describe('#280 AC-6: the mark on a security header', () => {
     expect(new Set(marks())).toEqual(new Set(['(security header: check)']));
   });
 });
+
+describe('#280 N-1: a message that is only the value', () => {
+  it('#280 AC-7: a change message that is only {name}, plain or in a select branch, still renders the name', () => {
+    const value = [{ type: 1, value: 'name' }];
+    for (const ast of [value, [{ type: 5, value: 'op', options: { add: { value }, other: { value } } }]]) {
+      i18n.switchTo('pl', { ...SHIPPED.pl!, 'share.change': ast } as unknown as Catalog);
+      const html = renderToStaticMarkup(<NetworkLines parts={parts} />);
+      expect(html).not.toContain('[object Object]');
+      expect(html).toContain('<bdi>Cookie</bdi>');
+    }
+  });
+});
