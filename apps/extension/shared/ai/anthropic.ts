@@ -6,7 +6,7 @@ import { AI_ORIGINS, SUGGESTED_MODELS, type AiAdapter, type AiDeps, type AiModel
 type Obj = Record<string, unknown>;
 const obj = (v: unknown): Obj => (v && typeof v === 'object' && !Array.isArray(v) ? (v as Obj) : {});
 const MAX_PAGES = 10;
-const MAX_TOKENS = 16_000;
+const MAX_TOKENS = 32_000;
 
 const headers = (key: string): Record<string, string> => ({
   'content-type': 'application/json',
@@ -15,8 +15,8 @@ const headers = (key: string): Record<string, string> => ({
   'anthropic-dangerous-direct-browser-access': 'true',
 });
 
-/** Reads the forced tool's input only (`input_json_delta` of the tool block named `schemaName`); text blocks are ignored. */
-function decoder(schemaName: string): Decoder {
+/** Reads the last text block only (the schema-bound answer); thinking and other blocks are ignored. */
+function decoder(): Decoder {
   let json = '';
   let block = -1;
   let stop: unknown;
@@ -31,12 +31,14 @@ function decoder(schemaName: string): Decoder {
       }
       if (d.type === 'error') return streamError('anthropic', d.error);
       if (d.type === 'content_block_start') {
-        const b = obj(d.content_block);
-        if (b.type === 'tool_use' && b.name === schemaName && block === -1) block = Number(d.index);
+        if (obj(d.content_block).type === 'text') {
+          block = Number(d.index);
+          json = '';
+        }
       } else if (d.type === 'content_block_delta' && Number(d.index) === block) {
         const delta = obj(d.delta);
-        if (delta.type === 'input_json_delta' && typeof delta.partial_json === 'string') {
-          json += delta.partial_json;
+        if (delta.type === 'text_delta' && typeof delta.text === 'string' && delta.text) {
+          json += delta.text;
           return json.length;
         }
       } else if (d.type === 'message_delta') stop = obj(d.delta).stop_reason;
@@ -44,7 +46,7 @@ function decoder(schemaName: string): Decoder {
       return undefined;
     },
     end() {
-      if (!ended || block === -1 || (stop !== 'tool_use' && stop !== 'end_turn' && stop !== 'stop_sequence')) return { type: 'error', error: { kind: 'output' } };
+      if (!ended || block === -1 || stop !== 'end_turn') return { type: 'error', error: { kind: 'output' } };
       return asObject(json);
     },
   };
@@ -69,6 +71,8 @@ export function anthropic(deps: AiDeps): AiAdapter {
           const body = obj(got.value);
           for (const m of Array.isArray(body.data) ? body.data : []) {
             const { id, display_name: name } = obj(m);
+            // Left out only when the API says so: an absent field keeps the model.
+            if (obj(obj(obj(m).capabilities).structured_outputs).supported === false) continue;
             if (typeof id === 'string') models.push({ id, name: typeof name === 'string' && name ? name : id });
           }
           if (body.has_more !== true || typeof body.last_id !== 'string') break;
@@ -85,11 +89,10 @@ export function anthropic(deps: AiDeps): AiAdapter {
         max_tokens: MAX_TOKENS,
         system: req.system,
         messages: [{ role: 'user', content: req.prompt }],
-        tools: [{ name: req.schemaName, description: 'Return the answer. Call this exactly once.', input_schema: req.schema }],
-        tool_choice: { type: 'tool', name: req.schemaName },
+        output_config: { format: { type: 'json_schema', schema: req.schema } },
         stream: true,
       };
-      return streamCall(deps, 'anthropic', signal, '/v1/messages', { method: 'POST', headers: headers(key), body: JSON.stringify(body) }, decoder(req.schemaName));
+      return streamCall(deps, 'anthropic', signal, '/v1/messages', { method: 'POST', headers: headers(key), body: JSON.stringify(body) }, decoder());
     },
   };
 }

@@ -13,9 +13,6 @@ const TS_ALLOWLIST: Record<string, Record<string, string>> = {
   'entrypoints/background.ts': {
     'Run the browser built-in language model, which only windows can use.': 'Chrome offscreen.createDocument justification: read by the browser, not shown in the UI',
   },
-  'shared/ai/anthropic.ts': {
-    'Return the answer. Call this exactly once.': 'Tool description sent to the model: prompt text, stays English',
-  },
   'shared/ai/chat.ts': {
     'Bearer ${}': 'HTTP Authorization header value: protocol syntax, not UI text',
   },
