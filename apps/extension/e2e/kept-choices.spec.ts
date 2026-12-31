@@ -618,6 +618,9 @@ for (const how of ['tab', 'reopen'] as const) {
 
 test('#257 AC-14: Add in the AI review leaves a Mocks draft whose only change is a choice', async ({ context, worker, rig }) => {
   const { p, pack } = await review(context, worker, rig);
+  // The first API file must have set the ticks before it is changed.
+  await expect(p.getByRole('button', { name: r.add({ n: pack.scenarios.length }) })).toBeVisible();
+  await expect(p.getByText(r.chipNotChecked, { exact: true })).toHaveCount(0);
   await seed(worker, file([one() as ReturnType<typeof mock>]));
   await keepApi(worker);
   await panelTab(p, 'Mocks').click();
