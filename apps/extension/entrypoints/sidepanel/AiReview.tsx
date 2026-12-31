@@ -164,8 +164,8 @@ export function AiReview({ pack, api, focus, flow, review, conn, site, onAdded, 
           ai={{
             chip: row.chip,
             save: async (mock: MockDef, marks, result): Promise<StoreResult<unknown>> => {
-              const r = await saveScenario(local(), pack.packId, editing.id, mock, marks, result);
-              return r === 'saved' ? { ok: true, value: undefined } : { ok: false, error: { type: 'write-failed', message: r === 'failed' ? text.ai.gen.keepFailed : t.gone } };
+              const r = await saveScenario(local(), pack.packId, editing.id, draft.start, mock, marks, result);
+              return r === 'saved' ? { ok: true, value: undefined } : { ok: false, error: { type: 'write-failed', message: r === 'failed' ? text.ai.gen.keepFailed : r === 'conflict' ? text.editor.conflict({ deleted: false }) : t.gone } };
             },
           }}
         />

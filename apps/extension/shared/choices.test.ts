@@ -29,8 +29,8 @@ describe('#257: choices in the draft', () => {
     await keepDraft(mocks.a, 1, chosen);
     expect(await readDraft(mocks.a, 1, async () => [1])).toStrictEqual(chosen);
     const review = area();
-    await keepEdit(review.a, { packId: 'p', draft: chosen });
-    expect(await readKeptEdit(review.a)).toStrictEqual({ packId: 'p', draft: chosen });
+    await keepEdit(review.a, 1, { packId: 'p', draft: chosen });
+    expect(await readKeptEdit(review.a, 1, async () => [1])).toStrictEqual({ packId: 'p', draft: chosen });
   });
 
   it('#257 AC-15: Keep then Undo, or Undo then Keep of a stored mark, leaves no choice', async () => {

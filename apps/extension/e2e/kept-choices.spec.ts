@@ -1,7 +1,7 @@
 import type { BrowserContext, Worker } from '@playwright/test';
 import { runScenarios, standInPayload, type AskResult, type PendingPack } from '@stubstage/core/ai-scenarios';
 import { askResultOf, ENDPOINTS, loadFixtures } from '../shared/ai-scenario-fixtures';
-import { AI_DRAFT_KEY, DRAFT_PREFIX, draftKey } from '../shared/keys';
+import { AI_DRAFT_PREFIX, DRAFT_PREFIX, draftKey } from '../shared/keys';
 import { newStreamCue } from '../shared/stream-editor';
 import { checkText, scenarioWords } from '../shared/text/compose';
 import { text } from '../shared/text/text';
@@ -608,7 +608,7 @@ for (const how of ['tab', 'reopen'] as const) {
     await boxButton(p, 'Save anyway').click();
     await expect.poll(async () => (await pendingPack(worker)).scenarios[0]!.edit?.marked).toEqual([]);
     expect((await pendingPack(worker)).scenarios[0]!.edit?.open).toHaveLength(1);
-    await expect.poll(() => inSession(worker, AI_DRAFT_KEY)).toBeUndefined();
+    await expect.poll(() => inSession(worker, AI_DRAFT_PREFIX)).toBeUndefined();
     expect(await untouched(worker)).toBe(before);
     await openScenario(p, a.name);
     await expect(keptItems(p)).toHaveCount(0);

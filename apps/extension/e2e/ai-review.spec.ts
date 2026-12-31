@@ -390,7 +390,8 @@ test.describe('AC-12: the API file changed', () => {
 
 // #252: the open edit of the review is kept over a tab change and a panel close.
 const KEPT = 'stubstage:ai-draft';
-const keptEdit = (worker: Worker) => worker.evaluate(async (k) => (await chrome.storage.session.get(k))[k] as { packId: string; draft: { id: string } } | undefined, KEPT);
+/** The kept edit, of whichever window. */
+const keptEdit = (worker: Worker) => worker.evaluate(async (k) => Object.entries(await chrome.storage.session.get(null)).find(([name]) => name.startsWith(`${k}:`))?.[1] as { packId: string; draft: { id: string } } | undefined, KEPT);
 const inLocal = (worker: Worker) => worker.evaluate(async () => JSON.stringify(await chrome.storage.local.get()));
 const unsavedChip = (p: Page) => p.getByText(text.editor.unsaved, { exact: true });
 const tab = (p: Page, name: 'Mocks' | 'Log' | 'Import' | 'AI') => p.getByRole('tab', { name }).click();
@@ -535,7 +536,7 @@ test.describe('#252: a kept edit', () => {
     const { pack } = await twoPacks();
     const p = await reviewTab(context, worker, rig, { pack });
     for (const value of ['x', { draft: {} }, { packId: pack.packId, draft: { id: 's1' } }, { packId: pack.packId, draft: { id: 's99', isNew: false, start: {}, mock: {}, view: 'form' } }]) {
-      await worker.evaluate(([k, v]) => chrome.storage.session.set({ [k as string]: v }), [KEPT, value] as const);
+      await worker.evaluate(async ([k, v]) => chrome.storage.session.set({ [`${k as string}:${(await chrome.windows.getCurrent()).id}`]: v }), [KEPT, value] as const);
       await reopen(p);
       await expect(heading(p, 2)).toBeVisible();
       await expect(p.getByRole('alert')).toHaveCount(0);
@@ -600,7 +601,7 @@ test('#252 with #247: invalid JSON in a Body box, as the only change, survives L
   const p = await reviewTab(context, worker, rig, { pack });
   await openEdit(p, a.name);
   const body = p.getByLabel('Body (JSON)', { exact: true });
-  const kept = () => worker.evaluate(async (k) => JSON.stringify((await chrome.storage.session.get(k))[k]) ?? '', KEPT);
+  const kept = async () => JSON.stringify(await keptEdit(worker)) ?? '';
   const broken = async () => {
     await expect(body).toHaveValue('{"id":');
     await expect(body).toHaveAccessibleDescription(/^Not valid JSON/);

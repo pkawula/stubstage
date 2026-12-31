@@ -23,12 +23,13 @@ export const DRAFT_PREFIX = 'stubstage:draft:';
 export const draftKey = (windowId: number) => `${DRAFT_PREFIX}${windowId}`;
 
 /**
- * The one unsaved edit of a scenario in the AI review (#252): `{ packId, draft }`, the draft as the Mocks draft (`draftKey`), its id the
- * scenario's, so it holds the choices too. Only in `storage.session`: it survives a panel close, not a browser close. Removed when clean, saved or
+ * The one unsaved edit of a scenario in the AI review (#252) a browser window holds: `{ packId, draft }`, the draft as the Mocks draft
+ * (`draftKey`), its id the scenario's, so it holds the choices too. One entry per window (#286): `stubstage:ai-draft:<window id>`. Only in `storage.session`: it survives a panel close, not a browser close. Removed when clean, saved or
  * discarded, and when the waiting pack is another one, is gone or no longer has the scenario. Never exported, never read by
  * the bridge or the page script. Read and written by the panel only (`shared/ai-draft.ts`).
  */
-export const AI_DRAFT_KEY = 'stubstage:ai-draft';
+export const AI_DRAFT_PREFIX = 'stubstage:ai-draft:';
+export const aiDraftKey = (windowId: number) => `${AI_DRAFT_PREFIX}${windowId}`;
 
 /**
  * The destinations the user confirmed (gh-55): a JSON array of `<mock id>|<destination origin>` (or `|unknown`), at most one

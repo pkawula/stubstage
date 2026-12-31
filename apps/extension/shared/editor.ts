@@ -343,32 +343,34 @@ export interface DraftArea {
 /** A session area that can also give everything it keeps (`null`). */
 export type DraftsArea = Omit<DraftArea, 'get'> & { get(key: string | null): Promise<Record<string, unknown>> };
 /**
- * The draft of this window. Without one of its own, it takes over the draft of a window that is closed (not among
- * `openWindows`), under a lock, so only one panel takes it (#282). The new entry is written before the old one is removed,
- * so a refused write loses nothing. Without a window id nothing is read.
+ * The kept value of this window, under `<prefix><window id>`. Without one of its own, it takes over that of a window that is
+ * closed (not among `openWindows`), under a lock, so only one panel takes it (#282, #286). The new entry is written before the
+ * old one is removed, so a refused write loses nothing. Without a window id nothing is read.
  */
-export async function readDraft(area: DraftsArea, windowId: number | undefined, openWindows: () => Promise<number[]>): Promise<Draft | undefined> {
+export async function readOfWindow<T>(area: DraftsArea, prefix: string, windowId: number | undefined, openWindows: () => Promise<number[]>, parse: (value: unknown) => T | undefined): Promise<T | undefined> {
   if (windowId === undefined) return undefined;
-  const own = draftKey(windowId);
-  return withLock('stubstage:draft', async () => {
-    const mine = parseDraft((await area.get(own))[own]);
+  const own = `${prefix}${windowId}`;
+  return withLock(prefix.slice(0, -1), async () => {
+    const mine = parse((await area.get(own))[own]);
     if (mine) return mine;
     const all = await area.get(null);
     const ids = await openWindows().catch(() => undefined);
     if (!ids) return undefined;
     const open = new Set(ids);
     for (const [key, value] of Object.entries(all)) {
-      if (!key.startsWith(DRAFT_PREFIX) || open.has(Number(key.slice(DRAFT_PREFIX.length)))) continue;
-      const draft = parseDraft(value);
-      if (!draft) continue;
+      if (!key.startsWith(prefix) || open.has(Number(key.slice(prefix.length)))) continue;
+      const kept = parse(value);
+      if (!kept) continue;
       await area.set({ [own]: value });
-      // A refused removal leaves a second copy; the draft is this window's now.
+      // A refused removal leaves a second copy; it is this window's now.
       await area.remove(key).catch(() => {});
-      return draft;
+      return kept;
     }
     return undefined;
   });
 }
+/** The draft of this window, or the one it takes over (`readOfWindow`). */
+export const readDraft = (area: DraftsArea, windowId: number | undefined, openWindows: () => Promise<number[]>): Promise<Draft | undefined> => readOfWindow(area, DRAFT_PREFIX, windowId, openWindows, parseDraft);
 /**
  * Keeps a draft with unsaved changes (also when a choice is the only one) for this window; removes the window's key for none
  * or a clean one. Throws when storage refuses, or when there are changes and the window is not known.
