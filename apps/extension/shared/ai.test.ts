@@ -85,8 +85,11 @@ function swapBlocks(body: string, marker: string, block: string): string {
   const first = blocks.findIndex((b) => b.includes(marker));
   return blocks.flatMap((b, i) => (i === first ? [block] : b.includes(marker) ? [] : [b])).join('\n\n');
 }
+/** The block index of the answer's text, which is not fixed: a thinking block can come first. */
+const textIndex = (body: string) => Number(/"index":(\d+),"delta":\{"type":"text_delta"/.exec(body)![1]);
+const textDelta = (index: number, text: string) => `event: content_block_delta\ndata: ${JSON.stringify({ type: 'content_block_delta', index, delta: { type: 'text_delta', text } })}`;
 const notObject: Record<RemoteProviderId, (body: string) => string> = {
-  anthropic: (b) => swapBlocks(b, 'input_json_delta', `event: content_block_delta\ndata: ${JSON.stringify({ type: 'content_block_delta', index: 0, delta: { type: 'input_json_delta', partial_json: '[1, 2]' } })}`),
+  anthropic: (b) => swapBlocks(b, '"text_delta"', textDelta(textIndex(b), '[1, 2]')),
   openai: (b) => swapBlocks(b, '"content":"', `data: ${JSON.stringify({ choices: [{ index: 0, delta: { content: '"just text"' }, finish_reason: null }] })}`),
   openrouter: (b) => swapBlocks(b, '"content":"', `data: ${JSON.stringify({ choices: [{ index: 0, delta: { content: '42' }, finish_reason: null }] })}`),
 };
@@ -120,7 +123,7 @@ afterEach(() => {
 });
 
 describe('#30 AC-1: calls and structured output', () => {
-  it('anthropic: fixed endpoint, auth headers, no credentials, streaming, one forced tool', async () => {
+  it('anthropic: fixed endpoint, auth headers, no credentials, streaming, structured output', async () => {
     const { events, sent } = await run('anthropic', fixture('anthropic', 'stream-ok'));
     expect(sent).toHaveLength(1);
     const { url, init } = sent[0]!;
@@ -134,8 +137,7 @@ describe('#30 AC-1: calls and structured output', () => {
     expect(h.get('authorization')).toBeNull();
     const body = JSON.parse(String(init.body));
     expect(body).toMatchObject({ model: 'm-1', system: 'You write mocks.', stream: true, messages: [{ role: 'user', content: 'Users API' }] });
-    expect(body.tools).toEqual([{ name: 'mock_list', description: expect.any(String), input_schema: SCHEMA, eager_input_streaming: true }]);
-    expect(body.tool_choice).toEqual({ type: 'tool', name: 'mock_list' });
+    expect(body.output_config).toEqual({ format: { type: 'json_schema', schema: SCHEMA } });
     expectProgressThenResult(events);
   });
   for (const p of ['openai', 'openrouter'] as const) {
@@ -192,14 +194,78 @@ describe('#30 AC-2: cut off, refused or not an object -> output', () => {
   }
   it('anthropic: stopped at max_tokens is cut off', async () => {
     const ok = fixture('anthropic', 'stream-ok');
-    expect(errorOf((await run('anthropic', { ...ok, body: ok.body.replace('"stop_reason":"tool_use"', '"stop_reason":"max_tokens"') })).events)).toEqual({ kind: 'output' });
+    expect(errorOf((await run('anthropic', { ...ok, body: ok.body.replace('"stop_reason":"end_turn"', '"stop_reason":"max_tokens"') })).events)).toEqual({ kind: 'output' });
   });
   it('openai: finish_reason length is cut off', async () => {
     const ok = fixture('openai', 'stream-ok');
     expect(errorOf((await run('openai', { ...ok, body: ok.body.replace('"finish_reason":"stop"', '"finish_reason":"length"') })).events)).toEqual({ kind: 'output' });
   });
-  it('free text is never parsed for JSON (anthropic text block holding JSON, no tool block)', async () => {
-    expect(errorOf((await run('anthropic', fixture('anthropic', 'stream-text-only'))).events)).toEqual({ kind: 'output' });
+});
+
+describe('#292: Claude structured output', () => {
+  const stream = (body: string): Fixture => ({ ...fixture('anthropic', 'stream-ok'), body });
+  const sse = (d: { type: string } & Record<string, unknown>) => `event: ${d.type}\ndata: ${JSON.stringify(d)}\n\n`;
+  const block = (index: number, content_block: { type: string; id?: string; name?: string }, ...deltas: Record<string, unknown>[]) =>
+    sse({ type: 'content_block_start', index, content_block }) + deltas.map((delta) => sse({ type: 'content_block_delta', index, delta })).join('') + sse({ type: 'content_block_stop', index });
+  const text = (index: number, ...parts: string[]) => block(index, { type: 'text' }, ...parts.map((t) => ({ type: 'text_delta', text: t })));
+  const thinking = (index: number, t: string) => block(index, { type: 'thinking' }, { type: 'thinking_delta', thinking: t });
+  const tool = (index: number, json: string) => block(index, { type: 'tool_use', id: 'toolu_1', name: REQ.schemaName }, { type: 'input_json_delta', partial_json: json });
+  const message = (blocks: string, stop: string | null = 'end_turn') => sse({ type: 'message_start' }) + blocks + sse({ type: 'message_delta', delta: { stop_reason: stop } }) + sse({ type: 'message_stop' });
+  const events = async (body: string) => (await run('anthropic', stream(body))).events;
+  const JSON_TEXT = JSON.stringify(ANSWER);
+
+  it('#292 AC-1: any model gets one request with output_config, 32,000 tokens, no tools and no beta header', async () => {
+    for (const model of ['claude-sonnet-5-5', 'claude-haiku-4-5', 'm-1']) {
+      const f = fakeFetch(fixture('anthropic', 'stream-ok'));
+      await collect(adapter('anthropic', f.fn).generate({ ...REQ, model }, KEY, new AbortController().signal));
+      expect(f.sent).toHaveLength(1);
+      const { url, init } = f.sent[0]!;
+      expect(url).toBe('https://api.anthropic.com/v1/messages');
+      expect(JSON.parse(String(init.body))).toEqual({ model, max_tokens: 32_000, system: REQ.system, messages: [{ role: 'user', content: REQ.prompt }], output_config: { format: { type: 'json_schema', schema: SCHEMA } }, stream: true });
+      expect([...new Headers(init.headers).keys()].sort()).toEqual(['anthropic-dangerous-direct-browser-access', 'anthropic-version', 'content-type', 'x-api-key']);
+    }
+  });
+  it('#292 AC-2: JSON split over text deltas gives growing progress, then the object', async () => {
+    const got = await events(message(text(0, JSON_TEXT.slice(0, 5), JSON_TEXT.slice(5, 20), JSON_TEXT.slice(20))));
+    expect(got).toEqual([{ type: 'progress', chars: 5 }, { type: 'progress', chars: 20 }, { type: 'progress', chars: JSON_TEXT.length }, { type: 'result', value: ANSWER }]);
+  });
+  it('#292 AC-3: a thinking block first changes neither the result nor the progress', async () => {
+    const want = await events(message(text(0, JSON_TEXT.slice(0, 5), JSON_TEXT.slice(5))));
+    expect(await events(message(thinking(0, '{"mocks": []} or more?') + text(1, JSON_TEXT.slice(0, 5), JSON_TEXT.slice(5))))).toEqual(want);
+    expect(last((await run('anthropic', fixture('anthropic', 'stream-thinking'))).events)).toEqual({ type: 'result', value: ANSWER });
+  });
+  it('#292 AC-4: only the last text block is parsed', async () => {
+    for (const earlier of ['Here is the list.', '{"mocks":[]}']) expect(last(await events(message(text(0, earlier) + text(1, JSON_TEXT))))).toEqual({ type: 'result', value: ANSWER });
+  });
+  for (const stop of ['max_tokens', 'refusal', 'schema_enforcement_failed', 'tool_use', 'stop_sequence', null]) {
+    it(`#292 AC-5: valid JSON with stop_reason ${stop ?? 'none'} is an output error`, async () => {
+      const got = await events(message(text(0, JSON_TEXT), stop));
+      expect(last(got)).toEqual({ type: 'error', error: { kind: 'output' } });
+      expect(got.filter((e) => e.type !== 'progress')).toHaveLength(1);
+    });
+  }
+  const unusable: [string, string][] = [
+    ['cut before message_stop', message(text(0, JSON_TEXT)).split('event: message_stop')[0]!],
+    ['only thinking', message(thinking(0, JSON_TEXT))],
+    ['only a tool block holding JSON', message(tool(0, JSON_TEXT))],
+    ['an array', message(text(0, '[1, 2]'))],
+    ['plain text', message(text(0, 'no mocks today'))],
+    ['empty text', message(text(0, ''))],
+  ];
+  for (const [name, body] of unusable) {
+    it(`#292 AC-6: ${name} is an output error`, async () => {
+      expect(last(await events(body))).toEqual({ type: 'error', error: { kind: 'output' } });
+    });
+  }
+  it('#292 AC-8: only a model with structured_outputs.supported false is left out', async () => {
+    const m = (id: string, capabilities?: unknown) => ({ id, display_name: id, ...(capabilities === undefined ? {} : { capabilities }) });
+    const so = (supported: unknown) => ({ structured_outputs: { supported } });
+    const page = (data: unknown[], more: boolean): Fixture => ({ ...fixture('anthropic', 'models-1'), body: JSON.stringify({ data, has_more: more, last_id: 'x' }) });
+    const f = fakeFetch(page([m('claude-sonnet-5-5', so(false)), m('d-yes', so(true)), m('b-absent')], true), page([m('a-null', null), m('c-nofield', {}), m('e-null-field', { structured_outputs: null }), m('f-no', so(false)), m('g-null-flag', so(null))], false));
+    const r = await adapter('anthropic', f.fn).listModels(KEY, new AbortController().signal);
+    expect(f.sent).toHaveLength(2);
+    const ids = ['a-null', 'b-absent', 'c-nofield', 'd-yes', 'e-null-field', 'g-null-flag'];
+    expect(r).toEqual({ ok: true, models: ids.map((id) => ({ id, name: id })), preselected: 'a-null' });
   });
 });
 
@@ -526,14 +592,14 @@ const sse = (data: unknown) => `data: ${JSON.stringify(data)}\n\n`;
 const chatDelta = (delta: Record<string, unknown>) => sse({ choices: [{ index: 0, delta, finish_reason: null }] });
 const anthropicDelta = (delta: Record<string, unknown>) => sse({ type: 'content_block_delta', index: 0, delta });
 /** What comes before the first piece of the answer, one piece of it, and the normal end, per provider. */
-const opening: Record<RemoteProviderId, string> = { anthropic: sse({ type: 'content_block_start', index: 0, content_block: { type: 'tool_use', name: REQ.schemaName } }), openai: '', openrouter: '' };
+const opening: Record<RemoteProviderId, string> = { anthropic: sse({ type: 'content_block_start', index: 0, content_block: { type: 'text' } }), openai: '', openrouter: '' };
 const written: Record<RemoteProviderId, (text: string) => string> = {
-  anthropic: (text) => anthropicDelta({ type: 'input_json_delta', partial_json: text }),
+  anthropic: (text) => anthropicDelta({ type: 'text_delta', text }),
   openai: (text) => chatDelta({ content: text }),
   openrouter: (text) => chatDelta({ content: text }),
 };
 const chatEnd = `${sse({ choices: [{ index: 0, delta: {}, finish_reason: 'stop' }] })}data: [DONE]\n\n`;
-const closing: Record<RemoteProviderId, string> = { anthropic: sse({ type: 'message_delta', delta: { stop_reason: 'tool_use' } }) + sse({ type: 'message_stop' }), openai: chatEnd, openrouter: chatEnd };
+const closing: Record<RemoteProviderId, string> = { anthropic: sse({ type: 'message_delta', delta: { stop_reason: 'end_turn' } }) + sse({ type: 'message_stop' }), openai: chatEnd, openrouter: chatEnd };
 /** Runs `generate` on fake timers against a body that arrives over time. */
 function dripRun(p: RemoteProviderId, everyMs: number, piece: Piece, status = 200) {
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
@@ -622,8 +688,6 @@ describe('#291: a call that gets no answer ends', () => {
     ['openrouter', 'reasoning_details', chatDelta({ reasoning_details: [{ type: 'reasoning.encrypted', data: 'x' }] })],
     ['openai', 'refusal', chatDelta({ refusal: 'No' })],
     ['anthropic', 'thinking_delta', anthropicDelta({ type: 'thinking_delta', thinking: 'hmm' })],
-    ['anthropic', 'text_delta', anthropicDelta({ type: 'text_delta', text: 'hmm' })],
-    ['anthropic', 'input_json_delta', anthropicDelta({ type: 'input_json_delta', partial_json: '{' })],
   ];
   for (const [p, field, piece] of thinking) {
     it(`#291 AC-5: ${p}, ${field} counts as the model writing`, async () => {
@@ -667,13 +731,14 @@ describe('#291: a call that gets no answer ends', () => {
     expect(vi.getTimerCount()).toBe(0);
   });
 
-  it('#291 AC-11: the anthropic tool asks for eager input streaming; the rest of the request is unchanged', async () => {
-    const f = fakeFetch(fixture('anthropic', 'stream-ok'));
-    await collect(adapter('anthropic', f.fn).generate(REQ, KEY, new AbortController().signal));
-    const body = JSON.parse(String(f.sent[0]!.init.body));
-    expect(body.tools).toEqual([{ name: 'mock_list', description: expect.any(String), input_schema: SCHEMA, eager_input_streaming: true }]);
-    expect(body.tool_choice).toEqual({ type: 'tool', name: 'mock_list' });
-    expect(Object.keys(body).sort()).toEqual(['max_tokens', 'messages', 'model', 'stream', 'system', 'tool_choice', 'tools']);
+  it('#291 AC-11: anthropic, thinking that is not shown, each new content block counts as the model writing', async () => {
+    const start = (index: number, type: string) => sse({ type: 'content_block_start', index, content_block: { type } });
+    // Thinking starts at 250 s, the text block at 500 s and its text at 750 s, with only pings between.
+    const answer = anthropicDelta({ type: 'text_delta', text: JSON.stringify(ANSWER) }).replace('"index":0', '"index":1') + closing.anthropic;
+    const at: Record<number, string> = { 10: start(0, 'thinking'), 20: start(1, 'text'), 30: answer };
+    const { got } = dripRun('anthropic', 25_000, (n) => (n <= 30 ? (at[n] ?? `event: ping\n${sse({ type: 'ping' })}`) : null));
+    await vi.advanceTimersByTimeAsync(750_000);
+    expect(last(got.events)).toEqual({ type: 'result', value: ANSWER });
   });
 
   const whole = JSON.stringify(ANSWER);
@@ -692,7 +757,7 @@ describe('#291: a call that gets no answer ends', () => {
       });
     }
     it(`#291 AC-12: ${p}, a cut-off answer and end marker on an open connection -> output at once`, async () => {
-      const end = closing[p].replace('"tool_use"', '"max_tokens"').replace('"stop"', '"length"');
+      const end = closing[p].replace('"end_turn"', '"max_tokens"').replace('"stop"', '"length"');
       const { got, signals } = dripRun(p, 15_000, (n) => (n === 0 ? opening[p] + written[p]('{"mocks":') + end : undefined));
       await vi.advanceTimersByTimeAsync(0);
       expect(got).toEqual({ events: [{ type: 'progress', chars: 9 }, { type: 'error', error: { kind: 'output' } }], ended: true });
