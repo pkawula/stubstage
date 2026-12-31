@@ -90,9 +90,10 @@ test('#264 AC-4, AC-8: a double click on Back to the list restarts no counter; a
   await settle(p);
   await expect(editor(p)).toHaveCount(0);
   expect(await sent(p)).not.toContain('restart');
-  await expect(p.getByText(/restarted/i)).toHaveCount(0);
+  await expect(p.getByText(/from cue 1 again/i)).toHaveCount(0);
   await clickHere(p);
   await expect.poll(() => sent(p)).toContain('restart');
+  await expect(p.getByText(/from cue 1 again/i)).toBeVisible();
 });
 
 test('#264 AC-4: a double click on Cancel of "What should happen?" restarts no counter', async ({ context, worker, rig }) => {
@@ -105,7 +106,7 @@ test('#264 AC-4: a double click on Cancel of "What should happen?" restarts no c
   await settle(p);
   await expect(ways(p)).toHaveCount(0);
   expect(await sent(p)).not.toContain('restart');
-  await expect(p.getByText(/restarted/i)).toHaveCount(0);
+  await expect(p.getByText(/from cue 1 again/i)).toHaveCount(0);
 });
 
 test('#264 AC-5: a double click on Add adds one scene and opens no editor', async ({ context, worker, rig }) => {
