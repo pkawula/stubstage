@@ -14,6 +14,15 @@ import { MoreMenu } from './MoreMenu';
 import { Switch } from './Switch';
 import { useSay } from './Toast';
 
+/** A name form closed: its opener gets focus back once React has drawn it, unless focus is elsewhere by then (#276). */
+function useReturnFocus(open: boolean, target: () => HTMLElement | null | undefined) {
+  const wasOpen = useRef(false);
+  useEffect(() => {
+    if (!open && wasOpen.current && document.activeElement === document.body) target()?.focus();
+    wasOpen.current = open;
+  });
+}
+
 type Ask = { kind: 'mock'; id: string; name: string } | { kind: 'scene'; id: string; name: string };
 interface Props {
   file: MockFile | undefined;
@@ -99,14 +108,16 @@ function SceneHead({ group, locked, save, ask }: { group: Group; locked: boolean
     setEditing(true);
   };
   // The name box is gone: focus goes back to the menu it came from.
-  const done = () => {
-    setEditing(false);
-    requestAnimationFrame(() => head.current?.querySelector<HTMLElement>('[data-more]')?.focus());
-  };
+  useReturnFocus(editing, () => head.current?.querySelector<HTMLElement>('[data-more]'));
+  /** A rename is running: a second one would be refused as a conflict (#265). */
+  const writing = useRef(false);
   const rename = async () => {
     const next = name.trim();
-    if (next === '') return;
-    if (await save(() => store().updateScene(scene, { ...scene, name: next }))) done();
+    if (next === '' || writing.current) return;
+    writing.current = true;
+    const ok = await save(() => store().updateScene(scene, { ...scene, name: next }));
+    writing.current = false;
+    if (ok) setEditing(false);
   };
   return (
     <div className="ghead" ref={head}>
@@ -122,8 +133,10 @@ function SceneHead({ group, locked, save, ask }: { group: Group; locked: boolean
             {text.mocks.sceneName}
             <input autoFocus dir="auto" value={name} onChange={(e) => setName(e.target.value)} />
           </label>
-          <button type="submit">{text.common.save}</button>
-          <button type="button" className="secondary" onClick={done}>
+          <button type="submit" data-once>
+            {text.common.save}
+          </button>
+          <button type="button" className="secondary" onClick={() => setEditing(false)}>
             {text.common.cancel}
           </button>
         </form>
@@ -162,6 +175,8 @@ export function MocksTab({ file, locked, query, setQuery, onOpen, onNew, restore
   const [asking, setAsking] = useState<Ask>();
   const [adding, setAdding] = useState(false);
   const [sceneName, setSceneName] = useState('');
+  const addButton = useRef<HTMLButtonElement>(null);
+  useReturnFocus(adding, () => addButton.current);
   const find = useRef<HTMLInputElement>(null);
   // The editor was left: focus goes back to the button that opened it.
   useEffect(() => {
@@ -200,10 +215,15 @@ export function MocksTab({ file, locked, query, setQuery, onOpen, onNew, restore
     to?.focus({ preventScroll: true });
   };
   const doomed = asking?.kind === 'mock' ? file?.mocks.find((m) => m.id === asking.id) : undefined;
+  /** A scene is being added: a second submit would add it again (#265). */
+  const creating = useRef(false);
   const addScene = async () => {
     const name = sceneName.trim();
-    if (name === '') return;
-    if (await save(() => store().createScene({ id: crypto.randomUUID(), name, enabled: true }))) {
+    if (name === '' || creating.current) return;
+    creating.current = true;
+    const ok = await save(() => store().createScene({ id: crypto.randomUUID(), name, enabled: true }));
+    creating.current = false;
+    if (ok) {
       setAdding(false);
       setSceneName('');
     }
@@ -276,7 +296,7 @@ export function MocksTab({ file, locked, query, setQuery, onOpen, onNew, restore
                 {text.mocks.newSceneName}
                 <input autoFocus dir="auto" value={sceneName} onChange={(e) => setSceneName(e.target.value)} />
               </label>
-              <button type="submit" disabled={locked}>
+              <button type="submit" data-once disabled={locked}>
                 {text.common.add}
               </button>
               <button type="button" className="secondary" onClick={() => setAdding(false)}>
@@ -284,7 +304,7 @@ export function MocksTab({ file, locked, query, setQuery, onOpen, onNew, restore
               </button>
             </form>
           ) : (
-            <button className="secondary" disabled={locked} onClick={() => setAdding(true)}>
+            <button ref={addButton} className="secondary" disabled={locked} onClick={() => setAdding(true)}>
               {text.mocks.addScene}
             </button>
           )}

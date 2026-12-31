@@ -3,6 +3,7 @@ import { createRequire } from 'node:module';
 import type { BrowserContext } from '@playwright/test';
 import { expect, file, seed, stored, type Page, type Worker } from './fixtures';
 import { cue, mock, open, reply, test } from './rig';
+import { clickAs, watchWrites } from './series';
 import { LOG_MENU, more, openMore, pick } from './ui';
 
 // gh-13-14 run B: the side panel frame, mock list, scenes and files, in a real browser (AC-9 to AC-15, AC-23, AC-24).
@@ -250,6 +251,213 @@ test.describe('AC-12: scenes', () => {
     const after = await data(worker);
     expect(after.mocks.map((x) => [x.id, x.sceneId])).toEqual([['a', undefined], ['b', undefined]]);
     await expect(p.getByRole('heading', { level: 3 })).toHaveText(['Second', 'No scene']);
+  });
+});
+
+test.describe('#265: a scene name saves once', () => {
+  const forms = [
+    { form: 'Add scene', ac: 'AC-1', field: 'New scene name', submit: 'Add', names: ['One', 'Two'] },
+    { form: 'Rename', ac: 'AC-2', field: 'Scene name', submit: 'Save', names: ['Two'] },
+  ] as const;
+  type Form = (typeof forms)[number];
+  async function typed(context: BrowserContext, worker: Worker, rig: { url: string }, { form, field }: Form) {
+    await visit(context, worker, rig, file([m('a', { sceneId: 's1' })], [{ id: 's1', name: 'One', enabled: true }]));
+    const p = await panelFor(context, worker, rig.url + '/');
+    if (form === 'Rename') await pick(p, 'More for scene One', 'Rename');
+    else await p.getByRole('button', { name: 'Add scene' }).click();
+    await p.getByLabel(field, { exact: true }).fill('Two');
+    return p;
+  }
+  const sceneNames = async (worker: Worker) => (await data(worker)).scenes.map((s) => s.name);
+  /** The form closed, the name is stored once, and nothing wrote again or failed after it. */
+  async function savedOnce(p: Page, worker: Worker, { field, names }: Form, writes: { count(): Promise<number> }) {
+    await expect(p.getByLabel(field, { exact: true })).toHaveCount(0);
+    await expect.poll(() => sceneNames(worker)).toEqual(names);
+    await p.waitForTimeout(300); // a second write would follow the first at once
+    expect(await writes.count()).toBe(1);
+    expect(await sceneNames(worker)).toEqual(names);
+    await expect(p.getByText('Not saved')).toHaveCount(0);
+  }
+
+  for (const f of forms) {
+    test(`#265 ${f.ac}: ${f.form}: Enter again while the save runs writes once`, async ({ context, worker, rig }) => {
+      const p = await typed(context, worker, rig, f);
+      const writes = await watchWrites(p, 'stubstage:data', true);
+      await p.keyboard.press('Enter');
+      await expect.poll(writes.count).toBe(1);
+      await p.keyboard.press('Enter');
+      await writes.release();
+      await savedOnce(p, worker, f, writes);
+    });
+
+    test(`#265 AC-3: ${f.form}: a double click on ${f.submit} writes once`, async ({ context, worker, rig }) => {
+      const p = await typed(context, worker, rig, f);
+      const writes = await watchWrites(p, 'stubstage:data', true);
+      await p.getByRole('button', { name: f.submit, exact: true }).dblclick();
+      await expect.poll(writes.count).toBe(1);
+      await writes.release();
+      await savedOnce(p, worker, f, writes);
+    });
+
+    test(`#265 AC-3: ${f.form}: the second click of a series presses nothing that shows after the form closed`, async ({ context, worker, rig }) => {
+      const p = await typed(context, worker, rig, f);
+      const writes = await watchWrites(p, 'stubstage:data');
+      await clickAs(p, p.getByRole('button', { name: f.submit, exact: true }), 1);
+      await expect(p.getByLabel(f.field, { exact: true })).toHaveCount(0);
+      // Add: the button that opens the form again. Rename: the scene switch.
+      await clickAs(p, f.form === 'Rename' ? p.getByRole('switch', { name: 'Scene Two on' }) : p.getByRole('button', { name: 'Add scene' }), 2);
+      await savedOnce(p, worker, f, writes);
+    });
+
+    test(`#265 AC-4: ${f.form}: a failed save keeps the form and the name, and the next submit saves`, async ({ context, worker, rig }) => {
+      const p = await typed(context, worker, rig, f);
+      const writes = await watchWrites(p, 'stubstage:data', true);
+      await p.keyboard.press('Enter');
+      await expect.poll(writes.count).toBe(1);
+      await writes.release(true);
+      await expect(p.getByText('Not saved')).toBeVisible();
+      await expect(p.getByLabel(f.field, { exact: true })).toHaveValue('Two');
+      expect(await sceneNames(worker)).toEqual(['One']);
+      await p.getByLabel(f.field, { exact: true }).press('Enter');
+      await expect(p.getByLabel(f.field, { exact: true })).toHaveCount(0);
+      await expect.poll(() => sceneNames(worker)).toEqual(f.names);
+      expect(await writes.count()).toBe(2);
+    });
+  }
+
+  test('#265 AC-5: adding the same name again later makes a second scene', async ({ context, worker, rig }) => {
+    await visit(context, worker, rig, file([m('a')]));
+    const p = await panelFor(context, worker, rig.url + '/');
+    for (const n of [1, 2]) {
+      await p.getByRole('button', { name: 'Add scene' }).click();
+      await p.getByLabel('New scene name').fill('A');
+      await p.keyboard.press('Enter');
+      await expect.poll(() => sceneNames(worker)).toEqual(Array<string>(n).fill('A'));
+      await expect(p.getByLabel('New scene name')).toHaveCount(0);
+    }
+  });
+});
+
+test.describe('#276: focus returns after a scene name form closes', () => {
+  const forms = [
+    { form: 'Add scene', field: 'New scene name', submit: 'Add', back: 'Add scene', names: ['One', 'Two'] },
+    { form: 'Rename', field: 'Scene name', submit: 'Save', back: 'More for scene One', names: ['Two'] },
+  ] as const;
+  const [add, rename] = forms;
+  type Form = (typeof forms)[number];
+  const one = () => file([m('a', { sceneId: 's1' })], [{ id: 's1', name: 'One', enabled: true }]);
+  const sceneNames = async (worker: Worker) => (await data(worker)).scenes.map((s) => s.name);
+  const button = (p: Page, name: string) => p.getByRole('button', { name, exact: true });
+  const nameBox = (p: Page, { field }: Form) => p.getByLabel(field, { exact: true });
+  /** The form is open with the name "Two" typed in it. */
+  async function typed(context: BrowserContext, worker: Worker, rig: { url: string }, f: Form, saved: unknown = one()) {
+    await visit(context, worker, rig, saved);
+    const p = await panelFor(context, worker, rig.url + '/');
+    if (f.form === 'Rename') await pick(p, 'More for scene One', 'Rename');
+    else await button(p, 'Add scene').click();
+    await nameBox(p, f).fill('Two');
+    return p;
+  }
+  /** From now on a frame comes before the render that follows a save, as it does now and then on its own. */
+  const earlyFrame = (p: Page) =>
+    p.evaluate(() => {
+      window.requestAnimationFrame = (run) => {
+        queueMicrotask(() => run(performance.now()));
+        return 0;
+      };
+    });
+
+  for (const by of ['Enter', 'Save'] as const) {
+    test(`#276 AC-1: Rename saved with ${by}: focus is on the "…" button of the scene`, async ({ context, worker, rig }) => {
+      const p = await typed(context, worker, rig, rename);
+      await earlyFrame(p);
+      if (by === 'Enter') await p.keyboard.press('Enter');
+      else await button(p, by).click();
+      await expect(nameBox(p, rename)).toHaveCount(0);
+      await expect(button(p, 'More for scene Two')).toBeFocused();
+    });
+  }
+
+  for (const { by, empty } of [{ by: 'Enter', empty: false }, { by: 'Add', empty: true }] as const) {
+    test(`#276 AC-2: Add scene saved with ${by}${empty ? ' from the empty state' : ''}: focus is on Add scene`, async ({ context, worker, rig }) => {
+      const p = await typed(context, worker, rig, add, empty ? file([]) : one());
+      await earlyFrame(p);
+      if (by === 'Enter') await p.keyboard.press('Enter');
+      else await button(p, by).click();
+      await expect(nameBox(p, add)).toHaveCount(0);
+      await expect(button(p, 'Add scene')).toBeFocused();
+    });
+  }
+
+  for (const f of forms) {
+    test(`#276 AC-3: ${f.form}: Cancel by keyboard saves nothing and returns focus`, async ({ context, worker, rig }) => {
+      const p = await typed(context, worker, rig, f);
+      const writes = await watchWrites(p, 'stubstage:data');
+      await p.keyboard.press('Tab');
+      await p.keyboard.press('Tab');
+      await expect(button(p, 'Cancel')).toBeFocused();
+      await p.keyboard.press('Enter');
+      await expect(nameBox(p, f)).toHaveCount(0);
+      await expect(button(p, f.back)).toBeFocused();
+      expect(await writes.count()).toBe(0);
+      expect(await sceneNames(worker)).toEqual(['One']);
+    });
+
+    test(`#276 AC-4: ${f.form}: a save that ends while the user types in the search leaves focus there`, async ({ context, worker, rig }) => {
+      const p = await typed(context, worker, rig, f);
+      const writes = await watchWrites(p, 'stubstage:data', true);
+      await p.keyboard.press('Enter');
+      await expect.poll(writes.count).toBe(1);
+      const search = p.getByLabel('Find a mock');
+      await search.click();
+      await p.keyboard.type('a');
+      await writes.release();
+      await expect(nameBox(p, f)).toHaveCount(0);
+      await p.keyboard.type('p');
+      await expect(search).toHaveValue('ap');
+      await expect(search).toBeFocused();
+    });
+
+    for (const by of ['Enter', f.submit]) {
+      test(`#276 AC-5: ${f.form}: a save by ${by} that failed leaves focus in the form`, async ({ context, worker, rig }) => {
+        const p = await typed(context, worker, rig, f);
+        const writes = await watchWrites(p, 'stubstage:data', true);
+        if (by === 'Enter') await p.keyboard.press('Enter');
+        else await button(p, by).click();
+        await expect.poll(writes.count).toBe(1);
+        await writes.release(true);
+        await expect(p.getByText('Not saved')).toBeVisible();
+        await expect(by === 'Enter' ? nameBox(p, f) : button(p, by)).toBeFocused();
+      });
+    }
+  }
+});
+
+test.describe('#273: moves follow the visible list', () => {
+  test('#273 AC-6: with a search, Move up goes above the previous visible mock', async ({ context, worker, rig }) => {
+    await visit(context, worker, rig, file([m('aa1'), m('bb'), m('aa2'), m('aa3')]));
+    const p = await panelFor(context, worker, rig.url + '/');
+    await p.getByLabel('Find a mock').fill('aa');
+    await pick(p, 'More for aa2', 'Move up');
+    await expect(p.locator('li.mock .mock-open')).toHaveText(['aa2', 'aa1', 'aa3']);
+    expect(await ids(worker)).toEqual(['aa2', 'aa1', 'bb', 'aa3']);
+    await expect(p.getByLabel('Find a mock')).toHaveValue('aa');
+  });
+
+  test('#273 AC-9: with a search that hides a scene, Move up goes above the previous visible scene', async ({ context, worker, rig }) => {
+    const scenes = ['S1', 'S2', 'S3'].map((id) => ({ id, name: id, enabled: true }));
+    await visit(context, worker, rig, file([m('aa1', { sceneId: 'S1' }), m('bb', { sceneId: 'S2' }), m('aa3', { sceneId: 'S3' })], scenes));
+    const p = await panelFor(context, worker, rig.url + '/');
+    await p.getByLabel('Find a mock').fill('aa');
+    await expect(p.getByRole('heading', { level: 3 })).toHaveText(['S1', 'S3']);
+    await openMore(p, 'More for scene S1');
+    await expect(p.getByRole('menuitem', { name: 'Move up' })).toBeDisabled();
+    await p.keyboard.press('Escape');
+    await openMore(p, 'More for scene S3');
+    await expect(p.getByRole('menuitem', { name: 'Move down' })).toBeDisabled();
+    await p.getByRole('menuitem', { name: 'Move up' }).click();
+    await expect(p.getByRole('heading', { level: 3 })).toHaveText(['S3', 'S1']);
+    expect((await data(worker)).scenes.map((s) => s.name)).toEqual(['S3', 'S1', 'S2']);
   });
 });
 
