@@ -1,0 +1,118 @@
+$ pnpm exec vitest run apps/extension/shared/ai.test.ts  (clean checkout of 54d07f7, after i18n compile and wxt prepare)
+
+ RUN  v5.1.2 /tmp/claude-0/-home-user/e6158eba-0d6f-5627-a178-14470b85c527/scratchpad/verify292/headwt
+
+ ✓ apps/extension/shared/ai.test.ts > #30 AC-1: calls and structured output > anthropic: fixed endpoint, auth headers, no credentials, streaming, structured output 25ms
+ ✓ apps/extension/shared/ai.test.ts > #30 AC-1: calls and structured output > openai: fixed endpoint, Bearer, no credentials, streaming, json_schema strict 2ms
+ ✓ apps/extension/shared/ai.test.ts > #30 AC-1: calls and structured output > openrouter: fixed endpoint, Bearer, no credentials, streaming, json_schema strict 4ms
+ ✓ apps/extension/shared/ai.test.ts > #30 AC-1: calls and structured output > never throws: a fetch that throws synchronously still ends with one error event 1ms
+ ✓ apps/extension/shared/ai.test.ts > #30 AC-2: cut off, refused or not an object -> output > anthropic: cut off 1ms
+ ✓ apps/extension/shared/ai.test.ts > #30 AC-2: cut off, refused or not an object -> output > anthropic: refused 1ms
+ ✓ apps/extension/shared/ai.test.ts > #30 AC-2: cut off, refused or not an object -> output > anthropic: structured part is not a JSON object 1ms
+ ✓ apps/extension/shared/ai.test.ts > #30 AC-2: cut off, refused or not an object -> output > openai: cut off 1ms
+ ✓ apps/extension/shared/ai.test.ts > #30 AC-2: cut off, refused or not an object -> output > openai: refused 1ms
+ ✓ apps/extension/shared/ai.test.ts > #30 AC-2: cut off, refused or not an object -> output > openai: structured part is not a JSON object 1ms
+ ✓ apps/extension/shared/ai.test.ts > #30 AC-2: cut off, refused or not an object -> output > openrouter: cut off 1ms
+ ✓ apps/extension/shared/ai.test.ts > #30 AC-2: cut off, refused or not an object -> output > openrouter: refused 1ms
+ ✓ apps/extension/shared/ai.test.ts > #30 AC-2: cut off, refused or not an object -> output > openrouter: structured part is not a JSON object 0ms
+ ✓ apps/extension/shared/ai.test.ts > #30 AC-2: cut off, refused or not an object -> output > anthropic: stopped at max_tokens is cut off 2ms
+ ✓ apps/extension/shared/ai.test.ts > #30 AC-2: cut off, refused or not an object -> output > openai: finish_reason length is cut off 1ms
+ ✓ apps/extension/shared/ai.test.ts > #292: Claude structured output > #292 AC-1: any model gets one request with output_config, 32,000 tokens, no tools and no beta header 3ms
+ ✓ apps/extension/shared/ai.test.ts > #292: Claude structured output > #292 AC-2: JSON split over text deltas gives growing progress, then the object 1ms
+ ✓ apps/extension/shared/ai.test.ts > #292: Claude structured output > #292 AC-3: a thinking block first changes neither the result nor the progress 3ms
+ ✓ apps/extension/shared/ai.test.ts > #292: Claude structured output > #292 AC-4: only the last text block is parsed 2ms
+ ✓ apps/extension/shared/ai.test.ts > #292: Claude structured output > #292 AC-5: valid JSON with stop_reason max_tokens is an output error 1ms
+ ✓ apps/extension/shared/ai.test.ts > #292: Claude structured output > #292 AC-5: valid JSON with stop_reason refusal is an output error 1ms
+ ✓ apps/extension/shared/ai.test.ts > #292: Claude structured output > #292 AC-5: valid JSON with stop_reason schema_enforcement_failed is an output error 1ms
+ ✓ apps/extension/shared/ai.test.ts > #292: Claude structured output > #292 AC-5: valid JSON with stop_reason tool_use is an output error 1ms
+ ✓ apps/extension/shared/ai.test.ts > #292: Claude structured output > #292 AC-5: valid JSON with stop_reason stop_sequence is an output error 1ms
+ ✓ apps/extension/shared/ai.test.ts > #292: Claude structured output > #292 AC-5: valid JSON with stop_reason none is an output error 1ms
+ ✓ apps/extension/shared/ai.test.ts > #292: Claude structured output > #292 AC-6: cut before message_stop is an output error 1ms
+ ✓ apps/extension/shared/ai.test.ts > #292: Claude structured output > #292 AC-6: only thinking is an output error 0ms
+ ✓ apps/extension/shared/ai.test.ts > #292: Claude structured output > #292 AC-6: only a tool block holding JSON is an output error 1ms
+ ✓ apps/extension/shared/ai.test.ts > #292: Claude structured output > #292 AC-6: an array is an output error 1ms
+ ✓ apps/extension/shared/ai.test.ts > #292: Claude structured output > #292 AC-6: plain text is an output error 1ms
+ ✓ apps/extension/shared/ai.test.ts > #292: Claude structured output > #292 AC-6: empty text is an output error 1ms
+ ✓ apps/extension/shared/ai.test.ts > #292: Claude structured output > #292 AC-8: only a model with structured_outputs.supported false is left out 9ms
+ ✓ apps/extension/shared/ai.test.ts > #30 AC-3: fixtures and no network > every provider has fixtures, each declaring source: recorded or source: docs 1ms
+ ✓ apps/extension/shared/ai.test.ts > #30 AC-3: fixtures and no network > fixtures hold no key, account or org id 6ms
+ ✓ apps/extension/shared/ai.test.ts > #30 AC-3: fixtures and no network > the ai:record script is dev only: no test or app code imports it, CI does not run it 19ms
+ ✓ apps/extension/shared/ai.test.ts > #30 AC-3: fixtures and no network > a test that used the real fetch would fail (the trap records it) 1ms
+ ✓ apps/extension/shared/ai.test.ts > #30 AC-4: cancel > anthropic: abort by the caller aborts the fetch; nothing after, no late result 21ms
+ ✓ apps/extension/shared/ai.test.ts > #30 AC-4: cancel > anthropic: events already received in the same chunk are not sent after abort 2ms
+ ✓ apps/extension/shared/ai.test.ts > #30 AC-4: cancel > anthropic: a mid-stream error in the same chunk is not sent after abort 0ms
+ ✓ apps/extension/shared/ai.test.ts > #30 AC-4: cancel > anthropic: the caller stopping the stream (port disconnect) aborts the fetch 1ms
+ ✓ apps/extension/shared/ai.test.ts > #30 AC-4: cancel > openai: abort by the caller aborts the fetch; nothing after, no late result 21ms
+ ✓ apps/extension/shared/ai.test.ts > #30 AC-4: cancel > openai: events already received in the same chunk are not sent after abort 1ms
+ ✓ apps/extension/shared/ai.test.ts > #30 AC-4: cancel > openai: a mid-stream error in the same chunk is not sent after abort 0ms
+ ✓ apps/extension/shared/ai.test.ts > #30 AC-4: cancel > openai: the caller stopping the stream (port disconnect) aborts the fetch 0ms
+ ✓ apps/extension/shared/ai.test.ts > #30 AC-4: cancel > openrouter: abort by the caller aborts the fetch; nothing after, no late result 21ms
+ ✓ apps/extension/shared/ai.test.ts > #30 AC-4: cancel > openrouter: events already received in the same chunk are not sent after abort 1ms
+ ✓ apps/extension/shared/ai.test.ts > #30 AC-4: cancel > openrouter: a mid-stream error in the same chunk is not sent after abort 1ms
+ ✓ apps/extension/shared/ai.test.ts > #30 AC-4: cancel > openrouter: the caller stopping the stream (port disconnect) aborts the fetch 1ms
+ ✓ apps/extension/shared/ai.test.ts > #30 AC-4: cancel > abort while the server has not answered yet: fetch aborted at once, no event 1ms
+ ✓ apps/extension/shared/ai.test.ts > #30 AC-4: cancel > already aborted: no fetch, no event 0ms
+ ✓ apps/extension/shared/ai.test.ts > #30 AC-5: only the chosen provider > anthropic: every request of listModels and generate goes to its own origin 1ms
+ ✓ apps/extension/shared/ai.test.ts > #30 AC-5: only the chosen provider > openai: every request of listModels and generate goes to its own origin 2ms
+ ✓ apps/extension/shared/ai.test.ts > #30 AC-5: only the chosen provider > openrouter: every request of listModels and generate goes to its own origin 1ms
+ ✓ apps/extension/shared/ai.test.ts > #30 AC-5: only the chosen provider > one fixed origin per provider, all https 0ms
+ ✓ apps/extension/shared/ai.test.ts > #30 AC-5: only the chosen provider > a URL outside the provider origin is refused before fetch 0ms
+ ✓ apps/extension/shared/ai.test.ts > #30 AC-11: models > anthropic: all pages, sorted, suggested model preselected 1ms
+ ✓ apps/extension/shared/ai.test.ts > #30 AC-11: models > anthropic: at most 10 pages 2ms
+ ✓ apps/extension/shared/ai.test.ts > #30 AC-11: models > openai: only text models with structured output, sorted 3ms
+ ✓ apps/extension/shared/ai.test.ts > #30 AC-11: models > openai: the filter on a fixed list 1ms
+ ✓ apps/extension/shared/ai.test.ts > #30 AC-11: models > openrouter: only models with structured_outputs, sorted by name 1ms
+ ✓ apps/extension/shared/ai.test.ts > #30 AC-11: models > openrouter: the filter on a fixed list 0ms
+ ✓ apps/extension/shared/ai.test.ts > #30 AC-11: models > without the suggested model the first one is preselected; an empty list has none 1ms
+ ✓ apps/extension/shared/ai.test.ts > #30 AC-11: models > a failing or broken list gives an error, never throws 2ms
+ ✓ apps/extension/shared/ai.test.ts > #30 AC-14: errors > anthropic err-401 -> {"kind":"key","status":401} 0ms
+ ✓ apps/extension/shared/ai.test.ts > #30 AC-14: errors > anthropic err-credit -> {"kind":"credit","status":400} 0ms
+ ✓ apps/extension/shared/ai.test.ts > #30 AC-14: errors > anthropic err-429 -> {"kind":"limit","status":429,"retryAfterS":17} 0ms
+ ✓ apps/extension/shared/ai.test.ts > #30 AC-14: errors > anthropic err-429-reset -> {"kind":"limit","status":429,"retryAfterS":45} 1ms
+ ✓ apps/extension/shared/ai.test.ts > #30 AC-14: errors > anthropic err-404 -> {"kind":"model","status":404} 0ms
+ ✓ apps/extension/shared/ai.test.ts > #30 AC-14: errors > anthropic err-529 -> {"kind":"provider","status":529} 0ms
+ ✓ apps/extension/shared/ai.test.ts > #30 AC-14: errors > anthropic err-500 -> {"kind":"provider","status":500} 0ms
+ ✓ apps/extension/shared/ai.test.ts > #30 AC-14: errors > anthropic stream-error -> {"kind":"provider","status":529} 1ms
+ ✓ apps/extension/shared/ai.test.ts > #30 AC-14: errors > openai err-401 -> {"kind":"key","status":401} 0ms
+ ✓ apps/extension/shared/ai.test.ts > #30 AC-14: errors > openai err-quota -> {"kind":"credit","status":429} 0ms
+ ✓ apps/extension/shared/ai.test.ts > #30 AC-14: errors > openai err-429 -> {"kind":"limit","status":429,"retryAfterS":20} 0ms
+ ✓ apps/extension/shared/ai.test.ts > #30 AC-14: errors > openai err-429-reset -> {"kind":"limit","status":429,"retryAfterS":360} 1ms
+ ✓ apps/extension/shared/ai.test.ts > #30 AC-14: errors > openai err-404 -> {"kind":"model","status":404} 0ms
+ ✓ apps/extension/shared/ai.test.ts > #30 AC-14: errors > openai err-500 -> {"kind":"provider","status":500} 0ms
+ ✓ apps/extension/shared/ai.test.ts > #30 AC-14: errors > openai err-503 -> {"kind":"provider","status":503} 0ms
+ ✓ apps/extension/shared/ai.test.ts > #30 AC-14: errors > openrouter err-401 -> {"kind":"key","status":401} 0ms
+ ✓ apps/extension/shared/ai.test.ts > #30 AC-14: errors > openrouter err-402 -> {"kind":"credit","status":402} 0ms
+ ✓ apps/extension/shared/ai.test.ts > #30 AC-14: errors > openrouter err-429 -> {"kind":"limit","status":429,"retryAfterS":9} 0ms
+ ✓ apps/extension/shared/ai.test.ts > #30 AC-14: errors > openrouter err-429-reset -> {"kind":"limit","status":429,"retryAfterS":60} 0ms
+ ✓ apps/extension/shared/ai.test.ts > #30 AC-14: errors > openrouter err-404 -> {"kind":"model","status":404} 1ms
+ ✓ apps/extension/shared/ai.test.ts > #30 AC-14: errors > openrouter err-400-model -> {"kind":"model","status":400} 1ms
+ ✓ apps/extension/shared/ai.test.ts > #30 AC-14: errors > openrouter err-502 -> {"kind":"provider","status":502} 1ms
+ ✓ apps/extension/shared/ai.test.ts > #30 AC-14: errors > openrouter stream-error -> {"kind":"provider"} 1ms
+ ✓ apps/extension/shared/ai.test.ts > #30 AC-14: errors > anthropic: 429 with no retry-after and no reset header -> limit with no number 1ms
+ ✓ apps/extension/shared/ai.test.ts > #30 AC-14: errors > anthropic: 403 (the recorded 401 with the status changed) -> key 1ms
+ ✓ apps/extension/shared/ai.test.ts > #30 AC-14: errors > anthropic: network failure -> offline 0ms
+ ✓ apps/extension/shared/ai.test.ts > #30 AC-14: errors > anthropic: an unknown 4xx -> provider with status 1ms
+ ✓ apps/extension/shared/ai.test.ts > #30 AC-14: errors > openai: 429 with no retry-after and no reset header -> limit with no number 0ms
+ ✓ apps/extension/shared/ai.test.ts > #30 AC-14: errors > openai: 403 (the recorded 401 with the status changed) -> key 1ms
+ ✓ apps/extension/shared/ai.test.ts > #30 AC-14: errors > openai: network failure -> offline 0ms
+ ✓ apps/extension/shared/ai.test.ts > #30 AC-14: errors > openai: an unknown 4xx -> provider with status 0ms
+ ✓ apps/extension/shared/ai.test.ts > #30 AC-14: errors > openrouter: 429 with no retry-after and no reset header -> limit with no number 0ms
+ ✓ apps/extension/shared/ai.test.ts > #30 AC-14: errors > openrouter: 403 (the recorded 401 with the status changed) -> key 0ms
+ ✓ apps/extension/shared/ai.test.ts > #30 AC-14: errors > openrouter: network failure -> offline 0ms
+ ✓ apps/extension/shared/ai.test.ts > #30 AC-14: errors > openrouter: an unknown 4xx -> provider with status 0ms
+ ✓ apps/extension/shared/ai.test.ts > #30 AC-14: errors > openai: a mid-stream error event -> provider with its status, nothing after 1ms
+ ✓ apps/extension/shared/ai.test.ts > #30 AC-14: errors > retry-after as an HTTP date 1ms
+ ✓ apps/extension/shared/ai.test.ts > #30 AC-14: errors > missing key -> noKey; locked vault -> locked (from getKey undefined + status) 0ms
+ ✓ apps/extension/shared/ai.test.ts > #30 AC-16: 60 s without data -> offline > the limit is 60 s 0ms
+ ✓ apps/extension/shared/ai.test.ts > #30 AC-16: 60 s without data -> offline > anthropic: a stream that goes quiet is aborted and ends with offline 3ms
+ ✓ apps/extension/shared/ai.test.ts > #30 AC-16: 60 s without data -> offline > openai: a stream that goes quiet is aborted and ends with offline 1ms
+ ✓ apps/extension/shared/ai.test.ts > #30 AC-16: 60 s without data -> offline > openrouter: a stream that goes quiet is aborted and ends with offline 2ms
+ ✓ apps/extension/shared/ai.test.ts > #30 AC-16: 60 s without data -> offline > a server that never answers is also offline after 60 s 1ms
+ ✓ apps/extension/shared/ai.test.ts > #30 AC-19: OpenRouter key check > GET /api/v1/key with Bearer and no credentials; 200 -> ok 1ms
+ ✓ apps/extension/shared/ai.test.ts > #30 AC-19: OpenRouter key check > 401/403 -> key (403: the recorded 401 with the status changed) 1ms
+
+ Test Files  1 passed (1)
+      Tests  108 passed (108)
+   Start at  17:45:48
+   Duration  1.07s (transform 48%, tests 42%, import 9%, setup 1%, worker 1%)
+
