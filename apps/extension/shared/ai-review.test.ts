@@ -130,6 +130,24 @@ describe('AC-6: an edit is checked again and replaces the scenario', () => {
   });
 });
 
+describe('#296 a list field broken on purpose in several items', () => {
+  it('#296 AC-4: "Breaks on purpose", ticked, no drift; Edit keeps each problem; Add saves one mark per problem', async () => {
+    const list = { method: 'GET', path: '/api/users/{id}', responses: [{ status: 200, schema: { type: 'object', properties: { items: { type: 'array', items: { type: 'object', properties: { name: { type: 'string' } }, required: ['name'] } } }, required: ['items'] } }] };
+    const reply = { scenarios: [{ slot: 0, kind: 'missing', name: 'No names', intent: 'x', marked: 'broken', breaksField: 'items[].name', breaksRule: 'required', cues: [{ status: 200, body: '{"items":[{},{}]}', delayMs: null }], streamStatus: null, steps: [] }] };
+    const run = await runScenarios(
+      { endpoint: list, kinds: ['missing'], count: 1, model: 'm', provider: 'ollama', site: 'localhost', apiName: 'a', payloadText: standInPayload(list).text, text: checkText, words: scenarioWords },
+      { ask: async () => ({ ok: true, value: reply }) },
+    );
+    const kept = api('users', { endpoints: [list] });
+    const view = reviewView(run.pack, kept);
+    expect(view.rows.map((r) => [r.chip.text, r.drift])).toEqual([[text.ai.gen.chip.broken, false]]);
+    expect(defaultTicks(view)).toEqual([run.pack.scenarios[0]!.id]);
+    const fields = ['items[0].name', 'items[1].name'];
+    expect(marksOfScenario(run.pack.scenarios[0]!, kept).map((m) => m.field)).toEqual(fields);
+    expect(scenesToAdd(run.pack, [run.pack.scenarios[0]!.id], kept).marks.map((m) => m.field)).toEqual(fields);
+  });
+});
+
 describe('AC-12: the API file changed', () => {
   it('a replaced file that no longer agrees: "Doesn\'t match", unticked; the rest stays ticked', async () => {
     const pack = await packOf(named('users-default.json'));

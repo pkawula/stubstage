@@ -332,6 +332,8 @@ export interface Scenario {
   intent: string;
   /** Only a scenario marked broken on purpose. */
   breaks?: { field: string; rule: Rule };
+  /** As on `PackScenario`: set when the break is in several list items. */
+  edit?: PackScenario['edit'];
   mock: Made;
 }
 export type Tried = { ok: true; scenario: Scenario } | { ok: false; failure: Failure; name?: string };
@@ -356,8 +358,27 @@ function streamCue(endpoint: ApiEndpoint, status: number, steps: { text: string;
 
 // --- Fixed values (#288) ---
 
-/** `field` is `of` or lies inside it, as names: the whole body (`body`) is judged by the caller. */
-const within = (field: string, of: string): boolean => field === of || field.startsWith(`${of}.`) || field.startsWith(`${of}[`);
+/**
+ * How a problem's field sits to the field the AI named (#296): the `same`, or `near` (one lies inside the other). Each `[]` in the
+ * name stands for any one list index, as the AI is shown lists. The name is AI text, so it is walked along the path, not made a pattern.
+ * The whole body (`body`) is judged by the caller.
+ */
+function related({ field, path = [] }: Problem, named: string): 'same' | 'near' | undefined {
+  if (path.length === 0) return field === named ? 'same' : undefined;
+  let at = 0;
+  let from = 0;
+  for (const key of path) {
+    if (from === named.length) return 'near';
+    // The key as `field` writes it: an index, a quoted key, or a plain one.
+    const form = (typeof key === 'number' ? [`[${key}]`] : [`[${JSON.stringify(key)}]`, `.${key}`, `${key}`]).find((f) => field.startsWith(f, at))!;
+    if (named.startsWith(form, from)) from += form.length;
+    else if (typeof key === 'number' && named.startsWith('[]', from)) from += 2;
+    else return undefined;
+    at += form.length;
+  }
+  if (from === named.length) return 'same';
+  return named[from] === '.' || named[from] === '[' ? 'near' : undefined;
+}
 
 /** Whether `path` is `of` or lies inside it. */
 const under = (path: readonly (string | number)[] | undefined, of: readonly (string | number)[]): boolean => !!path && of.every((key, i) => path[i] === key);
@@ -466,7 +487,7 @@ export function tryCheck(raw: unknown, slot: Slot, ctx: CheckContext): Tried {
   // `breaksField: "body"` is the whole body, unless the answer's schema has a property of that name.
   const head = cues[0];
   const wholeBody = bField === 'body' && head?.type === 'response' && !declaresProperty(listedResponse(endpoint, head.status)?.schema, 'body');
-  const meant = (p: Problem) => marked === 'broken' && (wholeBody || p.path?.length === 0 || within(p.field, bField) || within(bField, p.field));
+  const meant = (p: Problem) => marked === 'broken' && (wholeBody || p.path?.length === 0 || related(p, bField) !== undefined);
   const fixes = checked.problems.filter((p) => p.fixed && !(p.rule === 'required' && gapMayBeMeant) && !meant(p));
   if (fixes.length > 0) {
     const repaired = putFixed(made, fixes);
@@ -486,11 +507,13 @@ export function tryCheck(raw: unknown, slot: Slot, ctx: CheckContext): Tried {
   const first = problems[0];
   const failed = (p: (typeof problems)[number]): Tried => ({ ok: false, name, failure: { field: p.field, rule: p.rule, message: p.message, ...(p.rule !== 'status' ? { sentence: true as const } : {}), ...(p.rule === 'type' && types ? { types } : {}) } });
   if (marked === 'valid') return first ? failed(first) : { ok: true, scenario: { name, kind: slot.kind, intent, mock: made } };
-  // Broken on purpose: exactly one problem, the one named.
+  // Broken on purpose: only the field and rule named, which `[]` can find in several list items (#296).
   if (!first) return { ok: false, name, failure: { field: bField, rule: 'other', message: words.shape('notBroken'), reason: 'notBroken' } };
-  // More than one problem: the retry names one that was not meant (the named one is fine to keep).
-  if (problems.length !== 1 || first.field !== bField || first.rule !== bRule) return failed(problems.find((p) => p.field !== bField || p.rule !== bRule) ?? first);
-  return { ok: true, scenario: { name, kind: slot.kind, intent, breaks: { field: first.field, rule: first.rule }, mock: made } };
+  // The retry names a problem that was not meant (the named one is fine to keep).
+  const other = problems.find((p) => related(p, bField) !== 'same' || p.rule !== bRule);
+  if (other) return failed(other);
+  const found = problems.map((p) => ({ field: p.field, rule: p.rule }));
+  return { ok: true, scenario: { name, kind: slot.kind, intent, breaks: found[0]!, ...(found.length > 1 ? { edit: { marked: found, open: [] } } : {}), mock: made } };
 }
 
 /** The answers of a call by slot number: the first scenario that names each slot. */
@@ -509,7 +532,7 @@ export interface PackScenario {
   kind: Kind;
   intent: string;
   breaks?: { field: string; rule: Rule };
-  /** Set by an edit in the review (#35) that leaves more than one problem kept on purpose, or problems left open ("Save anyway"). */
+  /** Set for a break in several list items (#296), and by an edit in the review (#35) that leaves more than one problem kept on purpose, or problems left open ("Save anyway"). */
   edit?: { marked: { field: string; rule: Rule }[]; open: { field: string; rule: Rule }[] };
   /** Tries used, 1..3. */
   tries: number;
@@ -726,7 +749,7 @@ export async function runScenarios(input: RunInput, deps: RunDeps): Promise<RunR
           const r = tryCheck(reply.get(slot.slot), slot, ctx);
           if (r.ok) {
             ended.add(slot.slot);
-            pack.scenarios.push({ id: `s${slot.slot + 1}`, name: r.scenario.name, kind: slot.kind, intent: r.scenario.intent, ...(r.scenario.breaks ? { breaks: r.scenario.breaks } : {}), tries, mock: r.scenario.mock });
+            pack.scenarios.push({ id: `s${slot.slot + 1}`, name: r.scenario.name, kind: slot.kind, intent: r.scenario.intent, ...(r.scenario.breaks ? { breaks: r.scenario.breaks } : {}), ...(r.scenario.edit ? { edit: r.scenario.edit } : {}), tries, mock: r.scenario.mock });
             deps.onSlot?.({ ...slot, state: 'kept', tries, broken: !!r.scenario.breaks, name: r.scenario.name });
             written.push({ kind: slot.kind, name: r.scenario.name, intent: r.scenario.intent });
             break;

@@ -1022,3 +1022,85 @@ describe('#288 repair of fixed values', () => {
     expect(await sha256Hex(instructionsText(SCENARIO_SYSTEM, all, outputSchema()))).toBe('eef31e165a590bffa8360abab3c64dfcf350c027a8c62bd49511bf224f76411d');
   });
 });
+
+// --- #296: a field broken on purpose inside a list is named the way the AI was shown it (`items[].name`) ---
+
+const items = obj({ items: { type: 'array', items: obj({ name: { type: 'string' }, n: { type: 'integer', minimum: 0 } }) } });
+const rows = (...names: (string | undefined)[]) => ({ items: names.map((name) => (name === undefined ? { n: 1 } : { name, n: 1 })) });
+const scenarioOf = (r: ReturnType<typeof tryCheck>) => {
+  expect(r.ok, JSON.stringify(r)).toBe(true);
+  return (r as Extract<typeof r, { ok: true }>).scenario;
+};
+const failureOf = (r: ReturnType<typeof tryCheck>) => {
+  expect(r.ok, JSON.stringify(r)).toBe(false);
+  return (r as Extract<typeof r, { ok: false }>).failure;
+};
+
+describe('#296 a list field broken on purpose', () => {
+  it.each([[0], [1]])('#296 AC-1: name left out of item %i, marked items[].name, is kept on try 1', async (i) => {
+    const names = ['a', 'b'].map((x, j) => (j === i ? undefined : x));
+    const { out, seen } = run(['missing'], 1, [reply(said(S('missing'), rows(...names), broken('items[].name', 'required')))], {}, ep(items));
+    const r = await out;
+    expect(seen).toHaveLength(1);
+    expect(r.pack.scenarios[0]).toMatchObject({ tries: 1, breaks: { field: `items[${i}].name`, rule: 'required' } });
+    expect(r.pack.scenarios[0]!.edit).toBeUndefined();
+  });
+  it('#296 AC-1: another rule, in an edge answer', () => {
+    const r = scenarioOf(tried(items, { items: [{ name: 'a', n: -1 }] }, broken('items[].n', 'min')));
+    expect(r.breaks).toEqual({ field: 'items[0].n', rule: 'min' });
+  });
+  it('#296 AC-2: every spelling of the field is recognised, others are not', () => {
+    const deep = obj({ a: { type: 'array', items: obj({ b: { type: 'array', items: obj({ c: { type: 'string' } }) } }) } });
+    const body = { a: [{ b: [{ c: 'x' }, { c: 'x' }, {}] }] };
+    for (const field of ['a[].b[].c', 'a[0].b[].c', 'a[].b[2].c', 'a[0].b[2].c']) expect(scenarioOf(tried(deep, body, broken(field, 'required'))).breaks, field).toEqual({ field: 'a[0].b[2].c', rule: 'required' });
+    const list = { type: 'array', items: obj({ name: { type: 'string' } }) };
+    expect(scenarioOf(tried(list, [{}], broken('[].name', 'required'))).breaks!.field).toBe('[0].name');
+    expect(scenarioOf(tried(list, ['x'], broken('[]', 'type'))).breaks!.field).toBe('[0]');
+    expect(scenarioOf(tried(items, rows(undefined), broken('items[0].name', 'required'))).breaks!.field).toBe('items[0].name');
+    const no = (body: unknown, field: string) => expect(failureOf(tried(items, body, broken(field, 'required'))).rule, field).toBe('required');
+    no(rows(undefined), 'items[1].name');
+    no(rows(...Array.from({ length: 10 }, () => 'a'), undefined), 'items[1].name');
+    for (const field of ['items[].nam', 'items[].name.x', 'other[].name', 'items.name', 'items[*].name', 'items[].', 'items[', '(a+)+$', `items${'[]'.repeat(50000)}`]) no(rows(undefined), field);
+    // a quoted key is never a list index
+    const quoted = obj({ x: obj({ 'a[0]': { type: 'string' } }) });
+    expect(failureOf(tried(quoted, { x: {} }, broken('x["a[]"]', 'required'))).rule).toBe('required');
+  });
+  it('#296 AC-3: several items broken in the same field by the same rule are one break', async () => {
+    const answered = said(S('missing'), rows(undefined, 'b', undefined), broken('items[].name', 'required'));
+    const r = await run(['missing'], 1, [reply(answered)], {}, ep(items)).out;
+    const first = { field: 'items[0].name', rule: 'required' };
+    expect(r.pack.scenarios[0]!.breaks).toEqual(first);
+    expect(r.pack.scenarios[0]!.edit).toEqual({ marked: [first, { field: 'items[2].name', rule: 'required' }], open: [] });
+  });
+  it('#296 AC-5: a written index means that item only', () => {
+    expect(failureOf(tried(items, rows(undefined, undefined), broken('items[0].name', 'required'), 'missing'))).toMatchObject({ field: 'items[1].name', rule: 'required' });
+  });
+  const roles = obj({ items: { type: 'array', items: obj({ role: { enum: ['a'] }, kind: { const: 'k' } }) } });
+  const wrong = { items: [{ role: 'z', kind: 'z' }, { kind: 'k' }, { role: 'y', kind: 'k' }] };
+  it('#296 AC-6: no item of the named list field is repaired; other fields are', () => {
+    const kept = [{ role: 'z', kind: 'k' }, { kind: 'k' }, { role: 'y', kind: 'k' }];
+    // `required` for item 1, `enum` for items 0 and 2: two rules, so it fails, naming the one not meant
+    expect(failureOf(tried(roles, wrong, broken('items[].role', 'enum')))).toMatchObject({ field: 'items[1].role', rule: 'required' });
+    expect(keptBody(tried(roles, { items: [wrong.items[0], wrong.items[2]] }, broken('items[].role', 'enum')))).toEqual({ items: [kept[0], kept[2]] });
+    for (const field of ['items[].role', 'items[]', 'items[].role.x']) {
+      const r = tried(roles, wrong, broken(field, 'min'));
+      expect(failureOf(r).field, field).toMatch(/^items\[\d\]\.role$/);
+    }
+    expect(failureOf(tried(roles, { items: [{ kind: 'z' }] }, broken('items[].role', 'min')))).toMatchObject({ field: 'items[0].role', rule: 'required' });
+  });
+  it('#296 AC-6: with a written index the other items are repaired', () => {
+    const r = tried(roles, { items: [{ role: 'z', kind: 'k' }, { role: 'y', kind: 'z' }] }, broken('items[1].role', 'enum'));
+    expect(keptBody(r)).toEqual({ items: [{ role: 'a', kind: 'k' }, { role: 'y', kind: 'k' }] });
+  });
+  it('#296 AC-7: a problem that is not meant is named with its index; nothing broken repeats the AI text', () => {
+    const body = { items: [{ n: 1 }, { n: -1, name: 'b' }] };
+    expect(failureOf(tried(items, body, broken('items[].name', 'required')))).toMatchObject({ field: 'items[1].n', rule: 'min' });
+    expect(failureOf(tried(items, rows(undefined), broken('items[].name', 'type')))).toMatchObject({ field: 'items[0].name', rule: 'required' });
+    expect(failureOf(tried(items, rows('a'), broken('items[].name', 'required')))).toMatchObject({ field: 'items[].name', reason: 'notBroken' });
+  });
+  it('#296 AC-8: a retry holds only the field path and rule id', async () => {
+    const { out, seen } = run(['missing'], 1, [reply(said(S('missing'), { items: [{ n: -1 }] }, broken('items[].name', 'required')))], {}, ep(items));
+    await out;
+    expect(seen[1]!.prompt).toContain('<failure>\n{"field":"items[0].n","rule":"min"}\n</failure>');
+  });
+});
