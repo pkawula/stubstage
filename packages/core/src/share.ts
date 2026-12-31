@@ -272,6 +272,8 @@ export interface ImportPlan {
   /** Notes by item key, e.g. a mock added without its scene. */
   notes: Record<string, string>;
   counts: { added: number; replaced: number; copied: number; skipped: number };
+  /** The mocks added as a copy: the new id and the id it has in the file and in the saved data. */
+  copies: { id: string; from: string }[];
 }
 export const NO_SCENE_NOTE = 'Added without a scene: its scene is skipped and does not exist.';
 
@@ -284,6 +286,7 @@ export function planImport(current: MockFile, incoming: MockFile, choices: Choic
   const mocks: MockDef[] = structuredClone(current.mocks);
   const notes: Record<string, string> = {};
   const counts = { added: 0, replaced: 0, copied: 0, skipped: 0 };
+  const copies: ImportPlan['copies'] = [];
   const pick = (key: string, status: ItemStatus): Choice => {
     const wanted = Object.hasOwn(choices, key) ? choices[key] : undefined;
     const allowed = choicesFor(status);
@@ -335,14 +338,16 @@ export function planImport(current: MockFile, incoming: MockFile, choices: Choic
       mocks[mocks.findIndex((x) => x.id === m.id)] = next;
       counts.replaced++;
     } else if (choice === 'copy') {
-      mocks.push({ ...next, id: newId(), name: `${m.name} (copy)` });
+      const id = newId();
+      mocks.push({ ...next, id, name: `${m.name} (copy)` });
+      copies.push({ id, from: m.id });
       counts.copied++;
     } else {
       mocks.push(next);
       counts.added++;
     }
   }
-  return { file: { version: FORMAT_VERSION, mocks, scenes }, notes, counts };
+  return { file: { version: FORMAT_VERSION, mocks, scenes }, notes, counts, copies };
 }
 
 /**
