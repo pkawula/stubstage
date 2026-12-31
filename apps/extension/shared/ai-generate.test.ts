@@ -65,6 +65,7 @@ function link(adapters: Record<string, AiAdapter>, chosen: AiProviderId | undefi
       keys: { getKey: async () => ({ ok: true, value: key }), status: async () => ({ ok: true, value: { providers: [], locked: false } }) } as never,
       hasAccess: async () => true,
       chosen: async () => chosen,
+      keepAlive: () => {},
     });
     return {
       name: AI_PORT,

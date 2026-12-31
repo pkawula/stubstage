@@ -476,4 +476,13 @@ describe('#291: an Ollama call that gets no answer ends', () => {
     await vi.advanceTimersByTimeAsync(401_000);
     expect(got).toEqual({ events: done, ended: true });
   });
+  it('#291 AC-10: Stop at the progress of the line that also has done: true -> no result', async () => {
+    const f = dripFetch(15_000, (n) => (n === 0 ? line({ content: JSON.stringify(ANSWER) }, { done: true, done_reason: 'stop' }) : undefined));
+    const ctl = new AbortController();
+    const it = ollama(f.fn).generate(REQ, '', ctl.signal)[Symbol.asyncIterator]();
+    expect((await it.next()).value).toEqual(done[0]);
+    ctl.abort();
+    expect(await it.next()).toEqual({ done: true, value: undefined });
+    expect(f.signals[0]!.aborted).toBe(true);
+  });
 });

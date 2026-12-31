@@ -8,6 +8,9 @@ import { fromOwnPage, type Sender } from './messages';
  */
 export const AI_PORT = 'stubstage:ai';
 
+/** Chrome stops the worker after 30 s without extension activity, also during a fetch; an ask calls an extension API this often. */
+const KEEP_ALIVE_MS = 20_000;
+
 /** What a page asks: the model list, the OpenRouter key check, or one structured answer. */
 export type AiAsk = { type: 'models'; provider: AiProviderId } | { type: 'checkKey'; provider: AiProviderId } | { type: 'generate'; provider: AiProviderId; request: GenerateRequest };
 /** What the worker answers: generate's events, or one `models` / `ok` / `error`. */
@@ -33,6 +36,8 @@ export interface AiPortDeps {
   hasAccess(host: string): Promise<boolean>;
   /** The chosen provider (`stubstage:ai`): the only one served (KEY-STORAGE rule 5). */
   chosen(): Promise<AiProviderId | undefined>;
+  /** A harmless extension API call that keeps the worker awake (#291 AC-14). Its answer and its errors are ignored. */
+  keepAlive(): unknown;
 }
 
 type Obj = Record<string, unknown>;
@@ -107,6 +112,11 @@ export function serveAiPort(port: AiPort, deps: AiPortDeps): boolean {
       ctl.abort();
       return close();
     }
+    // The port closed first: no abort is left to stop a timer.
+    if (ctl.signal.aborted) return close();
+    // Stopped by the abort, which every end reaches (result, error, cancel, closed port), even if the adapter never returns.
+    const awake = setInterval(() => void (async () => deps.keepAlive())().catch(() => {}), KEEP_ALIVE_MS);
+    ctl.signal.addEventListener('abort', () => clearInterval(awake), { once: true });
     void run(ask, deps, ctl.signal, send).finally(() => {
       ctl.abort();
       close();

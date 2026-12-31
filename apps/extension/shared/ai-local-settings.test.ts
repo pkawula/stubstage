@@ -40,7 +40,7 @@ function deps(opts: { fetch?: typeof fetch; languageModel?: LanguageModelApi; ch
   const fetch = vi.fn(opts.fetch ?? (async () => new Response(tags('tags'), { status: 200 }))) as unknown as typeof globalThis.fetch;
   const keys = { getKey: vi.fn(async () => ({ ok: true as const, value: undefined as string | undefined })), status: vi.fn(async () => ({ ok: true as const, value: { providers: [], locked: false } })) };
   const hasAccess = vi.fn(async () => false);
-  const d: AiPortDeps = { id: ID, base: `chrome-extension://${ID}/`, adapters: makeAdapters({ fetch, ...(opts.languageModel ? { languageModel: opts.languageModel } : {}) }), keys, hasAccess, chosen: async () => opts.chosen ?? 'ollama' };
+  const d: AiPortDeps = { id: ID, base: `chrome-extension://${ID}/`, adapters: makeAdapters({ fetch, ...(opts.languageModel ? { languageModel: opts.languageModel } : {}) }), keys, hasAccess, chosen: async () => opts.chosen ?? 'ollama', keepAlive: () => {} };
   return { d, fetch, keys, hasAccess };
 }
 const chromeApi = (a: 'unavailable' | 'downloadable' | 'downloading' | 'available', create?: LanguageModelApi['create']): LanguageModelApi => ({

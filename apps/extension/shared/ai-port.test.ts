@@ -63,8 +63,9 @@ function deps(over: Partial<AiPortDeps> = {}) {
   };
   const hasAccess = vi.fn(async () => true);
   const chosen = vi.fn(async (): Promise<AiProviderId | undefined> => 'openai');
-  const d: AiPortDeps = { id: ID, base: BASE, adapters: makeAdapters({ fetch: fetch as unknown as typeof globalThis.fetch }), keys, hasAccess, chosen, ...over };
-  return { d, fetch, keys, hasAccess };
+  const keepAlive = vi.fn(async (): Promise<unknown> => ({}));
+  const d: AiPortDeps = { id: ID, base: BASE, adapters: makeAdapters({ fetch: fetch as unknown as typeof globalThis.fetch }), keys, hasAccess, chosen, keepAlive, ...over };
+  return { d, fetch, keys, hasAccess, keepAlive };
 }
 
 let consoleCalls: unknown[][] = [];
@@ -424,4 +425,126 @@ describe('the page client', () => {
     await tick();
     expect(got).toEqual([{ type: 'progress', chars: 3 }]);
   });
+});
+
+describe('#291 AC-14: the worker is kept awake while an ask runs', () => {
+  beforeEach(() => vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval'] }));
+  afterEach(() => vi.useRealTimers());
+
+  /** An adapter whose calls settle only when the test says so; it ignores the abort signal. */
+  function held() {
+    let release!: () => void;
+    let failIt!: () => void;
+    const gate = new Promise<void>((res, rej) => {
+      release = res;
+      failIt = () => rej(new Error('boom'));
+    });
+    const adapter = {
+      id: 'openai',
+      needsKey: true,
+      origin: 'https://api.openai.com',
+      suggestedModel: 'x',
+      listModels: async () => (await gate, { ok: true, models: [] }),
+      checkKey: async () => (await gate, { ok: true }),
+      async *generate() {
+        await gate;
+        yield { type: 'result', value: { mocks: [] } } as AiEvent;
+      },
+    } as unknown as AiAdapter;
+    return { adapter, release: () => release(), fail: () => failIt() };
+  }
+
+  const ASKS = {
+    generate: { type: 'generate', provider: 'openai', request: REQ },
+    models: { type: 'models', provider: 'openai' },
+    checkKey: { type: 'checkKey', provider: 'openai' },
+  };
+
+  function start(ask: keyof typeof ASKS, over: Partial<AiPortDeps> = {}) {
+    const h = held();
+    const x = deps(over);
+    x.d.adapters = { ...x.d.adapters, openai: h.adapter } as Record<AiProviderId, AiAdapter>;
+    const p = fakePort(OWN);
+    serveAiPort(p.port, x.d);
+    p.send(ASKS[ask]);
+    return { ...h, ...x, p };
+  }
+
+  const ENDS: [string, (s: ReturnType<typeof start>) => void][] = [
+    ['a result', (s) => s.release()],
+    ['an error', (s) => s.fail()],
+    ['Stop, with an adapter that never returns', (s) => s.p.send({ type: 'cancel' })],
+    ['a closed port, with an adapter that never returns', (s) => s.p.drop()],
+  ];
+
+  for (const ask of ['generate', 'models', 'checkKey'] as const)
+    for (const [name, end] of ENDS)
+      it(`#291 AC-14: ${ask} ending by ${name}: a call every 20 s until then, none after, no timer left`, async () => {
+        const s = start(ask);
+        await vi.advanceTimersByTimeAsync(19_999);
+        expect(s.keepAlive).not.toHaveBeenCalled();
+        await vi.advanceTimersByTimeAsync(1);
+        expect(s.keepAlive).toHaveBeenCalledTimes(1);
+        await vi.advanceTimersByTimeAsync(300_000);
+        expect(s.keepAlive).toHaveBeenCalledTimes(16);
+        end(s);
+        await vi.advanceTimersByTimeAsync(0);
+        expect(vi.getTimerCount()).toBe(0);
+        await vi.advanceTimersByTimeAsync(60_000);
+        expect(s.keepAlive).toHaveBeenCalledTimes(16);
+      });
+
+  it('#291 AC-14: no timer before the ask, and none for a stranger, a bad message or a port closed first', async () => {
+    const x = deps();
+    const p = fakePort(OWN);
+    serveAiPort(p.port, x.d);
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(vi.getTimerCount()).toBe(0);
+    p.send({ type: 'nope' });
+    const stranger = fakePort({ id: 'other', url: 'chrome-extension://other/page.html' });
+    serveAiPort(stranger.port, x.d);
+    stranger.send(ASKS.models);
+    const gone = fakePort(OWN);
+    serveAiPort(gone.port, x.d);
+    gone.drop();
+    gone.send(ASKS.models);
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(vi.getTimerCount()).toBe(0);
+    expect(x.keepAlive).not.toHaveBeenCalled();
+  });
+
+  it('#291 AC-14: two asks at once each have their own timer, stopped at their own end', async () => {
+    const a = start('generate');
+    const b = start('generate');
+    await vi.advanceTimersByTimeAsync(20_000);
+    expect(vi.getTimerCount()).toBe(2);
+    a.release();
+    await vi.advanceTimersByTimeAsync(20_000);
+    expect(vi.getTimerCount()).toBe(1);
+    expect(a.keepAlive).toHaveBeenCalledTimes(1);
+    expect(b.keepAlive).toHaveBeenCalledTimes(2);
+    b.p.drop();
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  const BROKEN: [string, () => Promise<unknown>][] = [
+    ['rejects', () => Promise.reject(new Error('no'))],
+    [
+      'throws',
+      () => {
+        throw new Error('no');
+      },
+    ],
+  ];
+  for (const [name, broken] of BROKEN)
+    it(`#291 AC-14: a keep-alive call that ${name} changes nothing`, async () => {
+      const keepAlive = vi.fn(broken);
+      const s = start('generate', { keepAlive });
+      await vi.advanceTimersByTimeAsync(60_000);
+      expect(keepAlive).toHaveBeenCalledTimes(3);
+      s.release();
+      await vi.advanceTimersByTimeAsync(0);
+      expect(s.p.posted).toEqual([{ type: 'result', value: { mocks: [] } }]);
+      expect(vi.getTimerCount()).toBe(0);
+    });
 });
