@@ -1,0 +1,6 @@
+case 1: calls=1 kept=[["Cart with two items",null,null,1],["Item without name",{"field":"items[1].name","rule":"required"},null,1]] dropped=[]
+case 2: calls=1 breaks={"field":"items[0].name","rule":"required"} edit={"marked":[{"field":"items[0].name","rule":"required"},{"field":"items[1].name","rule":"required"},{"field":"items[2].name","rule":"required"}],"open":[]}
+case 2 marks after Add: [["items[0].name",null],["items[1].name",null],["items[2].name",null]]
+case 3: calls=1 breaks={"field":"items[0].status","rule":"enum"} edit={"marked":[{"field":"items[0].status","rule":"enum"},{"field":"items[1].status","rule":"enum"}],"open":[]} body={"_lab":{"source":"server"},"items":[{"name":"Mug","qty":1,"status":"exploded"},{"name":"Cap","qty":1,"status":"lost"}]}
+case 4: calls=3 dropped=[["First item without name","items[1].name","required"]]
+console errors: []

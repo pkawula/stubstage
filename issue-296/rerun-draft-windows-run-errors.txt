@@ -1,0 +1,31 @@
+
+Running 25 tests using 1 worker
+
+  ✓   1 e2e/ai-draft-windows.spec.ts:94:1 › #286 AC-1 AC-4: another window shows the list, and opening and leaving a scenario there keeps the edit (3.2s)
+  ✓   2 e2e/ai-draft-windows.spec.ts:110:1 › #286 AC-2: each window shows its own; Discard and Save in one leave the other (3.7s)
+  ✓   3 e2e/ai-draft-windows.spec.ts:132:1 › #286 AC-3: a choice as the only change stays when another window opens and leaves a scenario (2.7s)
+  ✓   4 e2e/ai-draft-windows.spec.ts:150:3 › #286 AC-5: a closed window's edit moves to the next panel opened, and after Save does not come back (2.8s)
+  ✓   5 e2e/ai-draft-windows.spec.ts:150:3 › #286 AC-5: a closed window's edit moves to the next panel opened, and after Discard does not come back (2.7s)
+  ✓   6 e2e/ai-draft-windows.spec.ts:169:1 › #286 AC-5: an own edit comes first; the closed window's stays for a later opening (2.6s)
+  ✓   7 e2e/ai-draft-windows.spec.ts:182:1 › #286 AC-7: another window saves another scenario, and scenarios are added: the edit stays and can be saved (2.4s)
+  ✓   8 e2e/ai-draft-windows.spec.ts:200:1 › #286 AC-8: a second save of a scenario another window saved is refused (1.9s)
+  ✓   9 e2e/ai-draft-windows.spec.ts:219:3 › #286 AC-9: another window ends the pack (Add): the panel with an unsaved edit says so, others do not (1.7s)
+  ✓  10 e2e/ai-draft-windows.spec.ts:219:3 › #286 AC-9: another window ends the pack (Try again): the panel with an unsaved edit says so, others do not (1.6s)
+  ✓  11 e2e/ai-draft-windows.spec.ts:219:3 › #286 AC-9: another window ends the pack (a new pack): the panel with an unsaved edit says so, others do not (1.9s)
+  ✓  12 e2e/ai-draft-windows.spec.ts:237:1 › #286 AC-9: a panel closed when the pack ended says so at the next opening, once (2.7s)
+  ✓  13 e2e/ai-run-errors.spec.ts:86:3 › AC-7, AC-8, AC-9, AC-16: failed slots › a slot failing 3x shows "Failed" with its reason in progress; Stop fails the rest as "Stopped"; Review lists them under Not written (1.6s)
+  ✓  14 e2e/ai-run-errors.spec.ts:117:3 › AC-7, AC-8, AC-9, AC-16: failed slots › `provider` 500 mid-run: the kept one stays, the failed one is listed, no error box (1.4s)
+  ✓  15 e2e/ai-run-errors.spec.ts:130:3 › AC-7, AC-8, AC-9, AC-16: failed slots › `limit` after 2 kept: Review opens with the error box above the list, the rest failed with that reason; Retry stays on (1.6s)
+  ✓  16 e2e/ai-run-errors.spec.ts:148:3 › AC-7, AC-8, AC-9, AC-16: failed slots › a run error with nothing kept, dropped or failed before it: back to the form with its choices and the error box (1.2s)
+  ✓  17 e2e/ai-run-errors.spec.ts:158:3 › AC-7, AC-8, AC-9, AC-16: failed slots › a slot that failed on a slot error before the run error keeps the pack (1.3s)
+  ✓  18 e2e/ai-run-errors.spec.ts:168:3 › AC-7, AC-8, AC-9, AC-16: failed slots › Stop with nothing kept or failed before: back to the form; the call was cancelled (1.2s)
+  ✓  19 e2e/ai-run-errors.spec.ts:181:3 › AC-9, AC-10: the Retry button › hidden when nothing is open (929ms)
+  ✓  20 e2e/ai-run-errors.spec.ts:190:3 › AC-9, AC-10: the Retry button › off with the reason after a model change or a replaced API file (1.0s)
+  ✓  21 e2e/ai-run-errors.spec.ts:204:3 › AC-11, AC-12, AC-13, AC-14, AC-15: a retry round › the note step, the preview with the note, Cancel at either step leaves the pack as it was; the round merges and keeps the note out of storage (2.0s)
+  ✓  22 e2e/ai-run-errors.spec.ts:278:3 › AC-11, AC-12, AC-13, AC-14, AC-15: a retry round › kept scenarios, their ticks and the other fields stay; new scenarios are appended and ticked (1.4s)
+  ✓  23 e2e/ai-run-errors.spec.ts:311:3 › AC-11, AC-12, AC-13, AC-14, AC-15: a retry round › Stop mid-round merges what was finished: the open slots end "Stopped" (1.3s)
+  ✓  24 e2e/ai-run-errors.spec.ts:329:3 › AC-11, AC-12, AC-13, AC-14, AC-15: a retry round › closing the panel mid-round leaves the pack as it was (1.3s)
+  ✓  25 e2e/ai-run-errors.spec.ts:342:3 › AC-11, AC-12, AC-13, AC-14, AC-15: a retry round › a run error in a round: Review shows the error box above the list and the open slots stay open (1.1s)
+
+  25 passed (47.5s)
+rc=0

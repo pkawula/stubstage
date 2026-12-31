@@ -1,0 +1,40 @@
+
+ RUN  v5.1.2 /home/user/stubstage
+
+ ✓ packages/core/src/ai-scenarios.test.ts > #288 repair of fixed values > #288 AC-1: a wrong value: const is put in, a field left out on purpose stays out, 1 call 21ms
+ ✓ packages/core/src/ai-scenarios.test.ts > #288 repair of fixed values > #288 AC-1: a left-out value: const is put in, a field left out on purpose stays out, 1 call 5ms
+ ✓ packages/core/src/ai-scenarios.test.ts > #288 repair of fixed values > #288 AC-3: the answers of tries 2 and 3 are repaired too, with no extra call 3ms
+ ✓ packages/core/src/ai-scenarios.test.ts > #288 repair of fixed values > #288 AC-4: const, the allowed example value, else the first; JSON types kept 1ms
+ ✓ packages/core/src/ai-scenarios.test.ts > #288 repair of fixed values > #288 AC-5: nested objects and each wrong array item; the rest is unchanged 1ms
+ ✓ packages/core/src/ai-scenarios.test.ts > #288 repair of fixed values > #288 AC-5: each response of goodBadGood 1ms
+ ✓ packages/core/src/ai-scenarios.test.ts > #288 repair of fixed values > #288 AC-6: wrong type and null are repaired with a fixed value; an allowed null stays 1ms
+ ✓ packages/core/src/ai-scenarios.test.ts > #288 repair of fixed values > #288 AC-7: SSE and NDJSON steps are repaired; other steps keep their text 3ms
+ ✓ packages/core/src/ai-scenarios.test.ts > #288 repair of fixed values > #288 AC-8: the field broken on purpose keeps its value 3ms
+ ✓ packages/core/src/ai-scenarios.test.ts > #288 repair of fixed values > #288 AC-9: the meant field, what is in it and around it, is not repaired under another rule 3ms
+ ✓ packages/core/src/ai-scenarios.test.ts > #288 repair of fixed values > #288 AC-10: a left-out fixed value is filled in, also nested, in arrays, through $ref and allOf 1ms
+ ✓ packages/core/src/ai-scenarios.test.ts > #288 repair of fixed values > #288 AC-10: the meant field left out on purpose stays out (a) 0ms
+ ✓ packages/core/src/ai-scenarios.test.ts > #288 repair of fixed values > #288 AC-10: missing and edge not marked broken keep the gap, wrong values are still repaired (b) 15ms
+ ✓ packages/core/src/ai-scenarios.test.ts > #288 repair of fixed values > #288 AC-10: parents, optional, not fixed and oneOf / anyOf fields are not filled in (c, d) 1ms
+ ✓ packages/core/src/ai-scenarios.test.ts > #288 repair of fixed values > #288 AC-11: another problem still fails, names that one, and the next try starts fresh 9ms
+ ✓ packages/core/src/ai-scenarios.test.ts > #288 repair of fixed values > #288 AC-12: a repair that does not clear the problem fails as before, without throwing 1ms
+ ✓ packages/core/src/ai-scenarios.test.ts > #288 repair of fixed values > #288 AC-5 AC-10: a property named `body` is not the whole body 1ms
+ ✓ packages/core/src/ai-scenarios.test.ts > #288 repair of fixed values > #288 AC-12: a rule only the put-in value breaks is never named, on the same field or another 1ms
+ ✓ packages/core/src/ai-scenarios.test.ts > #288 repair of fixed values > #288 AC-13: no request holds an allowed value or a repaired body, across retries and a retry round 23ms
+ ✓ packages/core/src/ai-scenarios.test.ts > #288 repair of fixed values > #288 AC-14: prompts, hints, system and schema texts are unchanged 1ms
+ ✓ packages/core/src/ai-scenarios.test.ts > #296 a list field broken on purpose > #296 AC-1: name left out of item 0, marked items[].name, is kept on try 1 5ms
+ ✓ packages/core/src/ai-scenarios.test.ts > #296 a list field broken on purpose > #296 AC-1: name left out of item 1, marked items[].name, is kept on try 1 7ms
+ ✓ packages/core/src/ai-scenarios.test.ts > #296 a list field broken on purpose > #296 AC-1: another rule, in an edge answer 0ms
+ ✓ packages/core/src/ai-scenarios.test.ts > #296 a list field broken on purpose > #296 AC-2: every spelling of the field is recognised, others are not 3ms
+ ✓ packages/core/src/ai-scenarios.test.ts > #296 a list field broken on purpose > #296 AC-3: several items broken in the same field by the same rule are one break 8ms
+ ✓ packages/core/src/ai-scenarios.test.ts > #296 a list field broken on purpose > #296 AC-5: a written index means that item only 0ms
+ ✓ packages/core/src/ai-scenarios.test.ts > #296 a list field broken on purpose > #296 AC-6: no item of the named list field is repaired; other fields are 1ms
+ ✓ packages/core/src/ai-scenarios.test.ts > #296 a list field broken on purpose > #296 AC-6: with a written index the other items are repaired 0ms
+ ✓ packages/core/src/ai-scenarios.test.ts > #296 a list field broken on purpose > #296 AC-7: a problem that is not meant is named with its index; nothing broken repeats the AI text 0ms
+ ✓ packages/core/src/ai-scenarios.test.ts > #296 a list field broken on purpose > #296 AC-8: a retry holds only the field path and rule id 1ms
+ ✓ apps/extension/shared/ai-review.test.ts > #296 a list field broken on purpose in several items > #296 AC-4: "Breaks on purpose", ticked, no drift; Edit keeps each problem; Add saves one mark per problem 26ms
+
+ Test Files  2 passed (2)
+      Tests  31 passed | 92 skipped (123)
+   Start at  18:22:16
+   Duration  769ms (tests 35%, transform 33%, import 29%, setup 2%, worker 1%)
+

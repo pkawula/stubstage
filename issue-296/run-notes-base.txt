@@ -1,0 +1,2 @@
+case 1-base: calls=3 kept=[["Cart with two items",null,null,1]] dropped=[["Item without name","items[1].name","required","items[1].name is missing"]]
+console errors: []
