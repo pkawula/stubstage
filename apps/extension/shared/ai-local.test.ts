@@ -2,6 +2,7 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { dirname, join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { dripFetch, type Piece } from './ai-drip-fixtures';
 import { AI_ORIGINS, IDLE_MS, LOCAL_LIMITS, makeAdapters, OLLAMA_ORIGIN, type AiAdapter, type AiEvent, type GenerateRequest, type LanguageModelApi } from './ai';
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -403,5 +404,51 @@ describe('#32 AC-16: fixtures and no network', () => {
   it('the trap catches a test that used the real fetch', async () => {
     await expect(globalThis.fetch('http://localhost:11434/api/tags')).rejects.toThrow('network call');
     netCalls = [];
+  });
+});
+
+describe('#291: an Ollama call that gets no answer ends', () => {
+  const line = (message: Record<string, unknown>, more: Record<string, unknown> = {}) => `${JSON.stringify({ message: { role: 'assistant', content: '', ...message }, done: false, ...more })}\n`;
+  const finish = line({}, { done: true, done_reason: 'stop' });
+  function dripRun(everyMs: number, piece: Piece) {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    const f = dripFetch(everyMs, piece);
+    const got = { events: [] as AiEvent[], ended: false };
+    void (async () => {
+      for await (const e of ollama(f.fn).generate(REQ, '', new AbortController().signal)) got.events.push(e);
+      got.ended = true;
+    })();
+    return { got, signals: f.signals };
+  }
+  const done: AiEvent[] = [{ type: 'progress', chars: JSON.stringify(ANSWER).length }, { type: 'result', value: ANSWER }];
+
+  it('#291 AC-5: thinking every 30 s for over 10 minutes then the answer -> the full result, no progress for thinking', async () => {
+    const { got } = dripRun(30_000, (n) => {
+      if (n <= 20) return line({ thinking: 'hmm' });
+      if (n === 21) return line({ content: JSON.stringify(ANSWER) }) + finish;
+      return null;
+    });
+    await vi.advanceTimersByTimeAsync(600_000);
+    expect(got).toEqual({ events: [], ended: false });
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(got.events).toEqual(done);
+  });
+  it('#291 AC-7: lines with empty content and no thinking -> provider at 300 s', async () => {
+    const { got, signals } = dripRun(15_000, () => line({}));
+    await vi.advanceTimersByTimeAsync(299_999);
+    expect(got.ended).toBe(false);
+    await vi.advanceTimersByTimeAsync(1);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(got).toEqual({ events: [{ type: 'error', error: { kind: 'provider' } }], ended: true });
+    expect(signals[0]!.aborted).toBe(true);
+  });
+  it('#291 AC-7: a first byte just before 180 s and the first word 30 s later are not cut off', async () => {
+    const { got } = dripRun(1000, (n) => {
+      if (n === 179) return line({});
+      if (n === 209) return line({ content: JSON.stringify(ANSWER) }) + finish;
+      return n < 209 ? undefined : null;
+    });
+    await vi.advanceTimersByTimeAsync(211_000);
+    expect(got).toEqual({ events: done, ended: true });
   });
 });

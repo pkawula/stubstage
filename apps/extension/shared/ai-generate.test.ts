@@ -4,6 +4,8 @@ import { describe, expect, it, vi } from 'vitest';
 import { instructionsTokens, openSlots, outputSchema, buildPrompt, dealSlots, SCENARIO_SYSTEM, standInMock, standInPayload, type Kind, type PendingPack, type RunInput, type SlotState } from '@stubstage/core/ai-scenarios';
 import { buildAiPayload } from '@stubstage/core/ai-payload';
 import { exportText } from '@stubstage/core/format';
+import { dripFetch } from './ai-drip-fixtures';
+import { openrouter } from './ai/chat';
 import { AI_PORT, serveAiPort, type AiPort } from './ai-port';
 import { discardPending, parsePending, readPending, savePending, updatePending } from './ai-pending';
 import { startRun } from './ai-run';
@@ -34,7 +36,7 @@ function storage(initial: Record<string, unknown> = {}, over: Partial<LocalArea>
 }
 
 /** A page end and the worker end of one port, wired in memory; the worker end is served by the real `serveAiPort`. */
-function link(adapters: Record<string, AiAdapter>, chosen: AiProviderId | undefined = 'ollama') {
+function link(adapters: Record<string, AiAdapter>, chosen: AiProviderId | undefined = 'ollama', key?: string) {
   let connections = 0;
   const connect = (): AiPort => {
     connections++;
@@ -60,7 +62,7 @@ function link(adapters: Record<string, AiAdapter>, chosen: AiProviderId | undefi
       id: OWN.id,
       base: 'chrome-extension://ext-id/',
       adapters: adapters as never,
-      keys: { getKey: async () => ({ ok: true, value: undefined }), status: async () => ({ ok: true, value: { providers: [], locked: false } }) } as never,
+      keys: { getKey: async () => ({ ok: true, value: key }), status: async () => ({ ok: true, value: { providers: [], locked: false } }) } as never,
       hasAccess: async () => true,
       chosen: async () => chosen,
     });
@@ -690,5 +692,47 @@ describe('#109 AC-12..AC-15: a retry round', () => {
     h2.dispose();
     expect(await h2.done).toEqual({ kind: 'closed' });
     expect(JSON.stringify(packOf(data))).toBe(before);
+  });
+});
+
+describe('#291 AC-9: a run whose retry call gets no answer', () => {
+  /** A fake OpenRouter: each call takes the next body, sent as one stream; `undefined` sends only comment lines, without end. */
+  function fakeOpenRouter(...answers: (unknown | undefined)[]) {
+    let calls = 0;
+    const fn = ((input: RequestInfo | URL, init?: RequestInit) => {
+      const answer = answers[calls++];
+      const chunk = (delta: object, finish_reason: string | null) => `data: ${JSON.stringify({ choices: [{ index: 0, delta, finish_reason }] })}\n\n`;
+      const body = answer === undefined ? undefined : chunk({ content: JSON.stringify(answer) }, null) + chunk({}, 'stop');
+      const drip = body === undefined ? dripFetch(15_000, () => ': OPENROUTER PROCESSING\n\n') : dripFetch(1, (n) => (n === 0 ? body : null));
+      return drip.fn(input, init);
+    }) as typeof fetch;
+    return { adapter: openrouter({ fetch: fn }), calls: () => calls };
+  }
+
+  it('#291 AC-9: ends by itself with the first scenario kept and the second failed `offline`; a retry round writes the second', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    const fx = named('made-provider-500-mid-run.json');
+    const { area, data } = storage();
+    const start = (f: ReturnType<typeof fakeOpenRouter>, more: Partial<Parameters<typeof startRun>[1]> = {}) =>
+      startRun(input(fx, { provider: 'openrouter' }), { connect: link({ openrouter: f.adapter }, 'openrouter', 'test-key').connect, area, provider: 'openrouter', ...more });
+    const quiet = fakeOpenRouter(answersOf(fx)[0], undefined);
+    const run = start(quiet);
+    await vi.waitFor(() => expect(quiet.calls()).toBe(2));
+    await vi.advanceTimersByTimeAsync(300_000);
+    expect(await run.done).toMatchObject({ kind: 'pending', error: { kind: 'offline' } });
+    expect(quiet.calls()).toBe(2);
+    const pack = packOf(data);
+    expect(pack.scenarios.map((s) => s.id)).toEqual(['s1']);
+    expect(pack.failed).toEqual([{ slot: 1, kind: 'error', reason: 'offline' }]);
+
+    const first = JSON.stringify(pack.scenarios[0]);
+    const again = fakeOpenRouter(answersOf(named('made-retry-after-failed.json'))[0]);
+    const round = start(again, { round: { pack, slots: openSlots(pack) } });
+    await vi.waitFor(() => expect(again.calls()).toBe(1));
+    await vi.advanceTimersByTimeAsync(1000);
+    expect((await round.done).kind).toBe('pending');
+    expect(packOf(data).scenarios.map((s) => s.id)).toEqual(['s1', 's2']);
+    expect(JSON.stringify(packOf(data).scenarios[0])).toBe(first);
+    expect(packOf(data).failed).toBeUndefined();
   });
 });

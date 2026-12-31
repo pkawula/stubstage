@@ -33,7 +33,8 @@ function decoder(provider: 'openai' | 'openrouter'): Decoder {
         text += delta.content;
         return text.length;
       }
-      return undefined;
+      const other = [delta.refusal, delta.reasoning, delta.reasoning_content].some((v) => typeof v === 'string' && v !== '');
+      return other || (Array.isArray(delta.reasoning_details) && delta.reasoning_details.length > 0) ? 'wrote' : undefined;
     },
     end() {
       return refused || finish !== 'stop' ? { type: 'error', error: { kind: 'output' } } : asObject(text);

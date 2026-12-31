@@ -33,12 +33,14 @@ function decoder(schemaName: string): Decoder {
       if (d.type === 'content_block_start') {
         const b = obj(d.content_block);
         if (b.type === 'tool_use' && b.name === schemaName && block === -1) block = Number(d.index);
-      } else if (d.type === 'content_block_delta' && Number(d.index) === block) {
+      } else if (d.type === 'content_block_delta') {
         const delta = obj(d.delta);
-        if (delta.type === 'input_json_delta' && typeof delta.partial_json === 'string') {
+        if (Number(d.index) === block && delta.type === 'input_json_delta' && typeof delta.partial_json === 'string') {
           json += delta.partial_json;
           return json.length;
         }
+        // Thinking and text are not the answer, but the model is writing.
+        if (delta.partial_json || delta.text || delta.thinking) return 'wrote';
       } else if (d.type === 'message_delta') stop = obj(d.delta).stop_reason;
       else if (d.type === 'message_stop') ended = true;
       return undefined;

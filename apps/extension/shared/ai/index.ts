@@ -5,7 +5,7 @@ import { ollama } from './ollama';
 import type { AiAdapter, AiDeps, AiProviderId } from './types';
 
 export * from './types';
-export { Call, IDLE_MS, LOCAL_LIMITS } from './call';
+export { ANSWER_MS, Call, IDLE_MS, LOCAL_LIMITS } from './call';
 export { keyFor, type KeySource } from './keys';
 
 /** One adapter per provider, all using the given `fetch`. Worker only. */
