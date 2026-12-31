@@ -4,7 +4,7 @@ import {
   addCue, bodyKindOf, bodyMatchOf, bodyMatchType, switchBodyMatch, conflictOf, copyCue, cuesOf, deleteCue, describe as words, getIn, isDirty, keepDraft, loaderErrors, moveCue, parseDraft, parseText, pretty, readDraft, refault, retypeCue, saveErrors, setIn,
   startMock, starts, tidy, withBody, keptBad, type Draft, type DraftArea, type J,
 } from './editor';
-import { DRAFT_KEY } from './keys';
+import { draftKey } from './keys';
 
 const filled = (kind: Parameters<typeof startMock>[0]): J => setIn(startMock(kind, 'n1'), ['match', 'url', 'value'], '/api/x') as J;
 const scenes = [{ id: 's1', name: 'Scene', enabled: true }];
@@ -131,7 +131,7 @@ describe('gh-13-14 AC-20: the draft', () => {
   const fake = () => {
     const data = new Map<string, unknown>();
     const area: DraftArea = {
-      get: async (k) => (data.has(k) ? { [k]: structuredClone(data.get(k)) } : {}),
+      get: async (k) => Object.fromEntries([...data].filter(([key]) => k === null || key === k).map(([key, v]) => [key, structuredClone(v)])),
       set: async (items) => void Object.entries(items).forEach(([k, v]) => data.set(k, structuredClone(v))),
       remove: async (k) => void data.delete(k),
     };
@@ -140,18 +140,18 @@ describe('gh-13-14 AC-20: the draft', () => {
   it('is kept in the session area only while dirty, and read back', async () => {
     const { area, data } = fake();
     const d = draft({ mock: setIn(filled('answer'), ['name'], 'x') as J });
-    await keepDraft(area, d);
-    expect([...data.keys()]).toEqual([DRAFT_KEY]);
-    expect(await readDraft(area)).toEqual(d);
-    await keepDraft(area, draft());
+    await keepDraft(area, 1, d);
+    expect([...data.keys()]).toEqual([draftKey(1)]);
+    expect(await readDraft(area, 1, async () => [1])).toEqual(d);
+    await keepDraft(area, 1, draft());
     expect(data.size).toBe(0);
-    await keepDraft(area, d);
-    await keepDraft(area, undefined);
-    expect(await readDraft(area)).toBeUndefined();
+    await keepDraft(area, 1, d);
+    await keepDraft(area, 1, undefined);
+    expect(await readDraft(area, 1, async () => [1])).toBeUndefined();
   });
   it('a failing area throws, so the panel can say the draft cannot be kept', async () => {
     const area: DraftArea = { get: async () => ({}), set: async () => Promise.reject(new Error('quota')), remove: async () => {} };
-    await expect(keepDraft(area, draft({ mock: setIn(filled('answer'), ['name'], 'x') as J }))).rejects.toThrow('quota');
+    await expect(keepDraft(area, 1, draft({ mock: setIn(filled('answer'), ['name'], 'x') as J }))).rejects.toThrow('quota');
   });
   it('a stored value of the wrong shape is no draft', () => {
     expect(parseDraft(undefined)).toBeUndefined();
@@ -167,7 +167,7 @@ describe('#247: invalid texts of JSON boxes in the draft', () => {
   const area = () => {
     const data = new Map<string, unknown>();
     const a: DraftArea = {
-      get: async (k) => (data.has(k) ? { [k]: structuredClone(data.get(k)) } : {}),
+      get: async (k) => Object.fromEntries([...data].filter(([key]) => k === null || key === k).map(([key, v]) => [key, structuredClone(v)])),
       set: async (items) => void Object.entries(items).forEach(([k, v]) => data.set(k, structuredClone(v))),
       remove: async (k) => void data.delete(k),
     };
@@ -187,10 +187,10 @@ describe('#247: invalid texts of JSON boxes in the draft', () => {
     const { a, data } = area();
     const d = draft({ bad });
     expect(isDirty(d)).toBe(true);
-    await keepDraft(a, d);
-    expect(await readDraft(a)).toStrictEqual(d);
+    await keepDraft(a, 1, d);
+    expect(await readDraft(a, 1, async () => [1])).toStrictEqual(d);
     expect(isDirty(draft({ bad: {} }))).toBe(false);
-    await keepDraft(a, draft());
+    await keepDraft(a, 1, draft());
     expect(data.size).toBe(0);
   });
 });

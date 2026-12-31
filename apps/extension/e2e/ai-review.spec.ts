@@ -546,7 +546,7 @@ test.describe('#252: a kept edit', () => {
   test('#252 AC-9: the Mocks draft and the review edit keep their own changes', async ({ context, worker, rig }) => {
     const { pack, a } = await twoPacks();
     const p = await reviewTab(context, worker, rig, { pack });
-    const draftKept = () => worker.evaluate(async () => 'stubstage:draft' in (await chrome.storage.session.get()));
+    const draftKept = () => worker.evaluate(async () => Object.keys(await chrome.storage.session.get()).some((k) => k.startsWith('stubstage:draft:')));
     await tab(p, 'Mocks');
     await p.getByRole('button', { name: 'New mock' }).click();
     await p.locator('button.way').filter({ hasText: 'Answer it' }).click();

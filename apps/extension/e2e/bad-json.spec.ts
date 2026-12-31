@@ -2,7 +2,7 @@ import type { BrowserContext, Locator, Worker } from '@playwright/test';
 import { expect, file, seed, stored, type Page } from './fixtures';
 import { HAR, importInput, panelFor, panelTab } from './layout';
 import { cue, mock, open, reply, test, type Rig } from './rig';
-import { DRAFT_KEY } from '../shared/keys';
+import { DRAFT_PREFIX } from '../shared/keys';
 import { editorMenu, pick, savedNote, unfold, unsaved } from './ui';
 
 // #235: text that is not JSON keeps its error and stops the save, whatever else changes in the form. Needs no lab.
@@ -407,7 +407,7 @@ const away247 = async (p: Page, name = 'Log') => {
   await panelTab(p, 'Mocks').click();
   await expect(editor(p)).toBeVisible();
 };
-const inSession = (worker: Worker) => worker.evaluate(async (k) => k in (await chrome.storage.session.get(k)), DRAFT_KEY);
+const inSession = (worker: Worker) => worker.evaluate(async (prefix) => Object.keys(await chrome.storage.session.get(null)).some((k) => k.startsWith(prefix)), DRAFT_PREFIX);
 /** Closes the panel once the draft is kept, and opens it again. */
 async function reopen(context: BrowserContext, worker: Worker, rig: Rig, p: Page) {
   await expect.poll(() => inSession(worker)).toBe(true);

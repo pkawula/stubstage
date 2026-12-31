@@ -196,9 +196,26 @@ function useKept<T>(read: (area: DraftArea) => Promise<T | undefined>, keep: (ar
   return { value, set, kept, forget, after };
 }
 
-/** The unsaved mock of the editor. */
+/** The window this panel is in; the test build can name it (`?window=`). */
+async function panelWindow(): Promise<number | undefined> {
+  const win = named('window');
+  return win !== null ? Number(win) : (await browser.windows.getCurrent().catch(() => undefined))?.id;
+}
+const openWindows = async () => (await browser.windows.getAll()).flatMap((w) => w.id ?? []);
+
+/** `read` and `keep` of the draft, both for the panel's window, which is asked for once. */
+function windowDraft() {
+  const win = panelWindow();
+  return {
+    read: async (area: DraftArea) => readDraft(area, await win, openWindows),
+    keep: async (area: DraftArea, d: Draft | undefined) => keepDraft(area, await win, d),
+  };
+}
+
+/** The unsaved mock of the editor, one for each browser window (#282). */
 export function useDraft(): { draft: Draft | undefined; setDraft: (next: DraftUpdate) => void; kept: string | undefined } {
-  const { value: draft, set: setDraft, kept } = useKept(readDraft, keepDraft, isDirty);
+  const [io] = useState(windowDraft);
+  const { value: draft, set: setDraft, kept } = useKept(io.read, io.keep, isDirty);
   return { draft, setDraft, kept };
 }
 

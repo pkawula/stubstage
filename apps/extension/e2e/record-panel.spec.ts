@@ -563,10 +563,20 @@ test("#272 AC-14: Stop with no mock open leaves another window's kept draft", as
   const { panel } = await recordShop(context, worker, lab);
   // Written after this panel read the storage, as another window's panel does while it has unsaved changes.
   const theirs = { id: 'theirs', isNew: true, start: { id: 'theirs' }, mock: { id: 'theirs', name: 'unsaved' }, view: 'form' };
-  await worker.evaluate((d) => chrome.storage.session.set({ 'stubstage:draft': d }), theirs);
+  await worker.evaluate((d) => chrome.storage.session.set({ 'stubstage:draft:1': d }), theirs);
   await stopButton(panel).click();
   await expect(recorded(panel)).toBeFocused();
-  expect(await worker.evaluate(async () => (await chrome.storage.session.get('stubstage:draft'))['stubstage:draft'])).toEqual(theirs);
+  expect(await worker.evaluate(async () => (await chrome.storage.session.get('stubstage:draft:1'))['stubstage:draft:1'])).toEqual(theirs);
+});
+
+test("#282 AC-2: Stop with a clean mock open leaves another window's kept draft", async ({ context, worker, lab }) => {
+  const { panel } = await recordingWithMock(context, worker, lab);
+  const theirs = { id: 'theirs', isNew: true, start: { id: 'theirs' }, mock: { id: 'theirs', name: 'unsaved' }, view: 'form' };
+  await worker.evaluate((d) => chrome.storage.session.set({ 'stubstage:draft:1': d }), theirs);
+  await stopButton(panel).click();
+  await expect(recorded(panel)).toBeFocused();
+  await panel.waitForTimeout(300);
+  expect(await worker.evaluate(async () => (await chrome.storage.session.get('stubstage:draft:1'))['stubstage:draft:1'])).toEqual(theirs);
 });
 
 test('#272 AC-2 AC-11: Stop keeps a mock with a changed field and says where the requests are; focus goes to its heading', async ({ context, worker, lab }) => {
