@@ -213,6 +213,7 @@ export default defineBackground(() => {
       keys: aiKeys,
       hasAccess: (host) => browser.permissions.contains({ origins: [host] }),
       chosen: () => readPrefs(browser.storage.local).then((p) => p.provider),
+      keepAlive: () => browser.runtime.getPlatformInfo(),
     });
   });
 

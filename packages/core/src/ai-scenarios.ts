@@ -209,7 +209,7 @@ export interface Failure {
   rule: Rule;
   /** The rule text for people (the dropped row, #35). */
   message: string;
-  /** The message is a whole sentence with the field inside (a rule of the API file), not words that follow the field. Texts kept before this have none. */
+  /** The message is a whole sentence (a rule of the API file, a status), not words that follow the field. A status sentence may name the status in its own language. Texts kept before this have none. */
   sentence?: true;
   /** Expected JSON types, for rule `type` only. */
   types?: string[];
@@ -424,7 +424,7 @@ export function tryCheck(raw: unknown, slot: Slot, ctx: CheckContext): Tried {
   let cues: CueDef[] = [];
   if (slot.kind === 'stream') {
     const status = raw.streamStatus;
-    if (typeof status !== 'number' || !statusFits('stream', endpoint, status)) return { ok: false, name, failure: { field: 'status', rule: 'status', message: words.statusKind('stream', Number(status)) } };
+    if (typeof status !== 'number' || !statusFits('stream', endpoint, status)) return { ok: false, name, failure: { field: 'status', rule: 'status', message: words.statusKind('stream', Number(status)), sentence: true } };
     const rawSteps = raw.steps;
     if (!Array.isArray(rawSteps) || rawSteps.length < 1 || rawSteps.length > MAX_STEPS) return fail('steps', 'other', 'steps', name);
     const steps: { text: string; event?: string }[] = [];
@@ -434,7 +434,7 @@ export function tryCheck(raw: unknown, slot: Slot, ctx: CheckContext): Tried {
       steps.push({ text: s.text, ...(typeof s.event === 'string' && s.event !== '' ? { event: s.event } : {}) });
     }
     const cue = streamCue(endpoint, status, steps);
-    if (!cue) return { ok: false, name, failure: { field: 'status', rule: 'status', message: words.statusKind('stream', status) } };
+    if (!cue) return { ok: false, name, failure: { field: 'status', rule: 'status', message: words.statusKind('stream', status), sentence: true } };
     cues = [cue];
   } else {
     const rawCues = raw.cues;
@@ -444,7 +444,7 @@ export function tryCheck(raw: unknown, slot: Slot, ctx: CheckContext): Tried {
       const c: unknown = rawCues[i];
       if (!isObj(c) || typeof c.status !== 'number') return fail('cues', 'other', 'cues', name);
       const role: StatusRole = slot.kind === 'goodBadGood' ? (i === 1 ? 'bad' : 'good') : roleOf(slot.kind);
-      if (!statusFits(role, endpoint, c.status)) return { ok: false, name, failure: { field: 'status', rule: 'status', message: words.statusKind(slot.kind, c.status) } };
+      if (!statusFits(role, endpoint, c.status)) return { ok: false, name, failure: { field: 'status', rule: 'status', message: words.statusKind(slot.kind, c.status), sentence: true } };
       const cue: Extract<CueDef, { type: 'response' }> = { type: 'response', status: c.status };
       if (slot.kind === 'slow') {
         const d = c.delayMs;
@@ -505,7 +505,7 @@ export function tryCheck(raw: unknown, slot: Slot, ctx: CheckContext): Tried {
   }
   const problems = checked.problems;
   const first = problems[0];
-  const failed = (p: (typeof problems)[number]): Tried => ({ ok: false, name, failure: { field: p.field, rule: p.rule, message: p.message, ...(p.rule !== 'status' ? { sentence: true as const } : {}), ...(p.rule === 'type' && types ? { types } : {}) } });
+  const failed = (p: (typeof problems)[number]): Tried => ({ ok: false, name, failure: { field: p.field, rule: p.rule, message: p.message, sentence: true, ...(p.rule === 'type' && types ? { types } : {}) } });
   if (marked === 'valid') return first ? failed(first) : { ok: true, scenario: { name, kind: slot.kind, intent, mock: made } };
   // Broken on purpose: only the field and rule named, which `[]` can find in several list items (#296).
   if (!first) return { ok: false, name, failure: { field: bField, rule: 'other', message: words.shape('notBroken'), reason: 'notBroken' } };

@@ -4,6 +4,8 @@ import { AI_ORIGINS, OLLAMA_ORIGIN, type AiDeps, type AiError, type AiEvent, typ
 
 /** A call with no data for this long is aborted and ends with `offline` (#30 AC-16). */
 export const IDLE_MS = 60_000;
+/** The answer limit: a streamed call in which the model writes nothing for this long is ended, even while data arrives (#291). */
+export const ANSWER_MS = 300_000;
 /** Largest JSON body read (a full OpenRouter model list is a few MB). */
 /** Local providers (Ollama, #32 AC-4): a 30B model can take minutes to load, so 180 s to the first byte, then 60 s between bytes. A timeout is `provider`, not `offline`. */
 export const LOCAL_LIMITS: CallLimits = { firstMs: 180_000, betweenMs: 60_000, onTimeout: 'provider' };
@@ -31,8 +33,9 @@ export interface CallInit {
 
 /**
  * One request to one provider, with everything that keeps the key safe and the call bounded: the URL must be on the provider's
- * origin (checked before fetch), no cookies, no redirects, no cache; the caller's abort and 60 s without data abort the fetch.
- * Never throws. Call `done()` when finished: it clears the timer and aborts anything still open.
+ * origin (checked before fetch), no cookies, no redirects, no cache; the caller's abort, too long without data (`limits`) and,
+ * with `answerMs`, too long without model output abort the fetch.
+ * Never throws. Call `done()` when finished: it clears the timers and aborts anything still open.
  */
 export class Call {
   readonly #ctl = new AbortController();
@@ -41,14 +44,17 @@ export class Call {
   readonly #caller: AbortSignal;
   readonly #stopped: Promise<typeof STOP>;
   #timer: ReturnType<typeof setTimeout> | undefined;
+  #answerTimer: ReturnType<typeof setTimeout> | undefined;
+  readonly #answerMs: number | undefined;
   readonly #limits: CallLimits;
   #net = false;
   #timedOut = false;
   #bytes = false;
   readonly #onAbort = (): void => this.#ctl.abort();
 
-  constructor(deps: AiDeps, origin: string, caller: AbortSignal, limits: CallLimits = REMOTE_LIMITS) {
+  constructor(deps: AiDeps, origin: string, caller: AbortSignal, limits: CallLimits = REMOTE_LIMITS, answerMs?: number) {
     this.#deps = deps;
+    this.#answerMs = answerMs;
     this.#limits = limits;
     this.#origin = origin;
     this.#caller = caller;
@@ -61,17 +67,26 @@ export class Call {
   /** Data arrived: the quiet-time limit starts again (the long first-byte limit until the body's first byte). */
   #touch(): void {
     clearTimeout(this.#timer);
-    this.#timer = setTimeout(() => {
-      this.#timedOut = true;
-      this.#ctl.abort();
-    }, this.#bytes ? this.#limits.betweenMs : this.#limits.firstMs);
+    this.#timer = setTimeout(this.#timeout, this.#bytes ? this.#limits.betweenMs : this.#limits.firstMs);
+  }
+
+  readonly #timeout = (): void => {
+    this.#timedOut = true;
+    this.#ctl.abort();
+  };
+
+  /** The model wrote something: the answer limit starts again. It first starts at the body's first byte. */
+  wrote(): void {
+    if (this.#answerMs === undefined) return;
+    clearTimeout(this.#answerTimer);
+    this.#answerTimer = setTimeout(this.#timeout, this.#answerMs);
   }
 
   #timeoutError(): AiError {
     return { kind: this.#limits.onTimeout };
   }
 
-  /** Why the call stopped early: nothing to send when the caller cancelled, else `offline` (quiet for 60 s, or the network failed). */
+  /** Why the call stopped early: nothing to send when the caller cancelled, else the timeout's error, else `offline` (the network failed). */
   #stop<T>(): Got<T> {
     return this.#caller.aborted ? { ok: false } : { ok: false, error: this.#timedOut ? this.#timeoutError() : { kind: 'offline' } };
   }
@@ -109,6 +124,7 @@ export class Call {
       for (;;) {
         const r = await this.#race(reader.read());
         if (r === STOP || r.done) return;
+        if (!this.#bytes) this.wrote();
         this.#bytes = true;
         this.#touch();
         yield r.value;
@@ -201,20 +217,26 @@ export class Call {
 
   done(): void {
     clearTimeout(this.#timer);
+    clearTimeout(this.#answerTimer);
     this.#caller.removeEventListener('abort', this.#onAbort);
     this.#ctl.abort();
   }
 }
 
-/** Reads one streamed answer. `push` gets each SSE event and returns the answer's length so far, an error to stop with, or nothing. */
+/**
+ * Reads one streamed answer. `push` gets each SSE event and returns the answer's length so far, `wrote` when the model wrote
+ * something that is not part of the answer (reasoning, other text), an error to stop with, or nothing.
+ */
 export interface Decoder {
-  push(e: SseEvent): number | AiError | undefined;
-  /** Called once the stream ended by itself: the result, or `output` when the answer is cut off, refused or not an object. */
+  push(e: SseEvent): number | 'wrote' | AiError | undefined;
+  /** The provider's end marker arrived: nothing more is read, even when the connection stays open (#291). */
+  ended(): boolean;
+  /** Called at the end marker, or once the stream ended by itself: the result, or `output` when the answer is cut off, refused or not an object. */
   end(): AiEvent;
 }
 
 export interface StreamOptions {
-  /** Time limits (default: 60 s of quiet, `offline`). */
+  /** Quiet-time limits (default: 60 s without data, `offline`). The answer limit (`ANSWER_MS`) always applies too. */
   limits?: CallLimits;
   /** The body is NDJSON, not SSE: each line is given to the decoder as `data`. */
   ndjson?: boolean;
@@ -225,7 +247,7 @@ export interface StreamOptions {
 /** One streamed POST, as events: progress, then one result or error. Nothing after the caller cancels. Never throws. */
 export async function* streamCall(deps: AiDeps, provider: NetProviderId, signal: AbortSignal, path: string, init: CallInit, decoder: Decoder, opts: StreamOptions = {}): AsyncGenerator<AiEvent> {
   const origin = opts.origin ?? (provider === 'ollama' ? OLLAMA_ORIGIN : AI_ORIGINS[provider]);
-  const call = new Call(deps, origin, signal, opts.limits);
+  const call = new Call(deps, origin, signal, opts.limits, ANSWER_MS);
   try {
     const got = await call.fetch(origin + path, init);
     if (!got.ok) {
@@ -243,16 +265,21 @@ export async function* streamCall(deps: AiDeps, provider: NetProviderId, signal:
       // One network chunk can hold many events: once the caller cancels, none of the rest is sent.
       if (signal.aborted) return;
       const r = decoder.push(ev);
-      if (typeof r === 'number') {
-        if (r === chars) continue;
-        chars = r;
-        yield { type: 'progress', chars };
+      if (r === 'wrote') call.wrote();
+      else if (typeof r === 'number') {
+        if (r !== chars) {
+          chars = r;
+          call.wrote();
+          yield { type: 'progress', chars };
+        }
       } else if (r) {
         yield { type: 'error', error: r };
         return;
       }
+      if (decoder.ended()) break;
     }
-    const end = call.outcome;
+    if (signal.aborted) return;
+    const end = decoder.ended() ? 'ok' : call.outcome;
     if (end === 'cancel') return;
     yield end === 'ok' ? decoder.end() : { type: 'error', error: end };
   } catch {

@@ -35,9 +35,13 @@ function decoder(): Decoder {
           block = Number(d.index);
           json = '';
         }
-      } else if (d.type === 'content_block_delta' && Number(d.index) === block) {
+        // A new block means the model is writing, also one whose thinking is not shown.
+        return 'wrote';
+      } else if (d.type === 'content_block_delta') {
         const delta = obj(d.delta);
-        if (delta.type === 'text_delta' && typeof delta.text === 'string' && delta.text) {
+        // Thinking is not the answer, but the model is writing.
+        if (delta.type === 'thinking_delta' && delta.thinking) return 'wrote';
+        if (Number(d.index) === block && delta.type === 'text_delta' && typeof delta.text === 'string' && delta.text) {
           json += delta.text;
           return json.length;
         }
@@ -45,6 +49,7 @@ function decoder(): Decoder {
       else if (d.type === 'message_stop') ended = true;
       return undefined;
     },
+    ended: () => ended,
     end() {
       if (!ended || block === -1 || stop !== 'end_turn') return { type: 'error', error: { kind: 'output' } };
       return asObject(json);

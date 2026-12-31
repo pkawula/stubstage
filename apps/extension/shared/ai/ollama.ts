@@ -10,7 +10,7 @@ const HEADERS = { 'content-type': 'application/json' };
 /** Most tokens one answer may have. */
 export const NUM_PREDICT = 8192;
 
-/** Reads `message.content` of each line (never `message.thinking`). Ends with `done: true` and `done_reason: "stop"`; anything else is `output`. */
+/** Reads `message.content` of each line (`message.thinking` is never part of the answer, only a sign that the model writes). Ends with `done: true` and `done_reason: "stop"`; anything else is `output`. */
 function decoder(): Decoder {
   let text = '';
   let done = false;
@@ -25,7 +25,7 @@ function decoder(): Decoder {
       }
       // A failure in the middle of the stream: the text is never kept.
       if (d.error !== undefined) return { kind: 'provider' };
-      const content = obj(d.message).content;
+      const { content, thinking } = obj(d.message);
       if (d.done === true) {
         done = true;
         reason = d.done_reason;
@@ -34,8 +34,9 @@ function decoder(): Decoder {
         text += content;
         return text.length;
       }
-      return undefined;
+      return typeof thinking === 'string' && thinking ? 'wrote' : undefined;
     },
+    ended: () => done,
     end() {
       return !done || (reason !== undefined && reason !== 'stop') ? { type: 'error', error: { kind: 'output' } } : asObject(text);
     },

@@ -388,7 +388,7 @@ describe('AC-10: retries and drops', () => {
     const r = await out;
     expect(seen).toHaveLength(3);
     expect(r.pack.scenarios).toEqual([]);
-    expect(r.pack.dropped).toEqual([{ slot: 0, name: 'A user', kind: 'missing', field: 'status', rule: 'status', message: 'status 400 does not fit missing', tries: 3 }]);
+    expect(r.pack.dropped).toEqual([{ slot: 0, name: 'A user', kind: 'missing', field: 'status', rule: 'status', message: 'status 400 does not fit missing', sentence: true, tries: 3 }]);
   });
   it('a dropped entry carries the rule text with its limit (D-5)', async () => {
     const bad = answer(S('normal'), { cues: [cue(200, '{"id":1,"name":"a","total":-5}')] });
