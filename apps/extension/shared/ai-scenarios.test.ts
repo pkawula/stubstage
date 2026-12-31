@@ -105,11 +105,19 @@ describe('AC-8: kept scenarios of every fixture re-check the same', () => {
       expect(r.pack.dropped.map((d) => ({ kind: d.kind, field: d.field, rule: d.rule })), file).toEqual(fixture.outcome!.dropped);
     }
   });
-  it('the made broken-two-problems answer is refused, then the one-problem retry is kept', async () => {
+  it('#288 AC-1: the made broken-two-problems answer is kept on try 1, the accidental enum repaired', async () => {
     const r = await play(named('made-broken-two-problems.json'));
+    expect(r.seen).toHaveLength(1);
+    expect(r.pack.scenarios[0]).toMatchObject({ tries: 1, breaks: { field: 'name', rule: 'required' } });
+  });
+  it('two problems that cannot be repaired are refused, then the one-problem retry is kept', async () => {
+    const fx = structuredClone(named('made-broken-two-problems.json'));
+    const scenario = (fx.replies[0] as { scenarios: { cues: { body: string }[] }[] }).scenarios[0]!;
+    scenario.cues[0]!.body = '{"id":"one","email":"a@b.test","role":"admin"}';
+    const r = await play(fx);
     expect(r.pack.scenarios).toHaveLength(1);
     expect(r.pack.scenarios[0]!.tries).toBe(2);
-    expect(r.seen[1]!.prompt).toContain('rule required');
+    expect(r.seen[1]!.prompt).toContain('"field":"id"');
   });
   it('bad text: not JSON, empty name, then a good scenario with a trimmed name', async () => {
     const r = await play(named('made-bad-text.json'));
@@ -154,5 +162,13 @@ describe('AC-14: seed on the request', () => {
   it('Ollama gets options.seed, always with the answer cap', async () => {
     expect((await body(99)).options).toEqual({ num_predict: 8192, seed: 99 });
     expect((await body()).options).toEqual({ num_predict: 8192 });
+  });
+});
+
+describe('#288 docs', () => {
+  it('#288 AC-15: the review section says a fixed value is put in on your computer', () => {
+    const doc = readFileSync(join(SCENARIO_DIR, '../../../../../website/src/content/docs/ai-scenarios.mdx'), 'utf8');
+    const review = doc.slice(doc.indexOf('## Review, then approve'));
+    expect(review).toMatch(/only fixed values[^\n]*another value or left it out[^\n]*puts an allowed value in, on your computer[^\n]*check it in the review/);
   });
 });

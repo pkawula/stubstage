@@ -35,7 +35,7 @@ Press <Ui>Send</Ui> (the button names your provider, such as "Send to Anthropic"
 
 ## Review, then approve
 
-Each scenario is written, then checked against your API file. A scenario that does not fit is tried again, up to 3 times, and dropped if it is still wrong. Each row shows a chip: <Ui>Matches API</Ui>, <Ui>Breaks on purpose</Ui> (for example a field left out on purpose), <Ui>Dropped</Ui> or <Ui>Failed</Ui>. While it runs you see "Nothing is added until you review it." You can press <Ui>Stop</Ui> at any time.
+Each scenario is written, then checked against your API file. A scenario that does not fit is tried again, up to 3 times, and dropped if it is still wrong. When a field allows only fixed values and the AI wrote another value or left it out, Stubstage puts an allowed value in, on your computer. The value may not suit the scenario, so check it in the review. Each row shows a chip: <Ui>Matches API</Ui>, <Ui>Breaks on purpose</Ui> (for example a field left out on purpose), <Ui>Dropped</Ui> or <Ui>Failed</Ui>. While it runs you see "Nothing is added until you review it." You can press <Ui>Stop</Ui> at any time.
 
 When the run ends, the review screen lists the scenarios. Each row has a tick box, a chip and an <Ui>Edit</Ui> button. Besides the chips above, a row can show a status chip, such as a status code. Press <Ui>Edit</Ui> to change a scenario before you add it. Scenarios that were dropped or not written are listed apart, with the reason.
 

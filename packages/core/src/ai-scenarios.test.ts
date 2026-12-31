@@ -839,3 +839,268 @@ describe('#109 AC-14: merging a round', () => {
     expect(merged.dropped).toEqual([]);
   });
 });
+
+// --- #288: a fixed value (`enum` / `const`) the AI was never shown is put in on this computer ---
+
+const obj = (properties: Record<string, unknown>, required = Object.keys(properties), extra: Record<string, unknown> = {}) => ({ type: 'object', properties, required, ...extra });
+const ep = (schema: Record<string, unknown>, example?: unknown): ApiEndpoint => ({ method: 'GET', path: '/api/cart', responses: [{ status: 200, schema, ...(example === undefined ? {} : { example }) }, { status: 404, schema: obj({ code: { const: 'NOT_FOUND' } }) }] });
+const cart = ep(obj({ _lab: obj({ source: { type: 'string', const: 'server' } }), total: { type: 'integer' } }));
+const said = (slot: Slot, body: unknown, o: Record<string, unknown> = {}) => answer(slot, { cues: [cue(200, JSON.stringify(body))], ...o });
+const broken = (field: string, rule: string) => ({ marked: 'broken', breaksField: field, breaksRule: rule });
+const bodies = (made: { mock: { sequence?: { cues: unknown[] } } }): unknown[] => made.mock.sequence!.cues.map((c) => (c as { json: unknown }).json);
+const tried = (schema: Record<string, unknown>, body: unknown, o: Record<string, unknown> = {}, kind: Kind = 'edge', example?: unknown) => tryCheck(said(S(kind), body, o), S(kind), ctx(ep(schema, example)));
+const keptBody = (r: ReturnType<typeof tryCheck>): unknown => {
+  expect(r.ok, JSON.stringify(r)).toBe(true);
+  return r.ok ? bodies(r.scenario)[0] : undefined;
+};
+
+describe('#288 repair of fixed values', () => {
+  it.each([['a wrong value', { source: 'ai' }], ['a left-out value', {}]])('#288 AC-1: %s: const is put in, a field left out on purpose stays out, 1 call', async (_w, lab) => {
+    const [a, b] = dealSlots(['normal', 'missing'], 2);
+    const { out, seen } = run(['normal', 'missing'], 2, [reply(said(a!, { _lab: lab, total: 1 }), said(b!, { _lab: lab }, broken('total', 'required')))], {}, cart);
+    const r = await out;
+    expect(seen).toHaveLength(1);
+    expect(r.pack.scenarios.map((s) => s.tries)).toEqual([1, 1]);
+    expect(r.pack.scenarios.map((s) => bodies(s)[0])).toEqual([{ _lab: { source: 'server' }, total: 1 }, { _lab: { source: 'server' } }]);
+  });
+  it('#288 AC-3: the answers of tries 2 and 3 are repaired too, with no extra call', async () => {
+    const bad = said(S('normal'), { _lab: { source: 'ai' }, total: 'x' });
+    const { out, seen } = run(['normal'], 1, [reply(bad), reply(bad), reply(said(S('normal'), { _lab: { source: 'ai' }, total: 2 }))], {}, cart);
+    const r = await out;
+    expect(seen).toHaveLength(3);
+    expect(r.pack.scenarios[0]!.tries).toBe(3);
+    expect(bodies(r.pack.scenarios[0]!)).toEqual([{ _lab: { source: 'server' }, total: 2 }]);
+  });
+  it('#288 AC-4: const, the allowed example value, else the first; JSON types kept', () => {
+    const schema = obj({ c: { const: 7 }, e: { enum: [1, 2, 3] }, f: { enum: [true] }, g: { enum: ['a', 'b'] } });
+    const body = { c: '7', e: 9, f: 'yes', g: 'z' };
+    expect(keptBody(tried(schema, body, {}, 'edge', { e: 3, g: 'nope' }))).toEqual({ c: 7, e: 3, f: true, g: 'a' });
+    expect(keptBody(tried(schema, body))).toEqual({ c: 7, e: 1, f: true, g: 'a' });
+  });
+  it('#288 AC-5: nested objects and each wrong array item; the rest is unchanged', () => {
+    const schema = obj({ a: obj({ b: obj({ k: { const: 'K' } }) }), list: { type: 'array', items: obj({ role: { enum: ['x', 'y'] }, n: { type: 'integer' } }) } });
+    const list = [{ role: 'y', n: 1 }, { role: 'q', n: 2 }, { role: 'w', n: 3 }];
+    expect(keptBody(tried(schema, { a: { b: { k: 'no' } }, list }))).toEqual({ a: { b: { k: 'K' } }, list: [{ role: 'y', n: 1 }, { role: 'x', n: 2 }, { role: 'x', n: 3 }] });
+  });
+  it('#288 AC-5: each response of goodBadGood', () => {
+    const slot = S('goodBadGood');
+    const good = cue(200, '{"_lab":{"source":"ai"},"total":1}');
+    const r = tryCheck(answer(slot, { cues: [good, cue(404, '{"code":"nope"}'), good] }), slot, ctx(cart));
+    expect(r.ok && bodies(r.scenario)).toEqual([{ _lab: { source: 'server' }, total: 1 }, { code: 'NOT_FOUND' }, { _lab: { source: 'server' }, total: 1 }]);
+  });
+  it('#288 AC-6: wrong type and null are repaired with a fixed value; an allowed null stays', () => {
+    const schema = obj({ a: { type: 'string', enum: ['on'] }, b: { type: 'string', const: 'k' }, n: { type: ['string', 'null'], enum: ['on', null] } });
+    expect(keptBody(tried(schema, { a: null, b: 5, n: null }))).toEqual({ a: 'on', b: 'k', n: null });
+    expect(keptBody(tried(obj({ n: { type: ['string', 'null'], enum: ['on'] } }), { n: null }))).toEqual({ n: 'on' });
+    expect(keptBody(tried({ allOf: [obj({ a: { enum: ['on'] } })] }, { a: 'off' }))).toEqual({ a: 'on' });
+  });
+  it('#288 AC-7: SSE and NDJSON steps are repaired; other steps keep their text', () => {
+    const slot = S('stream');
+    const nd: ApiEndpoint = { method: 'POST', path: '/api/e', responses: [{ status: 200, stream: { format: 'ndjson', itemSchema: obj({ t: { const: 'tick' }, n: { type: 'number' } }) } }] };
+    const send = (e: ApiEndpoint, texts: string[]) => {
+      const r = tryCheck(answer(slot, { cues: [], streamStatus: 200, steps: texts.map((t) => ({ text: t, event: null })) }), slot, ctx(e));
+      expect(r.ok, JSON.stringify(r)).toBe(true);
+      return r.ok ? (r.scenario.mock.sequence!.cues[0] as { steps: { text: string }[] }).steps.map((s) => s.text) : [];
+    };
+    expect(send(nd, ['{ "t": "tick",  "n": 1 }', '{"t":"no","n":2}'])).toEqual(['{ "t": "tick",  "n": 1 }', '{"t":"tick","n":2}']);
+    expect(send(nd, ['{"n":3}'])).toEqual(['{"n":3,"t":"tick"}']);
+    const sse = (data: Record<string, unknown>): ApiEndpoint => ({ method: 'GET', path: '/api/f', responses: [{ status: 200, stream: { format: 'sse', itemSchema: obj({ data }, ['data']) } }] });
+    expect(send(sse({ type: 'string', contentSchema: obj({ w: { enum: ['a'] } }) }), ['{"w":"z"}', '{}'])).toEqual(['{"w":"a"}', '{"w":"a"}']);
+    expect(send(sse({ type: 'string', enum: ['done', 'go'] }), ['stop', 'go'])).toEqual(['done', 'go']);
+  });
+  it('#288 AC-8: the field broken on purpose keeps its value', () => {
+    for (const [rule, field] of [['enum', { enum: ['admin'] }], ['const', { const: 'admin' }]] as const) {
+      const r = tried(obj({ role: field, other: { const: 1 } }), { role: 'owner', other: 2 }, broken('role', rule));
+      expect(keptBody(r)).toEqual({ role: 'owner', other: 1 });
+      expect(r.ok && r.scenario.breaks).toEqual({ field: 'role', rule });
+    }
+  });
+  it('#288 AC-9: the meant field, what is in it and around it, is not repaired under another rule', () => {
+    const schema = obj({ u: obj({ role: { enum: ['admin'] } }), o: { const: 1 } });
+    for (const field of ['u.role', 'u', 'u.role.x', 'body']) {
+      const r = tried(schema, { u: { role: 'owner' }, o: 2 }, broken(field, 'required'));
+      expect(r.ok, field).toBe(false);
+      expect(!r.ok && r.failure, field).toMatchObject({ field: 'u.role', rule: 'enum' });
+    }
+  });
+  it('#288 AC-10: a left-out fixed value is filled in, also nested, in arrays, through $ref and allOf', () => {
+    const schema = {
+      type: 'object',
+      $defs: { item: obj({ kind: { enum: ['a', 'b'] }, n: { type: 'integer' } }) },
+      allOf: [{ required: ['u', 'list'] }, { properties: { u: obj({ s: { const: 'server' }, v: { type: ['string', 'null'], enum: ['x', 'y'] } }), list: { type: 'array', items: { $ref: '#/$defs/item' } } } }],
+    };
+    expect(keptBody(tried(schema, { u: {}, list: [{ n: 1 }, { kind: 'b', n: 2 }] }, {}, 'normal', { u: { v: 'y' } }))).toEqual({ u: { s: 'server', v: 'y' }, list: [{ n: 1, kind: 'a' }, { kind: 'b', n: 2 }] });
+  });
+  it('#288 AC-10: the meant field left out on purpose stays out (a)', () => {
+    const schema = obj({ s: { const: 'a' }, t: { const: 'b' } });
+    const r = tried(schema, {}, broken('s', 'required'), 'missing');
+    expect(keptBody(r)).toEqual({ t: 'b' });
+    expect(r.ok && r.scenario.breaks).toEqual({ field: 's', rule: 'required' });
+  });
+  it('#288 AC-10: missing and edge not marked broken keep the gap, wrong values are still repaired (b)', () => {
+    for (const kind of ['missing', 'edge'] as const) {
+      const r = tried(obj({ s: { const: 'a' }, t: { const: 'b' } }), { t: 'x' }, {}, kind);
+      expect(!r.ok && r.failure, kind).toMatchObject({ field: 's', rule: 'required' });
+    }
+  });
+  it('#288 AC-10: parents, optional, not fixed and oneOf / anyOf fields are not filled in (c, d)', () => {
+    const fails = (schema: Record<string, unknown>, field: string, rule = 'required') => {
+      const r = tried(schema, {}, {}, 'normal');
+      expect(!r.ok && r.failure, field).toMatchObject({ field, rule });
+    };
+    fails(obj({ p: obj({ s: { const: 'a' } }) }), 'p');
+    fails(obj({ n: { type: 'integer' } }), 'n');
+    fails(obj({ s: { anyOf: [{ const: 'a' }] } }), 's');
+    fails(obj({ s: { enum: [] } }), 's');
+    expect(keptBody(tried(obj({ s: { const: 'a' } }, []), {}, {}, 'normal'))).toEqual({});
+    const r = tried({ oneOf: [obj({ s: { const: 'a' } })] }, {}, {}, 'normal');
+    expect(!r.ok && r.failure.rule).toBe('oneOf');
+  });
+  it('#288 AC-11: another problem still fails, names that one, and the next try starts fresh', async () => {
+    const first = said(S('normal'), { _lab: { source: 'ai' }, total: 'x' });
+    const r = tryCheck(first, S('normal'), ctx(cart));
+    expect(!r.ok && r.failure).toMatchObject({ field: 'total', rule: 'type', types: ['integer'] });
+    const { out, seen } = run(['normal'], 1, [reply(first), reply(said(S('normal'), { total: 1 }))], {}, cart);
+    const done = await out;
+    expect(seen[1]!.prompt).toContain('{"field":"total","rule":"type","types":["integer"]}');
+    expect(done.pack.dropped[0]).toMatchObject({ field: '_lab', rule: 'required' });
+  });
+  it('#288 AC-12: a repair that does not clear the problem fails as before, without throwing', () => {
+    for (const schema of [obj({ a: { enum: [] } }), obj({ a: { allOf: [{ enum: ['x'] }, { enum: ['y'] }] } })]) {
+      const r = tried(schema, { a: 'z' });
+      expect(!r.ok && r.failure).toMatchObject({ field: 'a', rule: 'enum' });
+    }
+  });
+  it('#288 AC-5 AC-10: a property named `body` is not the whole body', () => {
+    const schema = obj({ title: { type: 'string' }, body: { type: 'string' }, source: { const: 'server' } });
+    for (const source of [{ source: 'ai' }, {}]) {
+      const r = tried(schema, { title: 't', ...source }, broken('body', 'required'), 'missing');
+      expect(keptBody(r)).toEqual({ title: 't', source: 'server' });
+    }
+    // The property itself, broken on purpose, keeps its value; so does what is in it.
+    const inner = obj({ body: obj({ k: { const: 'K' } }), o: { const: 1 } });
+    expect(keptBody(tried(inner, { body: { k: 'x' }, o: 2 }, broken('body.k', 'const')))).toEqual({ body: { k: 'x' }, o: 1 });
+    // Without such a property, `body` still means the whole body.
+    const whole = tried(obj({ o: { const: 1 } }), { o: 2 }, broken('body', 'required'));
+    expect(!whole.ok && whole.failure).toMatchObject({ field: 'o', rule: 'const' });
+    // A repair on a `body` property does not throw the others away, and another problem is still the one named.
+    const two = obj({ body: { enum: ['b'] }, source: { const: 'server' }, n: { type: 'integer' } });
+    const other = tried(two, { body: 'x', source: 'ai', n: 'no' }, {}, 'normal');
+    expect(!other.ok && other.failure).toMatchObject({ field: 'n', rule: 'type' });
+    expect(keptBody(tried(two, { body: 'x', source: 'ai', n: 1 }, {}, 'normal'))).toEqual({ body: 'b', source: 'server', n: 1 });
+  });
+  it('#288 AC-12: a rule only the put-in value breaks is never named, on the same field or another', () => {
+    const same = tried(obj({ a: { type: 'string', enum: ['xy'], minLength: 5 } }), { a: 'zzzzzz' });
+    expect(!same.ok && same.failure).toMatchObject({ field: 'a', rule: 'enum' });
+    const elsewhere = { ...obj({ kind: { enum: ['a'] }, n: { type: 'integer' } }), if: { properties: { kind: { const: 'a' } } }, then: { properties: { n: { minimum: 5 } } } };
+    const r = tried(elsewhere, { kind: 'z', n: 1 }, {}, 'normal');
+    expect(!r.ok && r.failure).toMatchObject({ field: 'kind', rule: 'enum' });
+  });
+  it('#288 AC-13: no request holds an allowed value or a repaired body, across retries and a retry round', async () => {
+    // The object value breaks its own schema, so a problem would name a key of the inserted value.
+    const secret = ep(obj({ source: { const: 'PLANTED-CONST' }, mode: { enum: ['PLANTED-ENUM'] }, gone: { const: 'PLANTED-GONE' }, meta: { enum: [{ PLANTEDKEY: 1 }], type: 'object', additionalProperties: false }, total: { type: 'integer' } }, ['total', 'gone']));
+    const [a, b] = dealSlots(['normal'], 2);
+    const wrong = { source: 'ai', mode: 'ai', total: 1 };
+    const bad = (slot: Slot) => said(slot, { ...wrong, meta: {}, total: 'x' });
+    const round1 = run(['normal'], 2, [reply(said(a!, wrong), bad(b!)), reply(said(b!, { ...wrong, meta: {} })), reply(bad(b!))], {}, secret);
+    const pack = (await round1.out).pack;
+    expect(pack.scenarios).toHaveLength(1);
+    expect(JSON.stringify(pack.scenarios[0])).toContain('PLANTED-CONST');
+    expect(JSON.stringify(pack.scenarios[0])).toContain('PLANTED-GONE');
+    const round2 = script([reply(bad(b!))]);
+    const written = pack.scenarios.map((s) => ({ kind: s.kind, name: s.name, intent: s.intent }));
+    await runScenarios({ endpoint: secret, kinds: ['normal'], count: 1, model: 'm', provider: 'ollama', site: 's', apiName: 'a', payloadText: standInPayload(secret).text, text, words, slots: openSlots(pack), written, note: 'x' }, { ask: round2.ask });
+    const all = [...round1.seen, ...round2.seen];
+    expect(all).toHaveLength(6);
+    expect(all.at(-1)!.prompt).toContain('<written>');
+    for (const req of all) expect(JSON.stringify([req.system, req.prompt, req.schema])).not.toMatch(/PLANTED/);
+  });
+  it('#288 AC-14: prompts, hints, system and schema texts are unchanged', async () => {
+    const slot = S('edge');
+    const rules = ['status', 'type', 'required', 'enum', 'const', 'extra', 'min', 'other'] as const;
+    const all = [buildPrompt('{}', KINDS.map((kind, i) => ({ slot: i, kind }))), buildErrorRetryPrompt('{}', slot), ...rules.map((rule) => buildRetryPrompt('{}', slot, { field: 'a', rule }))].join('\n');
+    expect(await sha256Hex(instructionsText(SCENARIO_SYSTEM, all, outputSchema()))).toBe('eef31e165a590bffa8360abab3c64dfcf350c027a8c62bd49511bf224f76411d');
+  });
+});
+
+// --- #296: a field broken on purpose inside a list is named the way the AI was shown it (`items[].name`) ---
+
+const items = obj({ items: { type: 'array', items: obj({ name: { type: 'string' }, n: { type: 'integer', minimum: 0 } }) } });
+const rows = (...names: (string | undefined)[]) => ({ items: names.map((name) => (name === undefined ? { n: 1 } : { name, n: 1 })) });
+const scenarioOf = (r: ReturnType<typeof tryCheck>) => {
+  expect(r.ok, JSON.stringify(r)).toBe(true);
+  return (r as Extract<typeof r, { ok: true }>).scenario;
+};
+const failureOf = (r: ReturnType<typeof tryCheck>) => {
+  expect(r.ok, JSON.stringify(r)).toBe(false);
+  return (r as Extract<typeof r, { ok: false }>).failure;
+};
+
+describe('#296 a list field broken on purpose', () => {
+  it.each([[0], [1]])('#296 AC-1: name left out of item %i, marked items[].name, is kept on try 1', async (i) => {
+    const names = ['a', 'b'].map((x, j) => (j === i ? undefined : x));
+    const { out, seen } = run(['missing'], 1, [reply(said(S('missing'), rows(...names), broken('items[].name', 'required')))], {}, ep(items));
+    const r = await out;
+    expect(seen).toHaveLength(1);
+    expect(r.pack.scenarios[0]).toMatchObject({ tries: 1, breaks: { field: `items[${i}].name`, rule: 'required' } });
+    expect(r.pack.scenarios[0]!.edit).toBeUndefined();
+  });
+  it('#296 AC-1: another rule, in an edge answer', () => {
+    const r = scenarioOf(tried(items, { items: [{ name: 'a', n: -1 }] }, broken('items[].n', 'min')));
+    expect(r.breaks).toEqual({ field: 'items[0].n', rule: 'min' });
+  });
+  it('#296 AC-2: every spelling of the field is recognised, others are not', () => {
+    const deep = obj({ a: { type: 'array', items: obj({ b: { type: 'array', items: obj({ c: { type: 'string' } }) } }) } });
+    const body = { a: [{ b: [{ c: 'x' }, { c: 'x' }, {}] }] };
+    for (const field of ['a[].b[].c', 'a[0].b[].c', 'a[].b[2].c', 'a[0].b[2].c']) expect(scenarioOf(tried(deep, body, broken(field, 'required'))).breaks, field).toEqual({ field: 'a[0].b[2].c', rule: 'required' });
+    const list = { type: 'array', items: obj({ name: { type: 'string' } }) };
+    expect(scenarioOf(tried(list, [{}], broken('[].name', 'required'))).breaks!.field).toBe('[0].name');
+    expect(scenarioOf(tried(list, ['x'], broken('[]', 'type'))).breaks!.field).toBe('[0]');
+    expect(scenarioOf(tried(items, rows(undefined), broken('items[0].name', 'required'))).breaks!.field).toBe('items[0].name');
+    const no = (body: unknown, field: string) => expect(failureOf(tried(items, body, broken(field, 'required'))).rule, field).toBe('required');
+    no(rows(undefined), 'items[1].name');
+    no(rows(...Array.from({ length: 10 }, () => 'a'), undefined), 'items[1].name');
+    for (const field of ['items[].nam', 'items[].name.x', 'other[].name', 'items.name', 'items[*].name', 'items[].', 'items[', '(a+)+$', `items${'[]'.repeat(50000)}`]) no(rows(undefined), field);
+    // a quoted key is never a list index
+    const quoted = obj({ x: obj({ 'a[0]': { type: 'string' } }) });
+    expect(failureOf(tried(quoted, { x: {} }, broken('x["a[]"]', 'required'))).rule).toBe('required');
+  });
+  it('#296 AC-3: several items broken in the same field by the same rule are one break', async () => {
+    const answered = said(S('missing'), rows(undefined, 'b', undefined), broken('items[].name', 'required'));
+    const r = await run(['missing'], 1, [reply(answered)], {}, ep(items)).out;
+    const first = { field: 'items[0].name', rule: 'required' };
+    expect(r.pack.scenarios[0]!.breaks).toEqual(first);
+    expect(r.pack.scenarios[0]!.edit).toEqual({ marked: [first, { field: 'items[2].name', rule: 'required' }], open: [] });
+  });
+  it('#296 AC-5: a written index means that item only', () => {
+    expect(failureOf(tried(items, rows(undefined, undefined), broken('items[0].name', 'required'), 'missing'))).toMatchObject({ field: 'items[1].name', rule: 'required' });
+  });
+  const roles = obj({ items: { type: 'array', items: obj({ role: { enum: ['a'] }, kind: { const: 'k' } }) } });
+  const wrong = { items: [{ role: 'z', kind: 'z' }, { kind: 'k' }, { role: 'y', kind: 'k' }] };
+  it('#296 AC-6: no item of the named list field is repaired; other fields are', () => {
+    const kept = [{ role: 'z', kind: 'k' }, { kind: 'k' }, { role: 'y', kind: 'k' }];
+    // `required` for item 1, `enum` for items 0 and 2: two rules, so it fails, naming the one not meant
+    expect(failureOf(tried(roles, wrong, broken('items[].role', 'enum')))).toMatchObject({ field: 'items[1].role', rule: 'required' });
+    expect(keptBody(tried(roles, { items: [wrong.items[0], wrong.items[2]] }, broken('items[].role', 'enum')))).toEqual({ items: [kept[0], kept[2]] });
+    for (const field of ['items[].role', 'items[]', 'items[].role.x']) {
+      const r = tried(roles, wrong, broken(field, 'min'));
+      expect(failureOf(r).field, field).toMatch(/^items\[\d\]\.role$/);
+    }
+    expect(failureOf(tried(roles, { items: [{ kind: 'z' }] }, broken('items[].role', 'min')))).toMatchObject({ field: 'items[0].role', rule: 'required' });
+  });
+  it('#296 AC-6: with a written index the other items are repaired', () => {
+    const r = tried(roles, { items: [{ role: 'z', kind: 'k' }, { role: 'y', kind: 'z' }] }, broken('items[1].role', 'enum'));
+    expect(keptBody(r)).toEqual({ items: [{ role: 'a', kind: 'k' }, { role: 'y', kind: 'k' }] });
+  });
+  it('#296 AC-7: a problem that is not meant is named with its index; nothing broken repeats the AI text', () => {
+    const body = { items: [{ n: 1 }, { n: -1, name: 'b' }] };
+    expect(failureOf(tried(items, body, broken('items[].name', 'required')))).toMatchObject({ field: 'items[1].n', rule: 'min' });
+    expect(failureOf(tried(items, rows(undefined), broken('items[].name', 'type')))).toMatchObject({ field: 'items[0].name', rule: 'required' });
+    expect(failureOf(tried(items, rows('a'), broken('items[].name', 'required')))).toMatchObject({ field: 'items[].name', reason: 'notBroken' });
+  });
+  it('#296 AC-8: a retry holds only the field path and rule id', async () => {
+    const { out, seen } = run(['missing'], 1, [reply(said(S('missing'), { items: [{ n: -1 }] }, broken('items[].name', 'required')))], {}, ep(items));
+    await out;
+    expect(seen[1]!.prompt).toContain('<failure>\n{"field":"items[0].n","rule":"min"}\n</failure>');
+  });
+});

@@ -85,7 +85,7 @@
   ],
   "outcome": {
     "kept": [
-      "slow:User data with slow response",
+      "slow:Slow response",
       "goodBadGood:Success then error then success"
     ],
     "dropped": []

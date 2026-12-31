@@ -731,7 +731,7 @@ for (const changed of [false, true]) {
 }
 
 test('#272 AC-6: an unsaved edit in the AI review is not a change of the mock, and is still there', async ({ context, worker, lab }) => {
-  const fx = loadFixtures().find((f) => f.file === 'users-missing.json')!.fixture;
+  const fx = loadFixtures().find((f) => f.file === 'made-missing-two-dropped.json')!.fixture;
   const endpoint = ENDPOINTS[fx.endpoint]!;
   let n = 0;
   const { pack } = await runScenarios(

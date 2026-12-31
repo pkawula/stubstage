@@ -1,5 +1,6 @@
-import { checkMock, type ApiEndpoint, type CheckText, type Rule } from './check';
+import { applyFix, checkMock, declaresProperty, type ApiEndpoint, type CheckText, type Problem, type Rule } from './check';
 import type { CueDef, MockDef, MockFile } from './format';
+import { listedResponse } from './link';
 import { buildAiPayload, stableJson } from './ai-payload';
 import { sitePageUrl } from './site-url';
 
@@ -331,6 +332,8 @@ export interface Scenario {
   intent: string;
   /** Only a scenario marked broken on purpose. */
   breaks?: { field: string; rule: Rule };
+  /** As on `PackScenario`: set when the break is in several list items. */
+  edit?: PackScenario['edit'];
   mock: Made;
 }
 export type Tried = { ok: true; scenario: Scenario } | { ok: false; failure: Failure; name?: string };
@@ -351,6 +354,55 @@ function streamCue(endpoint: ApiEndpoint, status: number, steps: { text: string;
   const list = steps.map((s) => ({ do: 'send' as const, text: s.text, ...(format === 'sse' && s.event ? { event: s.event } : {}) }));
   if (format === 'sse') return status === 200 ? { type: 'stream', kind: 'eventsource', steps: list, end: 'close' } : undefined;
   return { type: 'stream', kind: 'fetch', format: 'ndjson', ...(status === 200 ? {} : { status }), steps: list, end: 'close' };
+}
+
+// --- Fixed values (#288) ---
+
+/**
+ * How a problem's field sits to the field the AI named (#296): the `same`, or `near` (one lies inside the other). Each `[]` in the
+ * name stands for any one list index, as the AI is shown lists. The name is AI text, so it is walked along the path, not made a pattern.
+ * The whole body (`body`) is judged by the caller.
+ */
+function related({ field, path = [] }: Problem, named: string): 'same' | 'near' | undefined {
+  if (path.length === 0) return field === named ? 'same' : undefined;
+  let at = 0;
+  let from = 0;
+  for (const key of path) {
+    if (from === named.length) return 'near';
+    // The key as `field` writes it: an index, a quoted key, or a plain one.
+    const form = (typeof key === 'number' ? [`[${key}]`] : [`[${JSON.stringify(key)}]`, `.${key}`, `${key}`]).find((f) => field.startsWith(f, at))!;
+    if (named.startsWith(form, from)) from += form.length;
+    else if (typeof key === 'number' && named.startsWith('[]', from)) from += 2;
+    else return undefined;
+    at += form.length;
+  }
+  if (from === named.length) return 'same';
+  return named[from] === '.' || named[from] === '[' ? 'near' : undefined;
+}
+
+/** Whether `path` is `of` or lies inside it. */
+const under = (path: readonly (string | number)[] | undefined, of: readonly (string | number)[]): boolean => !!path && of.every((key, i) => path[i] === key);
+
+/** The key of a problem, to see whether a second check found one the first did not. */
+const problemKey = (p: Problem): string => `${p.cue}\u0000${p.field}\u0000${p.rule}`;
+
+/** A copy of `made` with the allowed value of each problem put in. A stream step with nothing to put in keeps its text. */
+function putFixed(made: Made, problems: readonly Problem[]): Made {
+  const cues = made.sequence!.cues.map((cue, i): CueDef => {
+    const mine = problems.flatMap((p) => (p.cue === i && p.fixed ? [p.fixed] : []));
+    if (mine.length === 0) return cue;
+    if (cue.type === 'response') return { ...cue, json: mine.reduce<unknown>((json, f) => applyFix(json, f), cue.json) };
+    if (cue.type !== 'stream') return cue;
+    const steps = cue.steps.map((step, n) => {
+      const here = mine.filter((f) => f.step === n);
+      if (here.length === 0 || step.do !== 'send' || step.text === undefined) return step;
+      const asText = here[0]!.asText;
+      const value = here.reduce<unknown>((v, f) => applyFix(v, f), asText ? step.text : (JSON.parse(step.text) as unknown));
+      return { ...step, text: asText && typeof value === 'string' ? value : JSON.stringify(value) };
+    });
+    return { ...cue, steps };
+  });
+  return { ...made, sequence: { ...made.sequence!, cues } };
 }
 
 /** Checks the answer of one slot. Never throws. */
@@ -415,26 +467,53 @@ export function tryCheck(raw: unknown, slot: Slot, ctx: CheckContext): Tried {
     }
   }
 
-  const made: Made = {
+  let made: Made = {
     name,
     enabled: true,
     match: { methods: [endpoint.method.toUpperCase()], url: { type: 'param', value: colonPath(endpoint.path) } },
     sequence: { pick: 'order', after: 'last', cues },
   };
-  // Expected types of a `type` problem, for the retry prompt.
-  let types: string[] | undefined;
-  const text: CheckText = { ...ctx.text, typeMessage: (expected, field) => ((types ??= [...expected]), ctx.text.typeMessage(expected, field)) };
-  const checked = checkMock({ ...made, id: 'try' }, [endpoint], text);
+  const check = (mock: Made) => {
+    // Expected types of a `type` problem, for the retry prompt.
+    let types: string[] | undefined;
+    const text: CheckText = { ...ctx.text, typeMessage: (expected, field) => ((types ??= [...expected]), ctx.text.typeMessage(expected, field)) };
+    return { checked: checkMock({ ...mock, id: 'try' }, [endpoint], text), types };
+  };
+  let { checked, types } = check(made);
   if (checked.state !== 'checked' || checked.endpoint !== `${endpoint.method} ${endpoint.path}`) return fail('status', 'other', 'notChecked', name);
+  // Fixed values the AI was never shown are put in here (#288), but not in, or around, the field it broke on purpose.
+  // A left-out field in a missing or edge answer not marked broken stays out: the gap may be what the scenario is about.
+  const gapMayBeMeant = marked === 'valid' && (slot.kind === 'missing' || slot.kind === 'edge');
+  // `breaksField: "body"` is the whole body, unless the answer's schema has a property of that name.
+  const head = cues[0];
+  const wholeBody = bField === 'body' && head?.type === 'response' && !declaresProperty(listedResponse(endpoint, head.status)?.schema, 'body');
+  const meant = (p: Problem) => marked === 'broken' && (wholeBody || p.path?.length === 0 || related(p, bField) !== undefined);
+  const fixes = checked.problems.filter((p) => p.fixed && !(p.rule === 'required' && gapMayBeMeant) && !meant(p));
+  if (fixes.length > 0) {
+    const repaired = putFixed(made, fixes);
+    const again = check(repaired);
+    // What only the put-in value breaks (a problem at or inside it, or one the answer did not have) would tell a retry about the
+    // API file: then judge the answer as written.
+    const before = new Set(checked.problems.map(problemKey));
+    const inserted = again.checked.problems.some(
+      (p) => !before.has(problemKey(p)) || fixes.some((f) => f.cue === p.cue && under(p.path, f.fixed!.step === undefined ? f.fixed!.path : [f.fixed!.step, ...f.fixed!.path])),
+    );
+    if (!inserted) {
+      made = repaired;
+      ({ checked, types } = again);
+    }
+  }
   const problems = checked.problems;
   const first = problems[0];
   const failed = (p: (typeof problems)[number]): Tried => ({ ok: false, name, failure: { field: p.field, rule: p.rule, message: p.message, ...(p.rule !== 'status' ? { sentence: true as const } : {}), ...(p.rule === 'type' && types ? { types } : {}) } });
   if (marked === 'valid') return first ? failed(first) : { ok: true, scenario: { name, kind: slot.kind, intent, mock: made } };
-  // Broken on purpose: exactly one problem, the one named.
+  // Broken on purpose: only the field and rule named, which `[]` can find in several list items (#296).
   if (!first) return { ok: false, name, failure: { field: bField, rule: 'other', message: words.shape('notBroken'), reason: 'notBroken' } };
-  // More than one problem: the retry names one that was not meant (the named one is fine to keep).
-  if (problems.length !== 1 || first.field !== bField || first.rule !== bRule) return failed(problems.find((p) => p.field !== bField || p.rule !== bRule) ?? first);
-  return { ok: true, scenario: { name, kind: slot.kind, intent, breaks: { field: first.field, rule: first.rule }, mock: made } };
+  // The retry names a problem that was not meant (the named one is fine to keep).
+  const other = problems.find((p) => related(p, bField) !== 'same' || p.rule !== bRule);
+  if (other) return failed(other);
+  const found = problems.map((p) => ({ field: p.field, rule: p.rule }));
+  return { ok: true, scenario: { name, kind: slot.kind, intent, breaks: found[0]!, ...(found.length > 1 ? { edit: { marked: found, open: [] } } : {}), mock: made } };
 }
 
 /** The answers of a call by slot number: the first scenario that names each slot. */
@@ -453,7 +532,7 @@ export interface PackScenario {
   kind: Kind;
   intent: string;
   breaks?: { field: string; rule: Rule };
-  /** Set by an edit in the review (#35) that leaves more than one problem kept on purpose, or problems left open ("Save anyway"). */
+  /** Set for a break in several list items (#296), and by an edit in the review (#35) that leaves more than one problem kept on purpose, or problems left open ("Save anyway"). */
   edit?: { marked: { field: string; rule: Rule }[]; open: { field: string; rule: Rule }[] };
   /** Tries used, 1..3. */
   tries: number;
@@ -670,7 +749,7 @@ export async function runScenarios(input: RunInput, deps: RunDeps): Promise<RunR
           const r = tryCheck(reply.get(slot.slot), slot, ctx);
           if (r.ok) {
             ended.add(slot.slot);
-            pack.scenarios.push({ id: `s${slot.slot + 1}`, name: r.scenario.name, kind: slot.kind, intent: r.scenario.intent, ...(r.scenario.breaks ? { breaks: r.scenario.breaks } : {}), tries, mock: r.scenario.mock });
+            pack.scenarios.push({ id: `s${slot.slot + 1}`, name: r.scenario.name, kind: slot.kind, intent: r.scenario.intent, ...(r.scenario.breaks ? { breaks: r.scenario.breaks } : {}), ...(r.scenario.edit ? { edit: r.scenario.edit } : {}), tries, mock: r.scenario.mock });
             deps.onSlot?.({ ...slot, state: 'kept', tries, broken: !!r.scenario.breaks, name: r.scenario.name });
             written.push({ kind: slot.kind, name: r.scenario.name, intent: r.scenario.intent });
             break;
