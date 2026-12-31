@@ -41,12 +41,12 @@ const chatBody = (model, extra = {}) => ({
   stream: true,
   ...extra,
 });
-const anthropicBody = (model, tools = true) => ({
+const anthropicBody = (model) => ({
   model,
-  max_tokens: 1024,
+  max_tokens: 32_000,
   system: SYSTEM,
   messages: [{ role: 'user', content: PROMPT }],
-  ...(tools ? { tools: [{ name: 'mock_list', description: 'Return the answer. Call this exactly once.', input_schema: SCHEMA }], tool_choice: { type: 'tool', name: 'mock_list' } } : {}),
+  output_config: { format: { type: 'json_schema', schema: SCHEMA } },
   stream: true,
 });
 
@@ -54,7 +54,6 @@ const anthropicBody = (model, tools = true) => ({
 const SCENARIOS = {
   anthropic: [
     ['stream-ok', '/v1/messages', (k) => ({ method: 'POST', headers: anthropicHeaders(k), body: JSON.stringify(anthropicBody(MODEL.anthropic)) })],
-    ['stream-text-only', '/v1/messages', (k) => ({ method: 'POST', headers: anthropicHeaders(k), body: JSON.stringify(anthropicBody(MODEL.anthropic, false)) })],
     ['models-1', '/v1/models?limit=2', (k) => ({ method: 'GET', headers: anthropicHeaders(k) })],
     ['models-2', (prev) => `/v1/models?limit=2&after_id=${encodeURIComponent(JSON.parse(prev['models-1']).last_id)}`, (k) => ({ method: 'GET', headers: anthropicHeaders(k) })],
     ['err-401', '/v1/messages', (k) => ({ method: 'POST', headers: anthropicHeaders(k), body: JSON.stringify(anthropicBody(MODEL.anthropic)) }), true],
@@ -85,7 +84,7 @@ const OLLAMA_SCENARIOS = [
 ];
 const NOT_ON_DEMAND = {
   ollama: ['stream-thinking', 'stream-length', 'stream-error', 'tags-no-preferred', 'tags-empty', 'err-403 (needs a wrong OLLAMA_ORIGINS)', 'err-500'],
-  anthropic: ['stream-refusal', 'stream-error', 'err-credit', 'err-429', 'err-429-reset', 'err-529', 'err-500'],
+  anthropic: ['stream-thinking', 'stream-refusal', 'stream-error', 'err-credit', 'err-429', 'err-429-reset', 'err-529', 'err-500'],
   openai: ['stream-refusal', 'err-quota', 'err-429', 'err-429-reset', 'err-500', 'err-503'],
   openrouter: ['stream-refusal', 'stream-error', 'err-402', 'err-429', 'err-429-reset', 'err-502'],
 };
