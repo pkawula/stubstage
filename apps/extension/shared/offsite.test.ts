@@ -297,11 +297,11 @@ describe('AC-10, AC-12: the list row and the log', () => {
   it('a log entry of a warned mock has the warning; it never says a rule ran', () => {
     const f = file(away('a'), home('b'));
     const entry: Stored = { k: 'x', time: 1, method: 'GET', url: `${A}/a`, kind: 'fetch', who: 'real', origin: A };
-    expect(logWarning({ ...entry, mockId: 'a' }, f)?.text).toContain('https://evil.test');
-    expect(logWarning({ ...entry, mockId: 'a' }, f)?.text).not.toMatch(/applied|ran|redirected/);
-    expect(logWarning({ ...entry, mockId: 'b' }, f)).toBeUndefined();
-    expect(logWarning(entry, f)).toBeUndefined();
-    expect(logWarning({ ...entry, mockId: 'a' }, undefined)).toBeUndefined();
+    expect(logWarning({ ...entry, mockId: 'a' }, f, [])?.text).toContain('https://evil.test');
+    expect(logWarning({ ...entry, mockId: 'a' }, f, [])?.text).not.toMatch(/applied|ran|redirected/);
+    expect(logWarning({ ...entry, mockId: 'b' }, f, [])).toBeUndefined();
+    expect(logWarning(entry, f, [])).toBeUndefined();
+    expect(logWarning({ ...entry, mockId: 'a' }, undefined, [])).toBeUndefined();
   });
 });
 
@@ -421,5 +421,54 @@ describe('150c AC-7: import', () => {
     expect((await store.importFile(file(), f, {})).ok).toBe(true);
     expect(saved(mem).mocks[0]!.enabled).toBe(false);
     expect(mem.get(CONFIRM_KEY) ?? []).toEqual([]);
+  });
+});
+
+describe('#284: the warning shows the true state of a confirmed mock', () => {
+  const entry: Stored = { k: 'x', time: 1, method: 'GET', url: `${A}/a`, kind: 'fetch', who: 'real', mockId: 'a', origin: A };
+  const offText = 'Requests this mock changes go to https://evil.test, a different site. They may carry their body and login headers (cookies, Authorization) to https://evil.test.';
+  const waitText = 'This mock changes sensitive headers (set-cookie), which can affect sign-in, cookies or browser protection. It will wait for your confirm before it changes requests.';
+  const offSite = () => away('a');
+  const both = () => cookie('a', 'S1', { request: { redirect: 'https://evil.test/x' } });
+  const all = (m: MockDef) => neededEntries(m);
+  const textIn = (m: MockDef, list: string[]) => logWarning(entry, file(m), list)?.text;
+
+  it('#284 AC-1: a confirmed header mock reads as confirmed in the Log, without the waiting sentence', () => {
+    const w = logWarning(entry, file(cookie('a')), all(cookie('a')))!;
+    expect(w.text).toBe('Changes set-cookie');
+    expect(w.confirmed).toBe(true);
+  });
+  it('#284 AC-2: a confirmed other-site mock keeps the full sentence; with both kinds the header part follows it', () => {
+    expect(logWarning(entry, file(offSite()), all(offSite()))).toMatchObject({ text: offText, confirmed: true });
+    expect(logWarning(entry, file(both()), all(both()))).toMatchObject({ text: `${offText} Changes set-cookie`, confirmed: true });
+  });
+  it('#284 AC-3: not confirmed, or confirmed for one of two keys only, reads as before', () => {
+    for (const [m, want] of [[cookie('a'), waitText], [offSite(), offText], [both(), `${offText} ${waitText}`]] as const) {
+      expect(logWarning(entry, file(m), [])).toMatchObject({ text: want, confirmed: false });
+    }
+    for (const one of all(both())) expect(logWarning(entry, file(both()), [one])).toMatchObject({ text: `${offText} ${waitText}`, confirmed: false });
+  });
+  it('#284 AC-5: a change that needs another confirmation brings the waiting text back; a new value does not', () => {
+    const list = all(both());
+    expect(textIn(cookie('a', 'OTHER', { request: { redirect: 'https://evil.test/x' } }), list)).toBe(`${offText} Changes set-cookie`);
+    expect(textIn(cookie('a', 'S1', { request: { redirect: 'https://worse.test/x' } }), list)).toContain('https://worse.test. This mock changes sensitive headers');
+    const more = mk('a', { response: { headers: [{ op: 'set', name: 'Set-Cookie', value: 'S1' }, { op: 'set', name: 'Authorization', value: 'z' }] } });
+    expect(textIn(more, all(cookie('a')))).toContain('It will wait for your confirm');
+  });
+  it('#284 AC-6: it describes the saved mock, says nothing about the request, and is absent without a mock that needs a confirmation', () => {
+    for (const list of [[], all(both())]) {
+      for (const who of ['mock', 'real', 'missed', 'aborted'] as const) {
+        expect(logWarning({ ...entry, who }, file(both()), list)?.text).toBe(warnView(both(), list)!.text);
+      }
+      expect(logWarning(entry, file(both()), list)?.text).not.toMatch(/applied|\bran\b|redirected|\bsent\b/);
+      expect(logWarning({ ...entry, mockId: undefined } as unknown as Stored, file(both()), list)).toBeUndefined();
+      expect(logWarning(entry, file(home('b')), list)).toBeUndefined();
+      expect(logWarning(entry, file(home('a')), list)).toBeUndefined();
+      expect(logWarning(entry, undefined, list)).toBeUndefined();
+    }
+  });
+  it('#284 AC-8: warnView gives the editor and the import preview the same text in both states', () => {
+    expect(warnView(cookie('a'), [])!.text).toBe(waitText);
+    expect(warnView(cookie('a'), all(cookie('a')))!.text).toBe('Changes set-cookie');
   });
 });
