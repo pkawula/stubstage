@@ -54,3 +54,19 @@ export async function dblclickLeft(target: Locator) {
   const box = (await target.boundingBox())!;
   await target.dblclick({ position: { x: box.width * 0.1, y: box.height / 2 } });
 }
+/** A double click as a person makes it (#263): two clicks of one series at the same point of `target` (its middle, or `fx`, `fy` of its width and height), 140 ms apart. */
+export async function doubleAt(page: Page, target: Locator, fx = 0.5, fy = 0.5) {
+  await target.hover();
+  const box = (await target.boundingBox())!;
+  await page.mouse.move(box.x + box.width * fx, box.y + box.height * fy);
+  await page.mouse.down({ clickCount: 1 });
+  await page.mouse.up({ clickCount: 1 });
+  await page.waitForTimeout(140);
+  await page.mouse.down({ clickCount: 2 });
+  await page.mouse.up({ clickCount: 2 });
+}
+/** One new click where the mouse already is. */
+export async function clickHere(page: Page) {
+  await page.mouse.down({ clickCount: 1 });
+  await page.mouse.up({ clickCount: 1 });
+}

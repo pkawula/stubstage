@@ -4,6 +4,7 @@ import { fileURLToPath } from 'node:url';
 import type { BrowserContext, Page, Worker } from '@playwright/test';
 import { expect } from './fixtures';
 import { cue, mock, open, reply, test } from './rig';
+import { tripleOver } from './series';
 import { text as ui } from '../shared/text/text';
 
 // Issue 31: Sign in with OpenRouter. The worker's `chrome.identity`, its OpenRouter fetch and the `identity` grant are stubbed
@@ -578,4 +579,32 @@ test('#31 keep choice: "On this computer" before sign-in leads to the #29 save f
   expect(leaks(JSON.stringify((await stub(worker)).launches))).toEqual([]);
   expect(leaks((await worker.evaluate(() => (globalThis as unknown as { stubstageMessages: string[] }).stubstageMessages)).join('\n'))).toEqual([]);
   expect(leaks(consoleText.join('\n'))).toEqual([]);
+});
+
+test('#263 AC-2: later clicks of Sign in with OpenRouter over a locked saved key leave the dialog', async ({ context, worker }) => {
+  await stubWorker(worker);
+  const page = await aiScreens(context, worker);
+  await answer(page, true);
+  await page.getByLabel(t.provider).selectOption('openrouter');
+  await page.getByLabel(t.key, { exact: true }).fill('sk-or-v1-saved-locked-0123456789');
+  await button(page, t.useKey).click();
+  await heading(page, t.title);
+  await page.getByRole('radio', { name: t.keepSaved }).click();
+  await heading(page, t.saveTitle);
+  await page.getByLabel(t.passphrase, { exact: true }).fill('correct horse battery staple');
+  await page.getByLabel(t.repeat, { exact: true }).fill('correct horse battery staple');
+  await button(page, t.saveKey).click();
+  await heading(page, t.title);
+  await button(page, t.lockNow).click();
+  await heading(page, t.unlockTitle);
+  await button(page, t.anotherKey).click();
+  await heading(page, t.entryTitle);
+  await page.getByLabel(t.provider).selectOption('openrouter');
+  await page.evaluate(() => void ((window as unknown as { asked: unknown[] }).asked = []));
+  const replace = page.getByRole('dialog', { name: t.replaceSavedTitle });
+  await tripleOver(page, button(page, s.button), replace.getByRole('button', { name: t.replaceSaved }));
+  await settle();
+  await expect(replace).toBeVisible();
+  expect(await asked(page)).toEqual([]);
+  expect((await stub(worker)).launches).toHaveLength(0);
 });

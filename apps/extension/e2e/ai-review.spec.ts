@@ -353,6 +353,15 @@ test.describe('AC-11: Try again', () => {
   });
 });
 
+test('#263 AC-2: later clicks of Try again leave the dialog and the pack', async ({ context, worker, rig }) => {
+  const pack = await packOf(named('users-missing.json'));
+  const p = await reviewTab(context, worker, rig, { pack });
+  await tripleOver(p, p.getByRole('button', { name: text.ai.tryAgain }), p.getByRole('dialog').getByRole('button', { name: r.discardYes }));
+  await p.waitForTimeout(500);
+  await expect(p.getByRole('dialog', { name: r.discardTitle({ n: 2 }) })).toBeVisible();
+  expect(await pendingPack(worker)).toEqual(pack);
+});
+
 test.describe('AC-12: the API file changed', () => {
   test('a replaced file that no longer agrees: "Doesn\'t match" and unticked; Add counts the ticked ones', async ({ context, worker, rig }) => {
     const pack = await packOf(named('users-default.json'));

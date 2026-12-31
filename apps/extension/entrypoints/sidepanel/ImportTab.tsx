@@ -198,7 +198,7 @@ function Paste({ imp, box, top, blocked, onChoose }: { imp: Importer; box: RefOb
             {ui.importer.chooseInstead}
           </button>
         ) : (
-          <button disabled={!canRead} onClick={read}>
+          <button data-once disabled={!canRead} onClick={read}>
             {ui.importer.read}
           </button>
         )}

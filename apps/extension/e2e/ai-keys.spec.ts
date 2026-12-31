@@ -3,6 +3,7 @@ import { fileURLToPath } from 'node:url';
 import type { Page, Worker } from '@playwright/test';
 import { DATA_KEY, expect } from './fixtures';
 import { cue, mock, open, reply, test } from './rig';
+import { tripleOver } from './series';
 import { text as ui } from '../shared/text/text';
 
 // Issue 29: API keys stay on the user's computer.
@@ -412,4 +413,28 @@ test('AC-15: session stays trusted-only; key-store messages from a content scrip
   expect(await ai()).toEqual(before);
   expect(before).toEqual({ 'stubstage:ai-keys': { openrouter: SENTINEL } });
   expect(JSON.stringify(await worker.evaluate(() => (globalThis as unknown as { stubstageMessages: string[] }).stubstageMessages))).not.toContain(SENTINEL);
+});
+
+test('#263 AC-2: later clicks of Forget the saved key, and of Use key over a locked saved key, leave the dialog and the key', async ({ context, worker }) => {
+  const page = await aiScreens(context, worker);
+  await enterKey(page, 'openrouter', SENTINEL);
+  await saveWith(page, PASS);
+  await button(page, t.lockNow).click();
+  await heading(page, t.unlockTitle);
+  const vault = await vaultOf(page);
+  const forget = page.getByRole('dialog', { name: t.forgetSavedTitle });
+  await tripleOver(page, button(page, t.forgetSaved), forget.getByRole('button', { name: t.forgetSaved }));
+  await page.waitForTimeout(500);
+  await expect(forget).toBeVisible();
+  expect(await vaultOf(page)).toEqual(vault);
+  await page.keyboard.press('Escape');
+
+  await button(page, t.anotherKey).click();
+  await page.getByLabel(t.provider).selectOption('openrouter');
+  await page.getByLabel(t.key, { exact: true }).fill(SENTINEL3);
+  const replace = page.getByRole('dialog', { name: t.replaceSavedTitle });
+  await tripleOver(page, button(page, t.useKey), replace.getByRole('button', { name: t.replaceSaved }));
+  await page.waitForTimeout(500);
+  await expect(replace).toBeVisible();
+  expect(await vaultOf(page)).toEqual(vault);
 });

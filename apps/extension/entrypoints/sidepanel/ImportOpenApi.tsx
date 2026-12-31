@@ -198,7 +198,7 @@ export function ImportOpenApi({
           <button className="secondary" disabled={busy} onClick={skip}>
             {text.openapi.skip}
           </button>
-          <button disabled={busy} onClick={() => void load()}>
+          <button data-once disabled={busy} onClick={() => void load()}>
             {busy ? text.openapi.loading : text.openapi.load}
           </button>
         </div>

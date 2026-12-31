@@ -57,7 +57,7 @@ function Item({ p, marked, busy, ai, onFix, onMark, onUndo }: { p: Problem; mark
       {marked ? (
         <span className="check-actions">
           <span className="chip">{text.check.keptOnPurpose}</span>
-          <button className="secondary" aria-describedby={id} disabled={busy} onClick={onUndo}>
+          <button data-once className="secondary" aria-describedby={id} disabled={busy} onClick={onUndo}>
             {text.check.undo}
           </button>
         </span>
@@ -68,7 +68,7 @@ function Item({ p, marked, busy, ai, onFix, onMark, onUndo }: { p: Problem; mark
               {p.fix.label}
             </button>
           )}
-          <button className="secondary" aria-describedby={id} disabled={busy} onClick={onMark}>
+          <button data-once className="secondary" aria-describedby={id} disabled={busy} onClick={onMark}>
             {text.check.keepOnPurpose}
           </button>
         </span>
